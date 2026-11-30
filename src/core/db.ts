@@ -16,6 +16,8 @@ export interface Attachment {
   height?: number
 }
 
+/** One failed try of an outbox item: when (ms), how long, the steps (name, ms from the start), and its answer. */
+export interface TryLog { at: number; ms: number; steps: [string, number][]; result: string }
 export interface OutboxItem {
   localId: string
   target: Target
@@ -42,6 +44,11 @@ export interface OutboxItem {
   /** An encrypted file to upload before this item is published (a kind 15's ciphertext, in
    *  'blobs' under BLOBKEY): the upload is a step of the item; done once the storage took it. */
   upload?: { blobKey: string; size: number; done?: boolean }
+  /** UI-66: when the current try window started (ms): queued, or Try again. Past TRY_MS without
+   *  going out it reads "Not sent"; the outbox still tries quietly (at most once a minute). */
+  triedAt?: number
+  /** UI-66: the failed tries, newest last (at most 6): for Why? and Copy details (never the content). */
+  log?: TryLog[]
 }
 
 type Schema = {

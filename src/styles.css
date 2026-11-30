@@ -2371,3 +2371,22 @@ form .create-where { margin-bottom: 14px; }
 .who-tabs button.on { border-color: var(--text); color: var(--text); font-weight: 650; }
 .who-rows { display: flex; flex-direction: column; gap: 10px; }
 .who-hover { width: 280px; max-height: 360px; }
+
+/* UI-66: a send's state line, the red !, and Why? */
+button.send-line { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: inherit; }
+.send-failed { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0 4px; }
+.send-bang { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 8px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; margin-right: 4px; flex: none; }
+.send-failed .link.plain { color: inherit; font-weight: inherit; text-decoration: none; padding: 0; }
+.why p { margin: 0 0 14px; }
+.why-facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0 0 18px; font-size: 15px; }
+.why-facts dt { color: var(--muted); }
+.why-facts dd { margin: 0; overflow-wrap: anywhere; }
+.why-words { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.why .row-btns { margin-bottom: 12px; }
+.why-copy { margin-top: 6px; }
+.dm.mine .send-failed { text-decoration: none; }
+.msg .state .send-failed { color: var(--danger); font-weight: 600; }
+.why .why-discard { color: var(--danger); }
+.send-failed .link, button.send-line { font-size: inherit; }
+.dm.mine .dm-state.send-failed { text-decoration: none; }
+.dm.mine .send-failed .link { color: inherit; text-decoration: underline; }

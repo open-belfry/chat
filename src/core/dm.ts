@@ -17,6 +17,7 @@ import type { Rumor } from './sealedcore'
 import { Held as EncHeld, onV1Secrets, setGuestTest, setV1Provider, repairKey, encCaughtUp, encDevice, encFirstAt, encryptFor, ensureEncCaughtUp, heldText, isEncConv, onEncKeys, openEnc, setEncPartners, whenEncLoaded, writesFormat3 } from './enc/runtime'
 import { encSeen, encryptedFormat, formatReady, freshFormat } from './access'
 import { KEY as ENC_KEY, MSG as ENC_MSG } from './enc/core'
+import { factsOf, type SendFacts } from './sendfacts'
 
 // Direct messages: NIP-17 (kind 14 in NIP-59 gift wraps), old NIP-04 (kind 4, read only) and
 // e-mail as Nostr Mail (kind 1301 in gift wraps, nogringo/nostr-mail). The belfry is the e-mail
@@ -69,7 +70,7 @@ export interface Dm {
   failed?: string
 }
 
-export interface Report { status: 'delivered' | 'failed' | 'delayed' | 'queued'; details: string }
+export interface Report { status: 'delivered' | 'failed' | 'delayed' | 'queued'; details: string; /** UI-66: when its last copy went out to the belfry (ms): no answer within MAIL_CONFIRM_MS = 'The belfry did not confirm' */ sentAt?: number; /** UI-66: times it was sent (Try again re-publishes the same events) */ sends?: number }
 
 const items = new Map<string, Dm>() // by rid
 const seen = new Set<string>() // event ids already read (gift wraps, kind 4)
@@ -141,7 +142,7 @@ export async function sendAsChannel(m: { channel: string; /** the channel's addr
   lastRaw = raw
   if (isLocalOnly()) { reports.set(emailId, { status: 'queued', details: 'Sending…' }); channelSends.add(emailId); touch(); demoSent({ ...m, messageId }, emailId); return emailId }
   await deliver(rumor, [b], false, 'm:' + m.to.toLowerCase()) // throws before anything shows as sending
-  reports.set(emailId, { status: 'queued', details: 'Sending…' })
+  reports.set(emailId, { status: 'queued', details: 'Sent to the belfry, waiting for its answer', sentAt: Date.now() }) // UI-66: 2 minutes for its answer
   channelSends.add(emailId)
   touch()
   for (const wait of [2000, 5000, 10000, 30000]) setTimeout(() => void checkReports(), wait)
@@ -805,12 +806,54 @@ export async function retryDm(d: Dm) {
   if (outboxItems().some((x) => x.dm === d.rid && x.status === 'failed') && await rebuildEnc(d.rid)) { const it = items.get(d.rid); if (it) { it.failed = undefined; it.pending = true }; save(); return }
   const queued = outboxItems().filter((x) => x.dm === d.rid)
   if (!queued.length) return
-  for (const o of queued) await putOutbox({ ...o, status: 'queued', error: undefined })
+  for (const o of queued) await putOutbox({ ...o, status: 'queued', error: undefined, triedAt: Date.now() }) // UI-66: a new try window
   const it = items.get(d.rid)
   if (it) { it.failed = undefined; it.pending = true }
   if (d.emailId) reports.set(d.emailId, { status: 'queued', details: 'Waiting for the connection…' })
   save()
   retryNow()
+}
+
+// ---- UI-66 / UI-69: Why?, Discard, and an e-mail the belfry did not confirm ----
+/** UI-66 (the lead: iOS's number): an e-mail the belfry hasn't confirmed within 2 minutes reads "The belfry did not confirm". */
+export const MAIL_CONFIRM_MS = 2 * 60_000
+const KV_MAILEV = 'dm-mailev:'
+const mailEvents = new Map<string, NostrEvent[]>()
+function keepMailEvent(rid: string, ev: NostrEvent) {
+  const l = mailEvents.get(rid) ?? []
+  if (l.some((x) => x.id === ev.id)) return
+  mailEvents.set(rid, [...l, ev]); void kvSet(KV_MAILEV + rid, mailEvents.get(rid)).catch(() => {})
+}
+/** The facts of my message D's send (its outbox items together), for SendState / Why?. */
+export function dmSendFacts(d: Dm, offline: boolean): SendFacts {
+  const mine = outboxItems().filter((o) => o.dm === d.rid)
+  const what = d.kind === 1301 ? 'an e-mail' : d.kind === 15 ? 'a file in a direct message' : 'a direct message'
+  if (!mine.length) return { since: d.at * 1000, retried: false, tries: 1, error: d.failed, final: !!d.failed, offline: false, log: [], what }
+  return factsOf(mine, what, queueState(d).step, offline, d.at * 1000)
+}
+/** Discard (UI-66): my message D goes from here: its queued copies, its record, its row. A key's
+ *  envelopes still queued stay (other messages may need them). Nothing is unsent from the relay. */
+export async function discardDm(rid: string) {
+  for (const x of outboxItems().filter((q) => q.dm === rid)) { if (x.kind === ENC_KEY && x.status !== 'failed') continue; await dropOutbox(x.localId) }
+  dropEncOut(rid)
+  if (held.has(rid)) { held.delete(rid); await kvDel(KV_HELD + rid).catch(() => {}) }
+  const it = items.get(rid)
+  if (it?.emailId) { reports.delete(it.emailId); channelSends.delete(it.emailId) }
+  mailEvents.delete(rid); void kvDel(KV_MAILEV + rid).catch(() => {})
+  items.delete(rid)
+  save()
+}
+/** UI-69: Try again on an e-mail the belfry did not confirm: the SAME events again (it can never go out twice). */
+export async function retryMail(d: Dm) {
+  const evs = mailEvents.get(d.rid) ?? (await kvGet<NostrEvent[]>(KV_MAILEV + d.rid).catch(() => undefined)) ?? []
+  if (!d.emailId) return
+  const was = reports.get(d.emailId)
+  reports.set(d.emailId, { ...(was ?? { status: 'queued', details: '' }), status: 'queued', details: 'Sent to the belfry, waiting for its answer', sentAt: Date.now(), sends: (was?.sends ?? 1) + 1 })
+  const q = [...new Set([...peers(d.conv), me()])].sort().join(',')
+  for (const ev of evs) await enqueueSigned('main', ev, d.rid, q)
+  void checkReports()
+  save()
+  void flush()
 }
 
 let watching = false
@@ -822,13 +865,17 @@ function watchOutbox() {
       if (!item.dm) return
       const d = items.get(item.dm)
       if (!d) return
+      if (d.kind === 1301 && item.signed && item.tags.some((t) => t[0] === 'p' && t[1] !== me())) keepMailEvent(d.rid, item.signed)
       // out once no wrap for someone else waits any more (my own copy may follow later)
       const left = outboxItems().filter((o) => o.dm === item.dm && o.tags.some((t) => t[0] === 'p' && t[1] !== me()))
       if (left.length) return
       d.pending = false
       d.failed = undefined
       if (d.emailId && d.kind === 1301) {
-        reports.set(d.emailId, { status: 'queued', details: 'Sent: waiting for the delivery report…' })
+        const was = reports.get(d.emailId)
+        // (told once per copy: the first time sets sentAt; Try again sets it anew, retryMail)
+        const waiting = was?.status === 'queued' && !!was.sentAt
+        reports.set(d.emailId, { status: 'queued', details: 'Sent to the belfry, waiting for its answer', sentAt: waiting ? was!.sentAt : Date.now(), sends: was?.sends ?? 1 })
         if (!isLocalOnly()) for (const wait of [3000, 10000, 30000, 90000]) setTimeout(() => void checkReports(), wait)
         else reports.set(d.emailId, { status: 'failed', details: 'Demo mode sends no e-mail.' })
       }

@@ -50,12 +50,14 @@ export function DeviceRow({ row, here, onRemove, extra, loading }: { row: Sessio
   )
 }
 
-/** My agent among my devices (it may read my encrypted conversations): its name, "Your agent", its trash. */
-export function AgentDeviceRow({ name, onRemove }: { name: string; onRemove: () => void }) {
+/** My agent among my devices (it may read my encrypted conversations; n-enc-ui67, the lead): never
+ *  "Active …": "Your agent · access given 2 Oct", no chip; its trash. */
+export function AgentDeviceRow({ name, since, onRemove }: { name: string; /** when access was given (s) */ since?: number; onRemove: () => void }) {
+  const d = since ? new Date(since * 1000) : undefined
   return (
     <div className="home-row seal-dev dev-row">
       <span className="row-ico" aria-hidden="true"><BotIcon /></span>
-      <span className="t"><b>{name} <span className="seal-here seal-agent">Your agent</span></b></span>
+      <span className="t"><b>{name}</b><small title={d?.toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' })}>Your agent{d ? ` · access given ${dm(d)}` : ''}</small></span>
       <button type="button" className="icon-btn danger who-trash" aria-label={`Remove ${name}’s access`} onClick={onRemove}><TrashIcon /></button>
     </div>
   )

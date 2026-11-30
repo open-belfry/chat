@@ -29,7 +29,7 @@ function MyDevices({ rows, setRemoving }: { rows: SessionRow[] | null; setRemovi
       const r = byKey.get(k)
       return <DeviceRow key={k} row={r} loading={rows === null} here={k === here} onRemove={(name) => setRemoving({ kind: 'device', key: k, name, bunker: (r as { bunker_pubkey?: string } | undefined)?.bunker_pubkey })} />
     })}
-    {(mine?.readers ?? []).map((k) => <AgentDeviceRow key={k} name={displayName(k)} onRemove={() => setRemoving({ kind: 'agent', key: k, name: displayName(k) })} />)}
+    {(mine?.readers ?? []).map((k) => <AgentDeviceRow key={k} name={displayName(k)} since={mine?.since?.get(k)} onRemove={() => setRemoving({ kind: 'agent', key: k, name: displayName(k) })} />)}
     {!mine && <div className="home-row"><span className="t"><small>This device isn’t set up for encrypted messages yet.</small></span></div>}
   </>
 }

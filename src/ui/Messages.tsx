@@ -14,7 +14,7 @@ import { Markdown } from './markdown'
 import { RefText } from './Topics'
 import { RefPreview } from './Refs'
 import { endRef } from '../core/refs'
-import { cancelHeld, heldFailure, heldFor, heldSince, heldWhy, isHeld, retryHeldNow, address, attachmentsOf, dmReactions, reactDm, baseSubject, checkReports, convFor, LookupFailed, convName, isMail, isNewMail, mailAddress, markRead, peers, queueState, report, retryDm, sendDm, thread, threadName, threads, isNotes, notesConv, type Conv, type Dm } from '../core/dm'
+import { cancelHeld, heldFailure, heldFor, heldSince, heldWhy, isHeld, retryHeldNow, address, dmSendFacts, discardDm, retryMail, MAIL_CONFIRM_MS, attachmentsOf, dmReactions, reactDm, baseSubject, checkReports, convFor, LookupFailed, convName, isMail, isNewMail, mailAddress, markRead, peers, queueState, report, retryDm, sendDm, thread, threadName, threads, isNotes, notesConv, type Conv, type Dm } from '../core/dm'
 import { previewOf, sendDmFiles } from '../core/dm'
 import { MAX_FILE, MAX_FILE_GUEST, bubbles, tooLarge } from '../core/dmfiles'
 import { isGuest } from '../core/invite'
@@ -31,7 +31,7 @@ import { LOCKED_LINE, outOfHead, waitingForSibling, notSealed, anyLockedHere, de
 import { AddedBanner, DeviceLineRow, LockButton, LockedBanner, LockedBlock, LockedHereText, NotSealedMark, ShareHistorySheet, SharedByLine, SealIcon } from './Sealed'
 import { Avatar, Btn, up, fmtDay, fmtTime, go, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
 import { placesOn } from './Places'
-import { SendingLine } from './Sending'
+import { SendState, WhyFacts, whenList } from './Sending'
 import { TypingDots, TypingLine } from './Typing'
 import { cleared, messageSent, onTyping, typed, typingIn, type Place } from '../core/typing'
 
@@ -306,9 +306,7 @@ function FilesItem({ files, caption }: { files: Dm[]; caption?: Dm }) {
           <time>{fmtTime(d.at)}</time>
           {d.clear && <span className="dm-state">Not encrypted</span>}
           {d.mine && d.notTo?.length ? <span className="dm-state">{d.notTo.map((p) => displayName(p)).join(', ')} won’t get this</span> : null}
-          {d.mine && (state.failed
-            ? <span className="dm-state failed">Not sent: {state.failed} · <button className="link" onClick={() => { for (const x of all) if (x.failed) void retryDm(x) }}>Retry</button></span>
-            : <DmState d={state} />)}
+          {d.mine && <DmState d={state} group={all} />}
         </div>
       </div>
       <DmReactions d={d} picking={picking} setPicking={setPicking} />
@@ -386,18 +384,49 @@ function HeldState({ d }: { d: Dm }) {
   )
 }
 
-/** Where my message stands: saved here and waiting for the connection, out, delivered, refused. */
-function DmState({ d, r }: { d: Dm; r?: ReturnType<typeof report> }) {
+/** Where my message stands (UI-66): sending (· try N), waiting for the connection, Not sent · Try
+ *  again · Discard · Why?; an e-mail then waits for the belfry's answer (2 minutes), Delivered, or
+ *  Not delivered. GROUP: the files and caption sent together (one line, one Try again for all). */
+function DmState({ d, r, group }: { d: Dm; r?: ReturnType<typeof report>; group?: Dm[] }) {
   const q = queueState(d)
-  if (d.failed) return <span className="dm-state failed">Not sent: {d.failed} · <button className="link" onClick={() => void retryDm(d)}>Retry</button></span>
   // out of my head: what was typed or queued before stays here, never sent, with the locked line's words
   if ((d.pending || q.waiting) && outOfHead(d.conv)) return <span className="dm-state queued">{LOCKED_LINE}</span>
-  if (d.pending || q.waiting)
-    return isHeld(d.rid) ? <HeldState d={d} />
-      : <span title={q.error}><SendingLine className="dm-state queued" since={q.since} step={q.step} onRetry={() => void retryDm(d)} /></span>
+  if ((d.pending || q.waiting) && isHeld(d.rid)) return <HeldState d={d} />
+  if (d.failed || d.pending || q.waiting) {
+    const all = group ?? [d]
+    return <SendState f={dmSendFacts(d, !navigator.onLine)} onRetry={() => { for (const x of all) void retryDm(x) }} onDiscard={() => { for (const x of all) void discardDm(x.rid) }} />
+  }
   if (d.kind !== 1301) return null
-  const label = r?.status === 'delivered' ? 'Delivered' : r?.status === 'failed' ? `Not delivered: ${r.details}` : r?.status === 'delayed' ? 'Delayed, retrying' : r?.details || 'Sent'
-  return <span className={'dm-state ' + (r?.status ?? 'queued')}>{label}</span>
+  return <MailState d={d} r={r} />
+}
+
+/** An e-mail of mine once it reached the belfry (UI-66 / UI-69; boards messages/send-email-waiting,
+ *  -failed, -why): waiting for its answer, then Delivered / Not delivered; no answer within 2 minutes:
+ *  "The belfry did not confirm" · Try again (the same events again) · Discard (it may be out already). */
+function MailState({ d, r }: { d: Dm; r?: ReturnType<typeof report> }) {
+  useNow(15_000)
+  const [why, setWhy] = useState(false)
+  const who = convName(d.conv) || mailAddress(d.conv)
+  const warn = `It may already have gone out to ${who}. Discard only removes it here.`
+  const discard = () => { if (confirm(warn)) void discardDm(d.rid) }
+  const facts = (state: string, rows: [string, string][]) => [`Belfry chat · ${location.host}`, `an e-mail: ${state}`, ...rows.map(([k, v]) => `${k}: ${v}`), `Copied ${new Date().toISOString()}`].join('\n')
+  if (r?.status === 'delivered') return <span className="dm-state delivered">Delivered</span>
+  if (r?.status === 'delayed') return <span className="dm-state delayed">Delayed, retrying</span>
+  if (r?.status === 'failed') {
+    const rows: [string, string][] = [['What failed', 'The belfry could not send the e-mail'], ['Its words', r.details || '—'], ['When', whenList(r.sentAt ? [r.sentAt] : [d.at * 1000])]]
+    return <>
+      <span className="dm-state failed send-failed"><b className="send-bang" aria-hidden="true">!</b>Not delivered · <button type="button" className="link" onClick={() => setWhy(true)}>Why?</button></span>
+      {why && <WhyFacts title="Not delivered" sentence="The belfry could not send the e-mail." rows={rows} details={facts('not delivered', rows)} onClose={() => setWhy(false)} onDiscard={() => { setWhy(false); void discardDm(d.rid) }} />}
+    </>
+  }
+  const late = !!r?.sentAt && Date.now() - r.sentAt > MAIL_CONFIRM_MS
+  if (!late) return <span className="dm-state queued">{r?.details || 'Sent to the belfry, waiting for its answer'}</span>
+  const rows: [string, string][] = [['What failed', 'The belfry did not answer in time'], ['Its words', 'no answer within 2 minutes'], ['When', whenList([r!.sentAt!])], ['Tries', String(r!.sends ?? 1)]]
+  return <>
+    <span className="dm-state failed send-failed"><b className="send-bang" aria-hidden="true">!</b><button type="button" className="link plain" onClick={() => setWhy(true)}>The belfry did not confirm</button> · <button type="button" className="link" onClick={() => void retryMail(d)}>Try again</button> · <button type="button" className="link" onClick={discard}>Discard</button></span>
+    {why && <WhyFacts title="The belfry did not confirm" sentence="Your reply reached the belfry, but it didn’t say that it sent the e-mail." rows={rows} details={facts('the belfry did not confirm', rows)} discardWarn={warn}
+      onClose={() => setWhy(false)} onRetry={() => { setWhy(false); void retryMail(d) }} onDiscard={() => { setWhy(false); void discardDm(d.rid) }} />}
+  </>
 }
 
 /** An e-mail's files (canvas v179 messages/email-pictures): its pictures in the message, after the

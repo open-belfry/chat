@@ -195,6 +195,13 @@ export async function flush() {
   retrySoon()
 }
 
+/** UI-66: each try of a message has 30 seconds (the lead, 30 Nov: the boards' 15 s was a placeholder; an
+ *  upload has its own, longer limits); past that without going out an item reads "Not sent" (Sending.tsx). */
+export const TRY_MS = 30_000
+/** UI-66: once an item reads "Not sent" the outbox keeps trying quietly, never faster than once a minute. */
+const LATE_EVERY_MS = 60_000
+const lateItem = (o: OutboxItem) => Date.now() - (o.triedAt ?? o.queuedAt ?? o.created_at * 1000) > TRY_MS
+
 /** One queue, in order: true when something in it waits for a later try. */
 async function runQueue(k: string, items: OutboxItem[]) {
   let waits = false
@@ -208,7 +215,11 @@ async function runQueue(k: string, items: OutboxItem[]) {
       break
     }
   }
-  if (waits) { const n = steps.get(k) ?? 0; steps.set(k, n + 1); notBefore.set(k, Date.now() + backoffMs(n)) }
+  if (waits) {
+    const n = steps.get(k) ?? 0; steps.set(k, n + 1)
+    const late = items.some((o) => outboxItems().some((x) => x.localId === o.localId && x.status === 'queued' && lateItem(x)))
+    notBefore.set(k, Date.now() + (late ? Math.max(LATE_EVERY_MS, backoffMs(n)) : backoffMs(n)))
+  }
   else { steps.delete(k); notBefore.delete(k) }
   return waits
 }
@@ -227,7 +238,10 @@ async function sendOne(item: OutboxItem): Promise<'sent' | 'failed' | 'retry'> {
   const what = `${item.dm ? 'direct message' : 'kind ' + item.kind}${item.http ? ' (call to the belfry)' : ''} → ${item.target}`
   const trace = (result: string) => addTrace({ at: t0, what, steps: marks, ms: Date.now() - t0, result, tries: item.tries + 1 })
   try {
-    const ev = await send(item, step)
+    // UI-66: a try that gets no answer in TRY_MS counts as failed (tried again later); an upload
+    // still running has its own limits, and a call to the belfry is never cut (it may still act)
+    const uploading = !!item.upload && !item.upload.done
+    const ev = item.http || uploading ? await send(item, step) : await within(send(item, step), TRY_MS, `no answer within ${TRY_MS / 1000} seconds`)
     sending.delete(item.localId)
     trace('sent')
     if (!item.signed && !item.http) addEvents([ev])
@@ -254,7 +268,9 @@ async function sendOne(item: OutboxItem): Promise<'sent' | 'failed' | 'retry'> {
       sentListeners.forEach((f) => f(item, item.signed ?? ({} as NostrEvent)))
       return 'sent'
     }
-    const next = { ...item, tries: item.tries + 1, status: permanent ? 'failed' as const : 'queued' as const, error: msg }
+    const log = [...(outboxItems().find((o) => o.localId === item.localId)?.log ?? item.log ?? []), { at: t0, ms: Date.now() - t0, steps: marks.slice(0, 12), result: msg.slice(0, 300) }].slice(-6)
+    const cur = outboxItems().find((o) => o.localId === item.localId)
+    const next = { ...item, ...(cur?.triedAt ? { triedAt: cur.triedAt } : {}), tries: item.tries + 1, status: permanent ? 'failed' as const : 'queued' as const, error: msg, log }
     await putOutbox(next)
     if (permanent) {
       failListeners.forEach((f) => f(next))
@@ -313,7 +329,7 @@ export async function enqueueSigned(target: Target, ev: NostrEvent, dm?: string,
 
 export async function retry(localId: string) {
   const item = outboxItems().find((o) => o.localId === localId)
-  if (item) await putOutbox({ ...item, status: 'queued', error: undefined })
+  if (item) await putOutbox({ ...item, status: 'queued', error: undefined, triedAt: Date.now() }) // UI-66: a new try window
   retryNow()
 }
 

@@ -14,7 +14,7 @@ import { useGroupState } from '../core/groupstate'
 import { ArchivedBar } from './GroupPage'
 import { addTask, addressFor, admit, mayPickAddress, slug, createChannel, createPod, DEFAULT_PROMPT, deleteMessage, editMessage, joinGroup, pinMessage, taskAction, postGuestMessage, postMessage, postThreadReply, react, topEmojis } from '../core/actions'
 import { ANNOUNCE, NADDR, webPage, isPublicChannel, calendar, eventLink, eventLinksIn, eventCoordsOf, eventByCoord, eventByLinkLocal, channelIcon, channelRef, plainRefs, group, allGroups, archivedGroups, deletedGroup, guestJoins, type GuestJoin, isAnnouncement, displayName, eventCoordOf, groups, hashtags, messages, belfryJoins, plainLabel, type BelfryJoin, podOf, proposalOf, profiles, reactions, threadReplies, threadsOf, isInbox, mailLocal, pinned, tasklist, isWorking, workingSince, type Task, type TaskStep, type ChannelVisibility, type Group, type Message, type Reaction, type ThreadInfo, eventOfGroup, nameOf as groupName, fallbackName, deletedMessage , hiddenFromMe, authorOf, newTopicOf, noExtrasHere, privateNow } from '../core/model'
-import { all, outboxItems, status, useVersion, type Ev } from '../core/store'
+import { all, outboxItems, status, useVersion, type Ev, dropOutbox } from '../core/store'
 import { isLocalOnly, joinWithAccount, me, retry, sendStep, signedFetch } from '../core/sync'
 import { isBelfryAdmin } from '../core/people'
 import { Avatar, back, fmtDay, fmtTime, go, MediaGrid, Sheet, SyncDot, Btn, Form, up, useFormDraft, useNow, WorkRing, PersonName, SheetOrPopover, takeAnchor } from './common'
@@ -39,7 +39,6 @@ import { channelNewest, channelUnread, threadNewest, threadUnread, useVisible } 
 import { BELFRY, NAME, THEME } from '../config'
 
 /** The groups relay is connected: a send that is retried says so, not "waiting for connection". */
-const relaysUp = () => status.relays[BELFRY.groupsRelay] === 'up'
 import { ArchiveIcon, AtIcon, MicIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, DocIcon, HexIcon, ImageIcon, MegaphoneIcon, CopyIcon, GearIcon, GlobeIcon, LinkIcon, MailIcon, MenuIcon, MoreIcon, PencilIcon, PeopleIcon, PushPinIcon, PodShape, TodoIcon, InboxIcon, ReplyIcon, SearchIcon, SmilePlusIcon, ThreadIcon, TrashIcon, PlusIcon } from './icons'
 import { closeDrawer, toggleDrawer } from './drawer'
 import { ChannelHeader } from './ChannelHeader'
@@ -88,7 +87,7 @@ function eventTags(text: string): string[][] {
 
 /** The community's name from the belfry (/.well-known/belfry.json), else the domain. */
 import { useCommunityName } from './community'
-import { SendingLine } from './Sending'
+import { SendState, factsOf } from './Sending'
 export { useCommunityName }
 
 /** Who is signed in, at the bottom of the Town drawer (and bottom left on a laptop): opens
@@ -1269,12 +1268,8 @@ function Row({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topic, onTo
           {thread && thread.count > 0 && thread.last > 0 && (onOpenThread || onThread) && (
             <ThreadLine groupId={groupId} rootId={m.ev.id} thread={thread} open={threadOpen} onClick={onThread ?? onOpenThread!} />
           )}
-          {p && p.status === 'failed' && (
-            <div className="state failed">Not sent: {p.error} · <button className="link" onClick={() => retry(p.localId)}>Retry</button></div>
-          )}
-          {p && p.status === 'queued' && <div className="state">{p.tries && !relaysUp()
-            ? <SendingLine className="" since={p.queuedAt ?? p.created_at * 1000} step="waiting for the connection" onRetry={() => void retry(p.localId)} />
-            : <SendingLine className="" since={p.queuedAt ?? p.created_at * 1000} step={sendStep(p.localId) ?? (p.error ? 'waiting to try again' : undefined)} onRetry={() => void retry(p.localId)} />}</div>}
+          {p && <div className="state"><SendState className="" f={factsOf([p], m.ev.kind === 1111 ? 'a thread reply' : 'a channel message', sendStep(p.localId) ?? (p.error ? 'waiting to try again' : undefined), !navigator.onLine, p.created_at * 1000)}
+            onRetry={() => void retry(p.localId)} onDiscard={() => void dropOutbox(p.localId)} /></div>}
         </div>
         {!p && !frozen && (
           <div className="msg-tools" role="toolbar" aria-label="Message actions">

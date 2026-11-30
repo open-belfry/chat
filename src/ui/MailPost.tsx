@@ -3,14 +3,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { finalizeEvent, generateSecretKey, type NostrEvent } from 'nostr-tools'
 import { addEvents, all } from '../core/store'
 import { isLocalOnly, me } from '../core/sync'
-import { baseSubject, channelSignature, DEMO_GROUPS, fetchLarge, report, sendAsChannel } from '../core/dm'
+import { baseSubject, channelSignature, DEMO_GROUPS, fetchLarge, MAIL_CONFIRM_MS, report, sendAsChannel } from '../core/dm'
 import { hexToBytes } from '@noble/hashes/utils'
 import { assignCard, createChannel, setCardStatus, setInbox } from '../core/actions'
 import { displayName, followsIt, plainRefs, type CardState, type Group, nameOf } from '../core/model'
 import { BELFRY } from '../config'
 import { parseMail, type Mail } from '../core/mime'
 import { mailIn, mailOut, type MailItem, type MailThread } from '../core/mailthreads'
-import { fmtTime, MediaGrid, Sheet, Btn } from './common'
+import { fmtTime, MediaGrid, Sheet, Btn, useNow } from './common'
 
 // A channel message a member sent by e-mail (posted by the belfry's mail bridge as them):
 // it shows as their message, with a "via e-mail" tag; the whole e-mail stays one tap away.
@@ -205,6 +205,9 @@ export function useMailReply({ t, g, groupId, local, canMail }: { t: MailThread;
   const subject = `Re: ${baseSubject(to?.subject) || t.subject || '(no subject)'}`
   const address = `${local}@${BELFRY.domain}`
   const r = report(sentId)
+  useNow(15_000)
+  // UI-66: no answer from the belfry within 2 minutes
+  const notConfirmed = r?.status === 'queued' && !!r.sentAt && Date.now() - r.sentAt > MAIL_CONFIRM_MS
   const mail = mode === 'mail' && canMail && !!to
   // leaving the thread during the countdown sends at once: nobody should believe it went when it didn't
   useEffect(() => () => { if (timer.current) { clearInterval(timer.current); pending.current?.go() } }, [])
@@ -251,8 +254,8 @@ export function useMailReply({ t, g, groupId, local, canMail }: { t: MailThread;
     ? <div className="toast" role="status"><span>Sending to {first(to!)} in {countdown} s</span><button onClick={() => pending.current?.undo()}>Undo</button></div>
     : sentId ? (
       <div className="toast" role="status">
-        <span>{r?.status === 'delivered' ? `E-mail sent to ${first(to!)}` : r?.status === 'failed' ? `Not delivered: ${r.details}` : r?.status === 'delayed' ? 'Delayed, the provider retries' : 'Sending…'}</span>
-        {r?.status !== 'queued' && <button onClick={() => setSentId('')}>OK</button>}
+        <span>{r?.status === 'delivered' ? `E-mail sent to ${first(to!)}` : r?.status === 'failed' ? `Not delivered: ${r.details}` : r?.status === 'delayed' ? 'Delayed, the provider retries' : notConfirmed ? `The belfry did not confirm. It may already have gone out to ${first(to!)}.` : 'Sent to the belfry, waiting for its answer'}</span>
+        {(r?.status !== 'queued' || notConfirmed) && <button onClick={() => setSentId('')}>OK</button>}
       </div>
     ) : null
   return { mail, line, toast, send, sending: countdown > 0, placeholder: mail ? `Write your e-mail to ${firstName}` : 'Write a comment for the team', signature: channelSignature(nameOf(groupId)) }
