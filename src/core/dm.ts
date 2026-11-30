@@ -18,6 +18,7 @@ import { Held as EncHeld, onV1Secrets, setGuestTest, setV1Provider, repairKey, e
 import { encSeen, encryptedFormat, formatReady, freshFormat } from './access'
 import { KEY as ENC_KEY, MSG as ENC_MSG } from './enc/core'
 import { factsOf, type SendFacts } from './sendfacts'
+import type { OutboxItem, TryLog } from './db'
 
 // Direct messages: NIP-17 (kind 14 in NIP-59 gift wraps), old NIP-04 (kind 4, read only) and
 // e-mail as Nostr Mail (kind 1301 in gift wraps, nogringo/nostr-mail). The belfry is the e-mail
@@ -407,9 +408,31 @@ export function startDms() {
   // §9: a queued sealed wrap is sealed again to a new head from the rumor kept here until it is out
   setRumorSource((rid) => outRumors.get(rid))
   onOutbox((item, ev) => { if (item.dm) setTimeout(() => outSent(item.dm!), 0); if (item.dm) encSent(item.dm, ev.id) },
-    // format 3: a copy or envelope refused for good (its date too old for the relay, §18.1): the
-    // message is held again and rebuilt with fresh dates (P2-4)
-    (item) => { if (item.kind === ENC_KEY && item.signed && !(item.dm && encOut.has(item.dm))) void dropOutbox(item.localId).then(() => repairEnvelopes(item.signed!.id)); else if (item.dm && (item.kind === ENC_MSG || item.kind === ENC_KEY)) void rebuildEnc(item.dm) })
+    // format 3 (the lead's rule for the three apps, 30 Nov): the same event is published first; refused
+    // for its DATE (the relay takes 8571–8573 only within 300 s of its clock, §18.1), it is re-made with
+    // a fresh date (a new id) and sent, the relay's words kept for Why?. Any other final refusal: Not sent.
+    (item) => {
+      if (item.kind === ENC_KEY && !dateRefused(item.error)) {
+        // N1 (the third read): an envelope refused for good for another reason is rebuilt for the same key,
+        // the message with it, ONCE per message (a refusal that lasts would loop)
+        const k = item.dm ?? item.signed?.id ?? item.localId
+        if (envRepaired.has(k)) return
+        envRepaired.add(k)
+        if (item.signed && !(item.dm && encOut.has(item.dm))) { void dropOutbox(item.localId).then(() => repairEnvelopes(item.signed!.id)); return }
+        if (item.dm) void rebuildEnc(item.dm)
+        return
+      }
+      if (!dateRefused(item.error)) return
+      if (item.kind === ENC_KEY && item.signed && !(item.dm && encOut.has(item.dm))) { void dropOutbox(item.localId).then(() => repairEnvelopes(item.signed!.id)); return }
+      if (!item.dm || (item.kind !== ENC_MSG && item.kind !== ENC_KEY)) return
+      if (!carry(item)) return // this round is handled already
+      // a device whose clock is off makes events the relay refuses again and again: after three, Not sent (Why? says it)
+      const n = (remakes.get(item.dm) ?? 0) + 1
+      remakes.set(item.dm, n)
+      if (n > 3) return
+      if (encOut.has(item.dm)) void rebuildEnc(item.dm)
+      else void remakeMail(item.dm) // an e-mail's events sent again by Try again, its record gone
+    })
   // letterbox keys arrived: wraps naming them that were marked seen are read again
   onKeysArrived((lbs) => {
     const set = new Set(lbs)
@@ -801,6 +824,7 @@ export function queueState(d: Dm): { waiting: boolean; error?: string; since: nu
 
 /** Put a refused message back in the outbox. */
 export async function retryDm(d: Dm) {
+  remakes.delete(d.rid) // Try again: a new chance to re-make it with a fresh date
   // format 3: never the stale events again: rebuilt with fresh dates (P2-4)
   // (only when one of its items was refused: while they are merely queued, Retry pushes them as before)
   if (outboxItems().some((x) => x.dm === d.rid && x.status === 'failed') && await rebuildEnc(d.rid)) { const it = items.get(d.rid); if (it) { it.failed = undefined; it.pending = true }; save(); return }
@@ -829,7 +853,9 @@ export function dmSendFacts(d: Dm, offline: boolean): SendFacts {
   const mine = outboxItems().filter((o) => o.dm === d.rid)
   const what = d.kind === 1301 ? 'an e-mail' : d.kind === 15 ? 'a file in a direct message' : 'a direct message'
   if (!mine.length) return { since: d.at * 1000, retried: false, tries: 1, error: d.failed, final: !!d.failed, offline: false, log: [], what }
-  return factsOf(mine, what, queueState(d).step, offline, d.at * 1000)
+  const f = factsOf(mine, what, queueState(d).step, offline, d.at * 1000)
+  const c = carried.get(d.rid)
+  return c ? { ...f, tries: f.tries + c.tries, log: [...c.log, ...f.log].slice(-6), error: f.error ?? c.log.at(-1)?.result } : f
 }
 /** Discard (UI-66): my message D goes from here: its queued copies, its record, its row. A key's
  *  envelopes still queued stay (other messages may need them). Nothing is unsent from the relay. */
@@ -856,6 +882,40 @@ export async function retryMail(d: Dm) {
   void flush()
 }
 
+/** The relay refused an 8571–8573 for its date (rnostr private_kinds: "invalid: created_at must be within
+ *  300 seconds of the relay's clock"), not as a duplicate or for anything else. */
+export const dateRefused = (msg?: string) => !!msg && /^invalid:.*created_at/i.test(msg)
+/** The tries of a message before it was re-made with a fresh date: Why? still shows the relay's words. */
+const carried = new Map<string, { tries: number; log: TryLog[] }>()
+const carriedRounds = new Set<string>()
+const envRepaired = new Set<string>() // N1: envelopes rebuilt once after a non-date refusal
+/** re-made for a date refusal since the last Try again (a wrong clock: three, then Not sent) */
+const remakes = new Map<string, number>()
+function carry(item: OutboxItem): boolean {
+  // one round = the events made together (one date): counted once, whichever of them failed first
+  const round = `${item.dm}:${item.signed?.created_at ?? item.created_at}`
+  if (carriedRounds.has(round)) return false
+  carriedRounds.add(round)
+  const was = carried.get(item.dm!) ?? { tries: 0, log: [] }
+  carried.set(item.dm!, { tries: was.tries + 1, log: [...was.log, ...(item.log ?? [])].slice(-6) })
+  return true
+}
+/** An e-mail whose events (Try again: the same ones) the relay refused for their date: its rumor (the same
+ *  id: the belfry knows it by its email-id) encrypted again with fresh dates and sent. */
+async function remakeMail(rid: string) {
+  const d = items.get(rid)
+  if (!d || d.kind !== 1301 || !d.mine) return
+  const pk = await mailBelfry()
+  if (!pk) return
+  for (const x of outboxItems().filter((q) => q.dm === rid)) { if (x.kind === ENC_KEY && x.status !== 'failed') continue; await dropOutbox(x.localId) }
+  mailEvents.delete(rid); void kvDel(KV_MAILEV + rid).catch(() => {})
+  const r = mailRumor3(rumorOf(1301, d.mailTags ?? [], d.raw ?? '', d.at) as unknown as Rumor, pk)
+  d.failed = undefined; d.pending = true; save()
+  try { await sendEnc(r, [pk], true, d.conv) }
+  catch (e) { if (e instanceof EncHeld) hold({ rumor: r, to: [pk], self: true, conv: d.conv, enc: heldText(e, displayName) }); else { const it = items.get(r.id); if (it) { it.failed = e instanceof Error ? e.message : String(e); it.pending = false }; save() } }
+  void flush()
+}
+
 let watching = false
 function watchOutbox() {
   if (watching) return
@@ -871,6 +931,7 @@ function watchOutbox() {
       if (left.length) return
       d.pending = false
       d.failed = undefined
+      carried.delete(d.rid); remakes.delete(d.rid)
       if (d.emailId && d.kind === 1301) {
         const was = reports.get(d.emailId)
         // (told once per copy: the first time sets sentAt; Try again sets it anew, retryMail)
