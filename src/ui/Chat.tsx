@@ -1028,6 +1028,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
       {privateGuest && <div className="join-bar" role="note"><span>Guests can’t take part in private groups yet.</span></div>}
       {!readOnly && <RecordingBar groupId={id} />}
       {!readOnly && !noAccess && !only && (topic !== ANNOUNCE || admin) && <Composer groupId={id} onRecord={canRecord() ? () => setRecording(true) : undefined} draft={'c:' + id} placeholder={topic && topic !== ANNOUNCE ? `Message #${topic}` : placeholder} canAnnounce={admin} announcing={topic === ANNOUNCE}
+        onEditLast={() => { const m = lastEditable(list); if (m) setEditing(m); return !!m }}
         onSend={(text, files, announce, pv) => { stick.current = true; return postMessage(id, text, files, topic === ANNOUNCE ? undefined : topic, announce, [...eventTags(text), ...pv]) }} prefill={prefill} mention={mention}
         onEvent={events && !noExtrasHere(id) ? () => setNewEvent(true) : undefined} onMeeting={events && !guestInfo() && !noExtrasHere(id) ? () => setNewMeeting(true) : undefined} onPod={events ? () => setNewPod(true) : undefined} onProposal={events && !noExtrasHere(id) ? () => setNewProp(true) : undefined} onTodo={events ? () => setNewTodo(true) : undefined} />}
       {recording && <RecorderSheet groupId={id} onClose={() => setRecording(false)} />}
@@ -1131,7 +1132,7 @@ export function ThreadView({ groupId, rootId: asked, pane = false, replying = fa
       {root && reading() && !frozen && <GuestBar groupId={groupId} />}
       {root && !reading() && !frozen && (mailT
         ? <MailThreadComposer t={mailT} groupId={groupId} root={root} autoFocus={replying} />
-        : <Composer groupId={groupId} draft={'t:' + rootId} autoFocus={replying} placeholder={replies.length ? 'Reply in the thread' : 'Reply (starts a thread)'} onSend={(text, files, _a, pv) => postThreadReply(groupId, root.ev, text, files, pv)} />)}
+        : <Composer groupId={groupId} draft={'t:' + rootId} autoFocus={replying} placeholder={replies.length ? 'Reply in the thread' : 'Reply (starts a thread)'} onEditLast={() => { const m = lastEditable([root, ...replies]); if (m) setEditing(m); return !!m }} onSend={(text, files, _a, pv) => postThreadReply(groupId, root.ev, text, files, pv)} />)}
       {acting && <MessageActions emojiOnly={picking} m={acting} groupId={groupId} mine={rx.get(acting.ev.id) ?? []} onClose={() => setActing(null)} onEdit={() => setEditing(acting)} />}
       {editing && <EditSheet m={editing} groupId={groupId} onClose={() => setEditing(null)} />}
     </div>
@@ -1319,9 +1320,19 @@ function Row({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topic, onTo
 }
 
 
+/** A message of mine I may edit (the same rule as the message menu's Edit). */
+function canEditMsg(m: Message): boolean {
+  return m.ev.pubkey === me() && !m.ev.pending && !!m.text && !(m.text.startsWith('📅') && eventCoordOf(m.ev)) && !podOf(m.ev) && !proposalOf(m.ev) && !mailOf(m.ev) && !cardOf(m.ev, knownGroupsKey()) && !sentOf(m.ev, knownGroupsKey())
+}
+/** ↑ in an empty composer: my latest message there that I may edit. */
+function lastEditable(list: Message[]): Message | undefined {
+  for (let i = list.length - 1; i >= 0; i--) if (canEditMsg(list[i])) return list[i]
+  return undefined
+}
+
 function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, onEdit, onPropose, onProposeSite, emojiOnly = false }: { m: Message; groupId: string; mine: Reaction[]; onClose: () => void; thread?: ThreadInfo; onThread?: () => void; onReply?: () => void; onEdit?: () => void; /** #requests: a member turns it into a proposal */ onPropose?: () => void; /** a version of the website: propose it (#issues 2026-11-13) */ onProposeSite?: () => void; emojiOnly?: boolean }) {
   // your own plain message or reply can be edited (not a card, an event, a pod, a proposal or an e-mail)
-  const canEdit = !!onEdit && m.ev.pubkey === me() && !m.ev.pending && !!m.text && !(m.text.startsWith('📅') && eventCoordOf(m.ev)) && !podOf(m.ev) && !proposalOf(m.ev) && !mailOf(m.ev) && !cardOf(m.ev, knownGroupsKey()) && !sentOf(m.ev, knownGroupsKey())
+  const canEdit = !!onEdit && canEditMsg(m)
   // long press / right-click / "More": one line of emojis, then what you can do (Discord's menu).
   // The add-reaction button opens the emojis alone.
   const [more, setMore] = useState(emojiOnly)
@@ -1403,7 +1414,7 @@ function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, 
 
 // ---- composer --------------------------------------------------------------------
 
-export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onProposal, onTodo, groupId, placeholder = 'Message', canAnnounce = false, announcing = false, autoFocus = false, compact = false, prefill, mention, draft, above, below, imagesOnly = false, className, plain = false, linkPreview = true }: { /** the preview of an outside link above the field, ✕ = sent without it (channels/og-composer); off where the message can't carry the tag */ linkPreview?: boolean; /** a line above the text field (who receives it: an e-mail thread) */ above?: ReactNode; /** a line under it ("Sending as a guest · Log in") */ below?: ReactNode; /** photos only from the + (a guest in a topic from a card) */ imagesOnly?: boolean; /** an extra class (mail-mode: going out by e-mail) */ className?: string; /** plain text only: no files, no @people or #channels (an e-mail) */ plain?: boolean; /** where its unsent text is kept on this device (a channel, a thread): switching away and back brings it back */ draft?: string; prefill?: string; /** CH-86: Reply on an activity line: an @mention of this person put in, the field focused (N: each Reply anew) */ mention?: { pubkey: string; n: number }; onSend: (text: string, files: File[], announce: boolean, preview: string[][]) => Promise<unknown>; onEvent?: () => void; /** a members-only meeting (Meeting.tsx) */ onMeeting?: () => void; /** an audio recording (Recorder.tsx) */ onRecord?: () => void; onPod?: () => void; onProposal?: () => void; onTodo?: () => void; /** the channel written in: mentions of people who are not in it are pointed out */ groupId?: string; placeholder?: string; canAnnounce?: boolean; announcing?: boolean; autoFocus?: boolean; compact?: boolean }) {
+export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onProposal, onTodo, groupId, placeholder = 'Message', canAnnounce = false, announcing = false, autoFocus = false, compact = false, prefill, mention, draft, above, below, imagesOnly = false, className, plain = false, linkPreview = true, onEditLast }: { /** ↑ in the empty field: edit my latest message here; true when there was one */ onEditLast?: () => boolean; /** the preview of an outside link above the field, ✕ = sent without it (channels/og-composer); off where the message can't carry the tag */ linkPreview?: boolean; /** a line above the text field (who receives it: an e-mail thread) */ above?: ReactNode; /** a line under it ("Sending as a guest · Log in") */ below?: ReactNode; /** photos only from the + (a guest in a topic from a card) */ imagesOnly?: boolean; /** an extra class (mail-mode: going out by e-mail) */ className?: string; /** plain text only: no files, no @people or #channels (an e-mail) */ plain?: boolean; /** where its unsent text is kept on this device (a channel, a thread): switching away and back brings it back */ draft?: string; prefill?: string; /** CH-86: Reply on an activity line: an @mention of this person put in, the field focused (N: each Reply anew) */ mention?: { pubkey: string; n: number }; onSend: (text: string, files: File[], announce: boolean, preview: string[][]) => Promise<unknown>; onEvent?: () => void; /** a members-only meeting (Meeting.tsx) */ onMeeting?: () => void; /** an audio recording (Recorder.tsx) */ onRecord?: () => void; onPod?: () => void; onProposal?: () => void; onTodo?: () => void; /** the channel written in: mentions of people who are not in it are pointed out */ groupId?: string; placeholder?: string; canAnnounce?: boolean; announcing?: boolean; autoFocus?: boolean; compact?: boolean }) {
   const [text, setText] = useState('')
   // typing indicators (docs/typing.md): this conversation or this thread; not by e-mail
   const tplace = useMemo<Place | null>(() => (groupId && draft && !plain ? (draft.startsWith('t:') ? { h: groupId, root: draft.slice(2) } : { h: groupId }) : null), [groupId, draft, plain])
@@ -1482,6 +1493,9 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
       .sort((a, b) => b.g.lastActivity - a.g.lastActivity)
       .slice(0, 6)
   }, [chanQuery?.[2]]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the highlighted suggestion (↑/↓ move it, Enter or Tab picks it); back to the first when the list changes
+  const [sel, setSel] = useState(0)
+  useEffect(() => setSel(0), [people, chans])
   const pickChannel = ({ g, ref }: { g: Group; ref: string }) => {
     const start = caret - chanQuery![2].length - 1
     const label = '#' + g.name
@@ -1611,8 +1625,8 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
           onChange={(e) => { setFiles([...files, ...Array.from(e.target.files ?? []).filter((f) => !imagesOnly || f.type.startsWith('image/'))]); e.target.value = '' }} />
         {people.length > 0 && (
           <div className="mention-pop" role="listbox" aria-label="Mention someone">
-            {people.map((p) => (
-              <button key={p.pubkey} role="option" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)}>
+            {people.map((p, i) => (
+              <button key={p.pubkey} role="option" aria-selected={i === sel} onMouseEnter={() => setSel(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)}>
                 <Avatar pubkey={p.pubkey} size={24} /><span>{p.name}</span>
                 {here && !inChannel(here, p.pubkey) && <small className="not-here">not in this channel</small>}
               </button>
@@ -1621,8 +1635,8 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
         )}
         {chans.length > 0 && (
           <div className="mention-pop" role="listbox" aria-label="Link a channel">
-            {chans.map((c) => (
-              <button key={c.g.id} role="option" onMouseDown={(e) => e.preventDefault()} onClick={() => pickChannel(c)}>
+            {chans.map((c, i) => (
+              <button key={c.g.id} role="option" aria-selected={i === sel} onMouseEnter={() => setSel(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => pickChannel(c)}>
                 <span className="chan-glyph" aria-hidden="true">{channelIcon(c.g)}</span><span>{c.g.name}</span>
               </button>
             ))}
@@ -1644,8 +1658,12 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
           }}
           onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
           onKeyDown={(e) => {
-            if (people.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); pick(people[0]); return }
-            if (chans.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); pickChannel(chans[0]); return }
+            const shown = people.length || chans.length
+            if (shown && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setSel((i) => (Math.min(i, shown - 1) + (e.key === 'ArrowDown' ? 1 : shown - 1)) % shown); return }
+            if (people.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); pick(people[Math.min(sel, people.length - 1)]); return }
+            if (chans.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); pickChannel(chans[Math.min(sel, chans.length - 1)]); return }
+            // ↑ in the empty field: edit my latest message here (Enter saves it)
+            if (e.key === 'ArrowUp' && onEditLast && !text && !files.length && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) { if (onEditLast()) e.preventDefault(); return }
             // Enter sends on a keyboard; on phones the return key adds a line
             if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer: fine)').matches) { e.preventDefault(); void send() }
           }} />
@@ -1828,7 +1846,8 @@ function EditSheet({ m, groupId, onClose }: { m: Message; groupId: string; onClo
     <Sheet title="Edit message" onClose={onClose}>
       <Form onSubmit={async (e) => { e.preventDefault(); await save() }}>
         <textarea ref={ta} className="input edit-text" rows={4} value={text} onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} />
+          onKeyDown={(e) => { // Enter saves on a keyboard (Shift+Enter: a new line); on phones the return key adds a line
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || (!e.shiftKey && matchMedia('(pointer: fine)').matches))) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} />
         <div className="row-btns">
           <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
           <button className="btn" disabled={!text.trim() || text.trim() === shown}>Save</button>
