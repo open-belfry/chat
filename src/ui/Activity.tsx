@@ -10,7 +10,7 @@ import { useState } from 'react'
 import { react, topEmojis } from '../core/actions'
 import type { Activity } from '../core/activity'
 import { lineParts, runParts } from '../core/activitycore'
-import { calendar, displayName, eventLink, proposals, reactions, type Reaction } from '../core/model'
+import { calendar, displayName, eventLink, proposals, reactions, tasklist, type Reaction } from '../core/model'
 import { me } from '../core/sync'
 import { Avatar, fmtTime, go } from './common'
 import { EmojiSheet, ReactionChips, type Chip } from './Reactions'
@@ -47,13 +47,15 @@ const Ico = ({ a }: { a: Activity }) => <span className={'act-ico ' + a.verb} ar
 export function ActivityLine({ a, groupId, onReply, inRun = false, disabled = false }: { a: Activity; groupId: string; onReply: (pk: string) => void; inRun?: boolean; disabled?: boolean }) {
   const rx = reactions(groupId).get(a.id) ?? []
   const [picking, setPicking] = useState(false)
+  // an opened run's to-do rows say who it is for (channels/activity-expanded)
+  const forWho = inRun && 'todo' in a.item ? tasklist(groupId).tasks.find((t) => t.id === (a.item as { todo: string }).todo)?.assignee : undefined
   const toggle = (emoji: string) => { if (disabled) return; const r = rx.find((x) => x.emoji === emoji); void react(groupId, { id: a.id, pubkey: a.who, kind: a.kind }, emoji, r?.mine) }
   return (
     <div className={'act-line' + (inRun ? ' in-run' : '')} id={'m-' + a.id}>
       <div className="act-row">
         {!inRun && <Ico a={a} />}
         <button type="button" className="act-tx" onClick={() => openActivity(groupId, a)}>
-          {inRun ? <i>{a.title}</i> : <><b>{first(a.who)}</b> {activityWords(a)}</>}
+          {inRun ? <><i>{a.title}</i>{forWho && <span className="act-for"> for {forWho === me() ? 'you' : <><Avatar pubkey={forWho} size={16} /> {first(forWho)}</>}</span>}</> : <><b>{first(a.who)}</b> {activityWords(a)}</>}
         </button>
         <time>{fmtTime(a.at)}</time>
         {!disabled && <div className="act-tools" role="toolbar" aria-label="Actions on this line">

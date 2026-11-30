@@ -6,11 +6,13 @@ import { isLocalOnly, me } from '../core/sync'
 import { baseSubject, channelSignature, DEMO_GROUPS, fetchLarge, MAIL_CONFIRM_MS, report, sendAsChannel } from '../core/dm'
 import { hexToBytes } from '@noble/hashes/utils'
 import { assignCard, createChannel, setCardStatus, setInbox } from '../core/actions'
-import { displayName, followsIt, plainRefs, type CardState, type Group, nameOf } from '../core/model'
+import { displayName, followsIt, plainRefs, group, looksLikeAgent, type CardState, type Group, nameOf } from '../core/model'
+import { isGuest } from '../core/invite'
+import { knownGroupsKey } from '../core/dm'
 import { BELFRY } from '../config'
 import { parseMail, type Mail } from '../core/mime'
-import { mailIn, mailOut, type MailItem, type MailThread } from '../core/mailthreads'
-import { fmtTime, MediaGrid, Sheet, Btn, useNow } from './common'
+import { mailIn, mailOut, mailThreads, type MailItem, type MailThread } from '../core/mailthreads'
+import { Avatar, fmtTime, MediaGrid, Sheet, Btn, useNow } from './common'
 
 // A channel message a member sent by e-mail (posted by the belfry's mail bridge as them):
 // it shows as their message, with a "via e-mail" tag; the whole e-mail stays one tap away.
@@ -139,10 +141,12 @@ export const GuestMailTag = () => <span className="msg-tag tag-guest"><Envelope 
 /** In the channel's feed: one row per e-mail thread, where its latest activity is. It reads like
  *  a message from a guest (Xavier, 2026-11-18): their initials, name, "guest, by e-mail", time,
  *  then the subject and the latest words, and the thread's state under them. */
-export function MailRow({ t, open, unread, onOpen }: { t: MailThread; open: boolean; unread: number; onOpen: () => void }) {
+export function MailRow({ t, open, unread, onOpen, groupId, canAct = false }: { t: MailThread; open: boolean; unread: number; onOpen: () => void; /** CH-92: hovering the row shows Assign to me */ groupId?: string; canAct?: boolean }) {
   const latest = t.mails.at(-1)!
   const n = t.mails.length
+  const a = t.state.assignee
   return (
+    <div className="mail-row-wrap">
     <button className={'mail-row' + (open ? ' open' : '')} id={'m-' + t.id} onClick={onOpen} aria-label={`E-mail from ${who(t)}: ${t.subject || '(no subject)'}`}>
       <GuestAvatar name={t.name} address={t.address} />
       <span className="mr-main">
@@ -156,15 +160,17 @@ export function MailRow({ t, open, unread, onOpen }: { t: MailThread; open: bool
         <span className="mr-meta">
           <span className={'mc-pill ' + t.state.status}>{STATUS[t.state.status]}</span>
           {n} {n === 1 ? 'e-mail' : 'e-mails'}{t.replies ? ` · ${t.replies} ${t.replies === 1 ? 'reply' : 'replies'} in the team` : ''}
-          {t.state.assignee ? ` · ${t.state.assignee === me() ? 'you have it' : displayName(t.state.assignee) + ' has it'}` : ''}
           {unread > 0 && <span className="badge lime new-n">{unread} new</span>}
         </span>
+        <span className={'mr-who' + (a ? '' : ' nobody')}>{a ? <><Avatar pubkey={a} size={16} /> {a === me() ? 'You have it' : `${displayName(a)} has it`}</> : 'Nobody has it yet'}</span>
       </span>
     </button>
+    {canAct && groupId && a !== me() && <Btn className="btn small mr-assign" onClick={() => assignCard(groupId, t.id, me())}>Assign to me</Btn>}
+    </div>
   )
 }
 
-/** Under the thread's title: who wrote, its state, who has it. */
+/** Under the thread's title: who wrote, its state, who has it (CH-92: assigned like a to-do). */
 export function MailThreadHead({ t, groupId, canAct }: { t: MailThread; groupId: string; canAct: boolean }) {
   const s = t.state
   return (
@@ -173,13 +179,71 @@ export function MailThreadHead({ t, groupId, canAct }: { t: MailThread; groupId:
         {t.lastIn && !t.lastIn.verified && <span className="dm-warn">unverified sender</span>}</div>
       <div className="mh-acts">
         <span className={'mc-pill ' + s.status}>{STATUS[s.status]}</span>
-        {canAct ? <Btn className="mc-who" onClick={() => assignCard(groupId, t.id, s.assignee === me() ? '' : me())}
-          title={s.assignee === me() ? 'Tap to let it go' : 'Tap to take it'}>
-          {s.assignee ? (s.assignee === me() ? 'You have it' : `${displayName(s.assignee)} has it`) : 'Nobody yet · take it'}
-        </Btn> : <span className="mc-who static">{s.assignee ? `${displayName(s.assignee)} has it` : 'Nobody has it yet'}</span>}
+        <span className="mh-has">{s.assignee ? <><Avatar pubkey={s.assignee} size={18} /> {s.assignee === me() ? 'You' : firstOf(s.assignee)}</> : <span className="muted">Nobody yet</span>}</span>
         {canAct && <Btn className="btn ghost small mh-close" onClick={() => setCardStatus(groupId, t.id, s.status === 'closed' ? 'open' : 'closed')}>{s.status === 'closed' ? 'Reopen' : 'Close'}</Btn>}
       </div>
+      <WhoHasIt t={t} groupId={groupId} canAct={canAct} />
       <div className="mh-note">Team only: {who(t)} sees only what is sent by e-mail.</div>
+    </div>
+  )
+}
+
+const firstOf = (pk: string) => { const n = displayName(pk); return /’s agent$|'s agent$/.test(n) ? n : n.split(' ')[0] }
+
+/** "Who has it" on an e-mail thread (boards one-shape/mail-assign-thread, -thread-taken, -laptop): nobody:
+ *  Assign to me · Assign to…; someone: their face, since when, who assigned it; Take it over · Reassign…
+ *  (mine: Reassign…), Unassign. Anyone who can write in the channel may assign it, to anyone in it. */
+export function WhoHasIt({ t, groupId, canAct }: { t: MailThread; groupId: string; canAct: boolean }) {
+  const s = t.state
+  const [picking, setPicking] = useState(false)
+  const mine = s.assignee === me()
+  const assign = async (pk: string) => { await assignCard(groupId, t.id, pk); setPicking(false) }
+  return (
+    <div className="who-has-it">
+      <div className="whi-title">Who has it</div>
+      {s.assignee
+        ? <div className="whi-who"><Avatar pubkey={s.assignee} size={32} /><span className="t"><b>{mine ? 'You' : displayName(s.assignee)}</b>
+          <small>Has it since {s.since ? fmtWhen(s.since) : '…'}{s.by && s.by !== s.assignee ? ` · assigned by ${s.by === me() ? 'you' : firstOf(s.by)}` : ''}</small></span></div>
+        : <div className="whi-who"><span className="whi-nobody" aria-hidden="true" /><span className="t"><b>Nobody has it yet</b><small>Take it, or ask someone</small></span></div>}
+      {canAct && <div className="whi-btns">
+        {!mine && <Btn className={'btn small' + (s.assignee ? ' ghost' : '')} onClick={() => assign(me())}>{s.assignee ? 'Take it over' : 'Assign to me'}</Btn>}
+        <button type="button" className="btn ghost small" aria-expanded={picking} onClick={() => setPicking(!picking)}>{s.assignee ? 'Reassign…' : 'Assign to…'}</button>
+        {s.assignee && <Btn className="link whi-unassign" onClick={() => assignCard(groupId, t.id, '')}>Unassign</Btn>}
+      </div>}
+      {picking && <AssignList groupId={groupId} current={s.assignee} onPick={assign} onClose={() => setPicking(false)} />}
+    </div>
+  )
+}
+
+const fmtWhen = (at: number) => { const d = new Date(at * 1000); return d.toDateString() === new Date().toDateString() ? fmtTime(at) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + fmtTime(at) }
+
+/** The people an e-mail can be given to (CH-92, board one-shape/mail-assign-laptop): Me first, then the
+ *  channel's people and agents, searchable; how many open e-mails each has here. A pick locks the list. */
+export function AssignList({ groupId, current, onPick, onClose }: { groupId: string; current?: string; onPick: (pk: string) => Promise<void>; onClose: () => void }) {
+  const [q, setQ] = useState('')
+  const [busy, setBusy] = useState('')
+  const g = group(groupId)
+  const counts = new Map<string, number>()
+  for (const x of mailThreads(groupId, knownGroupsKey()).list) if (x.state.assignee && x.state.status !== 'closed') counts.set(x.state.assignee, (counts.get(x.state.assignee) ?? 0) + 1)
+  const people = [me(), ...[...(g?.members ?? [])].filter((k) => k !== me() && !isGuest(k)).sort((a, b) => displayName(a).localeCompare(displayName(b)))]
+  const shown = people.filter((k) => !q.trim() || displayName(k).toLowerCase().includes(q.trim().toLowerCase()) || (k === me() && 'me'.startsWith(q.trim().toLowerCase())))
+  return (
+    <div className="assign-pop" role="dialog" aria-label="Assign to">
+      <input className="input" autoFocus placeholder={`Search people in ${g ? '#' + g.name : 'this channel'}`} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }} />
+      <div className="assign-list" role="listbox">
+        {shown.slice(0, 60).map((k) => {
+          const n = counts.get(k) ?? 0
+          return (
+            <button key={k} type="button" className={'pick-row' + (current === k ? ' on' : '')} role="option" aria-selected={current === k} disabled={!!busy}
+              onClick={async () => { setBusy(k); try { await onPick(k) } finally { setBusy('') } }}>
+              <Avatar pubkey={k} size={28} />
+              <span className="t"><b>{k === me() ? 'Me' : displayName(k)}</b>{k === me() ? <small>{displayName(k)}</small> : looksLikeAgent(k) ? <small>Agent</small> : n ? <small>Has {n} {n === 1 ? 'e-mail' : 'e-mails'} here</small> : null}</span>
+              {busy === k && <small className="muted">Assigning…</small>}
+            </button>
+          )
+        })}
+        {!shown.length && <p className="hint" style={{ padding: 10 }}>Nobody here by that name.</p>}
+      </div>
     </div>
   )
 }

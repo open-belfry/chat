@@ -989,7 +989,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
               const newDay = !prevAt || new Date(prevAt * 1000).toDateString() !== d.toDateString()
               return <Fragment key={'mail:' + it.th.id}>
                 {newDay && <div className="day" role="separator"><span>{fmtDay(d)}</span></div>}
-                <MailRow t={it.th} open={activeThread === it.th.id} unread={[...it.th.ids].reduce((n, x) => n + threadUnread(x), 0)} onOpen={() => openThread(it.th.mails[0].m)} />
+                <MailRow t={it.th} open={activeThread === it.th.id} unread={[...it.th.ids].reduce((n, x) => n + threadUnread(x), 0)} onOpen={() => openThread(it.th.mails[0].m)} groupId={id} canAct={!frozen && !reading() && !guestInfo()} />
               </Fragment>
             }
             if (it.t === 'act') {
@@ -1071,11 +1071,12 @@ export function ThreadView({ groupId, rootId: asked, pane = false, replying = fa
   // to-dos made from this thread's messages: each step (made, claimed, working, done…) is a line in it
   const ids = new Set([rootId, ...replies.map((m) => m.ev.id)])
   const steps = stepGroups(tasklist(groupId).tasks.filter((t) => t.source && ids.has(t.source)))
-  type Flow = { at: number; m?: Message; i?: number; g?: StepGroup; mail?: MailThread['mails'][number] }
+  type Flow = { at: number; m?: Message; i?: number; g?: StepGroup; mail?: MailThread['mails'][number]; as?: MailThread['assigns'][number] }
   const flow: Flow[] = [
     ...replies.map((m, i): Flow => ({ at: m.ev.created_at, m, i })),
     ...steps.map((g): Flow => ({ at: g.at, g })),
     ...(mailT ? mailT.mails.slice(1).map((mail): Flow => ({ at: mail.m.ev.created_at, mail })) : []),
+    ...(mailT ? mailT.assigns.map((as): Flow => ({ at: as.at, as })) : []), // CH-92: "Lina assigned it to Ana"
   ].sort((a, b) => a.at - b.at || (a.m ? -1 : 0) - (b.m ? -1 : 0))
   const [acting, setActing] = useState<Message | null>(null)
   const [editing, setEditing] = useState<Message | null>(null)
@@ -1115,7 +1116,9 @@ export function ThreadView({ groupId, rootId: asked, pane = false, replying = fa
             : root ? <Row m={root} name={nameOf(root)} groupId={groupId} reactions={rx.get(root.ev.id) ?? []} onAct={(emoji) => { if (frozen) return; if (reading()) return askToJoin(); setPicking(!!emoji); setActing(root) }} announce={isAnnouncement(root, g)} onThread={() => {}} thread={{ count: replies.length, last: 0, who: [] }} />
             : <div className="empty">This message is not here (yet, or any more).</div>}
           {!mailT && <div className="thread-sep"><i />{replies.length ? `${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}` : 'No replies yet'}<i /></div>}
-          {flow.map((x, j) => x.mail
+          {flow.map((x, j) => x.as
+            ? <AssignLine key={'as' + x.as.id} a={x.as} />
+            : x.mail
             ? <MailMsg key={x.mail.m.ev.id} it={x.mail} groupId={groupId} reactions={rx.get(x.mail.m.ev.id) ?? []} onAct={(emoji) => { if (frozen) return; if (reading()) return askToJoin(); setPicking(!!emoji); setActing(x.mail!.m) }} />
             : x.m
             ? <Row key={x.m.ev.id} m={x.m} prev={flow[j - 1]?.m} head={!flow[j - 1]?.m || !!mailT} name={nameOf(x.m)} groupId={groupId} tag={mailT ? <TeamOnlyTag /> : undefined}
@@ -1959,6 +1962,18 @@ export function stepGroups(tasks: Task[]): StepGroup[] {
 export function stepText(what: TaskStep['what'][]): string {
   const w = what.map((x) => STEP_WORDS[x]!)
   return w.length > 1 ? w.slice(0, -1).join(', ') + ' and ' + w.at(-1) : w[0]
+}
+
+/** CH-92: who gave an e-mail to whom, as one line in its thread (like a to-do's). */
+function AssignLine({ a }: { a: { at: number; by: string; to?: string } }) {
+  const nm = (pk: string) => (pk === me() ? 'You' : displayName(pk).split(' ')[0])
+  return (
+    <div className="todo-step mail-assign-line">
+      <span className="ico-wrap"><PeopleIcon /></span>
+      <span className="what">{!a.to ? <><b>{nm(a.by)}</b> unassigned it</> : a.to === a.by ? <><b>{nm(a.by)}</b> took it</> : <><b>{nm(a.by)}</b> assigned it to <b>{a.to === me() ? 'you' : nm(a.to)}</b></>}</span>
+      <time>{fmtTime(a.at)}</time>
+    </div>
+  )
 }
 
 /** A to-do's status, as one line in the thread: who, what, which to-do, when. */

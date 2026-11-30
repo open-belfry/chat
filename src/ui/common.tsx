@@ -429,9 +429,9 @@ export function Popover({ title, anchor, onClose, children, hideTitle = true }: 
 }
 
 /** A sheet on a phone; on a laptop, a popover next to ANCHOR when there is one, else the dialog. */
-export function SheetOrPopover({ anchor, ...p }: { title: string; onClose: () => void; children: ReactNode; hideTitle?: boolean; anchor: Anchor | null }) {
+export function SheetOrPopover({ anchor, popoverTitle = false, ...p }: { title: string; onClose: () => void; children: ReactNode; hideTitle?: boolean; anchor: Anchor | null; /** the popover shows its title too (the bell's "Notify me about #x") */ popoverTitle?: boolean }) {
   const wide = useWide()
-  if (wide && anchor) return <Popover anchor={anchor} {...p} hideTitle />
+  if (wide && anchor) return <Popover anchor={anchor} {...p} hideTitle={!popoverTitle} />
   return <Sheet {...p} />
 }
 

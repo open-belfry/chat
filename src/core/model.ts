@@ -736,7 +736,7 @@ function cleanPeriods(raw: unknown[]): Period[] {
 }
 
 export type CardStatus = 'open' | 'waiting' | 'closed'
-export interface CardState { status: CardStatus; assignee?: string; answered: number }
+export interface CardState { status: CardStatus; assignee?: string; answered: number; /** CH-92: since when they have it (s), and who gave it to them */ since?: number; by?: string }
 
 /** Per e-mail card in GROUP: open / waiting (answered) / closed, and who has it. SENDER = the key
  *  that posts cards and answers (only its "sent" events count as answers). */

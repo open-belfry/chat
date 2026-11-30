@@ -55,6 +55,8 @@ export interface MailThread {
   state: CardState
   /** every Message-ID in it, oldest first (References of an answer) */
   refs: string[]
+  /** CH-92: each assignment, oldest first (the label's id, when, by whom, to whom; none: unassigned): lines in the thread */
+  assigns: { id: string; at: number; by: string; to?: string }[]
 }
 
 /** An e-mail from outside, if KEY (the groups key) posted it. */
@@ -94,7 +96,7 @@ export function mailThreads(groupId: string, key?: string): { list: MailThread[]
     t.last = Math.max(t.last, it.m.ev.created_at)
   }
   const start = (it: MailItem): MailThread => {
-    const t: MailThread = { id: it.m.ev.id, mails: [], ids: new Set(), address: it.address, name: it.name, subject: baseSubject(it.subject) || it.subject, last: 0, replies: 0, who: [], state: { status: 'open', answered: 0 }, refs: [] }
+    const t: MailThread = { id: it.m.ev.id, mails: [], ids: new Set(), address: it.address, name: it.name, subject: baseSubject(it.subject) || it.subject, last: 0, replies: 0, who: [], state: { status: 'open', answered: 0 }, refs: [], assigns: [] }
     list.push(t)
     return t
   }
@@ -128,6 +130,7 @@ export function mailThreads(groupId: string, key?: string): { list: MailThread[]
   const del = deleted(evs)
   const labels = evs.filter((e) => e.kind === 1985 && tag(e, 'h') === groupId && !del.has(e.id) && e.tags.some((x) => x[0] === 'L' && x[1] === INBOX_NS))
   for (const t of list) {
+    t.assigns = []
     type Step = { at: number; id: string; label?: Ev; mail?: MailItem }
     const steps: Step[] = [
       ...t.mails.map((mail): Step => ({ at: mail.m.ev.created_at, id: mail.m.ev.id, mail })),
@@ -138,7 +141,11 @@ export function mailThreads(groupId: string, key?: string): { list: MailThread[]
       if (x.label) {
         const l = x.label.tags.find((y) => y[0] === 'l' && y[2] === INBOX_NS)?.[1]
         if (l === 'open' || l === 'closed') s.status = l
-        if (l === 'assigned') s.assignee = x.label.tags.find((y) => y[0] === 'p')?.[1] || undefined
+        if (l === 'assigned') {
+          s.assignee = x.label.tags.find((y) => y[0] === 'p')?.[1] || undefined
+          s.since = x.label.created_at; s.by = x.label.pubkey
+          t.assigns.push({ id: x.label.id, at: x.label.created_at, by: x.label.pubkey, to: s.assignee })
+        }
       } else if (x.mail!.dir === 'out') {
         s.answered++
         if (s.status === 'open') s.status = 'waiting'

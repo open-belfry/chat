@@ -12,11 +12,14 @@ import { BELFRY } from '../config'
 import { dropOutbox, outboxItems, useVersion } from '../core/store'
 import { me, retry, signedFetch } from '../core/sync'
 import { groupCard } from '../core/cards'
-import { Btn, go, Sheet } from './common'
+import { Btn, go, Sheet, SheetOrPopover, type Anchor } from './common'
+import { NotifyOptions, useNotifyRow } from './Follow'
+import { guestInfo } from '../core/auth'
+import { reading } from '../core/guestmode'
 import { SummaryLine } from './ChannelLine'
 import { ChannelMenu, ChannelSubtitle } from './ChannelMenu'
 import { Markdown } from './markdown'
-import { ChevronDownIcon, ChevronUpIcon, LockIcon, PodShape } from './icons'
+import { BellIcon, ChevronDownIcon, ChevronUpIcon, LockIcon, PodShape } from './icons'
 import { encOn, isPrivateGroup } from '../core/enc/runtime'
 
 export function ChannelHeader({ id, left, right, topic, onTopic, initialOpen = false, initialMid = false, welcome }: {
@@ -118,6 +121,7 @@ export function ChannelHeader({ id, left, right, topic, onTopic, initialOpen = f
         {/* encrypted/group: a private group's lock opens Who can read this */}
         {isPrivateGroup(id) && encOn() && <button className="seal-lock" aria-label="End-to-end encrypted: see who can read it" title="End-to-end encrypted" onClick={() => go(`c/${encodeURIComponent(id)}/who`)}><LockIcon /></button>}
         <SaveFailedIcon id={id} />
+        {g && !guestInfo() && !reading() && <ChannelBell id={id} />}
         {right}
       </div>
       {mid && !open && g && <GroupMid g={g} welcome={welcome} onFold={() => setMid(false)} onMore={() => { setMid(false); setOpen(true) }} />}
@@ -242,3 +246,18 @@ export function SaveFailedIcon({ id }: { id: string }) {
     </span>
   )
 }
+
+/** The bell at the right of a channel's header (CH-61, board channels/bell-laptop; Xavier 30 Nov): it
+ *  opens the same "Notify me about #x" choices as the pull-down's Notifications row (a popover on a
+ *  laptop, a sheet on a phone); it never toggles by itself; filled when the choice is Everything. */
+function ChannelBell({ id }: { id: string }) {
+  const row = useNotifyRow(id)
+  const [anchor, setAnchor] = useState<Anchor | null | undefined>(undefined)
+  const all = row.value === 'Everything'
+  return <>
+    <button type="button" className={'icon-btn chead-bell' + (all ? ' on' : '')} aria-label={`Notifications: ${row.value || '…'}`} title="Notifications" aria-haspopup="dialog" aria-expanded={anchor !== undefined}
+      onClick={(e) => { const el = e.currentTarget; setAnchor({ rect: () => el.getBoundingClientRect(), el }) }}><BellIcon on={all} /></button>
+    {anchor !== undefined && <SheetOrPopover anchor={anchor} popoverTitle title={`Notify me about ${channelName(id)}`} onClose={() => setAnchor(undefined)}><NotifyOptions channel={id} /></SheetOrPopover>}
+  </>
+}
+const channelName = (id: string) => { const g = group(id); return g ? `${channelIcon(g)}${g.isPod || g.isEvent || g.isProposal ? ' ' : ''}${g.name}` : nameOf(id) }
