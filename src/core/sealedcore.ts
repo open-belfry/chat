@@ -440,6 +440,18 @@ export function historyRumors(h: Rumor, receiver: string, have: Set<string> = ne
 // ---- ready (§6) ------------------------------------------------------------------------------
 
 export interface SessionRow { client_pubkey?: string | null; chat?: boolean; last_activity?: string | number | null; created_at?: string | number | null; device?: string; application_name?: string }
+// UI-67: one name for a device everywhere (lists, banners, removals)
+/** The app names the server gives, as people read them ("Chat" is this web app). */
+const APP_NAMES: Record<string, string> = { chat: 'Chat in a browser' }
+/** A device's name: the browser or phone model the session says, else its app's name; a listed
+ *  device with no session behind it is "A signed-out device". Never "A device". */
+export function deviceName(r: SessionRow | undefined): string {
+  if (!r) return 'A signed-out device'
+  const d = (r.device || '').trim()
+  if (d) return d
+  const a = (r.application_name || '').trim()
+  return a ? APP_NAMES[a.toLowerCase()] ?? a : 'An unnamed app'
+}
 const DAY = 86400
 /** A session time in seconds (NaN when unreadable), in every browser: ISO with "T" or a space,
  *  any fraction, Z / an offset / none (UTC, as the server reads it: sealed.py _when), or a number

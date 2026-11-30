@@ -82,7 +82,7 @@ let state: State = empty()
 const real = () => !demo && R.active()
 const DAY_MS = 864e5
 const kindOf = (name: string): DeviceKind => (/iphone|android|pixel|galaxy|phone|mobile/i.test(name) ? (/ipad|tablet/i.test(name) ? 'tablet' : 'phone') : /ipad|tablet/i.test(name) ? 'tablet' : 'computer')
-const sessionName = (pk: string) => { const n = R.deviceNames()[pk]?.name; if (typeof n === 'string' && n) return n; const r = R.sessionsNow()?.find((x) => x.client_pubkey === pk); return r ? (r.device || r.application_name || '') : '' }
+const sessionName = (pk: string) => { const n = R.deviceNames()[pk]?.name; if (typeof n === 'string' && n) return n; const r = R.sessionsNow()?.find((x) => x.client_pubkey === pk); return r ? SC.deviceName(r) : '' }
 const participantsOf = (conv: Conv) => (conv.startsWith('n:') ? conv.slice(2).split(',') : [])
 
 function realMine(): MyDevice[] {
@@ -90,7 +90,7 @@ function realMine(): MyDevice[] {
   const rows = R.sessionsNow() ?? []
   // no chain yet: where I'm signed in is still my list (the chat sessions, canvas v88)
   if (!c) return rows.filter((r) => r.chat === true && r.client_pubkey).map((r) => {
-    const name = r.device || r.application_name || 'A device'
+    const name = SC.deviceName(r)
     return { id: r.client_pubkey!, name, kind: kindOf(name), added: r.created_at ? (SC.whenOf(r.created_at) * 1000 || 0) : 0, active: r.last_activity ? (SC.whenOf(r.last_activity) * 1000 || undefined) : undefined, here: r.client_pubkey === R.devicePub() }
   })
   return SC.headOf(c).devices.map((d) => {
@@ -98,7 +98,7 @@ function realMine(): MyDevice[] {
     const by = at && at.signer !== d ? sessionName(at.signer) || undefined : undefined
     const row = rows.find((x) => x.client_pubkey === d)
     const named = R.deviceNames()[d]
-    const name = (typeof named?.name === 'string' && named.name) || sessionName(d) || 'A device'
+    const name = (typeof named?.name === 'string' && named.name) || sessionName(d) || SC.deviceName(undefined)
     return { id: d, name, kind: kindOf(name), added: (at?.created_at ?? 0) * 1000, from: by, active: row?.last_activity ? (SC.whenOf(row.last_activity) * 1000 || undefined) : undefined, here: d === R.devicePub() }
   })
 }
@@ -278,7 +278,7 @@ export async function removeDevice(id: string) {
 
 /** §5.2 2a: the notices to show (newest first), until "It was me" or Remove, or the device left. */
 export const addedNotices = (): AddedNotice[] => (real()
-  ? R.addedNotices().map((n) => { const name = sessionName(n.device) || 'A device'; return { id: n.device, name, kind: kindOf(name), at: n.at } })
+  ? R.addedNotices().map((n) => { const name = sessionName(n.device) || SC.deviceName(undefined); return { id: n.device, name, kind: kindOf(name), at: n.at } })
   : state.notices.filter((n) => state.mine.some((d) => d.id === n.id)))
 /** "It was me": the notice goes (on every tab, across restarts). */
 export async function itWasMe(id: string, tell = true) {

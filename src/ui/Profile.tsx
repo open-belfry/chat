@@ -21,7 +21,7 @@ import { agentOwner, agentOwners, isAdmin } from '../core/access'
 import { isAgent, isGuest, LINK_ERRORS, LinkFailed, makeInviteLink, myAgents, nameMyAgent, setMyAgent, type MyAgents } from '../core/invite'
 import { guestTags, loadGuestTags } from '../core/requests'
 import { useVersion } from '../core/store'
-import { me, setAvatar } from '../core/sync'
+import { isLocalOnly, me, setAvatar } from '../core/sync'
 import { Avatar, back, fmtDay, go, Sheet, Form, Btn } from './common'
 import { Markdown } from './markdown'
 import { ChevronRightIcon, CopyIcon, MailIcon, MessageIcon, PencilIcon, PinIcon, ShareIcon, TrashIcon } from './icons'
@@ -37,7 +37,39 @@ export function decodeProfileId(id?: string): string | undefined {
   try { const d = nip19.decode(id); return d.type === 'npub' ? (d.data as string) : undefined } catch { return undefined }
 }
 
+// chat.<domain>/u/<username> (302 → #/u/<username>; UI-68's profile link, the lead 30 Nov): a
+// profile by USERNAME, resolved from the profiles here (nip05 <username>@<domain>) or this belfry's
+// NIP-05; "Nobody here by that name" when unknown. An npub or a hex key (old links) as before.
+const USERNAME = /^[a-z0-9](?:[a-z0-9._-]{0,28}[a-z0-9])?$/
 export function ProfileView({ id, inGroup }: { id?: string; inGroup?: string }) {
+  if (!id || decodeProfileId(id) || !USERNAME.test(id.toLowerCase())) return <ProfileByKey id={id} inGroup={inGroup} />
+  return <ProfileByName name={id.toLowerCase()} inGroup={inGroup} />
+}
+
+function ProfileByName({ name, inGroup }: { name: string; inGroup?: string }) {
+  useVersion()
+  const addr = `${name}@${BELFRY.domain}`.toLowerCase()
+  const local = [...profiles()].find(([, p]) => p.nip05?.toLowerCase() === addr)?.[0]
+  const [found, setFound] = useState<string | null | undefined>(undefined) // undefined: asking; null: nobody
+  useEffect(() => {
+    if (local || isLocalOnly()) { setFound(null); return }
+    let on = true
+    fetch(`https://${BELFRY.domain}/.well-known/nostr.json?name=${encodeURIComponent(name)}`)
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((d: { names?: Record<string, unknown> }) => { const k = d.names?.[name]; if (on) setFound(typeof k === 'string' && /^[0-9a-f]{64}$/.test(k) ? k : null) })
+      .catch(() => { if (on) setFound(null) })
+    return () => { on = false }
+  }, [name, local])
+  const pk = local ?? found
+  if (pk) return <ProfileByKey id={pk} inGroup={inGroup} />
+  return (
+    <div className="screen"><div className="topbar"><button className="icon-btn" aria-label="Back" onClick={() => back('c')}>‹</button><h1>Profile</h1></div>
+      {found === undefined ? <div className="spinner" aria-label="Looking for this person" /> : <div className="empty">Nobody here by that name</div>}
+    </div>
+  )
+}
+
+function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
   useVersion()
   const pk = decodeProfileId(id)
   const [editing, setEditing] = useState(false)

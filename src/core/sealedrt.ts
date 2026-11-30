@@ -13,7 +13,9 @@
 // A change of my roster (§3.2) is done only when the relay accepted the roster and the anchor
 // naming it and, read again, the roster is on the anchored path; otherwise it is done again on the
 // new head, and the action shows as not done until then.
-import { getPublicKey, nip44, type Filter, type NostrEvent } from 'nostr-tools'
+import { finalizeEvent, getPublicKey, nip44, type Filter, type NostrEvent } from 'nostr-tools'
+import { sha256 } from '@noble/hashes/sha256'
+import { loadSession } from './auth'
 import { bytesToHex, hexToBytes, randomBytes } from '@noble/hashes/utils'
 import { BELFRY } from '../config'
 import { kvDel, kvDelPrefix, kvGet, kvPrefix, kvSet } from './db'
@@ -582,8 +584,31 @@ export async function mySessions(maxAgeMs = 60e3): Promise<SessionRow[] | null> 
     if (!Array.isArray(d.sessions) || !d.sessions.every((x) => x && typeof x === 'object')) return null
     sessionsCache = { at: Date.now(), rows: d.sessions as SessionRow[] }
     setChatSessions((d.sessions as SessionRow[]).filter((x) => x.chat === true).length) // format 3: 'full' vs 'not yet' (§17.4)
+    void nameThisSession(sessionsCache.rows)
     return sessionsCache.rows
   } catch { return null }
+}
+/** docs/encrypted.md §29 (the lead, 30 Nov): a session made before the belfry named browser
+ *  sessions from the User-Agent has an empty `device`; once per page load this session asks the
+ *  belfry to name itself: POST /api/v1/sessions/device {pubkey: my account}, NIP-98 signed by the
+ *  session's own client key (the server reads the User-Agent). Every answer but 200 is silent. */
+let namingTried = false
+async function nameThisSession(rows: SessionRow[]) {
+  if (namingTried || isLocalOnly()) return
+  const s = await loadSession().catch(() => undefined)
+  if (!s || s.backend !== 'belfry' || !/^[0-9a-f]{64}$/.test(s.clientSecret ?? '')) return
+  const pub = getPublicKey(hexToBytes(s.clientSecret))
+  const row = rows.find((r) => r.client_pubkey === pub)
+  if (!row || (row.device ?? '').trim() !== '') return
+  namingTried = true
+  const url = `${BELFRY.api}/sessions/device`, text = JSON.stringify({ pubkey: me() })
+  try {
+    const auth = finalizeEvent({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000), tags: [['u', url], ['method', 'POST'], ['payload', bytesToHex(sha256(new TextEncoder().encode(text)))]] }, hexToBytes(s.clientSecret))
+    const r = await fetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text })
+    if (!r.ok) return
+    const d = await r.json() as { device?: unknown; application_name?: unknown }
+    if (typeof d.device === 'string' && d.device.trim()) { row.device = d.device; if (typeof d.application_name === 'string') row.application_name = d.application_name; touch() }
+  } catch { /* silent */ }
 }
 const liveChat = (rows: SessionRow[]) => new Set(rows.filter((s) => s.chat === true && s.client_pubkey).map((s) => s.client_pubkey!))
 
@@ -1237,7 +1262,7 @@ export async function signOutOthers(): Promise<string[]> {
   for (const row of others) {
     try {
       const r = await signedFetch(`${BELFRY.api}/me/sessions/revoke`, 'POST', { bunker_pubkey: row.bunker_pubkey })
-      if (r.ok) names.push(row.device || row.application_name || 'A device'); else failed = true
+      if (r.ok) names.push(C.deviceName(row)); else failed = true
     } catch { failed = true }
   }
   sessionsCache = null

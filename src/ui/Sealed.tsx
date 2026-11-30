@@ -3,14 +3,16 @@
 // only my own devices are named.
 import { devicesOf, encConvHere, encOn, encOnlyDevice } from '../core/enc/runtime'
 import { EncDevicesScreen, WhoCanRead } from './WhoCanRead'
+import { DeviceRow, deviceName } from './DeviceRow'
 import { useEffect, useRef, useState } from 'react'
 import { convName, isMail, mailAddress, peers, type Conv } from '../core/dm'
 import { displayName, realName } from '../core/model'
 import { touch, useVersion } from '../core/store'
-import { FULL, PENDING_OTHER, active as sealedOn, mySessions } from '../core/sealedrt'
-import { me } from '../core/sync'
+import { FULL, PENDING_OTHER, active as sealedOn, mySessions, sessionsNow } from '../core/sealedrt'
+import { isLocalOnly, me } from '../core/sync'
+import type { SessionRow } from '../core/sealedcore'
 import { replaceHash } from '../core/nav'
-import { answerElsewhere, freshElsewhere, signOutOthers, canStartFresh, startFresh, canRemoveDevices, dismissAsking, sealedAt, activeWord, allowAsking, asking, refuseAsking, removeDevice, shareHistory, anyLockedHere, dayMonth, devicesWord, isSealed, myDevices, recentChange, theirDevices, whenWord, addedNotices, addedWhen, itWasMe, removeAdded, type AddedNotice, type DeviceKind, type DeviceLine, type MyDevice } from '../core/sealed'
+import { answerElsewhere, freshElsewhere, signOutOthers, canStartFresh, startFresh, canRemoveDevices, dismissAsking, sealedAt, allowAsking, asking, refuseAsking, removeDevice, shareHistory, anyLockedHere, dayMonth, devicesWord, isSealed, myDevices, recentChange, theirDevices, whenWord, addedNotices, addedWhen, itWasMe, removeAdded, type AddedNotice, type DeviceKind, type DeviceLine, type MyDevice } from '../core/sealed'
 import { MailIcon } from './icons'
 import { Avatar, Sheet, SheetOrPopover, go, up, type Anchor } from './common'
 
@@ -60,7 +62,6 @@ const KeyIco = () => <Ico size={18}><circle cx="8" cy="15" r="4" /><path d="M11 
 const Fold = ({ open }: { open: boolean }) => <Ico size={14}><path d={open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} /></Ico>
 
 /** "Added 2 Oct · from iPhone" */
-const addedLine = (d: MyDevice) => `Added ${dayMonth(d.added)}${d.from ? ` · from ${d.from}` : ''}`
 
 /** §5.2 2a: a device added without this device asking: "Added just now, automatically · Not you? Remove it" */
 function AutoLine({ n }: { n: AddedNotice }) {
@@ -112,15 +113,38 @@ export function AddedBanner() {
   </>
 }
 
-export function MyDeviceRows({ list, extra }: { list: MyDevice[]; extra?: (d: MyDevice) => React.ReactNode }) {
+/** A format-1 device's session (by its key); demo mode has no sessions: its own name and last seen. */
+const rowOf = (d: MyDevice): SessionRow | undefined => sessionsNow()?.find((r) => r.client_pubkey === d.id) ?? (isLocalOnly() ? { device: d.name, last_activity: d.active ? d.active / 1000 : null } : undefined)
+/** My devices in format 1, by the one row (UI-67): its trash asks first, then removes. */
+export function MyDeviceRows({ list }: { list: MyDevice[] }) {
   useVersion()
+  const [read, setRead] = useState(!!sessionsNow())
+  useEffect(() => { void mySessions(60e3).finally(() => { setRead(true); touch() }) }, [])
   const auto = new Map(addedNotices().map((n) => [n.id, n]))
-  return <>{list.map((d) => (
-    <div key={d.id} className="home-row seal-dev">
-      <span className="row-ico"><DeviceIcon kind={d.kind} size={22} /></span>
-      <span className="t"><b>{d.name}{d.here && <> </>}{d.here && <span className="seal-here">This device</span>}</b><small>{auto.has(d.id) ? <AutoLine n={auto.get(d.id)!} /> : extra ? extra(d) : addedLine(d)}</small></span>
-    </div>
-  ))}</>
+  const [asked, setAsked] = useState<MyDevice | null>(null)
+  const [removing, setRemoving] = useState('')
+  const [error, setError] = useState('')
+  const remove = async (d: MyDevice) => {
+    setAsked(null); setRemoving(d.id); setError('')
+    try { if (auto.has(d.id)) await removeAdded(d.id); else await removeDevice(d.id) } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setRemoving('') }
+  }
+  return <>
+    {list.map((d) => (
+      <DeviceRow key={d.id} row={rowOf(d)} loading={!read} here={!!d.here}
+        extra={removing === d.id ? <span className="seal-removing"><Spin /> Removing…</span> : auto.has(d.id) ? <AutoLine n={auto.get(d.id)!} /> : undefined}
+        onRemove={canRemoveDevices() && !removing ? () => setAsked(d) : undefined} />
+    ))}
+    {error && <div className="error" style={{ margin: '8px 16px' }}>{error}</div>}
+    {asked && (
+      <Sheet title={`Remove ${deviceName(rowOf(asked))}?`} onClose={() => setAsked(null)}>
+        <div className="seal-share">
+          <p>It will be signed out and stop reading new messages, in all your conversations. What it already shows stays on it.</p>
+          <button className="btn seal-red" onClick={() => void remove(asked)}>Remove</button>
+          <button className="btn ghost" onClick={() => setAsked(null)}>Cancel</button>
+        </div>
+      </Sheet>
+    )}
+  </>
 }
 
 /** Boards messages/encryption-devices (+ -dark, -group, -email): who can read this conversation.
@@ -360,44 +384,14 @@ export function DevicesScreen() {
 }
 function DevicesScreenV1() {
   useVersion()
-  useEffect(() => { if (sealedOn()) void mySessions(0).then(() => touch()) }, [])
-  const [asked, setAsked] = useState<MyDevice | null>(null)
-  const autoOf = new Map(addedNotices().map((n) => [n.id, n]))
-  const [removing, setRemoving] = useState('')
-  const [error, setError] = useState('')
-  const remove = async (d: MyDevice) => {
-    setAsked(null); setRemoving(d.id); setError('')
-    try { if (autoOf.has(d.id)) await removeAdded(d.id); else await removeDevice(d.id) } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setRemoving('') }
-  }
   return (
     <div className="screen seal-screen">
       <div className="topbar"><button className="icon-btn" aria-label="Back to Me" onClick={() => up('me')}>‹</button><h1>Devices</h1></div>
       <div className="scroll pad">
-        <div className="place-section"><h3>Signed in as {realName(me()) || 'you'}</h3></div>
-        <div className="home-card">
-          {myDevices().map((d) => (
-            <div key={d.id} className="home-row seal-dev">
-              <span className="row-ico"><DeviceIcon kind={d.kind} size={22} /></span>
-              <span className="t"><b>{d.name}{d.here && <> <span className="seal-here">This device</span></>}</b>
-                <small>{autoOf.has(d.id) ? <AutoLine n={autoOf.get(d.id)!} /> : [addedLine(d), activeWord(d.active)].filter(Boolean).join(' · ')}</small></span>
-              {!d.here && canRemoveDevices() && (removing === d.id
-                ? <span className="seal-removing"><Spin /> Removing…</span>
-                : <button className="btn small ghost seal-remove" disabled={!!removing} onClick={() => setAsked(d)}>Remove</button>)}
-            </div>
-          ))}
-        </div>
-        {error && <div className="error" style={{ margin: '8px 16px' }}>{error}</div>}
-        <p className="seal-only">This device can’t be removed here: use Sign out.</p>
+        <p className="hint">The devices signed in to your account.</p>
+        <div className="home-card"><MyDeviceRows list={myDevices()} /></div>
+        <p className="seal-only">A device you remove is signed out and can’t read anything new.</p>
       </div>
-      {asked && (
-        <Sheet title={`Remove ${asked.name}?`} onClose={() => setAsked(null)}>
-          <div className="seal-share">
-            <p>It will be signed out and stop reading new messages, in all your conversations. What it already shows stays on it.</p>
-            <button className="btn seal-red" onClick={() => void remove(asked)}>Remove</button>
-            <button className="btn ghost" onClick={() => setAsked(null)}>Cancel</button>
-          </div>
-        </Sheet>
-      )}
     </div>
   )
 }

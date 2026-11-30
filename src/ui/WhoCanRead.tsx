@@ -4,19 +4,35 @@
 // with a count of devices, never which (Xavier, 23 Nov). The header lock opens it.
 import { useEffect, useState } from 'react'
 import { BELFRY } from '../config'
-import { answerFor, devicesOf, encDevice, groupCantCheck } from '../core/enc/runtime'
+import { devicesOf, encDevice, groupCantCheck } from '../core/enc/runtime'
 import { displayName, group, realName } from '../core/model'
 import { mySessions, type SessionRow } from '../core/sealedrt'
 import { useVersion } from '../core/store'
 import { me, signedFetch } from '../core/sync'
 import { isMail, mailAddress, convName, peers, type Conv } from '../core/dm'
-import { Avatar, Btn, fmtDay, Sheet, up } from './common'
+import { Avatar, Btn, Sheet, up } from './common'
 import { SealIcon } from './Sealed'
-import { MailIcon, TrashIcon } from './icons'
+import { MailIcon } from './icons'
+import { AgentDeviceRow, DeviceRow } from './DeviceRow'
 
 const encConv = (c: Conv) => encodeURIComponent(c)
 const devicesWord = (n: number) => (n === 1 ? '1 device' : `${n} devices`)
-const nameOf = (r?: SessionRow) => (r?.device || r?.application_name || '').trim() || 'A device'
+
+/** My devices then my agent, each by the one row (UI-67): this device first, then the newest. */
+function MyDevices({ rows, setRemoving }: { rows: SessionRow[] | null; setRemoving: (r: Removing) => void }) {
+  const mine = devicesOf(me())
+  const here = encDevice()
+  const byKey = new Map((rows ?? []).filter((r) => r.client_pubkey).map((r) => [r.client_pubkey!, r]))
+  const list = (mine?.devices ?? []).slice().sort((a, b) => (a === here ? -1 : b === here ? 1 : (mine?.since?.get(b) ?? 0) - (mine?.since?.get(a) ?? 0)))
+  return <>
+    {list.map((k) => {
+      const r = byKey.get(k)
+      return <DeviceRow key={k} row={r} loading={rows === null} here={k === here} onRemove={(name) => setRemoving({ kind: 'device', key: k, name, bunker: (r as { bunker_pubkey?: string } | undefined)?.bunker_pubkey })} />
+    })}
+    {(mine?.readers ?? []).map((k) => <AgentDeviceRow key={k} name={displayName(k)} onRemove={() => setRemoving({ kind: 'agent', key: k, name: displayName(k) })} />)}
+    {!mine && <div className="home-row"><span className="t"><small>This device isn’t set up for encrypted messages yet.</small></span></div>}
+  </>
+}
 
 type Removing = { kind: 'device'; key: string; name: string; bunker?: string } | { kind: 'agent'; key: string; name: string }
 
@@ -25,13 +41,10 @@ export function WhoCanRead({ conv }: { conv: Conv }) {
   const [rows, setRows] = useState<SessionRow[] | null>(null)
   const [removing, setRemoving] = useState<Removing | null>(null)
   const [done, setDone] = useState('')
-  useEffect(() => { void mySessions().then(setRows) }, [])
+  useEffect(() => { void mySessions().then((r) => setRows(r ?? [])) }, [])
   const mail = isMail(conv)
   const others = peers(conv).filter((p) => p !== me()).sort((a, b) => displayName(a).localeCompare(displayName(b)))
   const mine = devicesOf(me())
-  const here = encDevice()
-  const byKey = new Map((rows ?? []).filter((r) => r.client_pubkey).map((r) => [r.client_pubkey!, r]))
-  const myRows = (mine?.devices ?? []).slice().sort((a, b) => (a === here ? -1 : b === here ? 1 : (mine?.since?.get(a) ?? 0) - (mine?.since?.get(b) ?? 0)))
   const firstNames = others.map((p) => (realName(p) || displayName(p)).split(' ')[0])
   const lead = mail ? 'On the belfry, only your devices can read this conversation.'
     : others.length === 0 ? 'Only your devices can read your notes.' // (Notes: encrypted/notes-self-who)
@@ -65,22 +78,7 @@ export function WhoCanRead({ conv }: { conv: Conv }) {
         </>}
         <div className="place-section"><h3>{realName(me()) || 'You'} <span className="seal-you">(you)</span> <span className="seal-count">{mine ? devicesWord(mine.devices.length + mine.readers.length) : ''}</span></h3></div>
         <div className="home-card">
-          {myRows.map((k) => {
-            const r = byKey.get(k), name = nameOf(r), at = mine?.since?.get(k)
-            return (
-              <div key={k} className="home-row seal-dev">
-                <span className="t"><b>{name}{k === here && <> <span className="seal-here">This device</span></>}</b>{at ? <small>Added {fmtDay(new Date(at * 1000))}</small> : null}</span>
-                {k !== here && <button type="button" className="icon-btn danger who-trash" aria-label={`Remove ${name}`} onClick={() => setRemoving({ kind: 'device', key: k, name, bunker: (r as { bunker_pubkey?: string } | undefined)?.bunker_pubkey })}><TrashIcon /></button>}
-              </div>
-            )
-          })}
-          {(mine?.readers ?? []).map((k) => (
-            <div key={k} className="home-row seal-dev">
-              <span className="t"><b>{displayName(k)}</b><small>Your agent{mine?.since?.get(k) ? ` · access given ${fmtDay(new Date(mine!.since!.get(k)! * 1000))}` : ''}</small></span>
-              <button type="button" className="icon-btn danger who-trash" aria-label={`Remove ${displayName(k)}’s access`} onClick={() => setRemoving({ kind: 'agent', key: k, name: displayName(k) })}><TrashIcon /></button>
-            </div>
-          ))}
-          {!mine && <div className="home-row"><span className="t"><small>This device isn’t set up for encrypted messages yet.</small></span></div>}
+          <MyDevices rows={rows} setRemoving={setRemoving} />
         </div>
         {done && <p className="hint" role="status">{done}</p>}
         <div className="seal-facts">
@@ -94,7 +92,7 @@ export function WhoCanRead({ conv }: { conv: Conv }) {
           </>}
         </div>
       </div>
-      {removing && <RemoveSheet r={removing} onClose={() => setRemoving(null)} onDone={(t) => { setRemoving(null); setDone(t); void mySessions(0).then(setRows) }} />}
+      {removing && <RemoveSheet r={removing} onClose={() => setRemoving(null)} onDone={(t) => { setRemoving(null); setDone(t); void mySessions(0).then((r) => setRows(r ?? [])) }} />}
     </div>
   )
 }
@@ -127,70 +125,27 @@ export function RemoveSheet({ r, onClose, onDone }: { r: Removing; onClose: () =
   )
 }
 
-/** Me › Devices in format 3 (encrypted/devices, device, devices-agent): every device on my list,
- *  this one marked, when it was added and last active, New for one added in the last day; my agent
- *  when it may read. A tap opens one device: Added, Last active, Earlier messages, Remove. */
+/** Me › Devices in format 3 (encrypted/devices, devices-agent; UI-67): every device on my list by
+ *  the one row, this one first; my agent when it may read. No detail screen behind a click. */
 export function EncDevicesScreen() {
   useVersion()
   const [rows, setRows] = useState<SessionRow[] | null>(null)
-  const [open, setOpen] = useState<string | null>(null)
   const [removing, setRemoving] = useState<Removing | null>(null)
   const [done, setDone] = useState('')
-  useEffect(() => { void mySessions(0).then(setRows) }, [])
-  const mine = devicesOf(me())
-  const here = encDevice()
-  const byKey = new Map((rows ?? []).filter((r) => r.client_pubkey).map((r) => [r.client_pubkey!, r]))
-  const day = (v?: string | number | null) => { const t = typeof v === 'number' ? (v > 1e12 ? v : v * 1000) : v ? Date.parse(v) : NaN; return Number.isFinite(t) ? fmtDay(new Date(t)) : '' }
-  const list = (mine?.devices ?? []).slice().sort((a, b) => (a === here ? -1 : b === here ? 1 : (mine?.since?.get(b) ?? 0) - (mine?.since?.get(a) ?? 0)))
-  const now = Date.now() / 1000
-  if (open) {
-    const r = byKey.get(open), name = nameOf(r), at = mine?.since?.get(open), a = answerFor(open)
-    return (
-      <div className="screen seal-screen enc-devices">
-        <div className="topbar"><button className="icon-btn" aria-label="Back to my devices" onClick={() => setOpen(null)}>‹</button><h1>{name}</h1></div>
-        <div className="scroll pad">
-          <div className="home-card">
-            <div className="home-row"><span className="t"><b>Added</b></span><span className="seal-count">{at ? fmtDay(new Date(at * 1000)) : '—'}</span></div>
-            <div className="home-row"><span className="t"><b>Last active</b></span><span className="seal-count">{day(r?.last_activity) || '—'}</span></div>
-            {open !== here && <div className="home-row"><span className="t"><b>Earlier messages</b></span><span className="seal-count">{a?.answer === 'shared' ? 'Shared' : 'Not shared'}</span></div>}
-          </div>
-          {open !== here
-            ? <button className="link danger enc-remove" onClick={() => setRemoving({ kind: 'device', key: open, name, bunker: (r as { bunker_pubkey?: string } | undefined)?.bunker_pubkey })}>Remove this device</button>
-            : <p className="hint">This device. Signing out is in Settings.</p>}
-        </div>
-        {removing && <RemoveSheet r={removing} onClose={() => setRemoving(null)} onDone={(t) => { setRemoving(null); setOpen(null); setDone(t); void mySessions(0).then(setRows) }} />}
-      </div>
-    )
-  }
+  useEffect(() => { void mySessions(0).then((r) => setRows(r ?? [])) }, [])
+  const agent = (devicesOf(me())?.readers.length ?? 0) > 0
   return (
     <div className="screen seal-screen enc-devices">
       <div className="topbar"><button className="icon-btn" aria-label="Back" onClick={() => up('me')}>‹</button><h1>Devices</h1></div>
       <div className="scroll pad">
-        <p className="hint">These devices can read your encrypted messages.</p>
+        <p className="hint">The devices signed in to your account. Each one can read your encrypted conversations.</p>
         <div className="home-card">
-          {list.map((k) => {
-            const r = byKey.get(k), name = nameOf(r), at = mine?.since?.get(k)
-            return (
-              <div key={k} className="home-row seal-dev">
-                <button type="button" className="t row-btn" onClick={() => setOpen(k)}>
-                  <b>{name}{k === here && <> <span className="seal-here">This device</span></>}{k !== here && at && now - at < 86400 && <> <span className="seal-new">New</span></>}</b>
-                  <small>{[at ? `Added ${fmtDay(new Date(at * 1000))}` : '', day(r?.last_activity) ? `last active ${day(r?.last_activity)}` : ''].filter(Boolean).join(' · ')}</small>
-                </button>
-                {k !== here && <button type="button" className="icon-btn danger who-trash" aria-label={`Remove ${name}`} onClick={() => setRemoving({ kind: 'device', key: k, name, bunker: (r as { bunker_pubkey?: string } | undefined)?.bunker_pubkey })}><TrashIcon /></button>}
-              </div>
-            )
-          })}
-          {(mine?.readers ?? []).map((k) => (
-            <div key={k} className="home-row seal-dev">
-              <span className="t"><b>{displayName(k)}</b><small>Your agent{mine?.since?.get(k) ? ` · access given ${fmtDay(new Date(mine!.since!.get(k)! * 1000))}` : ''}</small></span>
-              <button type="button" className="icon-btn danger who-trash" aria-label={`Remove ${displayName(k)}’s access`} onClick={() => setRemoving({ kind: 'agent', key: k, name: displayName(k) })}><TrashIcon /></button>
-            </div>
-          ))}
-          {!mine && <div className="home-row"><span className="t"><small>This device isn’t set up for encrypted messages yet.</small></span></div>}
+          <MyDevices rows={rows} setRemoving={setRemoving} />
         </div>
+        <p className="seal-only">{agent ? 'Removing your agent here turns its access off.' : 'A device you remove is signed out and can’t read anything new.'}</p>
         {done && <p className="hint" role="status">{done}</p>}
       </div>
-      {removing && <RemoveSheet r={removing} onClose={() => setRemoving(null)} onDone={(t) => { setRemoving(null); setDone(t); void mySessions(0).then(setRows) }} />}
+      {removing && <RemoveSheet r={removing} onClose={() => setRemoving(null)} onDone={(t) => { setRemoving(null); setDone(t); void mySessions(0).then((r) => setRows(r ?? [])) }} />}
     </div>
   )
 }
@@ -240,13 +195,11 @@ export function GroupWho({ id }: { id: string }) {
   const [rows, setRows] = useState<SessionRow[] | null>(null)
   const [removing, setRemoving] = useState<Removing | null>(null)
   const [done, setDone] = useState('')
-  useEffect(() => { void mySessions().then(setRows) }, [])
+  useEffect(() => { void mySessions().then((r) => setRows(r ?? [])) }, [])
   const g = group(id)
   const people = [...(g?.members ?? [])]
   const others = people.filter((p) => p !== me()).sort((a, b) => displayName(a).localeCompare(displayName(b)))
   const mine = devicesOf(me())
-  const here = encDevice()
-  const byKey = new Map((rows ?? []).filter((r) => r.client_pubkey).map((r) => [r.client_pubkey!, r]))
   const cant = groupCantCheck(id)
   const name = g?.name ?? ''
   return (
@@ -261,21 +214,7 @@ export function GroupWho({ id }: { id: string }) {
         </div>
         <div className="place-section"><h3>{realName(me()) || 'You'} <span className="seal-you">(you)</span> <span className="seal-count">{mine ? devicesWord(mine.devices.length + mine.readers.length) : ''}</span></h3></div>
         <div className="home-card">
-          {(mine?.devices ?? []).map((k) => {
-            const r = byKey.get(k), nm = nameOf(r), at = mine?.since?.get(k)
-            return (
-              <div key={k} className="home-row seal-dev">
-                <span className="t"><b>{nm}{k === here && <> <span className="seal-here">This device</span></>}</b>{at ? <small>Added {fmtDay(new Date(at * 1000))}</small> : null}</span>
-                {k !== here && <button type="button" className="icon-btn danger who-trash" aria-label={`Remove ${nm}`} onClick={() => setRemoving({ kind: 'device', key: k, name: nm, bunker: (r as { bunker_pubkey?: string } | undefined)?.bunker_pubkey })}><TrashIcon /></button>}
-              </div>
-            )
-          })}
-          {(mine?.readers ?? []).map((k) => (
-            <div key={k} className="home-row seal-dev">
-              <span className="t"><b>{displayName(k)}</b><small>Your agent</small></span>
-              <button type="button" className="icon-btn danger who-trash" aria-label={`Remove ${displayName(k)}’s access`} onClick={() => setRemoving({ kind: 'agent', key: k, name: displayName(k) })}><TrashIcon /></button>
-            </div>
-          ))}
+          <MyDevices rows={rows} setRemoving={setRemoving} />
         </div>
         {!cant && others.length > 0 && <>
           <div className="place-section"><h3>Others</h3></div>
@@ -298,7 +237,7 @@ export function GroupWho({ id }: { id: string }) {
           <p>Each device has its own key, made when it signs in, that never leaves it. When a device is added or removed, the next message uses a new lock, so a removed device can’t read anything new.</p>
         </div>
       </div>
-      {removing && <RemoveSheet r={removing} onClose={() => setRemoving(null)} onDone={(t) => { setRemoving(null); setDone(t); void mySessions(0).then(setRows) }} />}
+      {removing && <RemoveSheet r={removing} onClose={() => setRemoving(null)} onDone={(t) => { setRemoving(null); setDone(t); void mySessions(0).then((r) => setRows(r ?? [])) }} />}
     </div>
   )
 }

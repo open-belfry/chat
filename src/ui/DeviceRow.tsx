@@ -1,0 +1,62 @@
+// One device row for every list of my devices (rule UI-67, Xavier 30 Nov: "reuse the same code for
+// consistency so that it's also fixed everywhere at once. Only show last seen / active"; boards
+// encrypted/devices, devices-agent, who-can-read, group-who, notes-self-who, who-agent, laptop-who;
+// note n-enc-ui67): Me › Devices (format 3 and 1) and Who can read this (people and groups). One name
+// function and one data source (GET /api/me/sessions, by the device's key); one second line, last
+// seen only; the red trash on every device but this one; no detail screen behind a click.
+import { deviceName, whenOf, type SessionRow } from '../core/sealedcore'
+export { deviceName }
+import { BotIcon, TrashIcon } from './icons'
+
+const Ico = ({ children }: { children: React.ReactNode }) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
+const PhoneIco = () => <Ico><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></Ico>
+const LaptopIco = () => <Ico><rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 19h20" /></Ico>
+
+const phoneLike = (name: string) => /iphone|android|pixel|galaxy|phone|mobile|ipad|tablet/i.test(name)
+
+const hm = (d: Date) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
+const dm = (d: Date) => `${d.getDate()} ${d.toLocaleString('en-GB', { month: 'short' })}`
+/** The second line, word for word (n-enc-ui67): "Active now" (5 minutes), "Active 12 minutes ago" /
+ *  "Active 2 hours ago" (today), "Active yesterday at 9:05", "Active 26 Nov at 23:35", "Never used";
+ *  "No longer signed in" without a session. TITLE: the date and time, for the hover. */
+export function seenLine(r: SessionRow | undefined, here: boolean, now = Date.now()): { text: string; title?: string } {
+  if (here) return { text: 'Active now' }
+  if (!r) return { text: 'No longer signed in' }
+  const s = whenOf(r.last_activity)
+  if (!Number.isFinite(s) || s <= 0) return { text: 'Never used' }
+  const t = new Date(s * 1000), ago = Math.max(0, now - t.getTime())
+  const title = t.toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+  if (ago < 5 * 60_000) return { text: 'Active now', title }
+  const today = new Date(now); today.setHours(0, 0, 0, 0)
+  if (t.getTime() >= today.getTime()) {
+    const min = Math.round(ago / 60_000)
+    if (min < 60) return { text: `Active ${min} minutes ago`, title }
+    const h = Math.floor(min / 60)
+    return { text: `Active ${h} ${h === 1 ? 'hour' : 'hours'} ago`, title }
+  }
+  if (t.getTime() >= today.getTime() - 86_400_000) return { text: `Active yesterday at ${hm(t)}`, title }
+  return { text: `Active ${dm(t)} at ${hm(t)}`, title }
+}
+
+/** One of my devices (KEY: its device key; ROW: its session, when there is one). */
+export function DeviceRow({ row, here, onRemove, extra, loading }: { row: SessionRow | undefined; here: boolean; /** the sessions not read yet: no name or line guessed */ loading?: boolean; onRemove?: (name: string) => void; /** in place of the seen line (format 1: a device added automatically) */ extra?: React.ReactNode }) {
+  const name = loading ? '…' : deviceName(row), seen = loading ? { text: '' } : seenLine(row, here)
+  return (
+    <div className="home-row seal-dev dev-row">
+      <span className="row-ico" aria-hidden="true">{phoneLike(name) ? <PhoneIco /> : <LaptopIco />}</span>
+      <span className="t"><b>{name}{here && <> <span className="seal-here">This device</span></>}</b><small title={seen.title}>{extra ?? seen.text}</small></span>
+      {!here && !loading && onRemove && <button type="button" className="icon-btn danger who-trash" aria-label={`Remove ${name}`} onClick={() => onRemove(name)}><TrashIcon /></button>}
+    </div>
+  )
+}
+
+/** My agent among my devices (it may read my encrypted conversations): its name, "Your agent", its trash. */
+export function AgentDeviceRow({ name, onRemove }: { name: string; onRemove: () => void }) {
+  return (
+    <div className="home-row seal-dev dev-row">
+      <span className="row-ico" aria-hidden="true"><BotIcon /></span>
+      <span className="t"><b>{name} <span className="seal-here seal-agent">Your agent</span></b></span>
+      <button type="button" className="icon-btn danger who-trash" aria-label={`Remove ${name}’s access`} onClick={onRemove}><TrashIcon /></button>
+    </div>
+  )
+}
