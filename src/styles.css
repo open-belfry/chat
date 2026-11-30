@@ -2442,3 +2442,17 @@ button.send-line { background: none; border: 0; padding: 0; font: inherit; color
 @media (hover: hover) { .mail-row-wrap:hover .mr-assign { display: inline-flex; } }
 /* the keyboard up on a phone: the composer and its line stay inside the visible part (Who has it waits) */
 html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
+
+/* CH-87, a done to-do: the Done box and the timeline (board todos/done-laptop) */
+.todo-done .todo-head .check.done { background: var(--ok, #1f9d55); border-color: var(--ok, #1f9d55); color: #fff; }
+.todo-donebox { margin: 4px 16px 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card, var(--bg)); display: flex; flex-direction: column; gap: 8px; }
+.todo-donebox .lbl { font-size: 12px; font-weight: 600; color: var(--ok, #1f9d55); }
+.todo-donebox .r { display: flex; gap: 10px; align-items: center; }
+.todo-donebox .t { display: flex; flex-direction: column; min-width: 0; }
+.todo-donebox small { color: var(--muted); font-size: 13px; }
+.todo-timeline { list-style: none; margin: 0 16px 8px; padding: 0 0 0 14px; border-left: 2px solid var(--line); }
+.todo-timeline li { position: relative; padding: 4px 0 10px; display: flex; flex-direction: column; }
+.todo-timeline li::before { content: ''; position: absolute; left: -20px; top: 10px; width: 10px; height: 10px; border-radius: 50%; background: var(--bg); border: 2px solid var(--muted); }
+.todo-timeline li:first-child::before { border-color: var(--ok, #1f9d55); background: var(--ok, #1f9d55); }
+.todo-timeline .w { font-size: 15px; }
+.todo-timeline small { color: var(--muted); font-size: 13px; }

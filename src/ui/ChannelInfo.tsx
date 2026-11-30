@@ -20,12 +20,12 @@ import { DropBox } from './Drop'
 import { InviteSheet } from './Invite'
 import { canAdmin } from '../core/access'
 import { me } from '../core/sync'
-import { Avatar, back, devMode, fmtDay, fmtTime, go, Guard, MediaGrid, Sheet, Btn, Form, useNow, WorkRing } from './common'
+import { Avatar, back, devMode, fmtDay, fmtTime, go, Guard, MediaGrid, Sheet, SheetOrPopover, Btn, Form, useNow, WorkRing, type Anchor } from './common'
 import { all, type Ev } from '../core/store'
 import { isAdmin } from '../core/access'
 import { GroupRequest } from './Requests'
 import { groupRequestsFor } from '../core/requests'
-import { ArchiveIcon, ChevronRightIcon, GearIcon, PeopleIcon, ThreadIcon, TrashIcon } from './icons'
+import { ArchiveIcon, ChevronRightIcon, GearIcon, MoreIcon, PeopleIcon, ThreadIcon, TrashIcon } from './icons'
 import { ArchivedBar } from './GroupPage'
 import { CardSettings } from './Card'
 
@@ -481,6 +481,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   const busy = isWorking(t, now)
   const mine = t.assignee === me()
   const ro = !!g?.archived
+  if (t.done) return <DoneTodo t={t} groupId={groupId} ro={ro} where={where} comment={comment} setComment={setComment} />
   return (
     <div className="screen todo-screen">
       {top}
@@ -532,6 +533,91 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
           <button className="btn small" disabled={!comment.trim()} aria-label="Send the comment">Send</button>
         </Form>
       )}
+    </div>
+  )
+}
+
+/** "Friday, Nov 27 at 18:20" (the year when it isn't this one): the timeline's dates. */
+export function stepWhen(at: number): string {
+  const d = new Date(at * 1000)
+  const day = d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })
+  return `${day} at ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+const who1 = (k: string) => k === me() ? 'you' : displayName(k)
+
+/** CH-87, a done to-do's timeline, newest first (board todos/done-laptop): Done by · Reopened by ·
+ *  Taken by · Assigned to X by Y · Unassigned · Edited by · Made by. Only the steps that happened;
+ *  heartbeats and comments are not steps. */
+export function todoTimeline(t: Task): { at: number; parts: (string | { k: string })[] }[] {
+  const out: { at: number; parts: (string | { k: string })[] }[] = []
+  for (const h of t.history) {
+    const p: (string | { k: string })[] | null =
+      h.what === 'created' ? ['Made by', { k: h.who }]
+      : h.what === 'edited' ? ['Edited by', { k: h.who }]
+      : h.what === 'claim' ? ['Taken by', { k: h.who }]
+      : h.what === 'assign' && h.text ? (h.text === h.who ? ['Taken by', { k: h.who }] : ['Assigned to', { k: h.text }, 'by', { k: h.who }])
+      : h.what === 'unclaim' ? ['Unassigned by', { k: h.who }]
+      : h.what === 'unassign' && h.text ? (h.text === h.who ? ['Unassigned by', { k: h.who }] : ['Unassigned', { k: h.text }, 'by', { k: h.who }])
+      : h.what === 'done' ? ['Done by', { k: h.who }]
+      : h.what === 'undone' ? ['Reopened by', { k: h.who }]
+      : null
+    if (p) out.push({ at: h.at, parts: p })
+  }
+  return out.reverse()
+}
+
+/** CH-87 (Xavier 30 Nov: "When a todo is done, it shouldn't show the ability to reassign, instead,
+ *  just show the timeline"): the title with its green tick, a Done box (who, the day), the timeline,
+ *  then the discussion (comments still open). No assign rows anywhere; ⋯ has Reopen (the tick too). */
+function DoneTodo({ t, groupId, ro, where, comment, setComment }: { t: Task; groupId: string; ro: boolean; where: string; comment: string; setComment: (v: string) => void }) {
+  const now = useNow()
+  const [menu, setMenu] = useState<Anchor | null | undefined>(undefined)
+  const done = [...t.history].reverse().find((h) => h.what === 'done')
+  const lines = todoTimeline(t)
+  const back1 = () => back(`c/${encodeURIComponent(groupId)}/todos`)
+  return (
+    <div className="screen todo-screen todo-done">
+      <div className="topbar"><button className="icon-btn" aria-label="Back" onClick={back1}>‹</button>
+        <h1>To-do<small>{where}</small></h1>
+        {!ro && <button className="icon-btn" aria-label="More" aria-haspopup="menu" onClick={(e) => { const el = e.currentTarget; setMenu({ rect: () => el.getBoundingClientRect(), el }) }}><MoreIcon /></button>}
+      </div>
+      <div className="scroll">
+        <div className="todo-head"><TaskRing t={t} groupId={groupId} now={now} /><h2 className="done"><Linkify text={t.title} /></h2></div>
+        {done && <div className="todo-donebox" role="status">
+          <span className="lbl">Done</span>
+          <span className="r"><Avatar pubkey={done.who} size={28} /><span className="t"><b>{displayName(done.who)}</b><small>Did it on {stepWhen(done.at).replace(/ at .*/, '')}</small></span></span>
+        </div>}
+        <div className="place-section"><h3>Timeline</h3></div>
+        <ol className="todo-timeline">
+          {lines.map((l, i) => (
+            <li key={i}><span className="w">{l.parts.map((x, j) => typeof x === 'string' ? <span key={j}>{x} </span> : <b key={j}>{who1(x.k)} </b>)}</span><small>{stepWhen(l.at)}</small></li>
+          ))}
+        </ol>
+        <div className="place-section"><h3>Discussion</h3></div>
+        {t.comments.length === 0 && <p className="hint pad-x">No comments yet.</p>}
+        {t.comments.map((c, i) => (
+          <div key={i} className="todo-comment"><Avatar pubkey={c.author} size={28} /><div className="b"><b>{displayName(c.author)}</b><Linkify text={c.text} /></div></div>
+        ))}
+      </div>
+      {!ro && (
+        <Form className="todo-cbar" onSubmit={async (e) => { e.preventDefault(); if (comment.trim()) { await commentTask(groupId, t.id, comment.trim()); setComment('') } }}>
+          <input className="input" placeholder="Write a comment…" aria-label="Write a comment" value={comment} onChange={(e) => setComment(e.target.value)} />
+          <button className="btn small" disabled={!comment.trim()} aria-label="Send the comment">Send</button>
+        </Form>
+      )}
+      {menu !== undefined && <SheetOrPopover title="To-do" anchor={menu} onClose={() => setMenu(undefined)}>
+        <div className="home-card todo-acts">
+          <Btn className="home-row" onClick={async () => { await taskAction(groupId, t.id, 'undone'); setMenu(undefined) }}>
+            <span className="row-ico">↺</span><span className="t"><b>Reopen</b></span>
+          </Btn>
+          {t.source && <button className="home-row" onClick={() => { setMenu(undefined); go(`c/${encodeURIComponent(groupId)}/thread/${t.source}`) }}>
+            <span className="row-ico"><ThreadIcon /></span><span className="t"><b>Open the message it came from</b></span><ChevronRightIcon />
+          </button>}
+          {t.author === me() && <Btn className="home-row danger" onClick={async () => { if (!confirm(`Delete the to-do “${t.title}”?`)) return; setMenu(undefined); await taskAction(groupId, t.id, 'delete'); back1() }}>
+            <span className="row-ico"><TrashIcon /></span><span className="t"><b>Delete the to-do</b></span>
+          </Btn>}
+        </div>
+      </SheetOrPopover>}
     </div>
   )
 }

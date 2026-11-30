@@ -824,7 +824,7 @@ export interface Task {
   history: TaskStep[]
 }
 
-export interface TaskStep { at: number; who: string; what: 'created' | 'claim' | 'unclaim' | 'assign' | 'unassign' | 'working' | 'idle' | 'done' | 'undone' | 'comment'; text?: string }
+export interface TaskStep { at: number; who: string; what: 'created' | 'edited' | 'claim' | 'unclaim' | 'assign' | 'unassign' | 'working' | 'idle' | 'done' | 'undone' | 'comment'; text?: string }
 
 /** A to-do is being worked on right now: its assignee's heartbeat is under 5 minutes old (agents
  *  send one every 2 minutes while busy, `idle` when they stop). One to-do per person at a time. */
@@ -876,6 +876,18 @@ export function tasklist(groupId: string): { name?: string; tasks: Task[] } {
     }
   }
   for (const [p, b] of beats) { const t = tasks.get(b.task); if (t && t.assignee === p) t.beat = b.at }
+  // its author's edits (kind 1010, e = the to-do; the latest wins, as for messages): the title and the timeline (CH-87)
+  if (tasks.size) {
+    const del = deleted(all(me()))
+    for (const e of all(me()).filter((x) => x.kind === EDIT_KIND && !del.has(x.id)).sort(byTime)) {
+      const t = tasks.get(tag(e, 'e') ?? '')
+      const title = e.content.trim().slice(0, 300)
+      if (!t || e.pubkey !== t.author || !title) continue
+      t.title = title
+      t.history.push({ at: e.created_at, who: e.pubkey, what: 'edited' })
+    }
+    for (const t of tasks.values()) t.history.sort((a, b) => a.at - b.at)
+  }
   for (const t of tasks.values()) delete (t as Task & { _beat?: number })._beat
   return { name, tasks: [...tasks.values()] }
 }
