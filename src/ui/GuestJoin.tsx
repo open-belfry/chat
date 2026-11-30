@@ -46,17 +46,18 @@ export function MemberInviteScreen() {
     <div className="screen login member-invite">
       <h2>You’re invited to {community}</h2>
       <p>You’re invited as {asWho(member.label)}{stay}. Enter your e-mail: we send a 6-digit code, and you’re in.</p>
-      <Form className="join-sheet start-form" onSubmit={async () => {
+      <Form className="join-sheet start-form" enterAnywhere onSubmit={async () => {
         setError('')
+        if (!/^\S+@\S+\.\S+$/.test(email.trim())) return
         try { await sendJoinCode(email); handOff.email = email.trim(); askToJoin() } catch (e) { setError(joinErrorText(e instanceof JoinFailed ? e : new JoinFailed('failed'))) }
-      }}>
+      }}>{(sending) => <>
         <label className="field"><span>E-mail</span>
           <input className="input" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required autoFocus
             placeholder="you@example.org" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         {error && <div className="error" role="alert">{error}</div>}
-        <button className="btn" disabled={!/^\S+@\S+\.\S+$/.test(email.trim())}>Send me a code</button>
+        <button className="btn" disabled={!/^\S+@\S+\.\S+$/.test(email.trim())}>{sending ? 'Sending the code…' : 'Send me a code'}</button>
         <Btn className="link" onClick={() => switchToLogin()}>I’m already a member · Log in</Btn>
-      </Form>
+      </>}</Form>
     </div>
   )
 }

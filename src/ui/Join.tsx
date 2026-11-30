@@ -210,24 +210,25 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
     return (
       <div className="screen login start">
         {head}
-        <Form className="join-sheet start-form" onSubmit={async () => {
+        <Form className="join-sheet start-form" enterAnywhere onSubmit={async () => {
           setError('')
+          if (!emailOk) return
           try {
             sentTo.current = email.trim()
             if (apply) await applyStart(sentTo.current, why, [...ticked], undefined, named)
             else await loginStart(sentTo.current)
             setCode(''); setSentAt(Date.now()); go({ s: apply ? 'apply-code' : 'login-code' })
           } catch (e) { fail(e) }
-        }}>
+        }}>{(sending) => <>
           <h3>{apply ? 'Your e-mail' : 'Log in'}</h3>
           <p className="hint">{apply ? 'We send a 6-digit code to check it’s yours. The stewards’ answer comes here too.' : 'We send a 6-digit code to your e-mail. No password.'}</p>
           <label className="field"><span>E-mail</span>
             <input className="input" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required autoFocus
               placeholder="you@example.org" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
           {err}
-          <button className="btn" disabled={!emailOk}>Send me a code</button>
+          <button className="btn" disabled={!emailOk}>{sending ? 'Sending the code…' : 'Send me a code'}</button>
           <button type="button" className="link" onClick={() => go(apply ? { s: 'apply' } : { s: 'start' })}>‹ Back</button>
-        </Form>
+        </>}</Form>
       </div>
     )
   }

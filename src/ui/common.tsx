@@ -540,13 +540,35 @@ export function useBusy(): [boolean, (fn: () => unknown) => Promise<void>] {
   return [busy, run]
 }
 
-type FormProps = Omit<FormHTMLAttributes<HTMLFormElement>, 'onSubmit'> & { onSubmit?: (e: FormEvent<HTMLFormElement>) => unknown }
-export function Form({ onSubmit, children, ...rest }: FormProps) {
+type FormProps = Omit<FormHTMLAttributes<HTMLFormElement>, 'onSubmit' | 'children'> & {
+  onSubmit?: (e: FormEvent<HTMLFormElement>) => unknown
+  /** UI-70, a one-field form: Enter anywhere on the screen = the main button (when it is enabled), not
+   *  only with the cursor in the field (a field filled in by a link, a phone that skipped autofocus) */
+  enterAnywhere?: boolean
+  children?: ReactNode | ((busy: boolean) => ReactNode)
+}
+export function Form({ onSubmit, children, enterAnywhere, ...rest }: FormProps) {
   const [busy, run] = useBusy()
+  const ref = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    if (!enterAnywhere) return
+    const on = (e: KeyboardEvent) => {
+      const f = ref.current
+      if (e.key !== 'Enter' || e.isComposing || e.defaultPrevented || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || !f) return
+      const t = e.target as HTMLElement | null
+      if (t && f.contains(t)) return // the browser's own implicit submission
+      if (t && t.closest('textarea, button, a, select, input, [contenteditable], dialog, [role=dialog]')) return
+      const main = f.querySelector<HTMLButtonElement>('button:not([type=button]), input[type=submit]')
+      if (!main || main.disabled || f.getAttribute('aria-busy')) return
+      e.preventDefault(); f.requestSubmit(main)
+    }
+    addEventListener('keydown', on)
+    return () => removeEventListener('keydown', on)
+  }, [enterAnywhere])
   return (
-    <form {...rest} aria-busy={busy || undefined} {...(busy ? { inert: '' } : {})}
+    <form {...rest} ref={ref} aria-busy={busy || undefined} {...(busy ? { inert: '' } : {})}
       onSubmit={(e) => { e.preventDefault(); void run(() => onSubmit?.(e)) }}>
-      {children}
+      {typeof children === 'function' ? children(busy) : children}
     </form>
   )
 }
