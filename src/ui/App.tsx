@@ -1,3 +1,4 @@
+import { startReceipts } from '../core/receipts'
 import { applyRole, refreshMyRole } from '../core/myrole'
 import { loadRelaySelf, relaySelf } from '../core/relayself'
 import { startNames } from '../core/names'
@@ -247,6 +248,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         // direct messages and e-mail (dm.ts); my address is my name@domain
         setMyAddress(session.membership.nip05 ?? profiles().get(signer.pubkey)?.nip05 ?? (session.backend === 'demo' ? `${(session.email ?? 'me').split('@')[0]}@${BELFRY.domain}` : undefined))
         void startReadState() // what I read, shared across my devices (before startDms: it reads the marks)
+        void startReceipts() // group receipts (docs/receipts.md §2): the ticks under my channel messages
         // sealed conversations (docs/sealed.md): this sign-in's device key is the session's client
         // key; members and admins only, never a guest session (§5.1). Sends wait until it has loaded.
         const sealedOn = (session.backend === 'belfry' || TEST_RELAYS) && !!session.clientSecret && !guestInfo()
