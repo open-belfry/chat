@@ -31,7 +31,8 @@ import { LOCKED_LINE, outOfHead, waitingForSibling, notSealed, anyLockedHere, de
 import { AddedBanner, DeviceLineRow, LockButton, LockedBanner, LockedBlock, LockedHereText, NotSealedMark, ShareHistorySheet, SharedByLine, SealIcon } from './Sealed'
 import { Avatar, Btn, up, fmtDay, fmtTime, go, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
 import { placesOn } from './Places'
-import { SendState, WhyFacts, whenList } from './Sending'
+import { MarkButton, dayOf, sendPart, timeOf, type MarkInfo, type StepRow } from './Sending'
+import { manualTries } from '../core/sync'
 import { TypingDots, TypingLine } from './Typing'
 import { cleared, messageSent, onTyping, typed, typingIn, type Place } from '../core/typing'
 
@@ -304,9 +305,9 @@ function FilesItem({ files, caption }: { files: Dm[]; caption?: Dm }) {
         {caption?.text && <RefText text={caption.text} className="dm-text" />}
         <div className="dm-foot">
           <time>{fmtTime(d.at)}</time>
+          {d.mine && <DmState d={state} group={all} />}
           {d.clear && <span className="dm-state">Not encrypted</span>}
           {d.mine && d.notTo?.length ? <span className="dm-state">{d.notTo.map((p) => displayName(p)).join(', ')} won’t get this</span> : null}
-          {d.mine && <DmState d={state} group={all} />}
         </div>
       </div>
       <DmReactions d={d} picking={picking} setPicking={setPicking} />
@@ -332,10 +333,10 @@ function Bubble({ d, head, hold }: { d: Dm; head: string; hold: React.HTMLAttrib
       {og && <OgCard shown={og} />}
       <div className="dm-foot">
         <time>{fmtTime(d.at)}</time>
+        {d.mine && <DmState d={d} r={r} />}
         {d.clear ? <span className="dm-state">Not encrypted</span> : notSealed(d.conv, d) && <NotSealedMark />}
         {d.mine && d.notTo?.length ? <span className="dm-state">{d.notTo.map((p) => displayName(p)).join(', ')} won’t get this</span> : null}
         {d.kind === 1301 && !d.mine && !d.verified && <span className="dm-warn" title="The sender's provider did not prove this address (no DKIM or SPF)">unverified sender</span>}
-        {d.mine && <DmState d={d} r={r} />}
       </div>
     </div>
   )
@@ -384,50 +385,67 @@ function HeldState({ d }: { d: Dm }) {
   )
 }
 
-/** Where my message stands (UI-66): sending (· try N), waiting for the connection, Not sent · Try
- *  again · Discard · Why?; an e-mail then waits for the belfry's answer (2 minutes), Delivered, or
- *  Not delivered. GROUP: the files and caption sent together (one line, one Try again for all). */
+/** Where my message stands (MSG-80 / MSG-81): one mark after the time, the details from the mark.
+ *  Held or out-of-head messages keep their own line (they are not sends yet). GROUP: the files and
+ *  caption sent together (one mark, one Try again for all). */
 function DmState({ d, r, group }: { d: Dm; r?: ReturnType<typeof report>; group?: Dm[] }) {
+  useMailClock(d, r)
   const q = queueState(d)
   // out of my head: what was typed or queued before stays here, never sent, with the locked line's words
   if ((d.pending || q.waiting) && outOfHead(d.conv)) return <span className="dm-state queued">{LOCKED_LINE}</span>
   if ((d.pending || q.waiting) && isHeld(d.rid)) return <HeldState d={d} />
-  if (d.failed || d.pending || q.waiting) {
-    const all = group ?? [d]
-    return <SendState f={dmSendFacts(d, !navigator.onLine)} onRetry={() => { for (const x of all) void retryDm(x) }} onDiscard={() => { for (const x of all) void discardDm(x.rid) }} />
-  }
-  if (d.kind !== 1301) return null
-  return <MailState d={d} r={r} />
+  return <MarkButton info={() => dmMarkInfo(d, r, group)} />
 }
 
-/** An e-mail of mine once it reached the belfry (UI-66 / UI-69; boards messages/send-email-waiting,
- *  -failed, -why): waiting for its answer, then Delivered / Not delivered; no answer within 2 minutes:
- *  "The belfry did not confirm" · Try again (the same events again) · Discard (it may be out already). */
-function MailState({ d, r }: { d: Dm; r?: ReturnType<typeof report> }) {
-  useNow(15_000)
-  const [why, setWhy] = useState(false)
-  const who = convName(d.conv) || mailAddress(d.conv)
-  const warn = `It may already have gone out to ${who}. Discard only removes it here.`
-  const discard = () => setWhy(true) // the app's own confirmation (never a browser dialog): Why? with the warning line
-  const facts = (state: string, rows: [string, string][]) => [`Belfry chat · ${location.host}`, `an e-mail: ${state}`, ...rows.map(([k, v]) => `${k}: ${v}`), `Copied ${new Date().toISOString()}`].join('\n')
-  if (r?.status === 'delivered') return <span className="dm-state delivered">Delivered</span>
-  if (r?.status === 'delayed') return <span className="dm-state delayed">Delayed, retrying</span>
-  if (r?.status === 'failed') {
-    const rows: [string, string][] = [['What failed', 'The belfry could not send the e-mail'], ['Its words', r.details || '—'], ['When', whenList(r.sentAt ? [r.sentAt] : [d.at * 1000])]]
-    return <>
-      <span className="dm-state failed send-failed"><b className="send-bang" aria-hidden="true">!</b>Not delivered · <button type="button" className="link" onClick={() => void discardDm(d.rid)}>Discard</button> · <button type="button" className="link" onClick={() => setWhy(true)}>Why?</button></span>
-      {why && <WhyFacts title="Not delivered" sentence="The belfry could not send the e-mail." rows={rows} details={facts('not delivered', rows)} onClose={() => setWhy(false)} onDiscard={() => { setWhy(false); void discardDm(d.rid) }} />}
-    </>
+/** The mark of my private message or e-mail, from what this device knows (part 1 of the ticks: the
+ *  relay's OK, the belfry's 7679 report, failures; receipts come later). */
+export function dmMarkInfo(d: Dm, r?: ReturnType<typeof report>, group?: Dm[]): MarkInfo {
+  const all = group ?? [d]
+  const sent = d.at * 1000
+  const mail = d.kind === 1301
+  const note = isNotes(d.conv)
+  const others = peers(d.conv).filter((p) => p !== me())
+  const to = mail ? (convName(d.conv) || mailAddress(d.conv)) : others.length === 1 ? displayName(others[0]) : convName(d.conv)
+  const what = (note ? 'Note to myself' : mail ? `E-mail to ${to}` : `Message to ${to}`) + ' · ' + dayOf(sent)
+  const first = others.length === 1 && !mail ? displayName(others[0]).split(' ')[0] : ''
+  const toWho = mail ? ` to ${to}` : first ? ` to ${first}` : ''
+  const byWho = mail ? ` by ${to}` : first ? ` by ${first}` : ''
+  const sentRow: StepRow = { label: 'Sent', at: sent, done: true }
+  const q = queueState(d)
+  if (d.failed || d.pending || q.waiting) {
+    const f = dmSendFacts(d, !navigator.onLine)
+    const part = sendPart(f)
+    const steps: StepRow[] = [sentRow, part.step]
+    if (!note) steps.push({ label: 'Delivered' + toWho })
+    if (!note && part.mark === 'clock') steps.push({ label: (mail ? 'Opened' : 'Read') + byWho })
+    return { mark: part.mark, title: part.mark === 'failed' ? 'Not sent' : 'Not sent yet', what, steps, facts: f, manual: manualTries(d.rid),
+      onRetry: () => { for (const x of all) void retryDm(x) }, onDiscard: () => { for (const x of all) void discardDm(x.rid) } }
   }
-  const late = !!r?.sentAt && Date.now() - r.sentAt > MAIL_CONFIRM_MS
-  if (!late) return <span className="dm-state queued">{r?.details || 'Sent to the belfry, waiting for its answer'}</span>
-  const rows: [string, string][] = [['What failed', 'The belfry did not answer in time'], ['Its words', 'no answer within 2 minutes'], ['When', whenList([r!.sentAt!])], ['Tries', String(r!.sends ?? 1)]]
-  return <>
-    <span className="dm-state failed send-failed"><b className="send-bang" aria-hidden="true">!</b><button type="button" className="link plain" onClick={() => setWhy(true)}>The belfry did not confirm</button> · <button type="button" className="link" onClick={() => void retryMail(d)}>Try again</button> · <button type="button" className="link" onClick={discard}>Discard</button></span>
-    {why && <WhyFacts title="The belfry did not confirm" sentence="Your reply reached the belfry, but it didn’t say that it sent the e-mail." rows={rows} details={facts('the belfry did not confirm', rows)} discardWarn={warn}
-      onClose={() => setWhy(false)} onRetry={() => { setWhy(false); void retryMail(d) }} onDiscard={() => { setWhy(false); void discardDm(d.rid) }} />}
-  </>
+  const arrived: StepRow = { label: mail ? 'The belfry got it' : 'Arrived at the belfry', at: sent, done: true }
+  if (note) return { mark: 'one', title: 'At the belfry', what, steps: [sentRow, arrived] }
+  if (!mail) return { mark: 'one', title: 'At the belfry', what, steps: [sentRow, arrived, { label: 'Delivered' + toWho }, { label: 'Read' + byWho }] }
+  // an e-mail: the belfry's report (UI-69; docs/receipts.md §4, 439d45b): delivered = two grey (a provider's
+  // refusal of some recipients on the Delivered step); failed = !, "Refused by X's mail" with its words, Discard
+  // and Copy details only (the same event again changes nothing); delayed keeps one tick with its words; no
+  // answer within 2 minutes stays at one tick, "The belfry has not confirmed yet", Try again (the same event) · Discard
+  const opened: StepRow = { label: 'Opened' + byWho }
+  const got: StepRow = { label: 'The belfry got it', at: sent, done: true }
+  const mailWhat = `E-mail to ${to}${to !== mailAddress(d.conv) && mailAddress(d.conv) ? ` (${mailAddress(d.conv)})` : ''} · ${dayOf(sent)}`
+  if (r?.status === 'delivered') return { mark: 'two', title: 'Delivered', what: mailWhat, steps: [sentRow, got, { label: 'Delivered' + toWho, done: true, value: '', sub: /^not delivered to/i.test(r.details || '') ? r.details : undefined }, opened] }
+  if (r?.status === 'failed') return { mark: 'failed', title: 'Not sent', what: mailWhat, steps: [sentRow, got, { label: `Refused by ${to}’s mail`, sub: r.details || undefined, bad: true, value: r.sentAt ? timeOf(r.sentAt) : undefined }],
+    tries: r.sends ?? 1, manual: manualTries(d.rid), onDiscard: () => void discardDm(d.rid),
+    details: mailDetails('refused by the mail provider', r.details) }
+  const late = r?.status !== 'delayed' && !!r?.sentAt && Date.now() - r.sentAt > MAIL_CONFIRM_MS
+  if (late) return { mark: 'one', title: 'The belfry got it', what: mailWhat, actions: true, steps: [sentRow, got, { label: `Delivered to ${to}’s mail`, sub: 'The belfry has not confirmed yet' }, opened],
+    tries: r!.sends ?? 1, manual: manualTries(d.rid), onRetry: () => void retryMail(d), onDiscard: () => void discardDm(d.rid),
+    discardWarn: `It may already have gone out to ${to}. Discard only removes it here.`, details: mailDetails('the belfry has not confirmed yet', 'no answer within 2 minutes') }
+  return { mark: 'one', title: 'The belfry got it', what: mailWhat, steps: [sentRow, got, { label: 'Delivered' + toWho, sub: r?.status === 'delayed' ? r.details || 'Delayed, retrying' : undefined, value: 'waiting' }, opened] }
 }
+
+const mailDetails = (state: string, words?: string) => [`Belfry chat · ${location.host}`, `an e-mail: ${state}`, ...(words ? [`Its words: ${words}`] : []), `Copied ${new Date().toISOString()}`].join('\n')
+
+/** An e-mail of mine waits for the belfry's answer for 2 minutes (UI-69): the mark turns into a ! then. */
+function useMailClock(d: Dm, r?: ReturnType<typeof report>) { useNow(d.kind === 1301 && r?.status === 'queued' ? 15_000 : 3_600_000) }
 
 /** An e-mail's files (canvas v179 messages/email-pictures): its pictures in the message, after the
  *  text and in the e-mail's order (pictures put inline in an HTML mail too), read from the MIME on

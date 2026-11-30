@@ -6,7 +6,7 @@ import { replaceHash } from '../core/nav'
 import { Linkify } from './markdown'
 import { MessageButtons } from './Buttons'
 import { nip19 } from 'nostr-tools'
-import { address, unreadTotal } from '../core/dm'
+import { address, report as mailReport, unreadTotal, watchReport } from '../core/dm'
 import { useBranding } from '../core/branding'
 import type React from 'react'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -87,7 +87,8 @@ function eventTags(text: string): string[][] {
 
 /** The community's name from the belfry (/.well-known/belfry.json), else the domain. */
 import { useCommunityName } from './community'
-import { SendState, factsOf } from './Sending'
+import { MarkButton, dayOf, factsOf, sendPart, type MarkInfo, type StepRow } from './Sending'
+import { manualTries } from '../core/sync'
 import { ActivityLine, ActivityRun, JoinRun } from './Activity'
 import { activities, actKey, JOIN_KEY, runsOf, type Activity } from '../core/activity'
 export { useCommunityName }
@@ -1176,6 +1177,7 @@ function MailMsg({ it, groupId, reactions: rx, onAct }: { it: MailItem; groupId:
           {out && it.by ? <button className="who-name" onClick={() => openProfile(it.by!)}>{name}</button> : <span className="who-name" title={out ? undefined : it.address}>{name}</span>}
           {out ? <SentAsTag local={g ? mailLocal(g) : groupId} /> : <GuestMailTag />}
           <time>{fmtTime(m.ev.created_at)}</time>
+          {out && it.by === me() && m.ev.tags.some((t) => t[0] === 'email-id') && <MarkButton info={() => mailCardMark(m, it)} />}
           {!out && !it.verified && <span className="dm-warn" title="The sender's provider did not prove this address (no DKIM or SPF)">unverified sender</span>}
         </div>
         <RichText text={mailText(m.text, { subject: it.subject }) || '(empty)'} groupId={groupId} />
@@ -1268,6 +1270,8 @@ function Row({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topic, onTo
   // (none in a private group or for a message opened from an encrypted one: the lead's privacy ruling)
   const og0 = isCard || mail || inMail ? null : shownFor(m.text, m.ev.tags) // from its tags only (link previews v2)
   const og = og0 && !cards.some((c) => c.link === og0.url) ? og0 : null
+  // MSG-80: my own message gets one mark after its time (not cards, e-mails or the belfry's posts)
+  const markInfo = m.ev.pubkey === me() && author === me() && !isCard && !mail && !announce ? () => chanMarkInfo(m, p, groupId) : undefined
   if (inMail) return (
     <>
       {newDay && <div className="day" role="separator"><span>{fmtDay(d)}</span></div>}
@@ -1279,9 +1283,9 @@ function Row({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topic, onTo
       {newDay && <div className="day" role="separator"><span>{fmtDay(d)}</span></div>}
       <div id={'m-' + m.ev.id} className={'msg' + (first || announce || mail || isCard ? ' first' : '') + (p ? ' pending' : '') + (announce ? ' announce' : '') + (active ? ' thread-active' : '')}
         {...hold}>
-        {first || announce || mail || isCard ? <button className="face" onClick={() => openProfile(author)} aria-label={`${name}: profile`}><Avatar pubkey={author} /></button> : <div className="gutter" />}
+        {first || announce || mail || isCard ? <button className="face" onClick={() => openProfile(author)} aria-label={`${name}: profile`}><Avatar pubkey={author} /></button> : <div className="gutter">{markInfo && <MarkButton info={markInfo} />}</div>}
         <div className="body">
-          {(first || announce || mail || isCard) && <div className="who"><button className="who-name" onClick={() => openProfile(author)}><PersonName pubkey={author} name={name === fallbackName(author) ? undefined : name} /></button><AgentTag pk={author} /><time>{fmtTime(m.ev.created_at)}</time>{m.edited && <span className="edited" title={`Edited ${fmtTime(m.edited)}`}>edited</span>}{mail && <ViaMail />}{tag}{announce && <span className="badge announce-badge">📣 Announcement</span>}</div>}
+          {(first || announce || mail || isCard) && <div className="who"><button className="who-name" onClick={() => openProfile(author)}><PersonName pubkey={author} name={name === fallbackName(author) ? undefined : name} /></button><AgentTag pk={author} /><time>{fmtTime(m.ev.created_at)}</time>{markInfo && <MarkButton info={markInfo} />}{m.edited && <span className="edited" title={`Edited ${fmtTime(m.edited)}`}>edited</span>}{mail && <ViaMail />}{tag}{announce && <span className="badge announce-badge">📣 Announcement</span>}</div>}
           {mail?.subject && <div className="mail-subject">{mail.subject}</div>}
           {newTopic && <div className="created-line">created the topic <b>#{group(newTopic)?.name ?? newTopic}</b></div>}
           {cardGroup && <div className="created-line">created the group <b>{group(cardGroup)?.name ?? nameInCard(m.text)}</b></div>}
@@ -1303,8 +1307,6 @@ function Row({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topic, onTo
           {thread && thread.count > 0 && thread.last > 0 && (onOpenThread || onThread) && (
             <ThreadLine groupId={groupId} rootId={m.ev.id} thread={thread} open={threadOpen} onClick={onThread ?? onOpenThread!} />
           )}
-          {p && <div className="state"><SendState className="" f={factsOf([p], m.ev.kind === 1111 ? 'a thread reply' : 'a channel message', sendStep(p.localId) ?? (p.error ? 'waiting to try again' : undefined), !navigator.onLine, p.created_at * 1000)}
-            onRetry={() => void retry(p.localId)} onDiscard={() => void dropOutbox(p.localId)} /></div>}
         </div>
         {!p && !frozen && (
           <div className="msg-tools" role="toolbar" aria-label="Message actions">
@@ -2000,4 +2002,42 @@ function writeDraft(key: string, text: string, picked: Map<string, string>, chan
     if (!text.trim()) localStorage.removeItem(DRAFT + key)
     else localStorage.setItem(DRAFT + key, JSON.stringify({ text: text.slice(0, 20000), picked: [...picked], chans: [...chans], at: Date.now() }))
   } catch { /* private mode or full: no draft */ }
+}
+
+/** The mark of my message in a channel, a group or a thread (MSG-80): clock / ! from the outbox, one
+ *  tick once the relay took it. More than 100 people: no receipts (docs/receipts.md §2). Delivered and
+ *  Read come with the group receipts. */
+function chanMarkInfo(m: Message, p: import('../core/db').OutboxItem | undefined, groupId: string): MarkInfo {
+  const g = group(groupId)
+  const sent = m.ev.created_at * 1000
+  const reply = m.ev.kind === 1111
+  const where = g ? (g.isPod ? g.name : '#' + g.name) : ''
+  const what = `${reply ? 'Reply' : 'Message'} ${g?.isPod ? 'to' : 'in'} ${where} · ${dayOf(sent)}`
+  const sentRow: StepRow = { label: 'Sent', at: sent, done: true }
+  const big = (g?.members.size ?? 0) > 100
+  const delivered: StepRow = big ? { label: 'Delivered', sub: `No receipts in a ${g?.isPod ? 'group' : 'channel'} of more than 100 people` } : { label: 'Delivered' }
+  if (p) {
+    const f = factsOf([p], reply ? 'a thread reply' : 'a channel message', sendStep(p.localId) ?? (p.error ? 'waiting to try again' : undefined), !navigator.onLine, p.created_at * 1000)
+    const part = sendPart(f)
+    const steps = [sentRow, part.step, { label: 'Delivered' }, ...(part.mark === 'clock' && !big ? [{ label: 'Read' }] : [])]
+    return { mark: part.mark, title: part.mark === 'failed' ? 'Not sent' : 'Not sent yet', what, steps, facts: f, manual: manualTries(p.localId),
+      onRetry: () => void retry(p.localId), onDiscard: () => void dropOutbox(p.localId) }
+  }
+  return { mark: 'one', title: 'At the belfry', what, steps: [sentRow, { label: 'Arrived at the belfry', at: sent, done: true }, delivered, ...(big ? [] : [{ label: 'Read' }])] }
+}
+
+/** The sent card of a channel's e-mail reply carries ["email-id", id] (docs/receipts.md §4, 439d45b): on the
+ *  devices of the member who sent it, the mark from the belfry's 7679 report; others see no mark. */
+function mailCardMark(m: Message, it: MailItem): MarkInfo {
+  const id = m.ev.tags.find((t) => t[0] === 'email-id')?.[1]
+  if (id) watchReport(id)
+  const r = id ? mailReport(id) : undefined
+  const sent = m.ev.created_at * 1000
+  const to = it.address
+  const what = `E-mail to ${to} · ${dayOf(sent)}`
+  const steps: StepRow[] = [{ label: 'Sent', at: sent, done: true }, { label: 'The belfry got it', at: sent, done: true }]
+  if (r?.status === 'failed') return { mark: 'failed', title: 'Not sent', what, steps: [...steps, { label: `Refused by ${to}’s mail`, sub: r.details || undefined, bad: true }],
+    tries: r.sends ?? 1, details: [`Belfry chat · ${location.host}`, 'an e-mail from a channel: refused by the mail provider', ...(r.details ? [`Its words: ${r.details}`] : []), `Copied ${new Date().toISOString()}`].join('\n') }
+  if (r?.status === 'delivered') return { mark: 'two', title: 'Delivered', what, steps: [...steps, { label: `Delivered to ${to}`, done: true, value: '', sub: /^not delivered to/i.test(r.details || '') ? r.details : undefined }, { label: `Opened by ${to}` }] }
+  return { mark: 'one', title: 'The belfry got it', what, steps: [...steps, { label: `Delivered to ${to}`, sub: r?.status === 'delayed' ? r.details || undefined : undefined, value: 'waiting' }, { label: `Opened by ${to}` }] }
 }

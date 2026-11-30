@@ -1,16 +1,12 @@
-import { Fragment, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { SendFacts } from '../core/sendfacts'
 import { TRY_MS } from '../core/sync'
-import { Sheet } from './common'
+import { Avatar, SheetOrPopover, type Anchor } from './common'
 
-// A send never stays on "Sending…" (UI-66, Xavier 30 Nov: "There should be a timeout and a proper way
-// to get more info about the reason it failed"; boards messages/send-not-sent, send-why,
-// send-waiting-why, send-laptop; UI-69 for e-mail). Each try has 30 seconds (TRY_MS; the boards' 15 was a placeholder); then, or on a refusal,
-// "Not sent · Try again · Discard · Why?" with a red ! (the outbox still tries quietly, at most once a
-// minute, unless the refusal was final). No connection at all is not a failure: "Waiting for the
-// connection…", it goes by itself when the connection is back (UI-61). Why? says what failed in plain
-// words, the relay's or the belfry's own words, when, how many tries; Copy details for a bug report
-// (the steps, times and answers, never the message or a key).
+// A send never stays waiting without end (UI-66): each try has 30 seconds (TRY_MS); then, or on a
+// refusal, the red ! (the outbox still tries quietly, at most once a minute, unless the refusal was
+// final). No connection at all is not a failure: the clock stays, it goes by itself when the
+// connection is back (UI-61). Since MSG-80 / MSG-81 the state is one mark, its details from the mark.
 
 /** The step in people's words, the same on the three apps (the lead, 2026-11-21): connecting,
  *  encrypting, uploading x of y MB, or waiting for the server (never "signer" or "relay"). */
@@ -21,8 +17,6 @@ export function peopleStep(step?: string): string | undefined {
   return 'waiting for the server' // signing, publishing, calling the belfry, waiting to try again
 }
 
-export const STILL_MS = 5_000
-
 export { factsOf, type SendFacts } from '../core/sendfacts'
 
 type Phase = 'sending' | 'waiting' | 'failed'
@@ -32,52 +26,12 @@ export function phaseOf(f: SendFacts, now = Date.now()): Phase {
   return now - f.since < TRY_MS || (f.step?.startsWith('uploading') ?? false) ? 'sending' : 'failed'
 }
 
-/** "Sending…" (· try N, or "Still sending… · <step>" after 5 s) / "Waiting for the connection…" /
- *  "! Not sent · Try again · Discard · Why?". A tap on a still-sending line opens Why too. */
-export function SendState({ f, onRetry, onDiscard, discardWarn, className = 'dm-state' }: { f: SendFacts; onRetry: () => void; onDiscard: () => void; /** UI-69: an e-mail that may be out already */ discardWarn?: string; className?: string }) {
-  const [, tick] = useState(0)
-  const [why, setWhy] = useState(false)
-  const now = Date.now(), age = now - f.since, phase = phaseOf(f, now)
-  useEffect(() => {
-    if (phase !== 'sending') return
-    const next = age < STILL_MS ? STILL_MS - age : TRY_MS - age
-    const t = setTimeout(() => tick((n) => n + 1), Math.max(250, next + 50))
-    return () => clearTimeout(t)
-  }, [phase, age])
-  const dialog = why && <WhyDialog f={f} onClose={() => setWhy(false)} onRetry={() => { setWhy(false); onRetry() }} onDiscard={() => { setWhy(false); onDiscard() }} discardWarn={discardWarn} />
-  if (phase === 'waiting') return <><button type="button" className={className + ' queued send-line'} onClick={() => setWhy(true)}>Waiting for the connection…</button>{dialog}</>
-  if (phase === 'sending') {
-    const said = peopleStep(f.step)
-    const text = f.retried ? `Sending… · try ${f.tries + 1}` : age < STILL_MS ? 'Sending…' : `Still sending…${said ? ` · ${said}` : ''}`
-    return <><button type="button" className={className + ' queued send-line'} onClick={() => setWhy(true)}>{text}</button>{dialog}</>
-  }
-  return (
-    <>
-      <span className={className + ' failed send-failed'}>
-        <b className="send-bang" aria-hidden="true">!</b>Not sent · <button type="button" className="link" onClick={onRetry}>Try again</button>
-        {' · '}<button type="button" className="link" onClick={onDiscard}>Discard</button>
-        {' · '}<button type="button" className="link" onClick={() => setWhy(true)}>Why?</button>
-      </span>
-      {dialog}
-    </>
-  )
-}
-
-const hm = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit' })
-const hms = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+const hm = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) // as the message's own time ("10:42 AM")
 function dayWord(t: number): string {
   const d = new Date(t), today = new Date(); today.setHours(0, 0, 0, 0)
   if (d.getTime() >= today.getTime()) return 'Today'
   if (d.getTime() >= today.getTime() - 86_400_000) return 'Yesterday'
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-}
-/** "Today 10:42 and 10:43" */
-export function whenList(times: number[]): string {
-  if (!times.length) return '—'
-  const byDay = new Map<string, string[]>()
-  for (const t of times) { const k = dayWord(t), l = byDay.get(k) ?? []; if (!l.includes(hm(t))) byDay.set(k, [...l, hm(t)]) }
-  const join = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`)
-  return [...byDay].map(([d, l]) => `${d} ${join(l)}`).join('; ')
 }
 const timesWord = (n: number) => (n <= 1 ? '' : n === 2 ? ', twice' : `, ${n} times`)
 
@@ -109,72 +63,141 @@ export function detailsOf(f: SendFacts, state: string): string {
   return lines.join('\n')
 }
 
-export function CopyDetails({ text }: { text: string }) {
-  const [done, setDone] = useState(false)
+// ---- MSG-80 / MSG-81: the mark under my message and its details (Messages canvas v23, boards
+// messages/ticks-laptop-states, ticks-laptop, ticks-laptop-dark; docs/receipts.md §1). One mark, no
+// words: clock · one grey tick · two grey · two with the first blue · two blue · red !. Only the mark
+// opens the details (a popover on a laptop, a sheet on a phone): the steps with their times, a wait or
+// a failure in one short line on its step, no summary sentence; Tries, Try again, Discard and Copy
+// details only after an error or retries.
+
+export type Mark = 'clock' | 'one' | 'two' | 'half' | 'blue' | 'failed'
+export interface StepRow { label: string; at?: number; value?: string; sub?: string; bad?: boolean; done?: boolean }
+export interface PersonRow { k?: string; label: string; state: 'read' | 'opened' | 'delivered' | 'waiting'; at?: number }
+export interface MarkInfo {
+  mark: Mark
+  title: string
+  /** "Message to Lina Moreau · Today" */
+  what: string
+  steps: StepRow[]
+  people?: { title: 'People' | 'Recipients'; rows: PersonRow[] }
+  /** failed or retried: the tries row, the buttons and Copy details */
+  facts?: SendFacts
+  manual?: number
+  /** a count of tries that isn't the outbox's (an e-mail's sends) */
+  tries?: number
+  onRetry?: () => void
+  onDiscard?: () => void
+  discardWarn?: string
+  details?: string
+  /** show Tries, the buttons and Copy details though the mark is not ! (an e-mail the belfry has not confirmed) */
+  actions?: boolean
+}
+
+const MARK_WORDS: Record<Mark, string> = { clock: 'Not sent yet', one: 'At the belfry', two: 'Delivered', half: 'Read by some', blue: 'Read', failed: 'Not sent' }
+
+export function MarkIcon({ mark }: { mark: Mark }) {
+  if (mark === 'failed') return <span className="bang" aria-hidden="true">!</span>
+  if (mark === 'clock') return <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" /><path d="M8 4.6V8l2.4 1.5" /></svg>
+  if (mark === 'one') return <svg viewBox="0 0 16 12" aria-hidden="true"><path d="M2 6.6l3.1 3L13.5 1.8" /></svg>
+  return <svg viewBox="0 0 20 12" aria-hidden="true"><path className={mark === 'half' || mark === 'blue' ? 'b1' : undefined} d="M1.2 6.6l3.1 3L12.7 1.8" /><path className={mark === 'blue' ? 'b1' : undefined} d="M8.6 9.1l.5.5L17.5 1.8" /></svg>
+}
+
+/** The pending / failed part of a send, from its facts: the mark, and the "Arrived at the belfry" step
+ *  with what it waits for or why it failed. */
+export function sendPart(f: SendFacts, now = Date.now()): { mark: 'clock' | 'failed'; step: StepRow } {
+  const phase = phaseOf(f, now)
+  const last = f.log.at(-1)?.at
+  if (phase === 'failed') {
+    const { what } = failureOf(f)
+    const label = /relay refused/i.test(what) ? 'Refused by the belfry' : /did not answer in time/i.test(what) ? 'No answer from the belfry' : what
+    const words = (f.error ?? '').replace(/^timeout: /, '').trim()
+    return { mark: 'failed', step: { label, sub: words ? words[0].toUpperCase() + words.slice(1) : undefined, value: last ? hm(last) : undefined, bad: true } }
+  }
+  if (phase === 'waiting') return { mark: 'clock', step: { label: 'Arrived at the belfry', sub: `No connection since ${hm(last ?? f.since)}`, value: 'waiting' } }
+  const said = peopleStep(f.step)
+  const sub = f.tries > 0 && f.error ? `${failureOf({ ...f, final: false }).what} · trying again` : said && said !== 'waiting for the server' ? said[0].toUpperCase() + said.slice(1) : undefined
+  return { mark: 'clock', step: { label: 'Arrived at the belfry', sub, value: 'waiting' } }
+}
+
+/** "Today", "Yesterday", "27 Nov": the details' "Message to … · Today". */
+export const dayOf = (ms: number) => dayWord(ms)
+export const timeOf = (ms: number) => hm(ms)
+
+/** The mark as a button (after the time); a click opens the details beside it. Re-renders while a
+ *  clock can still turn into a ! (30 seconds a try). */
+export function MarkButton({ info: make }: { /** a function: worked out again when a clock's 30 seconds run out */ info: MarkInfo | (() => MarkInfo) }) {
+  const [anchor, setAnchor] = useState<Anchor | null | undefined>(undefined)
+  const [, tick] = useState(0)
+  const info = typeof make === 'function' ? make() : make
+  useEffect(() => {
+    if (info.mark !== 'clock' || !info.facts) return
+    const left = TRY_MS - (Date.now() - info.facts.since)
+    if (left < 0) return
+    const t = setTimeout(() => tick((n) => n + 1), left + 100)
+    return () => clearTimeout(t)
+  }, [info.mark, info.facts?.since])
+  const label = info.mark === 'half' || info.mark === 'blue' ? info.title : MARK_WORDS[info.mark]
   return <>
-    <button type="button" className="btn ghost" onClick={async () => { try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500) } catch { /* no clipboard */ } }}>{done ? 'Copied' : 'Copy details'}</button>
-    <p className="hint small why-copy">For a bug report: the steps, times and answers. Never your message or any key.</p>
+    <button type="button" className={'mk ' + info.mark} aria-label={`${label}. Show details`} title={label}
+      onClick={(e) => { e.stopPropagation(); const el = e.currentTarget; setAnchor({ rect: () => el.getBoundingClientRect(), el }) }}><MarkIcon mark={info.mark} /></button>
+    {anchor !== undefined && <SheetOrPopover title={info.title} hideTitle anchor={anchor} onClose={() => setAnchor(undefined)}>
+      <SendDetails info={info} onClose={() => setAnchor(undefined)} />
+    </SheetOrPopover>}
   </>
 }
 
-/** Why? for a send: Not sent (what failed, its words, when, tries) or Still sending (what it waits for, this try). */
-export function WhyDialog({ f, onClose, onRetry, onDiscard, discardWarn }: { f: SendFacts; onClose: () => void; onRetry: () => void; onDiscard: () => void; discardWarn?: string }) {
-  const now = Date.now(), phase = phaseOf(f, now)
-  if (phase !== 'failed') {
-    const first = f.log[0]
-    const waitFor = phase === 'waiting' ? 'A connection' : f.step?.startsWith('uploading') ? 'The upload' : f.step === 'encrypting' ? 'Encryption on this device' : 'The relay to answer'
-    return (
-      <Sheet title={phase === 'waiting' ? 'Waiting for the connection' : 'Still sending'} onClose={onClose}>
-        <div className="why">
-          <p>{phase === 'waiting' ? 'This device has no connection. It goes by itself when the connection is back.' : `The relay hasn’t answered yet. If it doesn’t by ${hm(f.since + TRY_MS)}, this reads “Not sent”.`}</p>
-          <dl className="why-facts">
-            <dt>Waiting for</dt><dd>{waitFor}</dd>
-            {first && <><dt>First try</dt><dd>{dayWord(first.at)} {hm(first.at)} · {failureOf({ ...f, error: first.result, final: false }).what.toLowerCase()}</dd></>}
-            {phase === 'sending' && <><dt>This try</dt><dd>Started {hms(f.since)} · {Math.min(TRY_MS / 1000, Math.round((now - f.since) / 1000))} of {TRY_MS / 1000} seconds</dd></>}
-          </dl>
-          <div className="row-btns two"><button type="button" className="btn ghost why-discard" onClick={onDiscard}>Discard</button></div>
-          {discardWarn && <p className="hint small">{discardWarn}</p>}
-          <CopyDetails text={detailsOf(f, phase === 'waiting' ? 'waiting for the connection' : 'still sending')} />
-        </div>
-      </Sheet>
-    )
-  }
-  const { what, sentence } = failureOf(f)
+const PERSON_WORDS = { read: 'Read', opened: 'Opened', delivered: 'Delivered', waiting: 'Waiting' } as const
+
+export function SendDetails({ info, onClose }: { info: MarkInfo; onClose: () => void }) {
+  const f = info.facts
+  const tries = info.tries ?? (f ? Math.max(1, f.tries + (info.mark === 'clock' ? 1 : 0)) : 0) // a try under way counts
+  const manual = Math.min(info.manual ?? 0, tries)
+  const showTries = info.actions || info.mark === 'failed' || (info.mark === 'clock' && !!f && f.tries > 0)
   return (
-    <Sheet title="Not sent" onClose={onClose}>
-      <div className="why">
-        <p>{sentence}</p>
-        <dl className="why-facts">
-          <dt>What failed</dt><dd>{what}</dd>
-          {f.error && <><dt>Its words</dt><dd className="why-words">{f.error.replace(/^timeout: /, '')}</dd></>}
-          <dt>When</dt><dd>{whenList(f.log.map((l) => l.at))}</dd>
-          <dt>Tries</dt><dd>{Math.max(1, f.tries)}, each given {TRY_MS / 1000} seconds</dd>
-        </dl>
-        <div className="row-btns two">
-          <button type="button" className="btn ghost why-discard" onClick={onDiscard}>Discard</button>
-          <button type="button" className="btn" onClick={onRetry}>Try again</button>
-        </div>
-        {discardWarn && <p className="hint small">{discardWarn}</p>}
-        <CopyDetails text={detailsOf(f, `not sent (${what.toLowerCase()})`)} />
+    <div className="dsh" role="dialog" aria-label={info.title}>
+      <div className="top"><span className={'mk big ' + info.mark}><MarkIcon mark={info.mark} /></span><h2>{info.title}</h2></div>
+      <div className="what">{info.what}</div>
+      <div className="grp2">
+        {info.steps.map((s, i) => (
+          <div key={i} className={'sr' + (s.done || s.bad ? '' : ' no') + (s.bad ? ' bad' : '')}>
+            <span className={'si' + (s.bad ? ' r' : '')}>{s.bad ? <span className="bang" aria-hidden="true">!</span> : s.done ? <StepIcon i={i} mark={info.mark} last={i === info.steps.length - 1} /> : <span className="tkpd" />}</span>
+            <span className="sl">{s.label}{s.sub && <span className="sub">{s.sub}</span>}</span>
+            <span className="sv">{s.value ?? (s.at ? hm(s.at) : '')}</span>
+          </div>
+        ))}
       </div>
-    </Sheet>
+      {info.people && info.people.rows.length > 0 && <>
+        <div className="kh">{info.people.title}</div>
+        <div className="grp2">
+          {info.people.rows.map((p, i) => (
+            <div key={i} className="sr person">
+              {p.k ? <Avatar pubkey={p.k} size={28} /> : <span className="av-txt" aria-hidden="true">{p.label.slice(0, 1).toUpperCase()}</span>}
+              <span className="sl">{p.label}</span>
+              <span className="sv">{PERSON_WORDS[p.state]}{p.at ? ' ' + hm(p.at) : ''}</span>
+              {p.state !== 'waiting' && <span className={'si' + (p.state === 'read' || p.state === 'opened' ? ' b' : '')}><MarkIcon mark="two" /></span>}
+            </div>
+          ))}
+        </div>
+      </>}
+      {showTries && tries > 0 && <div className="grp2"><div className="sr"><span className="si"><MarkIcon mark="clock" /></span><span className="sl">Tries</span>
+        <span className="sv">{tries}{manual > 0 ? ` · ${tries - manual} by itself, ${manual} by you` : ''}</span></div></div>}
+      {showTries && (info.onRetry || info.onDiscard) && <div className="bt">
+        {info.onRetry && <button type="button" className="pri" onClick={() => { onClose(); info.onRetry!() }}>Try again</button>}
+        {info.onDiscard && <button type="button" className="dan" onClick={() => { onClose(); info.onDiscard!() }}>Discard</button>}
+      </div>}
+      {showTries && info.discardWarn && <p className="warn">{info.discardWarn}</p>}
+      {showTries && (info.details || f) && <CopyLink text={info.details ?? detailsOf(f!, info.title.toLowerCase())} />}
+    </div>
   )
 }
 
-/** Why?, given its facts directly (an e-mail the belfry did not confirm, or could not send). */
-export function WhyFacts({ title, sentence, rows, details, onClose, onRetry, onDiscard, discardWarn }: { title: string; sentence: string; rows: [string, string][]; details: string; onClose: () => void; onRetry?: () => void; onDiscard?: () => void; discardWarn?: string }) {
-  return (
-    <Sheet title={title} onClose={onClose}>
-      <div className="why">
-        <p>{sentence}</p>
-        <dl className="why-facts">{rows.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd className={k === 'Its words' ? 'why-words' : undefined}>{v}</dd></Fragment>)}</dl>
-        {(onRetry || onDiscard) && <div className="row-btns two">
-          {onDiscard && <button type="button" className="btn ghost why-discard" onClick={onDiscard}>Discard</button>}
-          {onRetry && <button type="button" className="btn" onClick={onRetry}>Try again</button>}
-        </div>}
-        {discardWarn && <p className="hint small">{discardWarn}</p>}
-        <CopyDetails text={details} />
-      </div>
-    </Sheet>
-  )
+function StepIcon({ i, mark, last }: { i: number; mark: Mark; last: boolean }) {
+  if (i === 0) return <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13h3l7-7-3-3-7 7z" /></svg>
+  if (i === 1) return <MarkIcon mark="one" />
+  return <MarkIcon mark={last && (mark === 'half' || mark === 'blue') ? mark : 'two'} />
+}
+
+function CopyLink({ text }: { text: string }) {
+  const [done, setDone] = useState(false)
+  return <button type="button" className="cp" onClick={async () => { try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500) } catch { /* no clipboard */ } }}>{done ? 'Copied' : 'Copy details'}</button>
 }

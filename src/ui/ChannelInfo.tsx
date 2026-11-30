@@ -470,6 +470,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   const now = useNow()
   const [assigning, setAssigning] = useState(false)
   const [comment, setComment] = useState('')
+  const [deleting, setDeleting] = useState(false)
   const g = group(groupId)
   const t = tasklist(groupId).tasks.find((x) => x.id === taskId)
   const where = g ? (g.isPod ? g.name : '#' + g.name) : ''
@@ -482,6 +483,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   const mine = t.assignee === me()
   const ro = !!g?.archived
   if (t.done) return <DoneTodo t={t} groupId={groupId} ro={ro} where={where} comment={comment} setComment={setComment} />
+  const sheet = deleting && <DeleteTodo t={t} groupId={groupId} onClose={() => setDeleting(false)} />
   return (
     <div className="screen todo-screen">
       {top}
@@ -515,7 +517,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
             {t.source && <button className="home-row" onClick={() => go(`c/${encodeURIComponent(groupId)}/thread/${t.source}`)}>
               <span className="row-ico"><ThreadIcon /></span><span className="t"><b>Open the message it came from</b></span><ChevronRightIcon />
             </button>}
-            {t.author === me() && <Btn className="home-row danger" onClick={async () => { if (!confirm(`Delete the to-do “${t.title}”?`)) return; await taskAction(groupId, t.id, 'delete'); back(`c/${encodeURIComponent(groupId)}/todos`) }}>
+            {t.author === me() && <Btn className="home-row danger" onClick={() => setDeleting(true)}>
               <span className="row-ico"><TrashIcon /></span><span className="t"><b>Delete the to-do</b></span>
             </Btn>}
           </div>
@@ -533,6 +535,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
           <button className="btn small" disabled={!comment.trim()} aria-label="Send the comment">Send</button>
         </Form>
       )}
+      {sheet}
     </div>
   )
 }
@@ -572,6 +575,7 @@ export function todoTimeline(t: Task): { at: number; parts: (string | { k: strin
 function DoneTodo({ t, groupId, ro, where, comment, setComment }: { t: Task; groupId: string; ro: boolean; where: string; comment: string; setComment: (v: string) => void }) {
   const now = useNow()
   const [menu, setMenu] = useState<Anchor | null | undefined>(undefined)
+  const [deleting, setDeleting] = useState(false)
   const done = [...t.history].reverse().find((h) => h.what === 'done')
   const lines = todoTimeline(t)
   const back1 = () => back(`c/${encodeURIComponent(groupId)}/todos`)
@@ -613,12 +617,27 @@ function DoneTodo({ t, groupId, ro, where, comment, setComment }: { t: Task; gro
           {t.source && <button className="home-row" onClick={() => { setMenu(undefined); go(`c/${encodeURIComponent(groupId)}/thread/${t.source}`) }}>
             <span className="row-ico"><ThreadIcon /></span><span className="t"><b>Open the message it came from</b></span><ChevronRightIcon />
           </button>}
-          {t.author === me() && <Btn className="home-row danger" onClick={async () => { if (!confirm(`Delete the to-do “${t.title}”?`)) return; setMenu(undefined); await taskAction(groupId, t.id, 'delete'); back1() }}>
+          {t.author === me() && <Btn className="home-row danger" onClick={() => { setMenu(undefined); setDeleting(true) }}>
             <span className="row-ico"><TrashIcon /></span><span className="t"><b>Delete the to-do</b></span>
           </Btn>}
         </div>
       </SheetOrPopover>}
+      {deleting && <DeleteTodo t={t} groupId={groupId} onClose={() => setDeleting(false)} />}
     </div>
+  )
+}
+
+/** Delete a to-do: asked in the app, as deleting a message (never the browser's confirm()). */
+function DeleteTodo({ t, groupId, onClose }: { t: Task; groupId: string; onClose: () => void }) {
+  return (
+    <Sheet title="Delete this to-do?" onClose={onClose}>
+      <blockquote className="delete-preview"><b>To-do</b><span>{t.title.slice(0, 240)}</span></blockquote>
+      <p className="hint">It disappears for everyone, with its discussion. This can't be undone.</p>
+      <div className="row-btns">
+        <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
+        <Btn className="btn danger" onClick={async () => { await taskAction(groupId, t.id, 'delete'); onClose(); back(`c/${encodeURIComponent(groupId)}/todos`) }}>Delete</Btn>
+      </div>
+    </Sheet>
   )
 }
 
@@ -710,12 +729,13 @@ function logItem(e: Ev, groupId: string, titles: Map<string, string>): LogItem |
     }
     case 30078: {
       const d = t('d') ?? ''
-      if (d.startsWith('seen:')) return null
+      if (d.startsWith('seen:') || d.startsWith('belfry:receipt')) return null
       return { ev: e, icon: '⚙️', text: 'changed a setting', detail: d }
     }
     case 31922: case 31923: return { ev: e, icon: e.tags.some((x) => x[0] === 't' && x[1] === 'meeting') ? '👥' : '📅', text: e.tags.some((x) => x[0] === 't' && x[1] === 'meeting') ? 'set the meeting' : 'set the event', detail: t('title') }
     case 31925: return { ev: e, icon: '📅', text: `answered ${t('status') === 'accepted' ? 'going' : t('status') === 'declined' ? "can't go" : 'maybe'}` }
-    default: return { ev: e, icon: '•', text: `kind ${e.kind}` }
+    // receipts (38576, docs/receipts.md §2) and any kind this build doesn't know: never in the Log
+    default: return null
   }
 }
 

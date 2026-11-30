@@ -2456,3 +2456,44 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .todo-timeline li:first-child::before { border-color: var(--ok, #1f9d55); background: var(--ok, #1f9d55); }
 .todo-timeline .w { font-size: 15px; }
 .todo-timeline small { color: var(--muted); font-size: 13px; }
+
+/* MSG-80 / MSG-81: the mark after the time and its details (boards messages/ticks-laptop-states, -laptop, -laptop-dark) */
+:root { --tick-blue: #1D9BF0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tick-blue: #4DB2FF; } }
+:root[data-theme="dark"] { --tick-blue: #4DB2FF; }
+.mk { border: 0; background: none; padding: 6px; margin: -6px -6px -6px -2px; display: inline-flex; align-items: center; color: var(--muted); cursor: pointer; vertical-align: middle; line-height: 0; }
+.mk svg, .dsh .si svg { height: 12px; width: auto; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.mk.clock svg { height: 13px; stroke-width: 1.6; }
+.mk .b1, .dsh .si .b1 { stroke: var(--tick-blue); }
+.mk .bang, .dsh .bang { width: 16px; height: 16px; border-radius: 8px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.msg .who .mk { margin-left: 2px; }
+.msg .gutter { display: flex; justify-content: flex-end; align-items: flex-start; padding-top: 3px; }
+.dm.mine .dm-foot .mk { color: inherit; }
+.dm-foot .mk { margin: -6px -4px; }
+.dsh { padding: 6px 0 4px; min-width: min(360px, calc(100vw - 32px)); color: var(--text); }
+.dsh .top { display: flex; align-items: center; gap: 10px; margin: 0 4px 2px; }
+.dsh .top .mk { margin: 0; padding: 0; cursor: default; }
+.dsh .mk.big svg { height: 16px; }
+.dsh .mk.big .bang { width: 20px; height: 20px; border-radius: 10px; font-size: 13px; }
+.dsh h2 { margin: 0; font-size: 19px; line-height: 26px; }
+.dsh .what { margin: 0 4px 10px; font-size: 14px; color: var(--muted); }
+.dsh .grp2 { margin: 0 0 10px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.dsh .sr { display: flex; align-items: center; gap: 12px; padding: 9px 12px; font-size: 15px; line-height: 20px; }
+.dsh .sr + .sr { border-top: 1px solid var(--line); }
+.dsh .si { width: 24px; display: flex; justify-content: center; color: var(--muted); flex: none; }
+.dsh .si.b { color: var(--tick-blue); }
+.dsh .si .tkpd { width: 8px; height: 8px; border-radius: 4px; border: 1.5px solid var(--line); }
+.dsh .sl { flex: 1; min-width: 0; }
+.dsh .sr .sub { display: block; font-size: 13px; line-height: 17px; color: var(--danger); margin-top: 1px; }
+.dsh .sr.no .sub { color: var(--muted); }
+.dsh .sr .sv { color: var(--muted); white-space: nowrap; }
+.dsh .sr.no .sl, .dsh .sr.no .sv { color: var(--faint, var(--muted)); }
+.dsh .person .av-txt { width: 28px; height: 28px; border-radius: 14px; background: var(--surface); display: flex; align-items: center; justify-content: center; font-size: 13px; flex: none; }
+.dsh .kh { margin: 0 6px 6px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; }
+.dsh .bt { display: flex; gap: 8px; justify-content: flex-end; }
+.dsh .bt button { height: 38px; padding: 0 18px; border-radius: 19px; font-size: 14px; font-weight: 600; border: 0; cursor: pointer; }
+.dsh .bt .pri { background: var(--text); color: var(--bg); }
+.dsh .bt .dan { background: var(--surface); color: var(--danger); }
+.dsh .warn { margin: 8px 6px 0; font-size: 13px; color: var(--danger); }
+.dsh .cp { display: block; margin: 10px auto 2px; border: 0; background: none; font-size: 15px; font-weight: 600; color: var(--link, var(--accent)); cursor: pointer; }
+.sheet .dsh .bt button { flex: 1; height: 46px; }

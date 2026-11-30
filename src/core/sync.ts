@@ -327,7 +327,21 @@ export async function enqueueSigned(target: Target, ev: NostrEvent, dm?: string,
   return item.localId
 }
 
+// MSG-82: tries count the person's own Try again too ("2 by itself, 1 by you"): Try agains by key
+// (an outbox item's localId, a direct message's rumor id), kept on this device
+const MANUAL = 'belfry-manual-tries'
+function manualMap(): Record<string, number> { try { return JSON.parse(localStorage.getItem(MANUAL) || '{}') } catch { return {} } }
+export function manualTries(key: string): number { return manualMap()[key] ?? 0 }
+export function countManualTry(key: string) {
+  try {
+    const m = manualMap(); m[key] = (m[key] ?? 0) + 1
+    const keys = Object.keys(m); for (const k of keys.slice(0, Math.max(0, keys.length - 200))) delete m[k]
+    localStorage.setItem(MANUAL, JSON.stringify(m))
+  } catch { /* private mode: the split is lost, the total stays */ }
+}
+
 export async function retry(localId: string) {
+  countManualTry(localId)
   const item = outboxItems().find((o) => o.localId === localId)
   if (item) await putOutbox({ ...item, status: 'queued', error: undefined, triedAt: Date.now() }) // UI-66: a new try window
   retryNow()

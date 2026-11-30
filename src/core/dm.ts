@@ -10,7 +10,7 @@ import { addressOf, buildMail, parseMail, type Part } from './mime'
 import { displayName, profiles, realName } from './model'
 import { addEvents, all, outboxItems, putOutbox, subscribe, touch, dropOutbox } from './store'
 import { markRead as markReadState, ownMark, readReady, readUpTo } from './readstate'
-import { currentSigner, enqueueSigned, flush, isLocalOnly, me, onOutbox, queryOnce, retryNow, sendStep, queryAuthed } from './sync'
+import { currentSigner, enqueueSigned, flush, isLocalOnly, me, onOutbox, queryOnce, retryNow, sendStep, queryAuthed, countManualTry } from './sync'
 import { NoHead, TOO_LONG, acceptedSealed, openReportHere, firstSeenOf, isSealedConv, onDecidable, onHistory, onKeysArrived, openDm, sealMailOut, sealWraps, sendMode, setPartners, setRumorSource, takeV1Secrets, v1SecretsHere } from './sealedrt'
 import { belfryNostrKey, onAccessInfo } from './access'
 import type { Rumor } from './sealedcore'
@@ -494,6 +494,14 @@ export function threads(): Thread[] {
 export const unreadTotal = () => threads().reduce((n, t) => n + (t.unread ? 1 : 0), 0)
 export const thread = (conv: Conv) => [...items.values()].filter((d) => d.conv === conv).sort((a, b) => a.at - b.at)
 export const report = (emailId?: string) => (emailId ? reports.get(emailId) : undefined)
+/** A channel's sent e-mail card of mine (its email-id) with no report here yet: ask for its 7679 too
+ *  (439d45b; the card may have been sent from another device). Once per id per page. */
+const watched = new Set<string>()
+export function watchReport(emailId: string) {
+  if (watched.has(emailId) || reports.has(emailId) || !/^[0-9a-f-]{8,64}$/i.test(emailId)) return
+  watched.add(emailId); channelSends.add(emailId)
+  void checkReports().then(() => touch())
+}
 export const isMail = (conv: Conv) => conv.startsWith('m:')
 /** A mail thread's name: its subject (without Re:/Fwd:). */
 export const threadName = (conv: Conv) => baseSubject(thread(conv).find((d) => d.subject)?.subject) || '(no subject)'
@@ -824,6 +832,7 @@ export function queueState(d: Dm): { waiting: boolean; error?: string; since: nu
 
 /** Put a refused message back in the outbox. */
 export async function retryDm(d: Dm) {
+  countManualTry(d.rid)
   remakes.delete(d.rid) // Try again: a new chance to re-make it with a fresh date
   // format 3: never the stale events again: rebuilt with fresh dates (P2-4)
   // (only when one of its items was refused: while they are merely queued, Retry pushes them as before)
@@ -871,6 +880,7 @@ export async function discardDm(rid: string) {
 }
 /** UI-69: Try again on an e-mail the belfry did not confirm: the SAME events again (it can never go out twice). */
 export async function retryMail(d: Dm) {
+  countManualTry(d.rid)
   const evs = mailEvents.get(d.rid) ?? (await kvGet<NostrEvent[]>(KV_MAILEV + d.rid).catch(() => undefined)) ?? []
   if (!d.emailId) return
   const was = reports.get(d.emailId)
