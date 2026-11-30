@@ -131,15 +131,13 @@ const channelSends = new Set<string>() // email-ids sent as a shared inbox, stil
 /** Answer an e-mail card as the shared inbox CHANNEL (only its admins can: the bridge checks).
  *  Resolves with the email-id; `report(id)` then follows its delivery. */
 export async function sendAsChannel(m: { channel: string; /** the channel's address before the @: its plain alias when it has one (model.mailLocal), else its id */ local: string; channelName: string; to: string; subject: string; text: string; inReplyTo?: string; /** the thread's Message-IDs before In-Reply-To, oldest first */ references?: string; cardId: string }): Promise<string> {
-  // format 3: e-mail out waits for the mail server's format-3 build (the review's P1.5)
-  if (!isLocalOnly() && (encryptedFormat() === 3 || encSeen()) && (await freshFormat()) !== 1) throw new Error(heldText(new EncHeld('mail'), displayName)) // format 3, unknown or a stale 1: not the version-1 way
   const b = await bridge()
   if (!b) throw new Error('This belfry does not send e-mail yet.')
   // envelope (mail-from) and From header alike: the bridge checks they match (mail.outgoing)
   const from = `${m.local || m.channel}@${BELFRY.domain}`
   const { raw, messageId } = buildMail({ fromName: channelSignature(m.channelName), from, to: m.to, subject: m.subject, text: m.text, inReplyTo: m.inReplyTo, references: m.references, domain: BELFRY.domain })
   const emailId = crypto.randomUUID()
-  const rumor = rumorOf(1301, [['email-id', emailId], ['mail-from', from], ['rcpt-to', m.to], ['subject', m.subject], ['e', m.cardId]], raw)
+  const rumor = rumorOf(1301, [['email-id', emailId], ['mail-from', from], ['rcpt-to', m.to], ['subject', m.subject], ['e', m.cardId], ...mailP3()], raw)
   lastRaw = raw
   if (isLocalOnly()) { reports.set(emailId, { status: 'queued', details: 'Sending…' }); channelSends.add(emailId); touch(); demoSent({ ...m, messageId }, emailId); return emailId }
   await deliver(rumor, [b], false, 'm:' + m.to.toLowerCase()) // throws before anything shows as sending
@@ -254,6 +252,7 @@ async function fromRumor(rumor: NostrEvent): Promise<Dm | null> {
   if (rumor.kind === 14) return { ...base, from: rumor.pubkey, kind: 14, text: rumor.content, tags: rumor.tags, ...(groupOf(rumor) ? { group: groupOf(rumor) } : {}) }
   if (rumor.kind === FILE_KIND) return { ...base, from: rumor.pubkey, kind: 15, text: '', tags: rumor.tags, fileTags: rumor.tags, file: fileRefOf(rumor) ?? undefined, ...(groupOf(rumor) ? { group: groupOf(rumor) } : {}) }
   if (rumor.kind !== 1301) return null
+  if (rumor.pubkey === me() && tag(rumor, 'e')) return null // format 3: my copy of an answer sent as a shared inbox (its card shows in the channel)
   const bridged = rumor.pubkey === b && !!tag(rumor, 'mail-from')
   const d: Dm = {
     ...base, kind: 1301, text: '',
@@ -506,6 +505,37 @@ async function giftWrap(rumor: NostrEvent, to: string): Promise<NostrEvent> {
   }, one)
 }
 
+// ---- format 3 e-mail out (docs/encrypted.md §10, §27.2) ----
+// The 1301 is a people-conversation message to {me, the belfry key} (belfry.json nostr.pubkey):
+// its rumor names the belfry in a p tag, encrypted like any people message (8571 envelopes +
+// 8572 copies, the outbox); the mail server opens it as the belfry and reports with a 7679 as
+// before. On format 1 the rumor stays as it was (no p tag: the version-1 bytes unchanged).
+const mailBelfry = async () => belfryNostrKey() || (await bridge())
+/** the p tag of a 1301 written while format 3 is expected (format 1: none) */
+const mailP3 = (): string[][] => (!isLocalOnly() && (encryptedFormat() === 3 || encSeen()) && belfryNostrKey() ? [['p', belfryNostrKey()]] : [])
+/** R with the belfry key as its one p (a 1301 written before format 3 was known gets it now:
+ *  a new rumor id; its row and its held record follow) */
+function mailRumor3(r: Rumor, pk: string): Rumor {
+  const ps = r.tags.filter((t) => t[0] === 'p')
+  if (ps.length === 1 && ps[0][1] === pk) return r
+  const n = rumorOf(r.kind, [...r.tags.filter((t) => t[0] !== 'p'), ['p', pk]], r.content, r.created_at) as unknown as Rumor
+  const it = items.get(r.id)
+  if (it) { items.delete(r.id); items.set(n.id, { ...it, rid: n.id, ...(it.mailTags ? { mailTags: n.tags } : {}) }); save() }
+  return n
+}
+/** format 3: an e-mail encrypted for {me, the belfry} and queued; held with why when it can't be yet. */
+async function sendMail3(rumor: Rumor, self: boolean, conv: Conv, upload?: Blob) {
+  const pk = await mailBelfry()
+  if (!pk) throw new Error('This belfry does not send e-mail yet.')
+  const r = mailRumor3(rumor, pk)
+  dmStep.set(r.id, 'encrypting')
+  try { await sendEnc(r, [pk], self, conv, upload) }
+  catch (e) {
+    if (e instanceof EncHeld) return hold({ rumor: r, to: [pk], self, conv, enc: heldText(e, displayName), upload })
+    throw e
+  } finally { dmStep.delete(r.id) }
+}
+
 /** Wrap RUMOR for TO (and me) and put the wraps in the outbox: saved on this device, published
  *  when the relay answers, retried until it does (sync.ts). Never waits for the network. */
 async function deliver(rumor: NostrEvent, to: string[], self = true, conv?: Conv, upload?: Blob) {
@@ -527,7 +557,7 @@ async function deliver(rumor: NostrEvent, to: string[], self = true, conv?: Conv
   if (!guestSession && !isLocalOnly() && (encryptedFormat() === 3 || encSeen())) { await formatReady(); f = await freshFormat() }
   const encConv = !guestSession && !!conv && conv.startsWith('n:') && isEncConv([...to, me()])
   if (f === undefined && !encConv && conv && (conv.startsWith('n:') || conv.startsWith('m:'))) return hold({ rumor: rumor as unknown as Rumor, to, self, conv, enc: heldText(new EncHeld('format'), displayName), upload })
-  if (f === 3 && conv && conv.startsWith('m:')) return hold({ rumor: rumor as unknown as Rumor, to, self, conv, enc: heldText(new EncHeld('mail'), displayName), upload })
+  if (f === 3 && conv && conv.startsWith('m:')) return sendMail3(rumor as unknown as Rumor, self, conv, upload)
   if ((f === 3 || encConv) && conv && conv.startsWith('n:')) {
     dmStep.set(rumor.id, 'encrypting')
     try { if (!(await sendEnc(rumor as unknown as Rumor, to, self, conv, upload))) return }
@@ -681,7 +711,26 @@ async function sendHeld(refresh = false) {
 async function sendHeldEnc(h: Held) {
   const f = isLocalOnly() || !!guestInfo() || isGuest(me()) || (encryptedFormat() !== 3 && !encSeen()) ? 1 : await freshFormat() // (a guest: the old way, §25)
   const encConv = h.conv.startsWith('n:') && isEncConv([...h.to, me()])
-  if (h.conv.startsWith('m:') && f === 3) return // e-mail on format 3 waits for its build
+  if (h.conv.startsWith('m:') && f === 3) { // format 3 e-mail out (§10): to {me, the belfry}
+    await withHeldLock(async () => {
+      if (!(await kvGet<Held>(KV_HELD + h.rumor.id).catch(() => undefined))) { held.delete(h.rumor.id); return }
+      const pk = await mailBelfry()
+      if (!pk) return
+      const r = mailRumor3(h.rumor, pk)
+      try {
+        await sendEnc(r, [pk], h.self, h.conv, h.upload)
+        held.delete(h.rumor.id); await kvDel(KV_HELD + h.rumor.id).catch(() => {})
+      } catch (e) {
+        const why = e instanceof EncHeld ? heldText(e, displayName) : e instanceof Error && /too long/.test(e.message) ? undefined : null
+        if (why === null) return // a passing failure: again later
+        if (r.id !== h.rumor.id) { held.delete(h.rumor.id); await kvDel(KV_HELD + h.rumor.id).catch(() => {}) }
+        const n: Held = { ...h, rumor: r, to: [pk], ...(why === undefined ? { failed: 'This message is too long to encrypt.' } : { enc: why }) }
+        held.set(r.id, n); await kvSet(KV_HELD + r.id, n).catch(() => {})
+      }
+    })
+    save()
+    return
+  }
   if (f === undefined && !encConv) return // the format unknown (or a stale 1): waits for a fresh read
   if (f === 1 && !encConv && h.enc) { // held only for the format, and it is 1: the version-1 way, as any message there
     held.delete(h.rumor.id); await kvDel(KV_HELD + h.rumor.id).catch(() => {})
@@ -966,7 +1015,7 @@ export async function sendDm(conv: Conv, text: string, subject?: string, extra: 
   })
   const target = fresh ? mailThreadOf(to, subj) : conv
   const emailId = crypto.randomUUID()
-  const rumor = rumorOf(1301, [['email-id', emailId], ['mail-from', myAddress], ['rcpt-to', to], ['subject', subj]], raw)
+  const rumor = rumorOf(1301, [['email-id', emailId], ['mail-from', myAddress], ['rcpt-to', to], ['subject', subj], ...mailP3()], raw)
   items.set(rumor.id, { rid: rumor.id, conv: target, from: me(), mine: true, at: rumor.created_at, kind: 1301, text, subject: subj, emailId, raw, mailTags: rumor.tags, messageId, references: before ? [before.references, before.messageId].filter(Boolean).join(' ') : undefined, pending: true })
   reports.set(emailId, { status: 'queued', details: 'Waiting for the connection…' })
   save()
@@ -992,11 +1041,12 @@ export async function checkReports() {
   const s = currentSigner()
   const open = [...[...items.values()].filter((d) => d.mine && d.emailId && ['queued', undefined].includes(reports.get(d.emailId)?.status)).map((d) => d.emailId!), ...channelSends]
   if (!b || !s || !open.length || isLocalOnly()) return
-  for (const e of await queryAuthed('main', { kinds: [7679], authors: [b], '#r': open.slice(-50) })) {
+  const authors = [...new Set([b, belfryNostrKey()].filter(Boolean))] // format 3: belfry.json's key (the same one on a belfry)
+  for (const e of await queryAuthed('main', { kinds: [7679], authors, '#r': open.slice(-50) })) {
     try {
       // §7 (sealedcore.openReport): with an lb, opened with that letterbox's secret only; without,
       // the old kind, by the signer as before; an lb this device lacks: tried again next time
-      const r = openReportHere(e, b)
+      const r = openReportHere(e, e.pubkey)
       if (r.state === 'locked' || r.state === 'error') continue
       const raw = r.state === 'opened' ? r.body : JSON.parse(await s.decrypt(tag(e, 'ephemeral-pubkey')!, e.content))
       const body = raw as { status: Report['status']; details?: string; smtp_response?: string }
