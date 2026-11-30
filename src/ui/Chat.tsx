@@ -88,6 +88,8 @@ function eventTags(text: string): string[][] {
 /** The community's name from the belfry (/.well-known/belfry.json), else the domain. */
 import { useCommunityName } from './community'
 import { SendState, factsOf } from './Sending'
+import { ActivityLine, ActivityRun, JoinRun } from './Activity'
+import { activities, actKey, JOIN_KEY, runsOf, type Activity } from '../core/activity'
 export { useCommunityName }
 
 /** Who is signed in, at the bottom of the Town drawer (and bottom left on a laptop): opens
@@ -846,7 +848,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   // a shared inbox's e-mails: one row per e-mail thread, where its latest activity is (mailthreads.ts)
   const gkey = knownGroupsKey()
   const mt = mailThreads(id, gkey)
-  type Item = { t: 'msg'; m: Message; at: number } | { t: 'join'; j: GuestJoin; at: number } | { t: 'entered'; j: BelfryJoin; at: number } | { t: 'act'; root: Message; last: Message; at: number } | { t: 'mail'; th: MailThread; at: number } | { t: 'card'; m: Message; at: number } | { t: 'member'; e: Ev; at: number }
+  type Item = { t: 'msg'; m: Message; at: number } | { t: 'join'; j: GuestJoin; at: number } | { t: 'entered'; j: BelfryJoin; at: number } | { t: 'act'; root: Message; last: Message; at: number } | { t: 'mail'; th: MailThread; at: number } | { t: 'card'; m: Message; at: number } | { t: 'member'; e: Ev; at: number } | { t: 'line'; a: Activity; at: number }
   const items: Item[] = []
   // the groups key's "started this group from a printed card" line (core/cards.ts): a system line, never a person's message
   for (const m of list) if (!mt.of.has(m.ev.id)) items.push(isCardLine(m) ? { t: 'card', m, at: m.ev.created_at } : { t: 'msg', m, at: m.ev.created_at })
@@ -856,6 +858,8 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   // who joined or was removed, and what that means for reading
   if (isPrivateGroup(id) && encOn()) for (const e of all(me())) if ((e.kind === 9000 || e.kind === 9001) && e.tags.some((t) => t[0] === 'h' && t[1] === id) && !e.tags.some((t) => t[0] === 'reading')) items.push({ t: 'member', e, at: e.created_at })
   for (const j of entered) items.push({ t: 'entered', j, at: j.at })
+  // UI-45: the activity lines (to-dos made, taken, given, done; answers to events sent here; votes)
+  if (!topic) for (const a of activities(id)) items.push({ t: 'line', a, at: a.at })
   if (!topic) {
     // an old thread resurfaces where its latest reply came, once other messages followed it
     for (const [rootId, info] of th) {
@@ -869,6 +873,13 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
     }
   }
   items.sort((a, b) => a.at - b.at || (a.t === 'msg' ? -1 : 1))
+  // CH-85: four or more similar lines in a row fold (one author and verb; joins by anyone); a message or a new day ends a run
+  const runs = new Map(runsOf(items.map((it) => (it.t === 'line' ? actKey(it.a) : it.t === 'join' || it.t === 'entered' ? JOIN_KEY : undefined)),
+    items.map((it) => new Date(it.at * 1000).toDateString())).map(([a, b]) => [a, b]))
+  const [openRuns, setOpenRuns] = useState<Set<string>>(new Set())
+  useEffect(() => setOpenRuns(new Set()), [id]) // an opened run folds again when the channel is left
+  const [mention, setMention] = useState<{ pubkey: string; n: number } | undefined>(undefined)
+  const replyTo_ = (pk: string) => setMention((m) => ({ pubkey: pk, n: (m?.n ?? 0) + 1 })) // CH-86: Reply = the composer with an @mention
   // with a thread already in the third column, another one replaces it (no history entry per thread)
   // Reply opens the thread's own view (or the third column), with its reply box focused: no second box in the channel (Xavier, #bugs 2026-11-10)
   const openThread = (m: Message, reply = false) => { const to = `c/${encodeURIComponent(id)}/thread/${m.ev.id}` + (reply ? '/reply' : ''); if (activeThread) replaceHash('#/' + to); else go(to) }
@@ -947,6 +958,27 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
               </div>)}
           {inviting && <InviteSheet id={id} onClose={() => setInviting(false)} />}
           {items.map((it, i) => {
+            const run = runs.get(i)
+            if (run !== undefined) {
+              const part = items.slice(i, run), key = 'run:' + i + ':' + (it.t === 'line' ? it.a.id : it.t === 'join' || it.t === 'entered' ? it.j.id : i)
+              const open = openRuns.has(key), flip = () => setOpenRuns((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n })
+              const prevAt = items[i - 1]?.at, d = new Date(it.at * 1000)
+              const newDay = !prevAt || new Date(prevAt * 1000).toDateString() !== d.toDateString()
+              return <Fragment key={key}>
+                {newDay && <div className="day" role="separator"><span>{fmtDay(d)}</span></div>}
+                {it.t === 'line'
+                  ? <ActivityRun lines={part.map((x) => (x as { a: Activity }).a)} groupId={id} open={open} onToggle={flip} onReply={replyTo_} />
+                  : <JoinRun who={part.map((x) => (x as { j: { pubkey: string } }).j.pubkey)} at={part[part.length - 1].at} open={open} onToggle={flip}>
+                    {part.map((x) => (x.t === 'join' ? <JoinLine key={'j' + x.j.id} j={x.j} /> : x.t === 'entered' ? <EnteredLine key={'e' + x.j.id} j={x.j} /> : null))}
+                  </JoinRun>}
+              </Fragment>
+            }
+            if ([...runs].some(([a, b]) => i > a && i < b)) return null // inside a run
+            if (it.t === 'line') {
+              const prevAt = items[i - 1]?.at, d = new Date(it.at * 1000)
+              const newDay = !prevAt || new Date(prevAt * 1000).toDateString() !== d.toDateString()
+              return <Fragment key={'line:' + it.a.id}>{newDay && <div className="day" role="separator"><span>{fmtDay(d)}</span></div>}<ActivityLine a={it.a} groupId={id} onReply={replyTo_} disabled={frozen || readOnly} /></Fragment>
+            }
             if (it.t === 'join') return <JoinLine key={'j' + it.j.id} j={it.j} />
             if (it.t === 'card') return <CardLine key={'c' + it.m.ev.id} m={it.m} groupId={id} />
             if (it.t === 'member') return <MemberLine key={'mb' + it.e.id} e={it.e} groupId={id} />
@@ -995,7 +1027,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
       {privateGuest && <div className="join-bar" role="note"><span>Guests can’t take part in private groups yet.</span></div>}
       {!readOnly && <RecordingBar groupId={id} />}
       {!readOnly && !noAccess && !only && (topic !== ANNOUNCE || admin) && <Composer groupId={id} onRecord={canRecord() ? () => setRecording(true) : undefined} draft={'c:' + id} placeholder={topic && topic !== ANNOUNCE ? `Message #${topic}` : placeholder} canAnnounce={admin} announcing={topic === ANNOUNCE}
-        onSend={(text, files, announce, pv) => { stick.current = true; return postMessage(id, text, files, topic === ANNOUNCE ? undefined : topic, announce, [...eventTags(text), ...pv]) }} prefill={prefill}
+        onSend={(text, files, announce, pv) => { stick.current = true; return postMessage(id, text, files, topic === ANNOUNCE ? undefined : topic, announce, [...eventTags(text), ...pv]) }} prefill={prefill} mention={mention}
         onEvent={events && !noExtrasHere(id) ? () => setNewEvent(true) : undefined} onMeeting={events && !guestInfo() && !noExtrasHere(id) ? () => setNewMeeting(true) : undefined} onPod={events ? () => setNewPod(true) : undefined} onProposal={events && !noExtrasHere(id) ? () => setNewProp(true) : undefined} onTodo={events ? () => setNewTodo(true) : undefined} />}
       {recording && <RecorderSheet groupId={id} onClose={() => setRecording(false)} />}
       {newMeeting && <MeetingSheet channel={id} onClose={() => setNewMeeting(false)} onCreated={(d) => { const url = `https://${BELFRY.domain}/events/${d}`; void postMessage(id, url, [], undefined, false, eventTags(url)) }} />} {/* SPEC 19.63: the meeting's URL is sent in the channel at once, not left in the composer */}
@@ -1366,7 +1398,7 @@ function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, 
 
 // ---- composer --------------------------------------------------------------------
 
-export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onProposal, onTodo, groupId, placeholder = 'Message', canAnnounce = false, announcing = false, autoFocus = false, compact = false, prefill, draft, above, below, imagesOnly = false, className, plain = false, linkPreview = true }: { /** the preview of an outside link above the field, ✕ = sent without it (channels/og-composer); off where the message can't carry the tag */ linkPreview?: boolean; /** a line above the text field (who receives it: an e-mail thread) */ above?: ReactNode; /** a line under it ("Sending as a guest · Log in") */ below?: ReactNode; /** photos only from the + (a guest in a topic from a card) */ imagesOnly?: boolean; /** an extra class (mail-mode: going out by e-mail) */ className?: string; /** plain text only: no files, no @people or #channels (an e-mail) */ plain?: boolean; /** where its unsent text is kept on this device (a channel, a thread): switching away and back brings it back */ draft?: string; prefill?: string; onSend: (text: string, files: File[], announce: boolean, preview: string[][]) => Promise<unknown>; onEvent?: () => void; /** a members-only meeting (Meeting.tsx) */ onMeeting?: () => void; /** an audio recording (Recorder.tsx) */ onRecord?: () => void; onPod?: () => void; onProposal?: () => void; onTodo?: () => void; /** the channel written in: mentions of people who are not in it are pointed out */ groupId?: string; placeholder?: string; canAnnounce?: boolean; announcing?: boolean; autoFocus?: boolean; compact?: boolean }) {
+export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onProposal, onTodo, groupId, placeholder = 'Message', canAnnounce = false, announcing = false, autoFocus = false, compact = false, prefill, mention, draft, above, below, imagesOnly = false, className, plain = false, linkPreview = true }: { /** the preview of an outside link above the field, ✕ = sent without it (channels/og-composer); off where the message can't carry the tag */ linkPreview?: boolean; /** a line above the text field (who receives it: an e-mail thread) */ above?: ReactNode; /** a line under it ("Sending as a guest · Log in") */ below?: ReactNode; /** photos only from the + (a guest in a topic from a card) */ imagesOnly?: boolean; /** an extra class (mail-mode: going out by e-mail) */ className?: string; /** plain text only: no files, no @people or #channels (an e-mail) */ plain?: boolean; /** where its unsent text is kept on this device (a channel, a thread): switching away and back brings it back */ draft?: string; prefill?: string; /** CH-86: Reply on an activity line: an @mention of this person put in, the field focused (N: each Reply anew) */ mention?: { pubkey: string; n: number }; onSend: (text: string, files: File[], announce: boolean, preview: string[][]) => Promise<unknown>; onEvent?: () => void; /** a members-only meeting (Meeting.tsx) */ onMeeting?: () => void; /** an audio recording (Recorder.tsx) */ onRecord?: () => void; onPod?: () => void; onProposal?: () => void; onTodo?: () => void; /** the channel written in: mentions of people who are not in it are pointed out */ groupId?: string; placeholder?: string; canAnnounce?: boolean; announcing?: boolean; autoFocus?: boolean; compact?: boolean }) {
   const [text, setText] = useState('')
   // typing indicators (docs/typing.md): this conversation or this thread; not by e-mail
   const tplace = useMemo<Place | null>(() => (groupId && draft && !plain ? (draft.startsWith('t:') ? { h: groupId, root: draft.slice(2) } : { h: groupId }) : null), [groupId, draft, plain])
@@ -1416,6 +1448,13 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
   // #channels: "#" and a few letters suggest channels; a pick writes "#Name", sent as nostr:naddr…
   // (a "#word" typed without picking stays a topic)
   const pickedChans = useRef(new Map<string, string>()) // "#Name" → nostr:naddr…
+  useEffect(() => {
+    if (!mention) return
+    const name = displayName(mention.pubkey)
+    picked.current.set(name, mention.pubkey)
+    setText((t) => (t && !/\s$/.test(t) ? t + ' ' : t) + '@' + name + ' ')
+    requestAnimationFrame(() => { const el = ta.current; if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length) } })
+  }, [mention?.n]) // eslint-disable-line react-hooks/exhaustive-deps
   // the draft: saved to the conversation the text belongs to (owner), loaded when switching to another
   const owner = useRef<string | undefined>(undefined)
   useEffect(() => { if (owner.current) writeDraft(owner.current, text, picked.current, pickedChans.current) }, [text, draft])

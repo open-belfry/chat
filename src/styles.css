@@ -2390,3 +2390,30 @@ button.send-line { background: none; border: 0; padding: 0; font: inherit; color
 .send-failed .link, button.send-line { font-size: inherit; }
 .dm.mine .dm-state.send-failed { text-decoration: none; }
 .dm.mine .send-failed .link { color: inherit; text-decoration: underline; }
+
+/* UI-45 / CH-85 / CH-86: activity lines, their runs, their reactions (boards channels/activity-*) */
+.act-line, .act-run { position: relative; padding: 4px 16px 4px 22px; font-size: 14px; color: var(--muted); }
+.act-row { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.act-row b { color: var(--text); font-weight: 600; }
+.act-row i { font-style: normal; color: var(--text); }
+.act-row time { margin-left: auto; font-size: 12px; color: var(--faint); white-space: nowrap; }
+.act-ico { flex: none; width: 18px; height: 18px; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+.act-ico svg { width: 16px; height: 16px; }
+.act-ico.done { color: var(--ok, #16a34a); }
+.act-tx { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+.act-caret { flex: none; width: 22px; height: 22px; margin-left: -4px; display: grid; place-items: center; background: none; border: 0; color: var(--muted); cursor: pointer; border-radius: 6px; }
+.act-caret svg { width: 16px; height: 16px; transition: transform 0.15s; }
+.act-caret[aria-expanded="true"] svg { transform: rotate(90deg); }
+.act-caret:hover { background: var(--surface); }
+.act-faces { display: inline-flex; }
+.act-faces > * { margin-left: -6px; border: 2px solid var(--bg); border-radius: 50%; }
+.act-faces > *:first-child { margin-left: 0; }
+.act-lines { margin: 2px 0 4px 26px; border-left: 2px solid var(--line, rgba(127,127,127,0.25)); padding-left: 10px; }
+.act-lines .act-line, .act-lines .join-line { padding-left: 0; padding-right: 0; }
+.act-line .reactions, .act-sum .reactions { margin: 2px 0 2px 26px; }
+.act-line.in-run .reactions { margin-left: 0; }
+.act-tools { display: none; position: absolute; right: 12px; top: -14px; z-index: 2; gap: 2px; padding: 3px; background: var(--bg); border: 1px solid var(--line, rgba(127,127,127,0.25)); border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+.act-tools button { width: 30px; height: 30px; display: grid; place-items: center; background: none; border: 0; border-radius: 7px; cursor: pointer; font-size: 16px; color: var(--muted); }
+.act-tools button:hover { background: var(--surface); }
+.act-tools svg { width: 18px; height: 18px; }
+@media (hover: hover) { .act-line:hover > .act-row .act-tools { display: flex; } .act-line:hover { background: var(--surface); } }

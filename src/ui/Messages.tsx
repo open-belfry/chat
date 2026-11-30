@@ -408,14 +408,14 @@ function MailState({ d, r }: { d: Dm; r?: ReturnType<typeof report> }) {
   const [why, setWhy] = useState(false)
   const who = convName(d.conv) || mailAddress(d.conv)
   const warn = `It may already have gone out to ${who}. Discard only removes it here.`
-  const discard = () => { if (confirm(warn)) void discardDm(d.rid) }
+  const discard = () => setWhy(true) // the app's own confirmation (never a browser dialog): Why? with the warning line
   const facts = (state: string, rows: [string, string][]) => [`Belfry chat · ${location.host}`, `an e-mail: ${state}`, ...rows.map(([k, v]) => `${k}: ${v}`), `Copied ${new Date().toISOString()}`].join('\n')
   if (r?.status === 'delivered') return <span className="dm-state delivered">Delivered</span>
   if (r?.status === 'delayed') return <span className="dm-state delayed">Delayed, retrying</span>
   if (r?.status === 'failed') {
     const rows: [string, string][] = [['What failed', 'The belfry could not send the e-mail'], ['Its words', r.details || '—'], ['When', whenList(r.sentAt ? [r.sentAt] : [d.at * 1000])]]
     return <>
-      <span className="dm-state failed send-failed"><b className="send-bang" aria-hidden="true">!</b>Not delivered · <button type="button" className="link" onClick={() => setWhy(true)}>Why?</button></span>
+      <span className="dm-state failed send-failed"><b className="send-bang" aria-hidden="true">!</b>Not delivered · <button type="button" className="link" onClick={() => void discardDm(d.rid)}>Discard</button> · <button type="button" className="link" onClick={() => setWhy(true)}>Why?</button></span>
       {why && <WhyFacts title="Not delivered" sentence="The belfry could not send the e-mail." rows={rows} details={facts('not delivered', rows)} onClose={() => setWhy(false)} onDiscard={() => { setWhy(false); void discardDm(d.rid) }} />}
     </>
   }
