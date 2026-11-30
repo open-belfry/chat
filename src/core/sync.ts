@@ -568,6 +568,8 @@ export const connectionOf = (target: Target) => (relayAuthed(target) ? connGen[t
 /** The manager's socket for TARGET (typing.ts sends and listens on it, outside the outbox). */
 export const sockFor = (target: Target) => sockOf(target)
 
+/** The connections (one Relay object each) that answered a NIP-42 challenge. */
+const signedIn = new WeakSet<Relay>()
 function sockOf(target: Target): Sock {
   const have = socks[target]
   if (have) return have
@@ -576,7 +578,12 @@ function sockOf(target: Target): Sock {
   socks[target] = so
   so.listen({
     open: () => {
-      authed[target] = false // a new socket: not signed in until it says so
+      // a new socket: not signed in until it says so. NIP-42 is per connection: a socket shared with
+      // the other target (the same URL: the local test relay) whose current connection already signed
+      // in carries that sign-in (a hook added after the challenge never hears one). Kept per Relay
+      // object, so a reconnect (a new Relay) never inherits the old connection's sign-in.
+      authed[target] = !!so.relay && signedIn.has(so.relay)
+      if (authed[target]) replay[target] = !replayed[target]
       connGen[target] = (connGen[target] ?? 0) + 1 // answers given on an earlier socket say nothing about this one
       setRelay(url, 'up')
       resubscribe(target) // catches up from the mark
@@ -590,7 +597,13 @@ function sockOf(target: Target): Sock {
     auth: (r) => {
       setRelay(url, 'auth')
       r.auth((t) => signer!.sign(t) as Promise<VerifiedEvent>)
-        .then(() => { setRelay(url, 'up'); authed[target] = true; replay[target] = !replayed[target]; resubscribe(target); noteAuth(target, url, 'signed in') })
+        .then(() => {
+          signedIn.add(r)
+          setRelay(url, 'up'); authed[target] = true; replay[target] = !replayed[target]; resubscribe(target); noteAuth(target, url, 'signed in')
+          // the other target on this same connection (same URL) is signed in too, even if it joined after the challenge
+          const other: Target = target === 'groups' ? 'main' : 'groups'
+          if (socks[other] === so && so.relay === r && !authed[other]) { authed[other] = true; replay[other] = !replayed[other]; resubscribe(other); noteAuth(other, url, 'signed in') }
+        })
         .catch((e) => { setRelay(url, 'down'); noteRefusal(String(e?.message ?? e)); noteAuth(target, url, 'failed', String(e?.message ?? e)) })
     },
   })
@@ -622,6 +635,7 @@ async function publish(target: Target, ev: NostrEvent, step: (name: string) => v
       if (!msg.startsWith('auth-required')) throw e
       step('signing in')
       await within(r.auth((t) => signer!.sign(t) as Promise<VerifiedEvent>), 15000, 'sign-in to the relay')
+      signedIn.add(r)
       // signed in only now: the live subscription had the public part only
       authed[target] = true; replay[target] = !replayed[target]; resubscribe(target)
       step('publishing')
