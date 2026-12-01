@@ -10,6 +10,7 @@
 
 import { useEffect, useState } from 'react'
 import { BELFRY } from '../config'
+import { kvGet, kvSet } from './db'
 import { isLocalOnly, signedFetch } from './sync'
 
 export type Level = 'all' | 'default' | 'mentions' | 'off'
@@ -24,6 +25,7 @@ interface State {
 }
 
 const KEY = 'belfry-notify-demo'
+const CACHE_KV = 'notify-cache'
 let cache: State | null = null
 let loading: Promise<void> | null = null
 let failed = ''
@@ -42,9 +44,17 @@ async function load() {
       cache = { unsupported: false, channels: saved, devices: 0 }
       return
     }
+    if (!cache) {
+      const saved = await kvGet<State>(CACHE_KV).catch(() => undefined)
+      if (saved) { cache = saved; changed() }
+    }
     const r = await signedFetch(`${BELFRY.api}/notifications`, 'POST', {})
     const d = await r.json().catch(() => ({}))
-    if (r.status === 409 && d.error === 'unsupported') { cache = { unsupported: true, channels: {}, devices: 0 }; return }
+    if (r.status === 409 && d.error === 'unsupported') {
+      cache = { unsupported: true, channels: {}, devices: 0 }
+      void kvSet(CACHE_KV, cache).catch(() => {})
+      return
+    }
     if (!r.ok) throw new Error(`The belfry answered ${r.status}.`)
     let devices = 0
     try {
@@ -52,8 +62,9 @@ async function load() {
       if (dv.ok) devices = ((await dv.json()).devices ?? []).length
     } catch { /* unknown: say nothing about phones */ devices = -1 }
     cache = { unsupported: false, channels: d.channels ?? {}, devices }
+    void kvSet(CACHE_KV, cache).catch(() => {})
   } catch (e) {
-    failed = e instanceof Error ? e.message : String(e)
+    if (!cache) failed = e instanceof Error ? e.message : String(e)
   } finally {
     loading = null
     changed()
@@ -93,6 +104,7 @@ export async function setChoice(channel: string, choice: Choice) {
     const d = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error('Not saved. Try again.')
     cache = { ...cache!, channels: d.channels ?? cache!.channels }
+    void kvSet(CACHE_KV, cache).catch(() => {})
     changed()
   } catch (e) {
     apply(before)

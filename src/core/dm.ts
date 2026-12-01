@@ -3,6 +3,7 @@ import { finalizeEvent, generateSecretKey, getEventHash, getPublicKey, nip44, ve
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils'
 import { BELFRY, TEST_RELAYS } from '../config'
+import { onWake } from './conn'
 import { kvDel, kvGet, kvPrefix, kvSet } from './db'
 import { FILE_KIND, MAX_FILE, MAX_FILE_GUEST, UNREADABLE, encryptFile, fileRefOf, fileTags, openFile, tooLarge, type FileRef } from './dmfiles'
 import { isGuest } from './invite'
@@ -200,16 +201,25 @@ async function load() {
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null
+function persistDmState() {
+  void kvSet('dm-items', [...items.values()]) // unsent ones too: their wraps wait in the outbox
+  void kvSet('dm-seen', [...seen])
+  void kvSet('dm-seen-sealed', [...seenSealed])
+  void kvSet('dm-reports', Object.fromEntries(reports))
+  void kvSet('dm-reactions', [...dmReacts.values()])
+}
 function save() {
   touch()
   saveTimer ??= setTimeout(() => {
     saveTimer = null
-    void kvSet('dm-items', [...items.values()]) // unsent ones too: their wraps wait in the outbox
-    void kvSet('dm-seen', [...seen])
-    void kvSet('dm-seen-sealed', [...seenSealed])
-    void kvSet('dm-reports', Object.fromEntries(reports))
-    void kvSet('dm-reactions', [...dmReacts.values()])
+    persistDmState()
   }, 300)
+}
+function flushSaveNow() {
+  if (!saveTimer) return
+  clearTimeout(saveTimer)
+  saveTimer = null
+  persistDmState()
 }
 
 const tag = (e: { tags: string[][] }, n: string) => e.tags.find((t) => t[0] === n)?.[1]
@@ -448,6 +458,9 @@ export function startDms() {
   setV1Provider(() => v1SecretsHere()) // format 3: Share hands them on
   setGuestTest((pk) => isGuest(pk) || (pk === me() && !!guestInfo())) // format 3: guests stay out of encryption for now (the lead)
   setInterval(() => { if (held.size && navigator.onLine) void sendHeld(true) }, 15_000) // a silent relay: asked again
+  onWake(() => { if (held.size) void sendHeld(true) })
+  window.addEventListener('pagehide', flushSaveNow)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSaveNow() })
   // §8: a history shared with this device: its messages, marked (sealedrt keeps who shared them);
   // its reactions are not applied (not proven to be authentic)
   onHistory((rumors) => void (async () => {
@@ -606,7 +619,18 @@ async function deliver(rumor: NostrEvent, to: string[], self = true, conv?: Conv
     let wraps: NostrEvent[]
     if (mode === 'sealed') {
       try { wraps = sealedWrapsOf(rumor as unknown as Rumor, to, self, conv!) } catch (e) { if (e instanceof Error && e.message === TOO_LONG) throw new Error('Not sent: ' + TOO_LONG); if (e instanceof NoHead) return hold({ rumor: rumor as unknown as Rumor, to, self, conv: conv!, who: e.message || undefined, upload }); throw e }
-    } else wraps = await Promise.all([...new Set([...to, ...(self ? [me()] : [])])].map((p) => giftWrap(rumor, p)))
+    } else {
+      try {
+        wraps = await Promise.all([...new Set([...to, ...(self ? [me()] : [])])].map((p) => giftWrap(rumor, p)))
+      } catch (e) {
+        const msg = (e instanceof Error ? e.message : String(e)).toLowerCase()
+        const transient = /timeout|timed out|did not answer|connection closed|not connected|offline|network|failed to fetch/.test(msg)
+        if (transient && conv && !isLocalOnly() && rumor.kind !== 7 && rumor.kind !== 5) {
+          return hold({ rumor: rumor as unknown as Rumor, to, self, conv, upload })
+        }
+        throw e
+      }
+    }
     if (isLocalOnly()) { addEvents(wraps.filter((w) => w.tags[0][1] === me())) }
     await enqueueWraps(wraps, rumor.id, to, upload)
   } finally {
@@ -994,7 +1018,7 @@ export async function reactDm(d: Dm, emoji: string, mine?: DmReaction) {
   if (mine) {
     const rumor = rumorOf(5, [['e', mine.rid], ['k', '7'], ...to.filter((p) => p !== me()).map((p) => ['p', p])], '')
     dmReacts.delete(mine.rid); save()
-    await deliver(rumor, to, true, d.conv)
+    try { await deliver(rumor, to, true, d.conv) } catch (e) { dmReacts.set(mine.rid, mine); save(); throw e }
     return
   }
   const rumor = rumorOf(7, [['e', d.rid, '', d.from], ['p', d.from], ['k', String(d.kind)], ...to.filter((p) => p !== me() && p !== d.from).map((p) => ['p', p])], emoji)

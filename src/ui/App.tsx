@@ -66,7 +66,7 @@ import { CardScreen } from './Card'
 import { GroupWho } from './WhoCanRead'
 import { cardNow, hashtagSlug, setDemoMake, takeCardFromUrl } from '../core/cards'
 import { setEncryptedHere } from '../core/model'
-import { encProbe, encTest, encWhy, onRemoved, removedNow, startEnc } from '../core/enc/runtime'
+import { encProbe, encTest, encWhy, messageIdFor, onRemoved, removedNow, startEnc } from '../core/enc/runtime'
 import { testFormat3 } from '../core/access'
 import { CharterScreen, WelcomeFlow, demoCharter, welcomeDue } from './Charter'
 
@@ -149,7 +149,9 @@ export function App() {
     await wipe() // a new account: nothing of another one's cache
     try { sessionStorage.setItem(SIGNED_IN_AS, r.address) } catch { /* private mode */ }
     if (location.pathname === '/apply') history.replaceState(history.state, '', '/' + location.search + location.hash)
-    if (!pendingInvite()) replaceHash(r.open ? `#/c/${encodeURIComponent(r.open)}` : '#/c/general')
+    // Preserve an existing deep link (#/c/<id>/m/…, #/dm/…, #/events/…, #/u/…) when signing in from a notification/email link
+    const deep = /^#\/(c|dm|events|u|cal)\//.test(location.hash)
+    if (!pendingInvite() && !deep) replaceHash(r.open ? `#/c/${encodeURIComponent(r.open)}` : '#/c/general')
     await enter(r.session)
   }
 
@@ -448,9 +450,9 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
       : b === 'info' ? <ChannelPage key="members" id={id} page="members" />
       : b && OLD_PAGES[b] ? <ChannelPage key={OLD_PAGES[b]} id={id} page={OLD_PAGES[b]} />
       : b && CHANNEL_PAGES.has(b) ? <ChannelPage key={b} id={id} page={b} />
-      : b === 'events' ? <EventsScreen channel={id} /> : b === 'thread' && c ? <ThreadView groupId={id} rootId={c} replying={d === 'reply'} />
+      : b === 'events' ? <EventsScreen channel={id} /> : b === 'thread' && c ? <ThreadView groupId={id} rootId={messageIdFor(c)} replying={d === 'reply'} />
       // a link to a thread reply: the thread, that reply centred and flashed (board channels/message-link)
-      : b === 'm' && c && replyRoot(id, c) ? <ThreadView key={c} groupId={id} rootId={replyRoot(id, c)!} focus={c} />
+      : b === 'm' && c && replyRoot(id, messageIdFor(c)) ? <ThreadView key={c} groupId={id} rootId={replyRoot(id, messageIdFor(c))!} focus={messageIdFor(c)} />
       : <ChannelView id={id} topic={b === 't' ? c : undefined} focus={b === 'm' ? c : undefined} />
   }
   // phone: no tab bar: channels in a drawer behind ☰ (☰ again closes it), Me behind your avatar (top right), events under each

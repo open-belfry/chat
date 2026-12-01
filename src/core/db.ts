@@ -31,6 +31,8 @@ export interface OutboxItem {
   tries: number
   /** An event signed already (a gift wrap, by its one-time key): published as is. */
   signed?: NostrEvent
+  /** A plain event signed on an earlier try: reused on retries (same id, no duplicate signing). */
+  signedOnce?: NostrEvent
   /** The direct message or e-mail it carries (dm.ts), told when it is out. */
   dm?: string
   /** Not an event to publish but a call to the belfry's API (POST BELFRY.api + path, NIP-98

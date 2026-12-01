@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BellIcon } from './icons'
 import { BELFRY, NAME } from '../config'
+import { kvGet, kvSet } from '../core/db'
 import { isLocalOnly, signedFetch } from '../core/sync'
 import { channelIcon, group } from '../core/model'
 import { Sheet } from './common'
@@ -14,6 +15,7 @@ export type Frequency = 'asap' | 'weekly' | 'monthly' // (weekly: the server, 23
 interface Follows { email: string; map: Map<string, Frequency> }
 
 const KEY = 'belfry-follows-demo'
+const CACHE_KV = 'follows-cache'
 let cache: Follows | null = null
 let loading: Promise<void> | null = null
 let failed = ''
@@ -30,14 +32,19 @@ async function load() {
       cache = { email: 'demo@example.org', map: new Map(Object.entries(saved)) }
       return
     }
+    if (!cache) {
+      const saved = await kvGet<{ email: string; entries: [string, Frequency][] }>(CACHE_KV).catch(() => undefined)
+      if (saved && Array.isArray(saved.entries)) { cache = { email: saved.email ?? '', map: new Map(saved.entries) }; changed() }
+    }
     const r = await signedFetch(url())
     const d = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error(`The belfry answered ${r.status}.`)
     const map = new Map<string, Frequency>()
     for (const f of d.follows ?? []) if (f.state === 'active') map.set(f.channel, f.frequency)
     cache = { email: d.email ?? '', map }
+    void kvSet(CACHE_KV, { email: cache.email, entries: [...cache.map] }).catch(() => {})
   } catch (e) {
-    failed = e instanceof Error ? e.message : String(e)
+    if (!cache) failed = e instanceof Error ? e.message : String(e)
   } finally {
     loading = null
     changed()
@@ -68,6 +75,7 @@ async function setFollow(channel: string, choice: Frequency | 'stop') {
   if (!r.ok) throw new Error('Not saved.')
   if (d.state === 'active') cache!.map.set(channel, d.frequency)
   else cache!.map.delete(channel)
+  void kvSet(CACHE_KV, { email: cache!.email, entries: [...cache!.map] }).catch(() => {})
   changed()
 }
 

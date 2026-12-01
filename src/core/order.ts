@@ -31,24 +31,29 @@ type Content = { order: string[]; categories?: RawCategory[] }
 
 const strings = (x: unknown, max = 1000): string[] => (Array.isArray(x) ? x.filter((s: unknown): s is string => typeof s === 'string').slice(0, max) : [])
 
-/** The latest order event's content, as far as it reads. */
-export function orderContent(): Content {
+function latestOrderRaw(): Record<string, unknown> {
   const own = all(me()).filter((e) => e.kind === 30078 && e.tags.some((t) => t[0] === 'd' && t[1] === ORDER_D) && (isBelfryAdmin(e.pubkey) || (e.pubkey === me() && isAdmin())))
   const last = own.sort((a, b) => a.created_at - b.created_at).at(-1)
   try {
-    const c = JSON.parse(last?.content || '{}')
-    const out: Content = { order: strings(c?.order) }
-    if (Array.isArray(c?.categories)) {
-      const seen = new Set<string>()
-      out.categories = (c.categories as unknown[]).flatMap((x) => {
-        const r = x as { id?: unknown; name?: unknown; channels?: unknown }
-        if (!r || typeof r.id !== 'string' || !r.id.trim() || seen.has(r.id)) return []
-        seen.add(r.id)
-        return [{ id: r.id, ...(typeof r.name === 'string' && r.name.trim() ? { name: r.name.trim().slice(0, 60) } : {}), channels: strings(r.channels) }]
-      }).slice(0, 50)
-    }
-    return out
-  } catch { return { order: [] } }
+    const parsed = JSON.parse(last?.content || '{}')
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {}
+  } catch { return {} }
+}
+
+/** The latest order event's content, as far as it reads. */
+export function orderContent(): Content {
+  const c = latestOrderRaw()
+  const out: Content = { order: strings(c?.order) }
+  if (Array.isArray(c?.categories)) {
+    const seen = new Set<string>()
+    out.categories = (c.categories as unknown[]).flatMap((x) => {
+      const r = x as { id?: unknown; name?: unknown; channels?: unknown }
+      if (!r || typeof r.id !== 'string' || !r.id.trim() || seen.has(r.id)) return []
+      seen.add(r.id)
+      return [{ id: r.id, ...(typeof r.name === 'string' && r.name.trim() ? { name: r.name.trim().slice(0, 60) } : {}), channels: strings(r.channels) }]
+    }).slice(0, 50)
+  }
+  return out
 }
 
 export const channelOrder = (): string[] => orderContent().order
@@ -142,8 +147,12 @@ export function categoryId(name: string): string {
 
 export const mayOrder = () => isBelfryAdmin(me()) || isAdmin()
 export const setChannelOrder = (order: string[]) => {
-  // a client that only reorders (the OSV look's list) keeps the categories as they were
+  // preserve categories and any unknown keys (such as pinned channels written by mobile apps)
+  const raw = latestOrderRaw()
   const c = orderContent()
-  return enqueue('main', { kind: 30078, content: JSON.stringify(c.categories ? { order, categories: c.categories } : { order }), tags: [['d', ORDER_D]] })
+  return enqueue('main', { kind: 30078, content: JSON.stringify({ ...raw, order, ...(c.categories ? { categories: c.categories } : {}) }), tags: [['d', ORDER_D]] })
 }
-export const setLayout = (content: Content) => enqueue('main', { kind: 30078, content: JSON.stringify(content), tags: [['d', ORDER_D]] })
+export const setLayout = (content: Content) => {
+  const raw = latestOrderRaw()
+  return enqueue('main', { kind: 30078, content: JSON.stringify({ ...raw, ...content }), tags: [['d', ORDER_D]] })
+}

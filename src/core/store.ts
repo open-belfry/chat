@@ -10,6 +10,7 @@ export type Ev = NostrEvent & { pending?: OutboxItem }
 const events = new Map<string, Ev>()
 const outbox = new Map<string, OutboxItem>()
 let version = 0
+let eventsVer = 0
 const listeners = new Set<() => void>()
 
 export const status = {
@@ -39,13 +40,40 @@ export function useVersion() {
 
 export async function loadAll() {
   const d = await db()
-  for (const e of await d.getAll('events')) if (!refuse(e)) events.set(e.id, e)
+  replaceableBest.clear()
+  for (const e of await d.getAll('events')) {
+    if (refuse(e)) continue
+    events.set(e.id, e)
+    const addr = addressOf(e)
+    if (addr) {
+      const prev = replaceableBest.get(addr)
+      if (!prev || newer(e, prev)) replaceableBest.set(addr, e)
+    }
+  }
   for (const o of await d.getAll('outbox')) outbox.set(o.localId, o)
+  eventsVer++
   bump()
 }
 
 const writeQueue: NostrEvent[] = []
+const deleteQueue: string[] = []
 let writeTimer: ReturnType<typeof setTimeout> | null = null
+const replaceableBest = new Map<string, Ev>()
+
+function flushWritesNow() {
+  if (writeTimer) { clearTimeout(writeTimer); writeTimer = null }
+  const batch = writeQueue.splice(0)
+  const drops = deleteQueue.splice(0)
+  if (!batch.length && !drops.length) return
+  void db().then(async (d) => {
+    const tx = d.transaction('events', 'readwrite')
+    await Promise.all([...batch.map((e) => tx.store.put(e)), ...drops.map((id) => tx.store.delete(id)), tx.done])
+  }).catch(() => {})
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flushWritesNow)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushWritesNow() })
+}
 
 /** Already held (a relay's copy of it is skipped before its signature is checked: sync.ts). */
 export const hasEvent = (id: string) => events.has(id)
@@ -61,6 +89,8 @@ export function recheck() {
   const out = [...events.values()].filter((e) => refuse(e))
   if (!out.length) return
   for (const e of out) events.delete(e.id)
+  replaceableBest.clear()
+  eventsVer++
   bump()
   void db().then((d) => Promise.all(out.map((e) => d.delete('events', e.id)))).catch(() => {})
 }
@@ -69,19 +99,25 @@ export function addEvents(list: NostrEvent[]) {
   let changed = false
   for (const e of list) {
     if (events.has(e.id) || refuse(e)) continue
+    const addr = addressOf(e)
+    if (addr) {
+      const prev = replaceableBest.get(addr)
+      if (prev && !newer(e, prev)) continue // superseded replaceable event: don't store or keep
+      if (prev && prev.id !== e.id) {
+        events.delete(prev.id)
+        deleteQueue.push(prev.id)
+      }
+      replaceableBest.set(addr, e)
+    }
     events.set(e.id, e)
     writeQueue.push(e)
     changed = true
   }
   if (!changed) return
+  eventsVer++
   bump()
   // batch IndexedDB writes: relays can deliver hundreds of events at once
-  writeTimer ??= setTimeout(async () => {
-    writeTimer = null
-    const batch = writeQueue.splice(0)
-    const tx = (await db()).transaction('events', 'readwrite')
-    await Promise.all([...batch.map((e) => tx.store.put(e)), tx.done])
-  }, 150)
+  writeTimer ??= setTimeout(flushWritesNow, 150)
 }
 
 export async function putOutbox(o: OutboxItem) {
@@ -140,10 +176,16 @@ export function current<T extends NostrEvent>(list: T[]): T[] {
 // All events, with queued ones shown as if they were already published.
 // Keyed by ME too: queued events carry my key, so a call without it (or with another key) must
 // not hand the next caller a list where my own queued events (a new profile…) belong to nobody.
+let baseCache: { evVer: number; list: Ev[] } = { evVer: -1, list: [] }
 let cache: { v: number; me: string; list: Ev[] } = { v: -1, me: '', list: [] }
 export function all(me?: string): Ev[] {
   if (cache.v === version && cache.me === (me ?? '')) return cache.list
-  const list: Ev[] = current([...events.values()])
+  if (baseCache.evVer !== eventsVer) baseCache = { evVer: eventsVer, list: current([...events.values()]) }
+  if (outbox.size === 0) {
+    cache = { v: version, me: me ?? '', list: baseCache.list }
+    return baseCache.list
+  }
+  const list: Ev[] = baseCache.list.slice()
   for (const o of outbox.values()) {
     if (o.signed) continue // a gift wrap on its way: its message shows from dm.ts, not as an event
     list.push({

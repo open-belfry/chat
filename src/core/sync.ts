@@ -399,6 +399,13 @@ async function send(item: OutboxItem, step: (name: string) => void): Promise<Nos
   if (verdict === 'enc' && (!groupWrap || (item.attachments.length && !encryptsFiles))) throw new Error('timeout: encryption isn’t ready on this device yet')
   const sealFiles = !localOnly && !!h && !!encryptsFiles?.(h, item.kind)
   if (verdict === 'enc' && item.attachments.length && !sealFiles) throw new Error('timeout: encryption isn’t ready on this device yet')
+  // Plain event already signed on an earlier try: reuse it (same id, no duplicate signing) once
+  // privateVerdict above still permits clear sending.
+  if (verdict !== 'enc' && item.signedOnce) {
+    if (localOnly) return item.signedOnce
+    await publish(item.target, item.signedOnce, step)
+    return item.signedOnce
+  }
   for (const a of item.attachments) {
     const blob = await d.get('blobs', a.blobKey)
     if (!blob) continue
@@ -434,6 +441,12 @@ async function send(item: OutboxItem, step: (name: string) => void): Promise<Nos
   if (localOnly) {
     synthesizeRelayEvents(ev)
     return ev
+  }
+  // Persist signedOnce immediately before publish so a timeout/reload never re-signs the same item
+  const cur = outboxItems().find((o) => o.localId === item.localId) ?? item
+  if (!cur.signed && !cur.signedOnce) {
+    item.signedOnce = ev
+    await putOutbox({ ...cur, signedOnce: ev })
   }
   await publish(item.target, ev, step)
   // the blob stays cached: the uploaded URL is served from it until the next reload
@@ -604,7 +617,13 @@ function sockOf(target: Target): Sock {
           const other: Target = target === 'groups' ? 'main' : 'groups'
           if (socks[other] === so && so.relay === r && !authed[other]) { authed[other] = true; replay[other] = !replayed[other]; resubscribe(other); noteAuth(other, url, 'signed in') }
         })
-        .catch((e) => { setRelay(url, 'down'); noteRefusal(String(e?.message ?? e)); noteAuth(target, url, 'failed', String(e?.message ?? e)) })
+        .catch((e) => {
+          setRelay(url, 'down')
+          noteRefusal(String(e?.message ?? e))
+          noteAuth(target, url, 'failed', String(e?.message ?? e))
+          // Never leave an unauthenticated socket sitting connected forever: drop it so it reconnects with backoff
+          if (so.relay === r) so.drop('sign-in failed')
+        })
     },
   })
   return so
@@ -887,10 +906,24 @@ function resubscribe(target: Target) {
   const fs = filters(target)
   const wasReplay = !!replay[target]
   replay[target] = false
+  const buf: NostrEvent[] = []
+  let flushBufTimer: ReturnType<typeof setTimeout> | null = null
+  const flushBuf = () => {
+    if (flushBufTimer) { clearTimeout(flushBufTimer); flushBufTimer = null }
+    if (!buf.length) return
+    const batch = buf.splice(0)
+    addEvents(batch)
+  }
   subs[target] = r.subscribe(fs, {
     alreadyHaveEvent: hasEvent, // known events skipped before the signature check
-    onevent: (e) => { if (target === 'groups' && e.kind === 39000) learnGroup(e); addEvents([e]) },
+    onevent: (e) => {
+      if (target === 'groups' && e.kind === 39000) learnGroup(e)
+      buf.push(e)
+      if (buf.length >= 200) flushBuf()
+      else flushBufTimer ??= setTimeout(flushBuf, 30)
+    },
     oneose: () => {
+      flushBuf()
       if (relayAuthed(target)) { moveMark(target); if (wasReplay) replayed[target] = true }
       if (target === 'groups' && !groupsAnswered && relayAuthed(target)) {
         for (const e of all()) if (e.kind === 39000) { const d = e.tags.find((t) => t[0] === 'd')?.[1]; if (d) knownGroups.add(d) }

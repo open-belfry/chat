@@ -10,6 +10,7 @@
 // Errors are shown in fixed words by code (ROLE_ERRORS), never the server's text.
 import { BELFRY, getBackend } from '../config'
 import { agentOwner, demoSetAdmins, loadAccessInfo } from './access'
+import { kvGet, kvSet } from './db'
 import { isGuest } from './invite'
 import { groups } from './model'
 import { touch } from './store'
@@ -78,21 +79,32 @@ const clean = (x: unknown): Role[] => (Array.isArray(x) ? x : [])
   .filter((r): r is Role => !!r && typeof r === 'object' && typeof (r as Role).id === 'string' && typeof (r as Role).label === 'string')
   .map((r) => ({ id: r.id, label: r.label, description: String(r.description ?? ''), builtin: !!r.builtin, powers: !!r.powers, default: !!r.default }))
 
-function take(d: Record<string, unknown>) {
+const ROLES_KV = 'roles-cache'
+
+function take(d: Record<string, unknown>, persist = true) {
   // the built-in admin role reads Steward (iOS SPEC 19.31) unless the belfry gave it its own label
   const got = clean(d.roles).map((r) => (r.id === ADMIN && r.label === 'Admin' && placeNamesOn() ? { ...r, label: STEWARD } : r))
   if (got.length) list = got
   if (d.members && typeof d.members === 'object') byKey = Object.fromEntries(Object.entries(d.members as Record<string, unknown>).filter(([k, v]) => /^[0-9a-f]{64}$/.test(k) && typeof v === 'string')) as Record<string, string>
   if (d.others && typeof d.others === 'object') others = d.others as { guest: number; agent: number }
   loaded = true
+  if (persist && !isLocalOnly()) void kvSet(ROLES_KV, { roles: list, members: byKey, others }).catch(() => {})
   touch()
 }
 
+let hydrated = false
 let inflight: Promise<void> | null = null
 /** The roles and who has which (members only; a guest gets the list). */
 export function loadRoles(): Promise<void> {
   if (isLocalOnly()) { demoInit(); return Promise.resolve() }
-  inflight ??= call('/roles', 'GET').then(take, () => { /* offline: what we had */ }).finally(() => { inflight = null })
+  inflight ??= (async () => {
+    if (!hydrated) {
+      hydrated = true
+      const cached = await kvGet<Record<string, unknown>>(ROLES_KV).catch(() => undefined)
+      if (cached && !loaded) take(cached, false)
+    }
+    try { take(await call('/roles', 'GET')) } catch { /* offline: what we had */ }
+  })().finally(() => { inflight = null })
   return inflight
 }
 

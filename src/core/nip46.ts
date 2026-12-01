@@ -49,7 +49,16 @@ export function remoteSigner(clientSecret: Uint8Array, bp: BunkerPointer): Remot
     })
     const mine = sub
   }
-  const off = s.listen({ open: listen, down: () => { sub = undefined; connected = null } })
+  const off = s.listen({
+    open: listen,
+    down: () => {
+      sub = undefined
+      connected = null
+      // Fail in-flight requests immediately so callers retry on the fresh socket instead of waiting 10 s
+      for (const w of waiting.values()) w.fail(new Error('connection closed'))
+      waiting.clear()
+    },
+  })
   if (s.relay?.connected) listen(s.relay)
 
   const ask = async (method: string, params: string[]): Promise<string> => {
@@ -59,7 +68,7 @@ export function remoteSigner(clientSecret: Uint8Array, bp: BunkerPointer): Remot
     const ev = finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags: [['p', bp.pubkey]], content: nip44.v2.encrypt(JSON.stringify({ id, method, params }), conv) }, clientSecret)
     const answer = new Promise<string>((ok, fail) => waiting.set(id, { ok, fail }))
     try {
-      await r.publish(ev)
+      await within(r.publish(ev), TIMEOUT, 'the signer relay did not answer')
       return await within(answer, TIMEOUT, 'the signer did not answer')
     } finally {
       waiting.delete(id)

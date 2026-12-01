@@ -44,7 +44,7 @@ import { BELFRY, NAME, THEME } from '../config'
 import { ArchiveIcon, AtIcon, MicIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, DocIcon, HexIcon, ImageIcon, MegaphoneIcon, CopyIcon, GearIcon, GlobeIcon, LinkIcon, MailIcon, MenuIcon, MoreIcon, PencilIcon, PeopleIcon, PushPinIcon, PodShape, TodoIcon, InboxIcon, ReplyIcon, SearchIcon, SmilePlusIcon, ThreadIcon, TrashIcon, PlusIcon } from './icons'
 import { closeDrawer, toggleDrawer } from './drawer'
 import { ChannelHeader } from './ChannelHeader'
-import { encOn, isPrivateGroup } from '../core/enc/runtime'
+import { encOn, isPrivateGroup, messageIdFor } from '../core/enc/runtime'
 import { takeMid } from '../core/cards'
 import { agentOwner, belfryGroupsKey, canAdmin, isAdmin, encryptedFormat } from '../core/access'
 import { coHostToken, guestInfo } from '../core/auth'
@@ -894,12 +894,13 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(!focus)
   const focused = useRef('')
+  const targetFocus = focus ? messageIdFor(focus) : undefined
 
   useLayoutEffect(() => {
     const el = scroller.current
     // opened on one message (a search result): bring it to the middle and flash it, once
-    if (el && focus && focused.current !== focus) {
-      const m = el.querySelector<HTMLElement>(`[id="m-${CSS.escape(mt.of.get(focus)?.id ?? focus)}"]`)
+    if (el && focus && targetFocus && focused.current !== focus) {
+      const m = el.querySelector<HTMLElement>(`[id="m-${CSS.escape(mt.of.get(targetFocus)?.id ?? targetFocus)}"]`)
       if (m) {
         focused.current = focus
         stick.current = false
@@ -927,10 +928,11 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   // to arrive first.
   const [gone, setGone] = useState(false)
   useEffect(() => {
-    if (!focus) return
-    const t = setTimeout(() => { if (focused.current !== focus) setGone(true) }, deletedMessage(id, focus) ? 0 : 5000)
+    setGone(false)
+    if (!focus || !targetFocus) return
+    const t = setTimeout(() => { if (focused.current !== focus) setGone(true) }, deletedMessage(id, targetFocus) ? 0 : isLocalOnly() ? 5000 : 12000)
     return () => clearTimeout(t)
-  }, [focus, id])
+  }, [focus, targetFocus, id])
   useEffect(() => {
     if (!gone) return
     const off = () => setGone(false)
@@ -1067,9 +1069,11 @@ export function ThreadView({ groupId, rootId: asked, pane = false, replying = fa
   const ps = profiles()
   const rx = reactions(groupId)
   const gkey = knownGroupsKey()
+  const resolvedAsked = messageIdFor(asked)
+  const resolvedFocus = focus ? messageIdFor(focus) : undefined
   // an e-mail thread: its first e-mail is the root, whichever of its e-mails was asked for
-  const mailT = mailThreads(groupId, gkey).of.get(asked)
-  const rootId = mailT?.id ?? asked
+  const mailT = mailThreads(groupId, gkey).of.get(resolvedAsked)
+  const rootId = mailT?.id ?? resolvedAsked
   const root = messages(groupId).find((m) => m.ev.id === rootId)
   // replies under any of its e-mails (older clients hung them under the one they were on)
   const replies = mailT ? [...mailT.ids].flatMap((x) => threadReplies(groupId, x)).sort((a, b) => a.ev.created_at - b.ev.created_at) : threadReplies(groupId, rootId)
@@ -1091,10 +1095,10 @@ export function ThreadView({ groupId, rootId: asked, pane = false, replying = fa
   useLayoutEffect(() => {
     const el = scroller.current
     if (!el) return
-    const m = focus && focused.current !== focus ? el.querySelector<HTMLElement>(`[id="m-${CSS.escape(focus)}"]`) : null
+    const m = focus && resolvedFocus && focused.current !== focus ? el.querySelector<HTMLElement>(`[id="m-${CSS.escape(resolvedFocus)}"]`) : null
     if (m) { focused.current = focus!; m.scrollIntoView({ block: 'center' }); flashIt(m); return }
     if (!focused.current) el.scrollTop = el.scrollHeight
-  }, [flow.length, focus])
+  }, [flow.length, focus, resolvedFocus])
   // on screen: its replies are read (readstate.ts), up to the newest (the message itself when none)
   const visible = useVisible()
   const newestReply = threadNewest(rootId) || root?.ev.created_at || 0

@@ -626,6 +626,9 @@ const hOf = (e: { tags: string[][] }) => e.tags.find((t) => t[0] === 'h')?.[1]
 /** The date of a private group's first key known here (§17.2: clear events after it never count). */
 const groupFirstAt = (h: string) => encConvs.get('g:' + h)
 const opened = new Set<string>() // 8572s opened into the store (their outer ids)
+const outerToRumor = new Map<string, string>() // outer 8572 id → decrypted rumor id (deep links / notifications)
+/** A push/email link to a private group names the outer 8572: return its decrypted rumor id once opened. */
+export const messageIdFor = (id: string): string => outerToRumor.get(id) ?? id
 
 /** §17.2 (store.setRefuse): a clear event in a private group after its first key, outside §16.9's list. */
 function refuseClear(e: NostrEvent): boolean {
@@ -710,6 +713,7 @@ async function openGroupMessages() {
     // (metadata, members, roles…) and 1985s in belfry/* label spaces are dropped; a press (belfry/action)
     // and the groups key's own answers (belfry/action-result) are what buttons are made of
     if (privileged(o.rumor)) continue
+    outerToRumor.set(e.id, o.rumor.id)
     noteConv('g:' + h, key.at)
     add.push({ ...o.rumor, sig: '' } as NostrEvent) // into the store as the group's event (mentions from the rumor only, §18.8)
   }

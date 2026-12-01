@@ -63,8 +63,10 @@ export class Sock {
     r._onauth = () => { if (this.relay === r) this.hooks.forEach((h) => h.auth?.(r)) }
     r.onclose = () => { if (this.relay === r) this.gone() }
     try {
-      await r.connect()
+      await within(r.connect(), 15_000, 'connection timeout')
     } catch (e) {
+      r.onclose = null
+      try { r.close() } catch { /* already closed */ }
       this.hooks.forEach((h) => h.down?.())
       this.later()
       throw e
@@ -119,7 +121,7 @@ export class Sock {
         resolve(ok)
       }
       const t = setTimeout(() => end(false), CHECK_MS)
-      const s = r.subscribe([{ kinds: [39000], limit: 1 }], { oneose: () => end(true), onevent: () => {}, onclose: () => end(true), eoseTimeout: CHECK_MS + 1000 })
+      const s = r.subscribe([{ kinds: [0], limit: 1 }], { oneose: () => end(true), onevent: () => {}, onclose: () => end(true), eoseTimeout: CHECK_MS + 1000 })
     }).finally(() => { this.checking = undefined }))
   }
 
@@ -173,7 +175,7 @@ let watching = false
 export function watchConnections() {
   if (watching || typeof window === 'undefined') return
   watching = true
-  const wake = () => { void checkAll(); wakeListeners.forEach((f) => f()) }
+  const wake = () => { void checkAll().finally(() => wakeListeners.forEach((f) => f())) }
   window.addEventListener('online', wake)
   window.addEventListener('offline', () => {
     // the sockets are dead even if they don't know it yet: drop them, reconnect when back

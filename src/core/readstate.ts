@@ -6,6 +6,7 @@
 // before the relay has answered this session (a new device must not overwrite what others marked)
 // nor by a guest (the community relay is not theirs): their read state stays on the device.
 import { getBackend } from '../config'
+import { onWake } from './conn'
 import { kvGet, kvSet } from './db'
 import { reading } from './guestmode'
 import { isGuest } from './invite'
@@ -22,6 +23,8 @@ let checked = false // the community relay answered this session (EOSE)
 let loaded = false // the stored state is in memory (nothing merges or publishes before)
 const done = new Set<string>() // belfry:read event ids merged already
 let lastPublish = 0
+let retryStep = 0
+const RETRY_STEPS = [5000, 15_000, 30_000, 60_000]
 let timer: ReturnType<typeof setTimeout> | undefined
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -60,9 +63,11 @@ const shared = () => !reading() && !isGuest(me())
 
 function schedule() {
   if (!loaded || !checked || !shared()) return
+  if (!isLocalOnly() && typeof navigator !== 'undefined' && !navigator.onLine) return
   if (covers(remote.state, local, nowS())) return
   clearTimeout(timer)
-  const wait = Math.max(3000, lastPublish + 10_000 - Date.now())
+  const backoff = retryStep ? RETRY_STEPS[Math.min(retryStep - 1, RETRY_STEPS.length - 1)] : 3000
+  const wait = Math.max(backoff, lastPublish + 10_000 - Date.now())
   timer = setTimeout(() => void publish(), wait)
 }
 
@@ -74,7 +79,12 @@ async function publish() {
   if (covers(remote.state, local, now)) return
   const out = prune(merge(local, remote.state), now)
   let content: string
-  try { content = await currentSigner().encrypt(me(), serialize(out)) } catch { schedule(); return }
+  try { content = await currentSigner().encrypt(me(), serialize(out)) } catch {
+    retryStep = Math.min(retryStep + 1, RETRY_STEPS.length)
+    schedule()
+    return
+  }
+  retryStep = 0
   // a read state still waiting in the outbox is out of date now: this one replaces it
   for (const o of outboxItems()) if (o.kind === 30078 && o.status === 'queued' && !o.tries && o.tags.some((t) => t[0] === 'd' && t[1] === READ_D)) await dropOutbox(o.localId)
   try {
@@ -85,7 +95,10 @@ async function publish() {
 }
 
 /** Send now what waits (the page goes to the background or closes). */
-function flushNow() { if (timer) void publish() }
+function flushNow() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = undefined; void kvSet(KV, serialize(local)) }
+  if (timer) void publish()
+}
 
 // ---- receiving ---------------------------------------------------------------------------
 
@@ -121,12 +134,13 @@ let listening = false
 export async function startReadState() {
   if (owner === me()) return
   owner = me()
-  local = empty(); remote = { at: 0, id: '', state: empty() }; checked = false; loaded = false; done.clear(); lastPublish = 0
+  local = empty(); remote = { at: 0, id: '', state: empty() }; checked = false; loaded = false; done.clear(); lastPublish = 0; retryStep = 0
   clearTimeout(timer); timer = undefined
   // (before any await: the relay's first EOSE may come while the stored state loads)
   if (!listening) {
     listening = true
     onEose((target) => { if (target === 'main' && !checked) { checked = true; void scan().then(schedule) } })
+    onWake(() => { retryStep = 0; schedule() })
     let t: ReturnType<typeof setTimeout> | null = null
     subscribe(() => { t ??= setTimeout(() => { t = null; void scan() }, 250) })
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow() })

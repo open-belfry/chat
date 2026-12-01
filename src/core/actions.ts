@@ -5,7 +5,7 @@ import { bytesToHex } from '@noble/hashes/utils'
 import { BELFRY, LABEL_NS, TZ } from '../config'
 import { EDIT_KIND, PIN_NS, hashtags, WEB_D, type WebPage, type ChannelVisibility, type Period, group, webPage, publicPeriods, slugify, inboxD, INBOX_NS, listIdFor, normTopic, PROPOSAL_NS, TOPIC_NS, VOTE_OPTIONS, type CalEvent, type Proposal, type ProposalStatus, type Rsvp, ANNOUNCE, mySeen, seenD, VOUCH_NS, allGroups, deletedGroup, archivable, nameOf, NO_EXTRAS, noExtrasHere } from './model'
 import { enqueue, me, newId } from './sync'
-import { all } from './store'
+import { all, dropOutbox, outboxItems } from './store'
 import { reading } from './guestmode'
 import { isAdmin } from './access'
 import { wireName } from './places'
@@ -194,8 +194,10 @@ export function editMessage(groupId: string, m: { ev: { id: string; kind: number
   })
 }
 
-export const deleteMessage = (groupId: string, id: string) =>
-  enqueue('groups', { kind: 5, tags: [['h', groupId], ['e', id]] })
+export const deleteMessage = (groupId: string, id: string) => {
+  if (outboxItems().some((o) => o.localId === id)) return dropOutbox(id)
+  return enqueue('groups', { kind: 5, tags: [['h', groupId], ['e', id]] })
+}
 
 // ---- reactions: one tap adds, a second removes; the emojis you use most come first ------
 
@@ -216,7 +218,7 @@ export function topEmojis(n = 6): string[] {
  *  p = its author, k = its kind (board channels/thread, decided 2026-11-18; readers key on e). */
 export async function react(groupId: string, msg: { id: string; pubkey: string; kind?: number }, emoji: string, mine?: { id: string; pending?: unknown }) {
   if (mine) {
-    if (mine.pending) return // not sent yet: nothing to take back on the relay
+    if (mine.pending) return dropOutbox(mine.id) // still queued locally: cancel it before it goes out
     return enqueue('groups', { kind: 5, tags: [['h', groupId], ['e', mine.id], ['k', '7']] })
   }
   try {

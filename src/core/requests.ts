@@ -15,6 +15,7 @@
 // Names, notes and answers are the askers' own words: shown as plain text, never as HTML.
 import { BELFRY, getBackend } from '../config'
 import { agentOwner, agentOwners } from './access'
+import { kvGet, kvSet } from './db'
 import { isAgent, isGuest } from './invite'
 import { groups, vouchesFor, type Application, type Group } from './model'
 import { cleanTag, isBelfryAdmin } from './people'
@@ -62,8 +63,16 @@ async function call(path: string, method: 'GET' | 'POST', body?: unknown): Promi
   return d
 }
 
+const KV_MEMBERSHIP = 'req-membership'
+const KV_PEOPLE = 'req-people'
+const KV_AGENTS = 'req-agents'
+const KV_DIR = 'req-directory'
+let hydratedSettings = false
+let hydratedReqs = false
+let hydratedDir = false
+
 const str = (x: unknown) => (typeof x === 'string' ? x : '')
-const takeSettings = (d: Record<string, unknown>) => {
+const takeSettings = (d: Record<string, unknown>, persist = true) => {
   settings = {
     invite: d.invite === 'members' ? 'members' : 'admins',
     accept: d.accept === 'vouches' ? 'vouches' : 'admins',
@@ -71,6 +80,7 @@ const takeSettings = (d: Record<string, unknown>) => {
     mayInviteMembers: !!d.may_invite_members,
   }
   settingsLoaded = true
+  if (persist && !isLocalOnly()) void kvSet(KV_MEMBERSHIP, d).catch(() => {})
   touch()
 }
 const cleanPeople = (x: unknown): BelfryRequest[] => (Array.isArray(x) ? x : []).filter((r) => r && typeof r.id === 'number').map((r) => ({
@@ -83,6 +93,11 @@ const cleanAgents = (x: unknown): AgentRequest[] => (Array.isArray(x) ? x : []).
 
 export async function loadMembership(): Promise<void> {
   if (isLocalOnly()) { settingsLoaded = true; touch(); return }
+  if (!hydratedSettings) {
+    hydratedSettings = true
+    const cached = await kvGet<Record<string, unknown>>(KV_MEMBERSHIP).catch(() => undefined)
+    if (cached && !settingsLoaded) takeSettings(cached, false)
+  }
   try { takeSettings(await call('/membership', 'GET')) } catch { /* offline: what we had */ }
 }
 
@@ -102,14 +117,24 @@ let inflight: Promise<void> | null = null
 export function loadRequests(): Promise<void> {
   if (isLocalOnly()) return Promise.resolve()
   inflight ??= (async () => {
+    if (!hydratedReqs) {
+      hydratedReqs = true
+      const [cp, ca] = await Promise.all([
+        kvGet<BelfryRequest[]>(KV_PEOPLE).catch(() => undefined),
+        kvGet<AgentRequest[]>(KV_AGENTS).catch(() => undefined),
+      ])
+      if (Array.isArray(cp) && !people.length) people = cp
+      if (Array.isArray(ca) && !agents.length) agents = ca
+      if (cp || ca) touch()
+    }
     await loadMembership()
     const admin = isBelfryAdmin(me())
     const jobs: Promise<unknown>[] = []
     // any member sees who asks and vouches (#issues 2026-11-15), whatever the setting
     if (admin || (!isGuest(me()) && !agentOwner(me())))
-      jobs.push(call('/applications', 'POST', { list: true }).then((d) => { people = cleanPeople(d.applications) }, () => { /* not allowed or offline */ }))
+      jobs.push(call('/applications', 'POST', { list: true }).then((d) => { people = cleanPeople(d.applications); void kvSet(KV_PEOPLE, people).catch(() => {}) }, () => { /* not allowed or offline */ }))
     else people = []
-    if (admin) jobs.push(call('/agent-requests', 'POST', { list: true }).then((d) => { agents = cleanAgents(d.requests) }, () => { /* offline */ }))
+    if (admin) jobs.push(call('/agent-requests', 'POST', { list: true }).then((d) => { agents = cleanAgents(d.requests); void kvSet(KV_AGENTS, agents).catch(() => {}) }, () => { /* offline */ }))
     else agents = []
     await Promise.all(jobs)
     touch()
@@ -216,6 +241,11 @@ export async function loadDirectory(): Promise<void> {
     dir = keys.map((k) => ({ pubkey: k, name: '', agents: Object.entries(agentOwners()).filter(([, o]) => o === k).map(([a]) => ({ pubkey: a, name: '' })) }))
     touch(); return
   }
+  if (!hydratedDir) {
+    hydratedDir = true
+    const cached = await kvGet<DirMember[]>(KV_DIR).catch(() => undefined)
+    if (Array.isArray(cached) && !dir) { dir = cached; touch() }
+  }
   try {
     const d = await call('/whois', 'POST', { directory: true })
     const agents = (d.agents && typeof d.agents === 'object' ? d.agents : {}) as Record<string, string>
@@ -226,6 +256,7 @@ export async function loadDirectory(): Promise<void> {
         pubkey: m.pubkey, name: typeof m.name === 'string' ? m.name.slice(0, 100) : '', role: typeof m.role === 'string' ? m.role : undefined,
         agents: Object.entries(agents).filter(([a, o]) => o === m.pubkey && hex.test(a)).map(([a]) => ({ pubkey: a, name: String(names[a] ?? '').slice(0, 100) })),
       }))
+    void kvSet(KV_DIR, dir).catch(() => {})
   } catch { dir = dir ?? [] }
   touch()
 }
