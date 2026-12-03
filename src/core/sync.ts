@@ -771,7 +771,11 @@ export function recheckAccess() {
   }
 }
 
-const subs: Partial<Record<Target, Subscription>> = {}
+// the community relay refuses a REQ of more than 10 filters as a whole (rnostr max_filters = 10,
+// server infra/relay/rnostr.toml): a signed-in device with DMs and encrypted groups has 13–15, so
+// each live subscription goes out in parts of at most 10 (one subscription to the code here)
+const MAX_FILTERS = 10
+const subs: Partial<Record<Target, Pick<Subscription, 'close'>>> = {}
 const eoseListeners = new Set<(target: Target) => void>()
 /** Called each time a relay has sent what it stored for the live subscription (EOSE). */
 export function onEose(f: (target: Target) => void) { eoseListeners.add(f) }
@@ -914,7 +918,10 @@ function resubscribe(target: Target) {
     const batch = buf.splice(0)
     addEvents(batch)
   }
-  subs[target] = r.subscribe(fs, {
+  const parts: Filter[][] = []
+  for (let i = 0; i < fs.length; i += MAX_FILTERS) parts.push(fs.slice(i, i + MAX_FILTERS))
+  let waiting = parts.length // EOSE once every part has sent what it stored
+  const live = parts.map((part) => r.subscribe(part, {
     alreadyHaveEvent: hasEvent, // known events skipped before the signature check
     onevent: (e) => {
       if (target === 'groups' && e.kind === 39000) learnGroup(e)
@@ -923,6 +930,7 @@ function resubscribe(target: Target) {
       else flushBufTimer ??= setTimeout(flushBuf, 30)
     },
     oneose: () => {
+      if (--waiting > 0) return
       flushBuf()
       if (relayAuthed(target)) { moveMark(target); if (wasReplay) replayed[target] = true }
       if (target === 'groups' && !groupsAnswered && relayAuthed(target)) {
@@ -952,8 +960,10 @@ function resubscribe(target: Target) {
         setTimeout(() => { if (subs[target] === sub && relayOf(target) === r) resubscribe(target) }, wait)
       }
     },
-  })
-  const sub = subs[target]
+  }))
+  // one part closed by the relay: the whole target is subscribed again (resubscribe closes the rest)
+  const sub = { close: () => live.forEach((s) => s.close()) }
+  subs[target] = sub
 }
 
 // "Almost in" only on a definite answer (Xavier 2026-11-23: a member and admin saw it for a second
