@@ -2,7 +2,7 @@ import { guestInfo } from './auth'
 import { finalizeEvent, generateSecretKey, getEventHash, getPublicKey, nip44, verifyEvent, type NostrEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils'
-import { BELFRY, TEST_RELAYS } from '../config'
+import { BELFRY, TEST_RELAYS, PRIMARY, isOwnDomain } from '../config'
 import { onWake } from './conn'
 import { kvDel, kvGet, kvPrefix, kvSet } from './db'
 import { FILE_KIND, MAX_FILE, MAX_FILE_GUEST, UNREADABLE, encryptFile, fileRefOf, fileTags, openFile, tooLarge, type FileRef } from './dmfiles'
@@ -137,8 +137,8 @@ export async function sendAsChannel(m: { channel: string; /** the channel's addr
   const b = await bridge()
   if (!b) throw new Error('This belfry does not send e-mail yet.')
   // envelope (mail-from) and From header alike: the bridge checks they match (mail.outgoing)
-  const from = `${m.local || m.channel}@${BELFRY.domain}`
-  const { raw, messageId } = buildMail({ fromName: channelSignature(m.channelName), from, to: m.to, subject: m.subject, text: m.text, inReplyTo: m.inReplyTo, references: m.references, domain: BELFRY.domain })
+  const from = `${m.local || m.channel}@${PRIMARY}` // the primary name (the server also takes an older one)
+  const { raw, messageId } = buildMail({ fromName: channelSignature(m.channelName), from, to: m.to, subject: m.subject, text: m.text, inReplyTo: m.inReplyTo, references: m.references, domain: PRIMARY })
   const emailId = crypto.randomUUID()
   const rumor = rumorOf(1301, [['email-id', emailId], ['mail-from', from], ['rcpt-to', m.to], ['subject', m.subject], ['e', m.cardId], ...mailP3()], raw)
   lastRaw = raw
@@ -1153,7 +1153,7 @@ export async function sendDm(conv: Conv, text: string, subject?: string, extra: 
   const subj = fresh || !before ? base : `Re: ${base}`
   const { raw, messageId } = buildMail({
     fromName: realName(me()) || myAddress.split('@')[0], from: myAddress, to, subject: subj, text,
-    inReplyTo: before?.messageId, references: before?.references, domain: BELFRY.domain,
+    inReplyTo: before?.messageId, references: before?.references, domain: PRIMARY,
   })
   const target = fresh ? mailThreadOf(to, subj) : conv
   const emailId = crypto.randomUUID()
@@ -1205,22 +1205,24 @@ export class LookupFailed extends Error {}
 /** Where a new conversation goes: a member (name, name@this-domain, npub) or an e-mail address. */
 export async function convFor(input: string, candidates: { pubkey: string; name: string; nip05?: string }[]): Promise<Conv | null> {
   const v = input.trim().toLowerCase()
-  const hit = candidates.find((c) => c.nip05?.toLowerCase() === v || c.name.toLowerCase() === v)
+  // name@<any of this belfry's names> is the same member as name@<another of them>
+  const same = (a: string) => { const [al, ad] = a.split('@'), [vl, vd] = v.split('@'); return a === v || (!!ad && !!vd && al === vl && isOwnDomain(ad) && isOwnDomain(vd)) }
+  const hit = candidates.find((c) => same(c.nip05?.toLowerCase() ?? '') || c.name.toLowerCase() === v)
   if (hit) return 'n:' + hit.pubkey
   if (/^[0-9a-f]{64}$/.test(v)) return 'n:' + v
   const m = /^([^@\s]+)@([^@\s]+\.[^@\s]+)$/.exec(v)
   if (!m) return null
-  if (m[2] === BELFRY.domain) {
+  if (isOwnDomain(m[2])) {
     // a member of this belfry is never written to by e-mail because the lookup failed: only a
     // definite answer without that name goes on as an e-mail (an alias of the domain)
     let names: Record<string, unknown> | undefined
     try {
-      const r = await fetch(`https://${m[2]}/.well-known/nostr.json?name=${encodeURIComponent(m[1])}`)
+      const r = await fetch(`https://${BELFRY.domain}/.well-known/nostr.json?name=${encodeURIComponent(m[1])}`) // the page's host (the same names on each)
       if (!r.ok) throw new Error(String(r.status))
       const j = (await r.json()) as { names?: unknown }
       if (!j || typeof j !== 'object' || (j.names !== undefined && (typeof j.names !== 'object' || j.names === null))) throw new Error('bad answer')
       names = (j.names ?? {}) as Record<string, unknown>
-    } catch { throw new LookupFailed(`${BELFRY.domain} didn’t answer, so we can’t tell if ${m[1]} is a member. Try again in a moment.`) }
+    } catch { throw new LookupFailed(`${PRIMARY} didn’t answer, so we can’t tell if ${m[1]} is a member. Try again in a moment.`) }
     const pk = names[m[1]]
     if (typeof pk === 'string' && /^[0-9a-f]{64}$/.test(pk)) return 'n:' + pk
   }

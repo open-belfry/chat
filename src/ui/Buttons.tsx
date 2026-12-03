@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { NostrEvent } from 'nostr-tools'
-import { BELFRY } from '../config'
+import { BELFRY, PRIMARY } from '../config'
 import { ANSWER_TIMEOUT, FIXED, buttonsOf, isBelfryAction, knownAction, messageButtons, press, type Button } from '../core/buttons'
 import { askToJoin, reading } from '../core/guestmode'
 import { useVersion } from '../core/store'
@@ -18,7 +18,7 @@ function confirmText(action: string, id = ''): { text: string; yes: string } | u
     return { text: `${what} ${FIXED['confirm:belfry:offer-decide'].replace(/^Answer this offer\? /, '')}`, yes: id === 'offer-no' ? 'Decline' : pct ? `Give ${pct}% off` : 'Answer' }
   }
   if (action === 'belfry:request-close') return { text: FIXED['confirm:belfry:request-close'], yes: 'Close' }
-  if (action === 'belfry:website-publish') return { text: FIXED['confirm:belfry:website-publish'].replace('<domain>', BELFRY.domain), yes: 'Publish' }
+  if (action === 'belfry:website-publish') return { text: FIXED['confirm:belfry:website-publish'].replace('<domain>', PRIMARY), yes: 'Publish' }
   return undefined
 }
 

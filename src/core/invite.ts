@@ -2,7 +2,7 @@
 // not in it): they get a direct message with the channel's link; in a closed pod an admin also
 // admits them, so the link opens straight away. Guests of other channels are not members: they
 // need a guest link (the invite sheet's switch), not this.
-import { BELFRY } from '../config'
+import { BELFRY, PRIMARY } from '../config'
 import { agentOwner, agentOwners, canAdmin, demoSetAgents, isAdmin, loadAccessInfo, setAgentGivenName } from './access'
 import { relayAdmin } from './checkin'
 import { admit } from './actions'
@@ -33,7 +33,7 @@ export function inChannel(g: Group | undefined, pubkey: string): boolean {
 /** A channel's link in the chat; an event's chat: the event's own address, by its slug when it has one. */
 export const channelUrl = (id: string) => {
   const e = eventOfGroup(id)
-  return e ? `https://chat.${BELFRY.domain}/#/events/${encodeURIComponent(eventLink(e))}` : `https://chat.${BELFRY.domain}/#/c/${encodeURIComponent(id)}`
+  return e ? `https://chat.${PRIMARY}/#/events/${encodeURIComponent(eventLink(e))}` : `https://chat.${PRIMARY}/#/c/${encodeURIComponent(id)}`
 }
 
 /** Invite a member: 'admitted' when they are in at once, 'asked' when they still have to apply
@@ -131,7 +131,7 @@ export async function makeInviteLink(channel: string, who: JoinsAs, link: LinkOp
   if (isLocalOnly()) { // demo: what the belfry would answer
     await new Promise((r) => setTimeout(r, 250))
     const token = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join('')
-    return { url: `https://chat.${BELFRY.domain}/join/${token}`, agentUrl: `https://belfry.${BELFRY.domain}/invite/${token}.md` }
+    return { url: `https://chat.${PRIMARY}/join/${token}`, agentUrl: `https://belfry.${PRIMARY}/invite/${token}.md` }
   }
   let r: Response
   try { r = await signedFetch(`${BELFRY.api}/channel-invites`, 'POST', body) } catch { throw new LinkFailed('offline') }

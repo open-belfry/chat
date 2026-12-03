@@ -38,7 +38,7 @@ import { markRead } from '../core/readstate'
 import { everWrote, receiptsGroup, receiptsIn, watchReceipts, whenReached } from '../core/receipts'
 import { RECEIPTS_MAX_MEMBERS, markFor } from '../core/receiptscore'
 import { channelNewest, channelUnread, threadNewest, threadUnread, useVisible } from '../core/unread'
-import { BELFRY, NAME, THEME } from '../config'
+import { BELFRY, NAME, THEME, PRIMARY, ownOrigin } from '../config'
 
 /** The groups relay is connected: a send that is retried says so, not "waiting for connection". */
 import { ArchiveIcon, AtIcon, MicIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, DocIcon, HexIcon, ImageIcon, MegaphoneIcon, CopyIcon, GearIcon, GlobeIcon, LinkIcon, MailIcon, MenuIcon, MoreIcon, PencilIcon, PeopleIcon, PushPinIcon, PodShape, TodoIcon, InboxIcon, ReplyIcon, SearchIcon, SmilePlusIcon, ThreadIcon, TrashIcon, PlusIcon } from './icons'
@@ -485,7 +485,7 @@ function NewChannel({ onClose, category }: { onClose: () => void; /** made from 
           <input className="input" autoFocus placeholder="e.g. rust-hackers" value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label className="field"><span>Description</span>
           <textarea className="input" rows={3} placeholder="What is this channel about?" value={about} onChange={(e) => setAbout(e.target.value)} /></label>
-        {pick ? <label className="field"><span>Address · its mail is {address}@{BELFRY.domain}</span>
+        {pick ? <label className="field"><span>Address · its mail is {address}@{PRIMARY}</span>
           <input className="input" aria-label="Channel address" placeholder={slug(name || 'channel')} value={d.address} autoCapitalize="none" spellCheck={false}
             onChange={(e) => setD((x) => ({ ...x, address: typingSlug(e.target.value) }))} onBlur={() => setD((x) => ({ ...x, address: x.address.replace(/-+$/, '') }))} /></label>
           : name.trim() && <p className="hint">Its address will be {slug(name)}-····, with 4 random characters (the belfry's admins choose plain ones).</p>}
@@ -1037,7 +1037,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
         onSend={(text, files, announce, pv) => { stick.current = true; return postMessage(id, text, files, topic === ANNOUNCE ? undefined : topic, announce, [...eventTags(text), ...pv]) }} prefill={prefill} mention={mention}
         onEvent={events && !noExtrasHere(id) ? () => setNewEvent(true) : undefined} onMeeting={events && !guestInfo() && !noExtrasHere(id) ? () => setNewMeeting(true) : undefined} onPod={events ? () => setNewPod(true) : undefined} onProposal={events && !noExtrasHere(id) ? () => setNewProp(true) : undefined} onTodo={events ? () => setNewTodo(true) : undefined} />}
       {recording && <RecorderSheet groupId={id} onClose={() => setRecording(false)} />}
-      {newMeeting && <MeetingSheet channel={id} onClose={() => setNewMeeting(false)} onCreated={(d) => { const url = `https://${BELFRY.domain}/events/${d}`; void postMessage(id, url, [], undefined, false, eventTags(url)) }} />} {/* SPEC 19.63: the meeting's URL is sent in the channel at once, not left in the composer */}
+      {newMeeting && <MeetingSheet channel={id} onClose={() => setNewMeeting(false)} onCreated={(d) => { const url = `https://${PRIMARY}/events/${d}`; void postMessage(id, url, [], undefined, false, eventTags(url)) }} />} {/* SPEC 19.63: the meeting's URL is sent in the channel at once, not left in the composer */}
       {newTodo && <NewTodoSheet groupId={id} onClose={() => { setNewTodo(false); setTodoFrom(null) }} initial={todoFrom?.text} from={todoFrom?.from} />}
       {newThread && <NewThreadSheet groupId={id} onClose={() => setNewThread(false)} onSent={() => { stick.current = true }} />}
       {newProp && <NewProposalSheet parent={id} onClose={() => setNewProp(false)} />}
@@ -1049,7 +1049,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
       {editing && <EditSheet m={editing} groupId={id} onClose={() => setEditing(null)} />}
       {proposeSite && <NewProposalSheet parent={group('website') ? 'website' : id} onClose={() => setProposeSite(null)} website={{ ref: nsiteRef(proposeSite.text)!, by: displayName(proposeSite.ev.pubkey) }} />}
       {proposeFrom && <NewProposalSheet parent="proposals" onClose={() => setProposeFrom(null)}
-        from={{ title: (proposeFrom.ev.tags.find((t) => t[0] === 'subject')?.[1] ?? plainRefs(proposeFrom.text, '').split('\n')[0].replace(/\*\*/g, '')).slice(0, 140), text: proposeFrom.text.replace(/^\*\*[^\n]*\*\*\n+/, ''), by: displayName(proposeFrom.ev.pubkey), link: `https://${BELFRY.domain}/${page?.slug ?? id}/${proposeFrom.ev.id}` }}
+        from={{ title: (proposeFrom.ev.tags.find((t) => t[0] === 'subject')?.[1] ?? plainRefs(proposeFrom.text, '').split('\n')[0].replace(/\*\*/g, '')).slice(0, 140), text: proposeFrom.text.replace(/^\*\*[^\n]*\*\*\n+/, ''), by: displayName(proposeFrom.ev.pubkey), link: `https://${PRIMARY}/${page?.slug ?? id}/${proposeFrom.ev.id}` }}
         onMade={(_pid, title) => void postThreadReply(id, proposeFrom.ev, `Became a proposal: “${title}”. Members discuss it and vote on it in #proposals.`, [])} />}
       {newEvent && <NewEventSheet channel={id} visibility={only === 'event' ? (isPublic ? 'public' : 'members') : undefined} onClose={() => setNewEvent(false)} onCreated={(url) => { void postMessage(id, url, [], undefined, false, eventTags(url)); go('events/' + encodeURIComponent(url.split('/events/')[1] ?? '')) }} />}
     </>
@@ -1362,7 +1362,7 @@ function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, 
   }
   // an event's chat: the event's address (its slug when it has one), never the group id
   const evOf = eventOfGroup(groupId)
-  const link = `${location.origin}${location.pathname}#/${evOf ? 'events/' + encodeURIComponent(eventLink(evOf)) : 'c/' + encodeURIComponent(groupId)}/m/${m.ev.id}`
+  const link = `${ownOrigin()}${location.pathname}#/${evOf ? 'events/' + encodeURIComponent(eventLink(evOf)) : 'c/' + encodeURIComponent(groupId)}/m/${m.ev.id}`
   const Item = ({ icon, label, onClick, danger = false }: { icon: ReactNode; label: string; onClick: () => void; danger?: boolean }) => (
     <button className={'act' + (danger ? ' danger' : '')} onClick={onClick}>{icon}<span>{label}</span></button>
   )

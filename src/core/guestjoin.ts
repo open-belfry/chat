@@ -6,7 +6,7 @@
 // the name (the join line). 409 `taken`: the address is another account's here; for a guest who
 // was only reading, that account got the channel ("moved") and this one is closed: sign in.
 import { replaceHash } from './nav'
-import { BELFRY } from '../config'
+import { BELFRY, OWN } from '../config'
 import { demoSession, guestInfo, setGuestInfo, type Session } from './auth'
 import { bytesToHex } from '@noble/hashes/utils'
 import { generateSecretKey, getPublicKey } from 'nostr-tools'
@@ -147,12 +147,12 @@ export interface SignedIn { session: Session; address: string; open: string | nu
 
 /** A signed_in answer (vectors/guest-signin.json): never stored unless bunker_url is a bunker
  *  address and pubkey a key; the address said is the nip05 only when it is name@<this domain>. */
-export function signedInFrom(d: Record<string, unknown>, sk: Uint8Array, typed: string, domain = BELFRY.domain): SignedIn {
+export function signedInFrom(d: Record<string, unknown>, sk: Uint8Array, typed: string, domain: string | string[] = OWN): SignedIn {
   const bunker = typeof d.bunker_url === 'string' ? d.bunker_url : ''
   const pk = typeof d.pubkey === 'string' ? d.pubkey : ''
   if (!/^bunker:\/\/[0-9a-f]{64}(\?|$)/.test(bunker) || bunker.length > 2000 || !/^[0-9a-f]{64}$/.test(pk)) throw new JoinFailed('failed')
   const nip05 = typeof d.nip05 === 'string' ? d.nip05.toLowerCase() : ''
-  const own = /^[a-z0-9._-]{1,64}@/.test(nip05) && nip05.split('@')[1] === domain.toLowerCase()
+  const own = /^[a-z0-9._-]{1,64}@/.test(nip05) && (typeof domain === 'string' ? [domain] : domain).some((x) => nip05.split('@')[1] === x.toLowerCase())
   const ch = typeof d.channel === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(d.channel) ? d.channel : null
   return {
     session: { backend: 'belfry', bunkerUrl: bunker, clientSecret: bytesToHex(sk), pubkey: pk, email: typed.trim(), membership: { status: 'unknown' } },

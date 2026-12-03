@@ -3,7 +3,7 @@
 // AS 'old': this device has read everything (the thread with Lina's device lines, a group of 5,
 // an e-mail thread). AS 'new': this device just signed in, earlier messages are locked here.
 import { getPublicKey } from 'nostr-tools'
-import { BELFRY } from '../config'
+import { BELFRY, PRIMARY } from '../config'
 import { sha256 } from '@noble/hashes/sha256'
 import { demoDm, demoMail, mailThreadOf } from './dm'
 import { profiles } from './model'
@@ -31,7 +31,7 @@ export async function demoSealed(opts: { as?: 'old' | 'new' | 'received'; ask?: 
   const evs = names.map((n) => ({ id: hex(32), pubkey: getPublicKey(keyOf(n)), sig: hex(64), kind: 0, created_at: now - 9000, tags: [], content: JSON.stringify({ name: n }) }))
   // me: Sam Rivera, with a username here (Link your phone needs one)
   const mine = profiles().get(me())
-  if (!mine?.name || !mine?.nip05) evs.push({ id: hex(32), pubkey: me(), sig: hex(64), kind: 0, created_at: now, tags: [], content: JSON.stringify({ ...mine, name: mine?.name || 'Sam Rivera', nip05: mine?.nip05 || 'sam@' + BELFRY.domain }) })
+  if (!mine?.name || !mine?.nip05) evs.push({ id: hex(32), pubkey: me(), sig: hex(64), kind: 0, created_at: now, tags: [], content: JSON.stringify({ ...mine, name: mine?.name || 'Sam Rivera', nip05: mine?.nip05 || 'sam@' + PRIMARY }) })
   addEvents(evs as unknown as Parameters<typeof addEvents>[0])
 
   const lina = 'n:' + pk.lina, ana = 'n:' + pk.ana, dev = 'n:' + pk.dev

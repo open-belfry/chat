@@ -4,7 +4,7 @@ import { accessInfo, accessState, createInvite, grant, inviteCode, loadAccessInf
 import { displayName } from '../core/model'
 import { all, useVersion } from '../core/store'
 import { me } from '../core/sync'
-import { ACCESS, NAME, PLACE } from '../config'
+import { ACCESS, NAME, PLACE, ownOrigin } from '../config'
 import { Avatar, back, go, Sheet, Btn, Form } from './common'
 import { Tabs } from './ChannelInfo'
 
@@ -190,7 +190,7 @@ function Invites({ invites }: { invites: ReturnType<typeof accessState>['invites
   )
 }
 
-const inviteLink = (code: string) => `${location.origin}${location.pathname}?invite=${encodeURIComponent(code)}`
+const inviteLink = (code: string) => `${ownOrigin()}${location.pathname}?invite=${encodeURIComponent(code)}`
 
 async function share(code: string) {
   const text = `Join ${NAME} with this invite code: ${code}\n${inviteLink(code)}`

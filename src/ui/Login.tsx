@@ -7,7 +7,7 @@ import { INVITE_CLOSED, demoSession, inviteInfo, joinAsNew, setGuestInfo, setPen
 import { openingNow, setOpening } from '../core/guestmode'
 import { accessInfo, lastRequest, loadAccessInfo, normalizeCode, onAccessInfo, requestAccess } from '../core/access'
 import { recheckAccess } from '../core/sync'
-import { BELFRY, NAME, PLACE, THEME, type Backend } from '../config'
+import { BELFRY, NAME, PLACE, THEME, type Backend, PRIMARY } from '../config'
 import { loadRemoteCharter, type RemoteAgreement } from '../core/charter'
 import { CheckCircleIcon } from './icons'
 import { StartScreen } from './Join'
@@ -169,7 +169,7 @@ export function WelcomeScreen({ backend, error, onDemo, invited, onIn }: { backe
       {THEME === 'belfry' ? (
         <>
           <h2>Talk with your community</h2>
-          <p>Channels, events and files for the people of {NAME}. You sign in on {BELFRY.domain}: no password, a 6-digit code by e-mail.</p>
+          <p>Channels, events and files for the people of {NAME}. You sign in on {PRIMARY}: no password, a 6-digit code by e-mail.</p>
         </>
       ) : (
         <>
@@ -190,7 +190,7 @@ export function WelcomeScreen({ backend, error, onDemo, invited, onIn }: { backe
         </Form>
       ) : (
         <>
-          <button className="btn" disabled={busy} onClick={signIn}>{busy ? 'Opening…' : THEME === 'belfry' ? <><Arms /> Sign in with {BELFRY.domain}</> : 'Sign in with e-mail'}</button>
+          <button className="btn" disabled={busy} onClick={signIn}>{busy ? 'Opening…' : THEME === 'belfry' ? <><Arms /> Sign in with {PRIMARY}</> : 'Sign in with e-mail'}</button>
           <div style={{ height: 28 }} />
           <button className="btn ghost" onClick={() => setInvite(true)}>I have an invite code</button>
         </>
@@ -293,7 +293,7 @@ export function MembershipScreen({ session, reason, onSignOut }: {
           <div style={{ marginBottom: 12 }}><span className="badge orange">Not in yet</span></div>
           <h2>Almost in</h2>
           <p>You're logged in{who}, but you're not a member of {PLACE} yet. Apply to join: the answer comes by e-mail.</p>
-          {THEME === 'belfry' ? <ApplyForm email={session.email} /> : <a className="btn" style={{ textDecoration: 'none', display: 'grid', placeItems: 'center' }} href={`https://${BELFRY.domain}/apply`} target="_blank" rel="noreferrer">Apply to join</a>}
+          {THEME === 'belfry' ? <ApplyForm email={session.email} /> : <a className="btn" style={{ textDecoration: 'none', display: 'grid', placeItems: 'center' }} href={`https://${PRIMARY}/apply`} target="_blank" rel="noreferrer">Apply to join</a>}
           <div style={{ height: 10 }} />
           <button className="btn ghost" onClick={() => { recheckAccess(); void loadAccessInfo() }}>I've been let in: check again</button>
           <button className="link" style={{ alignSelf: 'center', marginTop: 12 }} onClick={onSignOut}>Log out</button>

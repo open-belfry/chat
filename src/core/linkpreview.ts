@@ -5,7 +5,7 @@
 // (GET /api/v1/link-preview?url=, NIP-98), takes the picture from the belfry's proxy, makes it small and
 // uploads it to Blossom itself; in sealed or encrypted conversations the web sends no preview.
 import { useEffect, useState } from 'react'
-import { BELFRY } from '../config'
+import { BELFRY, OWN } from '../config'
 import { target } from './refs'
 import { isLocalOnly, signedFetch, uploadImage } from './sync'
 import { NO_PREVIEW, noPreview, previewLink, previewTags, readPreview, type ShownWithKeys } from './previewcore'
@@ -15,7 +15,7 @@ export interface LinkPreview { url: string; title: string; description: string; 
 
 /** The composer's link: the first outside https link (previewcore), not one of this belfry's own cards. */
 export function outsideLink(text: string, tags: string[][] = []): string | undefined {
-  const u = previewLink(text, tags, BELFRY.domain)
+  const u = previewLink(text, tags, OWN)
   return u && !target(u) ? u : undefined
 }
 

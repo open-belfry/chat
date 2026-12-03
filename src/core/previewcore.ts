@@ -11,12 +11,12 @@ const URL_RE = /https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"]/g
 const MEDIA = /\.(jpe?g|png|gif|webp|avif|heic|svg|mp4|mov|webm|m4a|mp3|ogg|wav|pdf)(\?|#|$)/i
 const hostOf = (u: string) => { try { return new URL(u).hostname.toLowerCase() } catch { return '' } }
 /** A name under the community's domain (the domain itself and every subdomain), case aside. */
-const ours = (host: string, domain: string) => { const d = domain.toLowerCase(); return host === d || host.endsWith('.' + d) }
+const ours = (host: string, domain: string | string[]) => (typeof domain === 'string' ? [domain] : domain).some((x) => { const d = x.toLowerCase(); return host === d || host.endsWith('.' + d) })
 
 /** The first outside https link of TEXT (the composer's rule): not the belfry's own (its domain and every
  *  name under it), not the file server, not a file (attached, or by its ending), no credentials; none when
  *  the message says ["preview","none"]. FILES: the file server's origin. */
-export function previewLink(text: string, tags: string[][], domain: string, files = ''): string | null {
+export function previewLink(text: string, tags: string[][], domain: string | string[], files = ''): string | null {
   if (!text || noPreview(tags)) return null
   const attached = new Set(tags.filter((t) => t[0] === 'imeta').flatMap((t) => t.filter((x) => x.startsWith('url ')).map((x) => x.slice(4))))
   const filesHost = files ? hostOf(files) : ''

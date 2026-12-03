@@ -14,7 +14,7 @@
 import { finalizeEvent, generateSecretKey } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils'
-import { BELFRY, getBackend } from '../config'
+import { BELFRY, getBackend, PRIMARY } from '../config'
 import { demoSession } from './auth'
 import { signedInFrom, type SignedIn } from './guestjoin'
 
@@ -308,7 +308,7 @@ export async function welcomeName(name: string, username: string): Promise<{ nam
   if (demo()) {
     await wait(250)
     if (demoTaken.has(username)) throw new DirectFailed('username_taken', undefined, demoSuggest(name).filter((x) => x !== username))
-    return { name, username, nip05: `${username}@${BELFRY.domain}` }
+    return { name, username, nip05: `${username}@${PRIMARY}` }
   }
   const { signedFetch } = await import('./sync')
   let r: Response
@@ -326,7 +326,7 @@ export function welcomed(status: number, d: Record<string, unknown>, name: strin
 
 /** The line under "Pick a username:" (vectors/way-in.json username_check): its words and the
  *  suggestions offered (one tap each, the server's order, three at most). */
-export function usernameLine(c: Check, domain = BELFRY.domain): { text: string; offers: string[]; ok?: boolean } {
+export function usernameLine(c: Check, domain = PRIMARY): { text: string; offers: string[]; ok?: boolean } {
   const offers = c.suggestions.slice(0, 3)
   if (c.state === 'available') return { text: `${c.username}@${domain} is available`, offers: [], ok: true }
   if (c.state === 'taken') return { text: offers.length ? 'Taken. Try' : 'Taken. Try another one.', offers }

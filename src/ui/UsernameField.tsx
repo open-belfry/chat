@@ -5,7 +5,7 @@
 // (the belfry's suggestions, one tap) / the rules, only when not allowed. The client never
 // invents a username. Under it: what the address is for.
 import { useEffect, useRef, useState } from 'react'
-import { BELFRY } from '../config'
+import { BELFRY, PRIMARY } from '../config'
 import { checkUsername, usernameLine, type Check } from '../core/direct'
 import { CheckIcon } from './icons'
 
@@ -59,7 +59,7 @@ export function NameFields({ value, onChange, via, autoFocus }: { value: NameSta
         <span className={'username-input' + (state === 'taken' || state === 'invalid' ? ' bad' : state === 'available' ? ' good' : '')}>
           <input className="input" value={value.username} maxLength={30} autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-describedby="username-state"
             onChange={(e) => { setEdited(true); onChange({ ...value, username: e.target.value.toLowerCase().replace(/\s+/g, ''), ok: false }) }} />
-          <span className="at" aria-hidden="true">@{BELFRY.domain}</span>
+          <span className="at" aria-hidden="true">@{PRIMARY}</span>
         </span></label>
       <div id="username-state" className="username-state" role="status" aria-live="polite">
         {state === 'checking' ? <span className="hint">Checking…</span>
@@ -68,7 +68,7 @@ export function NameFields({ value, onChange, via, autoFocus }: { value: NameSta
             : <span className="error">{l.text}{l.offers.length > 0 && <> <Offers list={l.offers} pick={(x) => { setEdited(true); onChange({ ...value, username: x, ok: false }) }} /></>}</span> })()
           : null}
       </div>
-      <p className="hint small username-about">This is your address here: <b>{u}@{BELFRY.domain}</b>. You log in with it, people mention you as @{u}, and it receives your direct messages and e-mails.</p>
+      <p className="hint small username-about">This is your address here: <b>{u}@{PRIMARY}</b>. You log in with it, people mention you as @{u}, and it receives your direct messages and e-mails.</p>
     </div>
   )
 }

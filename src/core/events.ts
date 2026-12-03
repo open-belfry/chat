@@ -11,7 +11,7 @@
 import { nip19 } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
-import { BELFRY, getBackend, TZ } from '../config'
+import { BELFRY, getBackend, TZ, PRIMARY, OWN } from '../config'
 import { calendar, eventByLinkLocal, EVENT_D, EVENT_STATUS_NS, eventUrl, group, groups, type CalEvent, type Rsvp, type Visibility } from './model'
 import { all, addEvents, touch, type Ev } from './store'
 import { currentSigner, enqueue, isLocalOnly, me, newId, queryComplete, signedFetch, uploadBlob } from './sync'
@@ -159,9 +159,9 @@ export function safeCheckout(u?: string | null): string | undefined {
   if (!u || u.length > 600) return undefined
   try {
     const x = new URL(u)
-    const d = BELFRY.domain.toLowerCase(), h = x.hostname.toLowerCase()
+    const h = x.hostname.toLowerCase()
     if (x.protocol !== 'https:' || x.port || x.username || x.password || x.hash) return undefined
-    return h === d || h.endsWith('.' + d) ? x.href : undefined
+    return OWN.some((d) => h === d || h.endsWith('.' + d)) ? x.href : undefined // any of the belfry's names
   } catch { return undefined }
 }
 /** The sales side of the belfry's answer on tickets (by d): left, and the checkout when the viewer can buy. */
@@ -613,7 +613,7 @@ export const addCoHost = async (e: CalEvent, pubkey: string) => {
 
 /** A co-host invitation link (a channel invite with role host, guests.py). */
 export async function coHostLink(e: CalEvent): Promise<string> {
-  if (isLocalOnly()) return `https://chat.${BELFRY.domain}/join/demo-cohost-${e.d}`
+  if (isLocalOnly()) return `https://chat.${PRIMARY}/join/demo-cohost-${e.d}`
   const r = await signedFetch(`${BELFRY.api}/channel-invites`, 'POST', { channel: e.groupId, role: 'host', people: 1, link_days: 1 })
   const j = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error('The link could not be made.')

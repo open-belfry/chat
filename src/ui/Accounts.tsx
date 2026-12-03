@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import qrcode from 'qrcode-generator'
 import { profiles } from '../core/model'
 import { isGuest } from '../core/invite'
-import { BELFRY, NAME } from '../config'
+import { BELFRY, NAME, isOwnDomain, PRIMARY } from '../config'
 import { accounts, activeId, addAccount, addOtherBelfry, otherBelfries, removeOtherBelfry, switchTo, type Account } from '../core/accounts'
 import { useVersion } from '../core/store'
 import { signerCalls, signerCallsIn } from '../core/auth'
@@ -104,7 +104,7 @@ export function myUsername(): string {
   if (isGuest(me())) return ''
   const n = (profiles().get(me())?.nip05 ?? '').toLowerCase()
   const [u, d] = n.split('@')
-  return d === BELFRY.domain.toLowerCase() && /^[a-z0-9][a-z0-9._-]{0,29}$/.test(u ?? '') ? u : ''
+  return !!d && isOwnDomain(d) && /^[a-z0-9][a-z0-9._-]{0,29}$/.test(u ?? '') ? u : ''
 }
 
 /** Link your phone (boards home/link-phone, -laptop): a QR of https://chat.<domain>/login/<username>,
@@ -116,7 +116,7 @@ function LinkPhoneSheet({ onClose }: { onClose: () => void }) {
   // sealed.md §5.2: a fresh one-time secret each time this opens (memory only, 15 min): the new
   // device proves it scanned this code, so no Allow prompt follows
   const code = useMemo(() => (sealedActive() ? newLinkCode() : ''), [])
-  const url = `https://chat.${BELFRY.domain}/login/${u}` + (code ? `#l=${code}` : '')
+  const url = `https://chat.${PRIMARY}/login/${u}` + (code ? `#l=${code}` : '')
   const name = profiles().get(me())?.name || u
   const qr = useMemo(() => {
     const q = qrcode(0, 'M'); q.addData(url); q.make()
@@ -129,7 +129,7 @@ function LinkPhoneSheet({ onClose }: { onClose: () => void }) {
     <Sheet title="Link your phone" onClose={onClose}>
       <div className="link-phone">
         <p>Scan this with the Belfry app to open {community} on your phone as {name} (@{u}).</p>
-        <div className="qr-box"><img className="drop-qr" src={qr} alt={`QR code of https://chat.${BELFRY.domain}/login/${u}`} /></div>
+        <div className="qr-box"><img className="drop-qr" src={qr} alt={`QR code of https://chat.${PRIMARY}/login/${u}`} /></div>
         <p className="hint">Don’t have the app yet? <a href="https://belfry.sh/android" target="_blank" rel="noopener noreferrer">Android</a> · <a href="https://belfry.sh/iphone" target="_blank" rel="noopener noreferrer">iPhone</a></p>
         <p className="hint small">For your security, we’ll e-mail you a 6-digit code to confirm on your phone.</p>
       </div>
@@ -161,7 +161,7 @@ function AddAccountSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (
           <input className="input" autoFocus inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="example.org" value={address} onChange={(e) => { setAddress(e.target.value); setError('') }} /></label>
         {error && <p className="error">{error}</p>}
         <button className="btn" disabled={!address.trim()}>Add</button>
-        <p className="hint" style={{ marginTop: 10 }}>It shows in Accounts; a tap opens its chat. Nothing of {BELFRY.domain} goes there.</p>
+        <p className="hint" style={{ marginTop: 10 }}>It shows in Accounts; a tap opens its chat. Nothing of {PRIMARY} goes there.</p>
       </Form>
     </Sheet>
   )
@@ -229,7 +229,7 @@ const HOME = 'belfry.sh' // the belfry of Belfry
  *  to it when another account of this browser is there, or "you're in it" when this one is). */
 export function AboutBelfry() {
   useVersion()
-  const here = BELFRY.domain === HOME
+  const here = isOwnDomain(HOME)
   const elsewhere = !here && otherBelfries().some((b) => b.domain === HOME)
   return (
     <div className="screen about-screen">

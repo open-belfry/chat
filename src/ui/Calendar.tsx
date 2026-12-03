@@ -1,7 +1,7 @@
 // Events in lists and cards, and the form that makes or edits one (Belfry events,
 // work/events-design/PROTOCOL.md). The event's own screen is in Events.tsx.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { BELFRY, NAME, THEME } from '../config'
+import { BELFRY, NAME, THEME, PRIMARY } from '../config'
 import { postMessage } from '../core/actions'
 import { typingSlug } from '../core/cards'
 import { displayName } from '../core/model'
@@ -203,7 +203,7 @@ export function eventChanges(a: EventForm, b: EventForm): { lines: string[]; cha
   if ((a.cover ?? '') !== (b.cover ?? '')) { changed.add('cover'); lines.push(b.cover ? 'New cover' : 'No cover any more') }
   if ((a.website ?? '').trim() !== (b.website ?? '').trim()) { changed.add('website'); lines.push(b.website?.trim() ? `Event website: ${hostOf(b.website.trim())}` : 'No event website any more') }
   if (a.visibility !== b.visibility) { changed.add('visibility'); lines.push(`Who sees it: ${VIS3.find(([v]) => v === b.visibility)?.[1] ?? b.visibility}`) }
-  if (a.slug !== b.slug && b.visibility === 'public') { changed.add('page'); lines.push(`Our page: ${BELFRY.domain}/events/${b.slug}`) }
+  if (a.slug !== b.slug && b.visibility === 'public') { changed.add('page'); lines.push(`Our page: ${PRIMARY}/events/${b.slug}`) }
   return { lines, changed: [...changed], tell: changed.has('time') || changed.has('place') || changed.has('online') }
 }
 
@@ -410,7 +410,7 @@ export function EventFormSheet({ edit, onClose, onSaved, visibility = 'members',
           {publicPage && <div className="evf-card evf-page">
             <div className="field"><span>Page on {community}’s website{changedChip('slug')}</span></div>
             <p className="hint">Your community’s page for this event, with RSVP, tickets and the chat. Share this one.</p>
-            <div className="url-field"><span className="pre">{BELFRY.domain}/events/</span>
+            <div className="url-field"><span className="pre">{PRIMARY}/events/</span>
               <input className="input" aria-label="Page address" value={n.slug} placeholder="open-day" maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} readOnly={!pick}
                 onChange={(e) => { setSlugEdited(true); set({ slug: typingSlug(e.target.value).slice(0, 40) }) }} /></div>
             <p className={'hint evf-slug' + (slugState.free === false ? ' error' : '')} role="status">
@@ -436,7 +436,7 @@ export function EventFormSheet({ edit, onClose, onSaved, visibility = 'members',
 
 /** Kept for the composer's ＋ (Chat.tsx): a new event; its URL is put in the composer after. */
 export function NewEventSheet({ channel, onClose, onCreated, visibility }: { channel?: string; onClose: () => void; onCreated?: (url: string) => void; visibility?: Visibility }) {
-  return <EventFormSheet onClose={onClose} visibility={visibility} postedIn={onCreated && channel ? (group(channel)?.isPod ? '' : '#') + (nameOf(channel)) : undefined} onSaved={(link) => (onCreated ? onCreated(`https://${BELFRY.domain}/events/${link}`) : go('events/' + encodeURIComponent(link)))} />
+  return <EventFormSheet onClose={onClose} visibility={visibility} postedIn={onCreated && channel ? (group(channel)?.isPod ? '' : '#') + (nameOf(channel)) : undefined} onSaved={(link) => (onCreated ? onCreated(`https://${PRIMARY}/events/${link}`) : go('events/' + encodeURIComponent(link)))} />
 }
 
 export { CalendarIcon }

@@ -11,7 +11,7 @@ import { openProfile } from './Profile'
 const MembersMap = lazy(() => import('./MembersMap'))
 import { setArchived, mayPickAddress, setInbox, setVisibility, setWebPage } from '../core/actions'
 import { inboxKnown, isInbox, isPublicChannel, mailLocal, publicPeriods, slugify, webPage, WEB_RESERVED, type ChannelVisibility, type Group, type WebPage, nameOf } from '../core/model'
-import { BELFRY, NAME } from '../config'
+import { BELFRY, NAME, PRIMARY } from '../config'
 import { addTask, admit, assignTask, commentTask, decline, DEFAULT_PROMPT, editChannel, editPod, joinGroup, leaveGroup, setMemberLabels, taskAction } from '../core/actions'
 import { ACTIVE_DAYS, allGroups, archivable, authorOf, followsIt, channelIcon, displayName, group, groups, guestJoins, memberLabels, messages, recentlyActive, tasklist, isWorking, workingSince, type Task } from '../core/model'
 import { isGuest } from '../core/invite'
@@ -126,8 +126,8 @@ export function About({ id, compact = false }: { id: string; compact?: boolean }
       {g.isPod && (g.members.has(me())
         ? <button className="btn ghost" style={{ marginBottom: 10 }} onClick={() => { if (confirm(`Leave ${g.name}?`)) void leaveGroup(id) }}>Leave group</button>
         : !g.closed && <Btn className="btn" style={{ marginBottom: 10 }} onClick={() => joinGroup(id)}>Join group</Btn>)}
-      <p className="about-mail">✉️ {isInbox(g) ? <>Anyone can e-mail <b>{mailLocal(g)}@{BELFRY.domain}</b>: mails land here as cards, and the channel's admins answer as the channel.</> : <>Members can e-mail <b>{mailLocal(g)}@{BELFRY.domain}</b>: their mail shows as their message.</>}</p>
-      {webPage(g)?.on && <p className="hint web-page-link">{webPage(g)!.visibility === 'members' ? 'Members only' : 'Public'} · web page: <a href={`https://${BELFRY.domain}/${webPage(g)!.slug}`} target="_blank" rel="noreferrer">{BELFRY.domain}/{webPage(g)!.slug}</a></p>}
+      <p className="about-mail">✉️ {isInbox(g) ? <>Anyone can e-mail <b>{mailLocal(g)}@{PRIMARY}</b>: mails land here as cards, and the channel's admins answer as the channel.</> : <>Members can e-mail <b>{mailLocal(g)}@{PRIMARY}</b>: their mail shows as their message.</>}</p>
+      {webPage(g)?.on && <p className="hint web-page-link">{webPage(g)!.visibility === 'members' ? 'Members only' : 'Public'} · web page: <a href={`https://${PRIMARY}/${webPage(g)!.slug}`} target="_blank" rel="noreferrer">{PRIMARY}/{webPage(g)!.slug}</a></p>}
       <p className="hint">{g.isPod ? 'Group' : 'Channel'} id <code>{g.id}</code></p>
       {inviting && <InviteSheet id={id} onClose={() => setInviting(false)} />}
       {settings && <ChannelSettingsSheet id={id} onClose={() => setSettings(false)} />}
@@ -142,8 +142,8 @@ export function VisibilitySheet({ g, to, onClose, onDone }: { g: Group; to: Chan
   const w = webPage(g)
   const slug = w?.slug || slugify(g.rawName)
   const wasPublic = publicPeriods(g).length > 0
-  const where = <b>{BELFRY.domain}/{slug}</b>
-  const mail = <b>{mailLocal(g)}@{BELFRY.domain}</b>
+  const where = <b>{PRIMARY}/{slug}</b>
+  const mail = <b>{mailLocal(g)}@{PRIMARY}</b>
   return (
     <Sheet title={to === 'public' ? `Make #${g.name} public?` : `Make #${g.name} members only?`} onClose={onClose}>
       <div className="pad vis-sheet">
@@ -234,9 +234,9 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
             if (web.on) {
               const slug = slugify(web.slug)
               if (slug.length < 2) { setWebError('Give the page an address: two letters or more.'); return }
-              if (WEB_RESERVED.has(slug)) { setWebError(`${BELFRY.domain}/${slug} is taken by ${BELFRY.domain} itself: pick another address.`); return }
+              if (WEB_RESERVED.has(slug)) { setWebError(`${PRIMARY}/${slug} is taken by ${PRIMARY} itself: pick another address.`); return }
               const taken = groups().find((x) => x.id !== id && webPage(x)?.on && webPage(x)?.slug === slug)
-              if (taken) { setWebError(`${BELFRY.domain}/${slug} is the page of #${taken.name}: pick another address.`); return }
+              if (taken) { setWebError(`${PRIMARY}/${slug} is the page of #${taken.name}: pick another address.`); return }
               web.slug = slug
             }
             if (mailTouched || (inboxKnown(g) && openMail !== isInbox(g))) await setInbox(id, openMail)
@@ -269,18 +269,18 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
               ))}
             </div>}
             <label className="switch-row">
-              <span><b>E-mails from anyone</b>{!mailKnown && <small className="mail-loading">Loading…</small>}<small>Mail to {mailLocal(g)}@{BELFRY.domain} from outside lands here as cards; admins answer as the channel. Off: only members' mail comes in.</small></span>
+              <span><b>E-mails from anyone</b>{!mailKnown && <small className="mail-loading">Loading…</small>}<small>Mail to {mailLocal(g)}@{PRIMARY} from outside lands here as cards; admins answer as the channel. Off: only members' mail comes in.</small></span>
               <input type="checkbox" role="switch" checked={openMail} disabled={!mailKnown} aria-busy={!mailKnown} onChange={(e) => { setOpenMail(e.target.checked); setMailTouched(true) }} />
             </label>
             <MailForwardRow id={g.id} />
             <label className="switch-row">
-              <span><b>Threads from the web</b><small>A public page at {BELFRY.domain}/{slugify(web.slug) || '…'} where anyone opens a thread: it lands here as a card, and members' replies are mailed back to its author.</small></span>
+              <span><b>Threads from the web</b><small>A public page at {PRIMARY}/{slugify(web.slug) || '…'} where anyone opens a thread: it lands here as a card, and members' replies are mailed back to its author.</small></span>
               <input type="checkbox" role="switch" checked={web.on} onChange={(e) => setWeb({ ...web, on: e.target.checked })} />
             </label>
             {web.on && (
               <div className="web-page-fields">
                 <label className="field"><span>Address</span>
-                  <span className="row" style={{ gap: 6, alignItems: 'center' }}><span className="hint" style={{ whiteSpace: 'nowrap' }}>{BELFRY.domain}/</span>
+                  <span className="row" style={{ gap: 6, alignItems: 'center' }}><span className="hint" style={{ whiteSpace: 'nowrap' }}>{PRIMARY}/</span>
                     <input className="input" aria-label="Page address" value={web.slug} readOnly={!mayPickAddress()} onChange={(e) => { setWebError(''); setWeb({ ...web, slug: e.target.value.toLowerCase() }) }} /></span>
                 </label>
                 {!mayPickAddress() && <p className="hint">The channel's own address: the belfry's admins choose plain ones.</p>}

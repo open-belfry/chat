@@ -1,4 +1,4 @@
-import { BELFRY } from '../config'
+import { BELFRY, PRIMARY } from '../config'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createProposal, markSeen, reviseProposal, setProposalStatus, vote, type NewProposal } from '../core/actions'
 import { canDecide, displayName, group, messages, proposalFor, STATUS_LABEL, STATUSES, VOTE_OPTIONS, type Proposal, type ProposalStatus, nameOf } from '../core/model'
@@ -148,7 +148,7 @@ export function NewProposalSheet({ parent, onClose, from, onMade, website }: { p
           <button type="button" className={n.status === 'feedback' ? 'on' : ''} onClick={() => set({ status: 'feedback' })}><b>Open for feedback</b><small>Ask for comments</small></button>
         </div>
         <button className="btn" disabled={!n.title.trim() || !paths}>Post proposal</button>
-        <p className="hint" style={{ marginTop: 10 }}>Posted in {where?.name ?? parent}. It gets its own chat for feedback; you can publish new versions.{n.website ? ` Once an admin marks it Passed, this version goes live at ${BELFRY.domain}.` : ''}</p>
+        <p className="hint" style={{ marginTop: 10 }}>Posted in {where?.name ?? parent}. It gets its own chat for feedback; you can publish new versions.{n.website ? ` Once an admin marks it Passed, this version goes live at ${PRIMARY}.` : ''}</p>
       </Form>
     </Sheet>
   )
@@ -173,7 +173,7 @@ function ReviseSheet({ p, onClose }: { p: Proposal; onClose: () => void }) {
 /** Where to look at an nsite version: its preview on this belfry (nsite:<npub>[/<name>] → preview.<domain>/p/<npub>[@<name>]). */
 export function previewLink(ref: string): string {
   const m = /^nsite:(npub1[02-9ac-hj-np-z]{58})(?:\/([a-z0-9-]{1,13}))?$/.exec(ref)
-  return m ? `https://preview.${BELFRY.domain}/p/${m[1]}${m[2] ? '@' + m[2] : ''}` : ref
+  return m ? `https://preview.${PRIMARY}/p/${m[1]}${m[2] ? '@' + m[2] : ''}` : ref
 }
 
 /** Under a website proposal's header, always (#issues 2026-11-13): look at the version, and
@@ -185,7 +185,7 @@ export function SiteBar({ groupId }: { groupId: string }) {
   return (
     <div className="prop-site">
       <a className="btn small" href={previewLink(p.website)} target="_blank" rel="noreferrer">Preview this version</a>
-      <span className="hint">{p.status === 'passed' ? `Passed: it is (or is about to be) live at ${BELFRY.domain}${p.paths.length ? ` (only ${scopeWords(p.paths)})` : ''}.` : `A new version of ${p.paths.length ? `${scopeWords(p.paths)} on ` : ''}${BELFRY.domain}: it goes live once a belfry admin marks this proposal Passed.`}</span>
+      <span className="hint">{p.status === 'passed' ? `Passed: it is (or is about to be) live at ${PRIMARY}${p.paths.length ? ` (only ${scopeWords(p.paths)})` : ''}.` : `A new version of ${p.paths.length ? `${scopeWords(p.paths)} on ` : ''}${PRIMARY}: it goes live once a belfry admin marks this proposal Passed.`}</span>
     </div>
   )
 }

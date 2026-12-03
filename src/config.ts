@@ -15,9 +15,61 @@ const DOMAIN =
 // "osv" (the village look, default) or "belfry" (the Belfry look: Clean, the arms mark).
 const THEME_IS_BELFRY = env.VITE_THEME === 'belfry'
 export const THEME: 'osv' | 'belfry' = THEME_IS_BELFRY ? 'belfry' : 'osv'
-export const NAME = THEME === 'belfry' ? DOMAIN : 'Open Source Village'
+
+// The belfry's names (belfry.json "domains": {primary, also, redirects}, the lead 2026-12-03). The
+// page's host (DOMAIN above) stays the one the endpoints are built on (device keys, CSP); the PRIMARY
+// is what is shown and newly written (name@<primary>, mail From, links); every name in OWN is this
+// belfry (its links, its addresses, never "another belfry"). Kept per page host so a reload shows the
+// primary at once; until belfry.json is read: the page's host. Live bindings: read them at use.
+const DOMAIN_RE = /^(?=.{3,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/
+const DOMAINS_KEY = 'belfry-domains:' + DOMAIN
+interface Domains { primary: string; others: string[] }
+function cleanDomains(v: unknown): Domains | null {
+  if (!v || typeof v !== 'object') return null
+  const o = v as { primary?: unknown; also?: unknown; redirects?: unknown }
+  const one = (x: unknown) => (typeof x === 'string' && DOMAIN_RE.test(x.trim().toLowerCase()) ? x.trim().toLowerCase() : '')
+  const list = (x: unknown) => (Array.isArray(x) ? x.slice(0, 20).map(one).filter(Boolean) : [])
+  const primary = one(o.primary)
+  if (!primary) return null
+  return { primary, others: [...list(o.also), ...list(o.redirects)] }
+}
+function storedDomains(): Domains | null {
+  if (THEME !== 'belfry' || env.VITE_BELFRY_DOMAIN) return null
+  try { return cleanDomains(JSON.parse(localStorage.getItem(DOMAINS_KEY) ?? 'null')) } catch { return null }
+}
+const pageDomain = DOMAIN.toLowerCase()
+let domains = storedDomains()
+/** The domain shown and written (name@<primary>, links, mail): belfry.json's primary, else the page's. */
+export let PRIMARY = domains?.primary ?? DOMAIN
+/** Every name of this belfry: the page's, the primary, "also" and "redirects" (lower case). */
+export let OWN: string[] = [...new Set([pageDomain, ...(domains ? [domains.primary, ...domains.others] : [])])]
+export let NAME = THEME === 'belfry' ? PRIMARY : 'Open Source Village'
 // The community in a sentence: "the village" for Open Source Village, its domain for a belfry.
-export const PLACE = THEME === 'belfry' ? DOMAIN : 'the village'
+export let PLACE = THEME === 'belfry' ? PRIMARY : 'the village'
+// the domain came from the page's host (a real belfry): only then does belfry.json's answer count (a
+// local test page falls back to Open Source Village's name: its belfry.json says nothing about it)
+const fromPage = !env.VITE_BELFRY_DOMAIN && (host.startsWith('apps.') || host.startsWith('chat.') || servedByBelfry)
+/** belfry.json's "domains" (read by access.ts): absent or unreadable changes nothing. Tests set the
+ *  stored copy (localStorage DOMAINS_KEY) and reload instead. */
+export function setDomains(v: unknown) {
+  if (THEME !== 'belfry' || !fromPage) return
+  const d = cleanDomains(v)
+  if (!d) return
+  domains = d
+  try { localStorage.setItem(DOMAINS_KEY, JSON.stringify({ primary: d.primary, also: d.others })) } catch { /* private mode */ }
+  PRIMARY = d.primary
+  OWN = [...new Set([pageDomain, d.primary, ...d.others])]
+  NAME = PRIMARY
+  PLACE = PRIMARY
+}
+/** Is D (a domain) one of this belfry's names. */
+export const isOwnDomain = (d: string) => OWN.includes(d.trim().toLowerCase())
+/** The chat's origin for links this page writes (a message's link, a new topic, an invite code): the
+ *  page's own, or chat.<primary> when the page is chat.<an older name> (links go out at the primary). */
+export const ownOrigin = () => (typeof location !== 'undefined' && PRIMARY.toLowerCase() !== pageDomain && location.hostname.toLowerCase() === 'chat.' + pageDomain ? `https://chat.${PRIMARY}` : location.origin)
+const OWN_HOSTS = ['', 'chat.', 'belfry.', 'pass.', 'apps.', 'preview.']
+/** Is H (a host) this belfry: one of its names or chat./belfry./pass./apps./preview. under one. */
+export const isOwnHost = (h: string) => { const x = h.trim().toLowerCase(); return OWN.some((d) => OWN_HOSTS.some((p) => x === p + d)) }
 
 export const BELFRY = {
   domain: DOMAIN,

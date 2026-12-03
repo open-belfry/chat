@@ -4,7 +4,7 @@
 import { SummaryChoice } from './Card'
 import { guestTopic } from '../core/guestmode'
 import { useEffect, useRef, useState } from 'react'
-import { BELFRY, NAME } from '../config'
+import { BELFRY, NAME, PRIMARY } from '../config'
 import { coHostToken, guestInfo, setCoHostToken } from '../core/auth'
 import { JoinFailed, joinErrorText, nameDone, sendJoinCode, verifyJoinCode } from '../core/guestjoin'
 import { DirectFailed, directErrorText, welcomeName } from '../core/direct'
@@ -202,7 +202,7 @@ export function JoinSheet({ onClose, onSignIn, saveOnly = false, onSaved }: { on
           {topic && <SummaryChoice value={summary} onChange={setSummary} />}
           {error && <div className="error" role="alert">{error}</div>}
           <button className="btn" disabled={(askName && !name.trim()) || !/^\S+@\S+\.\S+$/.test(email.trim())}>Continue</button>
-          {!saveOnly && <p className="hint small">Already have an account on {BELFRY.domain}? Use its e-mail address.</p>}
+          {!saveOnly && <p className="hint small">Already have an account on {PRIMARY}? Use its e-mail address.</p>}
         </Form>
       )}
       {step === 'code' && (
@@ -221,7 +221,7 @@ export function JoinSheet({ onClose, onSignIn, saveOnly = false, onSaved }: { on
       )}
       {step === 'taken' && (
         <div className="join-sheet">
-          <p><b className="addr">{sentTo.current}</b> already has an account on {BELFRY.domain}. {moved ? <>Sign in with it: {label} is waiting there.</> : 'Sign in with it instead.'}</p>
+          <p><b className="addr">{sentTo.current}</b> already has an account on {PRIMARY}. {moved ? <>Sign in with it: {label} is waiting there.</> : 'Sign in with it instead.'}</p>
           <Btn className="btn" onClick={async () => { await onSignIn?.(info?.channel ?? '', moved) }}>Sign in instead</Btn>
           {!moved && <><div style={{ height: 10 }} /><button type="button" className="btn ghost" onClick={() => { setStep('who'); setError('') }}>Use another address</button></>}
         </div>

@@ -8,7 +8,7 @@ import { GroupName } from './GroupName'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { markSeen } from '../core/actions'
 import { channelIcon, displayName, group, isInbox, isPublicChannel, mailLocal, publicPeriods, webPage, type Group, nameOf } from '../core/model'
-import { BELFRY } from '../config'
+import { BELFRY, PRIMARY } from '../config'
 import { dropOutbox, outboxItems, useVersion } from '../core/store'
 import { me, retry, signedFetch } from '../core/sync'
 import { groupCard } from '../core/cards'
@@ -195,8 +195,8 @@ const parentOf = (g: Group) => { const p = g.parent ? group(g.parent) : undefine
  *  already, and an address says what it is). */
 export function visibilityLine(g: Group): string {
   const w = webPage(g)
-  const mail = isInbox(g) ? `${mailLocal(g)}@${BELFRY.domain}` : ''
-  const page = w?.on ? `${BELFRY.domain}/${w.slug}` : ''
+  const mail = isInbox(g) ? `${mailLocal(g)}@${PRIMARY}` : ''
+  const page = w?.on ? `${PRIMARY}/${w.slug}` : ''
   if (isPublicChannel(g)) return [page, mail].filter(Boolean).join(' · ')
   return 'Members only' + ([page, mail].some(Boolean) ? ' · ' + [page, mail].filter(Boolean).join(' · ') : '')
 }
@@ -205,8 +205,8 @@ export function visibilityLine(g: Group): string {
  *  message is public and where, or members only, and whether people from outside can post. */
 export function visibilityText(g: Group): { title: string; lines: string[] } {
   const w = webPage(g)
-  const page = w?.on ? `${BELFRY.domain}/${w.slug}` : ''
-  const mail = `${mailLocal(g)}@${BELFRY.domain}`
+  const page = w?.on ? `${PRIMARY}/${w.slug}` : ''
+  const mail = `${mailLocal(g)}@${PRIMARY}`
   const since = publicPeriods(g).at(-1)?.[0]
   const lines: string[] = []
   if (isPublicChannel(g)) {
@@ -217,7 +217,7 @@ export function visibilityText(g: Group): { title: string; lines: string[] } {
   lines.push('Only members read what is posted here.')
   if (page) lines.push(`People from outside can open a thread at ${page}: they see only their own.`)
   lines.push(isInbox(g) ? `Anyone can write to ${mail}: their mail lands here.` : `Members can write to ${mail}.`)
-  if (publicPeriods(g).length) lines.push(`What was posted while it was public stays readable at ${page || BELFRY.domain}.`)
+  if (publicPeriods(g).length) lines.push(`What was posted while it was public stays readable at ${page || PRIMARY}.`)
   return { title: '🔒 Members only', lines }
 }
 

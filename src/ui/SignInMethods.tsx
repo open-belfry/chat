@@ -1,6 +1,6 @@
 // #/me/signin: how I get into my account (#issues 2026-11-15): my e-mail (a code), and passkeys.
 import { useEffect, useState } from 'react'
-import { BELFRY } from '../config'
+import { BELFRY, PRIMARY } from '../config'
 import { addPasskey, methods, passkeysWork, removePasskey, renamePasskey, type Methods, type Passkey } from '../core/passkeys'
 import { address } from '../core/dm'
 import { back, Btn, Sheet } from './common'
@@ -24,7 +24,7 @@ export function SignInMethods() {
           <span className="t"><b>E-mail code</b><small>{m?.email ? `A 6-digit code to your e-mail${address() ? ` (${address()})` : ''}` : 'No e-mail on your account'}</small></span>
         </div>
         <div className="section-title" style={{ padding: '16px 0 6px' }}>Passkeys <span>{m?.passkeys.length ?? ''}</span></div>
-        <p className="hint">A passkey signs you in with your fingerprint, face or screen lock, without an e-mail code. One passkey works on every {BELFRY.domain} app.</p>
+        <p className="hint">A passkey signs you in with your fingerprint, face or screen lock, without an e-mail code. One passkey works on every {PRIMARY} app.</p>
         {m?.passkeys.map((p) => (
           <div key={p.id} className="sm-row">
             <span className="ic" aria-hidden="true">🔑</span>

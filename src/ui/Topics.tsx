@@ -8,7 +8,7 @@ import { me } from '../core/sync'
 import { Markdown } from './markdown'
 import { RefName } from './Refs'
 import { target } from '../core/refs'
-import { BELFRY } from '../config'
+import { BELFRY, PRIMARY } from '../config'
 import { useVersion } from '../core/store'
 import { Sheet } from './common'
 
@@ -74,7 +74,7 @@ export function RichText({ text, groupId, onOpen }: { text: string; groupId: str
     for (const m of t.matchAll(re)) {
       if (m[1]) { // an nsite: a link to its preview on this belfry
         if (m.index! > last) out.push(t.slice(last, m.index))
-        const href = `https://preview.${BELFRY.domain}/p/${m[1]}${m[2] ? '@' + m[2] : ''}`
+        const href = `https://preview.${PRIMARY}/p/${m[1]}${m[2] ? '@' + m[2] : ''}`
         out.push(<a key={`${key}-n${n++}`} href={href} target="_blank" rel="noreferrer noopener">{m[0]}</a>)
         last = m.index! + m[0].length
       } else if (m[3]) {

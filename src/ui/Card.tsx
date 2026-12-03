@@ -5,7 +5,7 @@
 // belfry's page. Nothing from the address is shown.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import qrcode from 'qrcode-generator'
-import { BELFRY, NAME } from '../config'
+import { BELFRY, NAME, PRIMARY } from '../config'
 import { loadSession, setPendingInvite } from '../core/auth'
 import {
   CardFailed, cardErrorText, cardInfo, claimConfirm, claimPoll, claimSignedIn, claimStart, claimVerify, takeConfirm, dropForm, hashtagSlug, hashtagState, typingSlug,
@@ -76,7 +76,7 @@ export function CardScreen({ id, signedIn, signedEmail, onSignOut, onIn, onInvit
   if (!info || info.state === 'claimed') return (
     <div className="opening" role="status" aria-live="polite"><div className="spinner" aria-hidden="true" /><p>Opening the card…</p></div>
   )
-  if (info.state === 'unknown') return <Dead title="This card isn’t known here" onClose={onClose}>Check that you scanned a card of {BELFRY.domain}.</Dead>
+  if (info.state === 'unknown') return <Dead title="This card isn’t known here" onClose={onClose}>Check that you scanned a card of {PRIMARY}.</Dead>
   if (info.state === 'retired') return (
     <Dead title={`${info.title || `This ${info.kind}`} is closed to new people`} onClose={onClose}>
       The card was retired. People already in the {info.kind} carry on there.
@@ -96,7 +96,7 @@ function Dead({ title, children, again, onClose }: { title: string; children: Re
       <p role="alert">{children}</p>
       <div className="login-ctas">
         {again && <button className="btn" onClick={again}>Try again</button>}
-        <a className={again ? 'btn ghost' : 'btn'} href={`https://${BELFRY.domain}`} onClick={() => cardDone()}>Visit {community}</a>
+        <a className={again ? 'btn ghost' : 'btn'} href={`https://${PRIMARY}`} onClick={() => cardDone()}>Visit {community}</a>
         <button className="link" onClick={() => { cardDone(); onClose() }}>Close</button>
       </div>
     </div>

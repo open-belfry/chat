@@ -11,7 +11,7 @@
 import { replaceHash } from '../core/nav'
 import { useEffect, useState, type ReactNode } from 'react'
 import { loadMembership, membership, RequestFailed, requestCount, saveMembership } from '../core/requests'
-import { BELFRY, NAME } from '../config'
+import { BELFRY, NAME, PRIMARY } from '../config'
 import { isBelfryAdmin } from '../core/people'
 import { ADMIN, MEMBER, holders, loadRoles, memberKeys, otherCounts, roleById, roles, type Role } from '../core/roles'
 import { useVersion } from '../core/store'
@@ -142,7 +142,7 @@ function SettingsList({ community }: { community: string }) {
       <div className="scroll pad">
         <div className="settings-head">
           {brand.logo ? <img className="brand-logo big" src={brand.logo} alt="" /> : <span className="settings-mark" aria-hidden="true">{community.slice(0, 1).toUpperCase()}</span>}
-          <span><b>{community}</b><small>{BELFRY.domain}{memberKeys().length ? ` · ${memberKeys().length} members` : ''}{otherCounts()?.guest ? ` · ${otherCounts()!.guest} guests` : ''}</small></span>
+          <span><b>{community}</b><small>{PRIMARY}{memberKeys().length ? ` · ${memberKeys().length} members` : ''}{otherCounts()?.guest ? ` · ${otherCounts()!.guest} guests` : ''}</small></span>
         </div>
         {GROUPS.map((gr) => (
           <div key={gr.title}>

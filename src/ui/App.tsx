@@ -1,4 +1,33 @@
 import { startReceipts } from '../core/receipts'
+import * as domainsCfg from '../config'
+import { cardUrl as domCardUrl } from '../core/cards'
+import { dropUrl as domDropUrl } from '../core/actions'
+import { eventUrl as domEventUrl } from '../core/model'
+import { makeInviteLink as domInvite } from '../core/invite'
+import { safeCheckout as domCheckout } from '../core/events'
+import { target as domTarget } from '../core/refs'
+import { previewLink as domPreview } from '../core/previewcore'
+import { convFor as domConvFor, sendAsChannel as domSendAsChannel } from '../core/dm'
+import { addOtherBelfry as domAddOther } from '../core/accounts'
+import { usernameLine as domUsernameLine, welcomeName as domWelcome } from '../core/direct'
+import { signedInFrom as domSignedIn } from '../core/guestjoin'
+import { ForwardFailed as DomForwardFailed, setForward as domSetForward } from '../core/mailforward'
+
+/** Demo only (movedomain.cjs): the belfry's names and what is written with them. */
+const demoDomains = {
+  now: () => ({ primary: domainsCfg.PRIMARY, own: domainsCfg.OWN, name: domainsCfg.NAME, place: domainsCfg.PLACE, origin: domainsCfg.ownOrigin() }),
+  isOwnHost: domainsCfg.isOwnHost,
+  cardUrl: domCardUrl, dropUrl: domDropUrl, eventUrl: (d: string) => domEventUrl({ d, slug: d }),
+  invite: () => domInvite('general', { as: 'guest', days: 7 } as never, { people: 1, linkDays: 7 } as never),
+  checkout: domCheckout, ref: (u: string) => domTarget(u), preview: (t: string) => domPreview(t, [], domainsCfg.OWN),
+  conv: (input: string, cands: { pubkey: string; name: string; nip05?: string }[]) => domConvFor(input, cands),
+  addOther: (d: string) => domAddOther(d).then(() => 'added', (e: Error) => e.message),
+  usernameLine: (u: string) => domUsernameLine({ state: 'available', username: u, suggestions: [] } as never).text,
+  welcome: (u: string) => domWelcome('Some One', u),
+  signedIn: (nip05: string) => domSignedIn({ bunker_url: 'bunker://' + 'a'.repeat(64), pubkey: 'b'.repeat(64), nip05 }, new Uint8Array(32).fill(1), 'typed@example.org').address,
+  mailAsChannel: () => domSendAsChannel({ channel: 'general', local: 'general', channelName: 'General', to: 'someone@elsewhere.example', subject: 'Hello', text: 'Hi', cardId: 'c'.repeat(64) }).then(() => lastChannelMail()),
+  forward: (address: string) => domSetForward('general', address).then(() => 'ok', (e: unknown) => (e instanceof DomForwardFailed ? e.message : String(e))),
+}
 import { applyRole, refreshMyRole } from '../core/myrole'
 import { loadRelaySelf, relaySelf } from '../core/relayself'
 import { startNames } from '../core/names'
@@ -26,7 +55,7 @@ import { replyRoot, archivedGroups, deletedGroup, displayName, group, groups, pr
 import { createChannel, createPod } from '../core/actions'
 import { addEvents, hasEvent, loadAll, outboxItems, status, useVersion } from '../core/store'
 import { enqueue, isLocalOnly, joinWithAccount, me, setAvatar, start, stop } from '../core/sync'
-import { BELFRY, NAME, PLACE, TEST_RELAYS, THEME, getBackend } from '../config'
+import { BELFRY, NAME, PLACE, TEST_RELAYS, THEME, getBackend, PRIMARY, ownOrigin } from '../config'
 import { Admin } from './Admin'
 import { AboutBelfry, AccountsScreen, Diagnostics } from './Accounts'
 import { BrandingScreen } from './Branding'
@@ -77,7 +106,7 @@ if (getBackend() === 'demo') setDemoMake(async (kind, f) => {
   if (kind !== 'topic') return createPod(f.title.trim(), f.about.trim(), 'general', { closed: false, prompt: '' })
   const tag = hashtagSlug(f.hashtag), about = f.about.trim() // (Cards v87: the hashtag is the name, the description the about)
   const id = await createChannel(tag, about, tag)
-  await enqueue('groups', { kind: 9, tags: [['h', 'general'], ['t', 'new-topic'], ['channel', tag]], content: `# New topic: #${tag} · ${about}\n${location.origin}${location.pathname}#/c/${tag}` })
+  await enqueue('groups', { kind: 9, tags: [['h', 'general'], ['t', 'new-topic'], ['channel', tag]], content: `# New topic: #${tag} · ${about}\n${ownOrigin()}${location.pathname}#/c/${tag}` })
   return id
 })
 
@@ -248,7 +277,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         // session has signed (a dead tab before this is still let in by /apply/status)
         void signer.sign({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000), tags: [['u', 'belfry:session-check']] }).then(() => releaseApplicantKey(session.clientSecret), () => {})
         // direct messages and e-mail (dm.ts); my address is my name@domain
-        setMyAddress(session.membership.nip05 ?? profiles().get(signer.pubkey)?.nip05 ?? (session.backend === 'demo' ? `${(session.email ?? 'me').split('@')[0]}@${BELFRY.domain}` : undefined))
+        setMyAddress(session.membership.nip05 ?? profiles().get(signer.pubkey)?.nip05 ?? (session.backend === 'demo' ? `${(session.email ?? 'me').split('@')[0]}@${PRIMARY}` : undefined))
         void startReadState() // what I read, shared across my devices (before startDms: it reads the marks)
         void startReceipts() // group receipts (docs/receipts.md §2): the ticks under my channel messages
         // sealed conversations (docs/sealed.md): this sign-in's device key is the session's client
@@ -272,7 +301,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         watchDms() // others typing to me (typing.ts): one live subscription on the community relay
         startNames() // names never known: asked for, never a shortened npub
         void groupsKey()
-        if (session.backend === 'demo') Object.assign(window, { demoRole: applyRole, demoButtons, demoMail, demoMailPost, demoInboxMail, demoInboxChannel, lastChannelMail, demoGuestJoin, demoGuestReading, demoPeople, demoApply, demoGuest, demoRoles, demoAgentPost, demoRequests, demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents, demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere, __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(), __demoOrder: () => orderContent() })
+        if (session.backend === 'demo') Object.assign(window, { demoRole: applyRole, demoButtons, demoMail, demoMailPost, demoInboxMail, demoInboxChannel, lastChannelMail, demoGuestJoin, demoGuestReading, demoPeople, demoApply, demoGuest, demoRoles, demoAgentPost, demoRequests, demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents, demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere, __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(), __demoOrder: () => orderContent(), __demoDomains: demoDomains })
         setReady(true)
         // the village's read-only state (admins, whether it needs a first admin)
         if (session.backend === 'belfry') void loadAccessInfo()

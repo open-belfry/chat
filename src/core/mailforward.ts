@@ -5,7 +5,7 @@
 //   POST /mail-forward {channel, resend: true}        → {forward}
 // forward = {address, state: "pending"|"on", set_by, since, same_domain_skipped} | null
 // Errors are shown in fixed words by code (FORWARD_ERRORS), never the server's text.
-import { BELFRY } from '../config'
+import { BELFRY, PRIMARY, OWN } from '../config'
 import { isLocalOnly, me, signedFetch } from './sync'
 
 export interface Forward { address: string; state: 'pending' | 'on'; setBy: string; since: number; sameDomainSkipped: boolean }
@@ -15,7 +15,7 @@ export const FORWARD_ERRORS: Record<ForwardError, string> = {
   not_allowed: 'Only the channel’s admins can change this.',
   unknown_channel: 'This channel doesn’t exist on the belfry.',
   invalid: 'That is not an e-mail address.',
-  own_domain: `Forward to an address outside ${BELFRY.domain}.`,
+  get own_domain() { return `Forward to an address outside ${PRIMARY}.` },
   archived: 'This channel is archived. Unarchive it first.',
   not_pending: 'Nothing is waiting for a confirmation.',
   too_many: 'Three confirmation e-mails were sent this hour. Try again later.',
@@ -61,7 +61,7 @@ function demo(body: Record<string, unknown>): Forward | null {
     const address = String(a).trim()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new ForwardFailed('invalid')
     const dom = address.split('@')[1].toLowerCase()
-    if (dom === BELFRY.domain || dom.endsWith('.' + BELFRY.domain)) throw new ForwardFailed('own_domain')
+    if (OWN.some((d) => dom === d || dom.endsWith('.' + d))) throw new ForwardFailed('own_domain')
     if (cur && cur.state === 'on' && cur.address.toLowerCase() === address.toLowerCase()) return cur
     const f: Forward = { address, state: 'pending', setBy: me(), since: Math.floor(Date.now() / 1000), sameDomainSkipped: !PUBLIC.has(dom) }
     demoState.set(channel, f)

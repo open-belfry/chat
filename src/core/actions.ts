@@ -2,7 +2,7 @@ import { nip19 } from 'nostr-tools'
 import { archiveGroupMeta, editGroupMeta } from './checkin'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
-import { BELFRY, LABEL_NS, TZ } from '../config'
+import { BELFRY, LABEL_NS, TZ, PRIMARY } from '../config'
 import { EDIT_KIND, PIN_NS, hashtags, WEB_D, type WebPage, type ChannelVisibility, type Period, group, webPage, publicPeriods, slugify, inboxD, INBOX_NS, listIdFor, normTopic, PROPOSAL_NS, TOPIC_NS, VOTE_OPTIONS, type CalEvent, type Proposal, type ProposalStatus, type Rsvp, ANNOUNCE, mySeen, seenD, VOUCH_NS, allGroups, deletedGroup, archivable, nameOf, NO_EXTRAS, noExtrasHere } from './model'
 import { enqueue, me, newId } from './sync'
 import { all, dropOutbox, outboxItems } from './store'
@@ -405,7 +405,7 @@ export async function createDropLink(groupId: string, days: number, login: boole
   return token
 }
 
-export const dropUrl = (token: string) => `https://${BELFRY.domain}/drop/${token}`
+export const dropUrl = (token: string) => `https://${PRIMARY}/drop/${token}`
 
 /** End a drop box link (kind 5 by its author: the event and its address). */
 export const endDropLink = (groupId: string, ev: { id: string; pubkey: string }, token: string) =>

@@ -9,7 +9,7 @@ import { assignCard, createChannel, setCardStatus, setInbox } from '../core/acti
 import { displayName, followsIt, plainRefs, group, looksLikeAgent, type CardState, type Group, nameOf } from '../core/model'
 import { isGuest } from '../core/invite'
 import { knownGroupsKey } from '../core/dm'
-import { BELFRY } from '../config'
+import { BELFRY, PRIMARY } from '../config'
 import { parseMail, type Mail } from '../core/mime'
 import { mailIn, mailOut, mailThreads, type MailItem, type MailThread } from '../core/mailthreads'
 import { Avatar, fmtTime, MediaGrid, Sheet, Btn, useNow } from './common'
@@ -267,7 +267,7 @@ export function useMailReply({ t, g, groupId, local, canMail }: { t: MailThread;
   const pending = useRef<{ go: () => void; undo: () => void } | null>(null)
   // Re: the e-mail it answers (the latest one received), as mail programs do
   const subject = `Re: ${baseSubject(to?.subject) || t.subject || '(no subject)'}`
-  const address = `${local}@${BELFRY.domain}`
+  const address = `${local}@${PRIMARY}`
   const r = report(sentId)
   useNow(15_000)
   // UI-66: no answer from the belfry within 2 minutes

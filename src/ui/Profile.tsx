@@ -6,7 +6,7 @@ import { myRole } from '../core/myrole'
 import { agentGivenName } from '../core/access'
 import { AgentAccess } from './WhoCanRead'
 import { encOn } from '../core/enc/runtime'
-import { BELFRY, NAME, THEME } from '../config'
+import { BELFRY, NAME, THEME, isOwnDomain, PRIMARY } from '../config'
 import { useCommunityName } from './community'
 import { CHECK_ERRORS, CheckFailed, eventRoles, groupRole, removeFromGroup, setGroupRole, type GroupRole } from '../core/checkin'
 import { canAdmin } from '../core/access'
@@ -48,8 +48,8 @@ export function ProfileView({ id, inGroup }: { id?: string; inGroup?: string }) 
 
 function ProfileByName({ name, inGroup }: { name: string; inGroup?: string }) {
   useVersion()
-  const addr = `${name}@${BELFRY.domain}`.toLowerCase()
-  const local = [...profiles()].find(([, p]) => p.nip05?.toLowerCase() === addr)?.[0]
+  // name@<any of this belfry's names>
+  const local = [...profiles()].find(([, p]) => { const [u, d] = (p.nip05 ?? '').toLowerCase().split('@'); return u === name && !!d && isOwnDomain(d) })?.[0]
   const [found, setFound] = useState<string | null | undefined>(undefined) // undefined: asking; null: nobody
   useEffect(() => {
     if (local || isLocalOnly()) { setFound(null); return }
@@ -380,7 +380,7 @@ function EditProfile({ onClose }: { onClose: () => void }) {
   const [about, setAbout] = useState(aboutOf(pk))
   // my address here: <username>@<domain>; only shown when the profile carries one of this belfry
   const nip05 = profiles().get(pk)?.nip05 ?? ''
-  const own = nip05.toLowerCase().endsWith('@' + BELFRY.domain.toLowerCase())
+  const own = nip05.includes('@') && isOwnDomain(nip05.slice(nip05.lastIndexOf('@') + 1)) // any of this belfry's names
   const user0 = own ? nip05.slice(0, nip05.lastIndexOf('@')).toLowerCase() : ''
   const [user, setUser] = useState(user0)
   const [tags, setTags] = useState<string[]>(x?.tags ?? [])
@@ -418,7 +418,7 @@ function EditProfile({ onClose }: { onClose: () => void }) {
         {own && (
           <label className="field"><span>Username · your address here</span>
             <span className="handle-field"><input className="input" value={user} maxLength={30} autoCapitalize="none" autoCorrect="off" spellCheck={false}
-              onChange={(e) => setUser(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''))} /><em>@{BELFRY.domain}</em></span>
+              onChange={(e) => setUser(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''))} /><em>@{PRIMARY}</em></span>
           </label>
         )}
         <label className="field"><span>About you · Markdown works</span><textarea className="input" rows={4} value={about} maxLength={2000} onChange={(e) => setAbout(e.target.value)} /></label>

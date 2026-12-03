@@ -5,7 +5,7 @@ import { encryptedMedia } from './dmfiles'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
 import { nip19 } from 'nostr-tools'
-import { BELFRY, LABEL_NS, getBackend } from '../config'
+import { BELFRY, LABEL_NS, getBackend, OWN, PRIMARY } from '../config'
 import { addEvents, all, type Ev } from './store'
 import { isLocalOnly, me, queryComplete, setWriteGuard, groupWrapReady, setPrivateVerdict } from './sync'
 import { plainName, plainOf } from './refs'
@@ -188,7 +188,7 @@ export function channelOfNaddr(naddr: string): string | undefined {
 /** Text for one-line previews: mentions as "@…", each reference to something of this belfry (a
  *  channel, event, to-do, message, person, drop box…) as its name, never its address (refs.ts). */
 export function plainRefs(text: string, npub = '@…'): string {
-  return plainOf(text, (r) => plainName(r, me()), BELFRY.domain, npub)
+  return plainOf(text, (r) => plainName(r, me()), OWN, npub)
 }
 export const isPodId = (id: string) => id.startsWith('pod-')
 export const isProposalId = (id: string) => id.startsWith('prop-')
@@ -980,11 +980,11 @@ export const EVENT_D = /^(\d{4}-)?[a-z0-9]{6}$/
 export const isEventGroupId = (id: string) => id.startsWith('ev-') || id.startsWith('ws-')
 export const EVENT_STATUS_NS = 'belfry/event-status'
 export const eventLink = (e: Pick<CalEvent, 'd' | 'slug'>) => e.slug || e.d
-export const eventUrl = (e: Pick<CalEvent, 'd' | 'slug'>) => `https://${BELFRY.domain}/events/${eventLink(e)}`
+export const eventUrl = (e: Pick<CalEvent, 'd' | 'slug'>) => `https://${PRIMARY}/events/${eventLink(e)}`
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** https://<own domain>/events/<link> in a text: the links, at most three, in order. */
 export function eventLinksIn(text: string): string[] {
-  const re = new RegExp(`https://${escapeRe(BELFRY.domain)}/events/([a-z0-9][a-z0-9-]{1,38}[a-z0-9])(?![a-z0-9-])`, 'g')
+  const re = new RegExp(`https://${OWN.length === 1 ? escapeRe(OWN[0]) : `(?:${OWN.map(escapeRe).join('|')})`}/events/([a-z0-9][a-z0-9-]{1,38}[a-z0-9])(?![a-z0-9-])`, 'g')
   return [...new Set([...(text || '').matchAll(re)].map((m) => m[1]))].slice(0, 3)
 }
 

@@ -6,7 +6,7 @@ import { isPictureMedia } from '../core/pictures'
 import { replaceHash } from '../core/nav'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import qrcode from 'qrcode-generator'
-import { BELFRY, NAME, type Backend } from '../config'
+import { BELFRY, NAME, type Backend, PRIMARY } from '../config'
 import { calendar, displayName, eventByCoord, eventUrl, group, messages, profiles, type CalEvent, type Media, type Rsvp } from '../core/model'
 import { useVersion } from '../core/store'
 import { isLocalOnly, me } from '../core/sync'
@@ -116,7 +116,7 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
   // my ticket: the belfry's code; in demo mode one made here
   const holds = p.holders.has(me()) || (plain && e.rsvps.get(me()) === 'accepted') || !!v?.ticket
   const code = v?.ticket_code ?? (isLocalOnly() && holds ? demoCode(e.d, me()) : undefined)
-  const ticketUrl = v?.ticket_url ?? (code ? `https://chat.${BELFRY.domain}/events/${encodeURIComponent(link)}/t/${code}` : '')
+  const ticketUrl = v?.ticket_url ?? (code ? `https://chat.${PRIMARY}/events/${encodeURIComponent(link)}/t/${code}` : '')
   const myTicket = tks.find((t) => t.d === (p.holders.get(me()) ?? v?.ticket ?? ''))
   const checkedMine = checkedLive(e.groupId, me()) ?? v?.checked_in ?? null
   const may = mayCheckIn(e, v?.may_check_in)
@@ -803,7 +803,7 @@ const DEMO: ApiEvent = {
     { d: '2026-demo01:std', id: 'std', title: 'Standard', summary: 'A place for the day', quantity: 30, left: 18, closed: false, prompt: '', members: false, position: 1, implicit: false },
     { d: '2026-demo01:sp', id: 'sp', title: 'Workshop host', summary: '', quantity: null, left: null, closed: true, prompt: 'What would you show?', members: false, position: 2, implicit: false },
     { d: '2026-demo01:sup', id: 'sup', title: 'Supporter', summary: '', quantity: 20, left: 12, closed: false, prompt: '', members: false, position: 3, implicit: false,
-      price: { amount: '50', currency: 'EUR', vat: '21', vat_included: false }, can_pay: true, checkout_url: `https://${BELFRY.domain}/tickets?event=garden-day&ticket=2026-demo01%3Asup` },
+      price: { amount: '50', currency: 'EUR', vat: '21', vat_included: false }, can_pay: true, checkout_url: `https://${PRIMARY}/tickets?event=garden-day&ticket=2026-demo01%3Asup` },
   ],
 }
 

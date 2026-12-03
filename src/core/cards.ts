@@ -17,7 +17,7 @@
 import { bytesToHex } from '@noble/hashes/utils'
 import { sha256 } from '@noble/hashes/sha256'
 import { finalizeEvent } from 'nostr-tools'
-import { BELFRY, getBackend } from '../config'
+import { BELFRY, getBackend, PRIMARY } from '../config'
 import { applicantKey, dropApplicantKey } from './direct'
 import { signedInFrom, type SignedIn } from './guestjoin'
 import { demoSession } from './auth'
@@ -330,4 +330,4 @@ export async function retireCard(id: string, send: Send): Promise<void> {
 }
 const demoRetired = (): string[] => { try { const v = JSON.parse(localStorage.getItem(DEMO + '-retired') ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
 /** The card's address (its QR). */
-export const cardUrl = (id: string) => `https://chat.${BELFRY.domain}/g/${id}`
+export const cardUrl = (id: string) => `https://chat.${PRIMARY}/g/${id}`

@@ -7,7 +7,7 @@
 // - other belfries: rows that open https://chat.<domain> (its domain, name and picture only).
 // Only one account is connected at a time: no background connection, no dots for the others.
 import { openDB } from 'idb'
-import { BELFRY } from '../config'
+import { BELFRY, isOwnDomain } from '../config'
 
 export interface Account {
   id: string
@@ -165,7 +165,7 @@ export function domainOf(input: string): string | null {
 export async function addOtherBelfry(input: string): Promise<OtherBelfry> {
   const domain = domainOf(input)
   if (!domain) throw new Error('That isn’t a belfry’s address, like example.org.')
-  if (domain === BELFRY.domain) throw new Error('That is this belfry: add another account here instead.')
+  if (isOwnDomain(domain)) throw new Error('That is this belfry: add another account here instead.')
   let j: Record<string, unknown>
   try {
     const r = await fetch(`https://${domain}/.well-known/belfry.json`, { signal: AbortSignal.timeout(8000), credentials: 'omit' })

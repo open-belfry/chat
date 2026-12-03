@@ -25,7 +25,7 @@ import { isPicture, pictureType } from '../core/pictures'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
 import { useVisible } from '../core/unread'
-import { BELFRY } from '../config'
+import { BELFRY, isOwnDomain, PRIMARY } from '../config'
 import { refreshChains } from '../core/sealedrt'
 import { LOCKED_LINE, outOfHead, waitingForSibling, notSealed, anyLockedHere, deviceLines, isSealed, lockedHere, lockedMsg, sealedAt, sharedBy, type DeviceLine, myDevices } from '../core/sealed'
 import { AddedBanner, DeviceLineRow, LockButton, LockedBanner, LockedBlock, LockedHereText, NotSealedMark, ShareHistorySheet, SharedByLine, SealIcon } from './Sealed'
@@ -76,7 +76,7 @@ export function MessagesList() {
         {list.length === 0 && (
           <div className="empty">
             No messages yet.<br />
-            Members can write to you here, and anyone can e-mail you at <b>{address() || `you@${BELFRY.domain}`}</b>.
+            Members can write to you here, and anyone can e-mail you at <b>{address() || `you@${PRIMARY}`}</b>.
           </div>
         )}
         {list.map((t) => (
@@ -157,7 +157,7 @@ function NewMessage({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
-        <button className="btn" disabled={!q}>{/@/.test(q) && !q.endsWith('@' + BELFRY.domain) ? 'Write an e-mail' : 'Write'}</button>
+        <button className="btn" disabled={!q}>{/@/.test(q) && !isOwnDomain(q.split('@').pop() ?? '') ? 'Write an e-mail' : 'Write'}</button>
       </Form>
     </Sheet>
   )

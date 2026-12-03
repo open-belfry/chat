@@ -15,7 +15,7 @@
 // The last one, when the trimmed text ends with it, comes out of the text as a box; the others
 // are names inside the text. Anything else stays as written.
 import { nip19 } from 'nostr-tools'
-import { BELFRY } from '../config'
+import { BELFRY, PRIMARY, OWN } from '../config'
 import { calendar, deletedGroup, displayName, eventByLinkLocal, eventOfGroup, group, isPodId, isProposalId, proposals, tasklist, type CalEvent, type Group, type Proposal, type Task } from './model'
 import { all, type Ev } from './store'
 const tag = (e: Ev, k: string) => e.tags.find((t) => t[0] === k)?.[1]
@@ -29,16 +29,19 @@ const URL = /https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"]/g // = markdown.tsx URL_RE
 const NADDR = /nostr:(naddr1[02-9ac-hj-np-z]{20,400})/g
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const res = new Map<string, { hash: RegExp; event: RegExp; drop: RegExp }>()
-function patterns(domain: string) {
-  let p = res.get(domain)
+// DOMAIN: this belfry's names (config.ts OWN): a link at any of them is the belfry's own
+function patterns(domain: string | string[]) {
+  const list = typeof domain === 'string' ? [domain] : domain
+  const key = list.join(' ')
+  let p = res.get(key)
   if (!p) {
-    const D = esc(domain)
+    const D = list.length === 1 ? esc(list[0]) : `(?:${list.map(esc).join('|')})`
     p = {
       hash: new RegExp(`^https://(?:chat\\.${D}|${D}/chat)/#/([^?#\\s]{1,600})$`),
       event: new RegExp(`^https://(?:chat\\.${D}|${D})/events/([A-Za-z0-9_-]{1,80})/?$`),
       drop: new RegExp(`^https://${D}/drop/([A-Za-z0-9_-]{8,100})/?$`),
     }
-    res.set(domain, p)
+    res.set(key, p)
   }
   return p
 }
@@ -78,7 +81,7 @@ function routeRef(path: string): Ref | null {
 }
 
 /** What a token (a URL or nostr:naddr1…) points to, or null when it isn't a reference. */
-export function target(token: string, domain = BELFRY.domain): Ref | null {
+export function target(token: string, domain: string | string[] = OWN): Ref | null {
   if (token.startsWith('nostr:')) {
     let d: ReturnType<typeof nip19.decode>
     try { d = nip19.decode(token.slice(6)) } catch { return null }
@@ -100,7 +103,7 @@ export function target(token: string, domain = BELFRY.domain): Ref | null {
 }
 
 /** TEXT as parts: {text}, {ref} (inside the text: a name), {box} (the last one, at the very end). */
-export function parts(text: string, domain = BELFRY.domain): Part[] {
+export function parts(text: string, domain: string | string[] = OWN): Part[] {
   const found: { start: number; end: number; t: Ref }[] = []
   for (const re of [NADDR, URL]) for (const m of text.matchAll(re)) {
     const t = target(m[0], domain); if (t) found.push({ start: m.index!, end: m.index! + m[0].length, t })
@@ -171,11 +174,11 @@ export function resolveRef(r: Ref, me: string): Resolved {
   if (r.type === 'person') return { kind: 'person', state: 'ok', pubkey: r.pubkey, route: 'u/' + nip19.npubEncode(r.pubkey) }
   if (r.type === 'drop') {
     const e = all().find((x) => x.kind === 30078 && tag(x, 'd') === 'drop:' + r.token)
-    if (!e) return { kind: 'drop', state: 'loading', href: 'https://' + BELFRY.domain + '/drop/' + r.token }
+    if (!e) return { kind: 'drop', state: 'loading', href: 'https://' + PRIMARY + '/drop/' + r.token }
     const g = group(tag(e, 'h') ?? '')
     const until = Number(tag(e, 'expiration')) || undefined
     const ended = (until && until * 1000 < Date.now()) || all().some((x) => x.kind === 5 && x.tags.some((t) => t[0] === 'e' && t[1] === e.id))
-    return { kind: 'drop', state: ended ? 'deleted' : 'ok', group: g, until, href: 'https://' + BELFRY.domain + '/drop/' + r.token }
+    return { kind: 'drop', state: ended ? 'deleted' : 'ok', group: g, until, href: 'https://' + PRIMARY + '/drop/' + r.token }
   }
   if (r.type === 'todo') {
     const g = group(r.group)
@@ -265,7 +268,7 @@ export function genericWord(r: Ref): string {
 }
 
 /** TEXT as one line of plain text: mentions as NPUB, each reference as NAME(r) (else its generic word). */
-export function plainOf(text: string, name: (r: Ref) => string | undefined, domain = BELFRY.domain, npub = '@…'): string {
+export function plainOf(text: string, name: (r: Ref) => string | undefined, domain: string | string[] = OWN, npub = '@…'): string {
   let out = ''
   for (const p of parts(text, domain)) {
     if ('text' in p) out += p.text.replace(/nostr:npub1[02-9ac-hj-np-z]+/g, npub)
