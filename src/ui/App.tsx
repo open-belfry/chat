@@ -49,7 +49,7 @@ import type { SignedIn } from '../core/guestjoin'
 import { CheckIcon } from './icons'
 import { accessState, demoSetAgents, isAdmin, loadAccessInfo, myGrant, onAccessInfo } from '../core/access'
 import { wipe } from '../core/db'
-import { accounts, activeId, allAccounts, discardActiveFor, dropActive, forgetAll, noteAccount, readOf } from '../core/accounts'
+import { accounts, activeId, allAccounts, discardActiveFor, dropActive, dropSlot, forgetAll, noteAccount, readOf, slotAge, takeAlready } from '../core/accounts'
 import { roleBadge } from '../core/roles'
 import { replyRoot, archivedGroups, deletedGroup, displayName, group, groups, profiles, nameOf } from '../core/model'
 import { createChannel, createPod } from '../core/actions'
@@ -83,7 +83,7 @@ import { ChannelList, ChannelView, ThreadView } from './Chat'
 import { orderContent } from '../core/order'
 import { ChannelPage, CHANNEL_PAGES } from './ChannelMenu'
 import { MessagesList, MessageThread } from './Messages'
-import { demoMail, groupsKey, lastChannelMail, setMyAddress, startDms } from '../core/dm'
+import { demoDmAt, demoMail, groupsKey, lastChannelMail, setMyAddress, startDms } from '../core/dm'
 import { startReadState } from '../core/readstate'
 import { demoInboxChannel, demoInboxMail, demoMailPost } from './MailPost'
 import { Avatar, back, Btn, devMode, fmtDay, fmtTime, go, setDevMode, useRoute, useWide, WIDE3 } from './common'
@@ -301,7 +301,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         watchDms() // others typing to me (typing.ts): one live subscription on the community relay
         startNames() // names never known: asked for, never a shortened npub
         void groupsKey()
-        if (session.backend === 'demo') Object.assign(window, { demoRole: applyRole, demoButtons, demoMail, demoMailPost, demoInboxMail, demoInboxChannel, lastChannelMail, demoGuestJoin, demoGuestReading, demoPeople, demoApply, demoGuest, demoRoles, demoAgentPost, demoRequests, demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents, demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere, __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(), __demoOrder: () => orderContent(), __demoDomains: demoDomains })
+        if (session.backend === 'demo') Object.assign(window, { demoRole: applyRole, demoButtons, demoMail, demoMailPost, demoInboxMail, demoInboxChannel, lastChannelMail, demoGuestJoin, demoGuestReading, demoPeople, demoApply, demoGuest, demoRoles, demoAgentPost, demoRequests, demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents, demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere, __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(), __demoOrder: () => orderContent(), __demoDomains: demoDomains, demoDmAt })
         setReady(true)
         // the village's read-only state (admins, whether it needs a first admin)
         if (session.backend === 'belfry') void loadAccessInfo()
@@ -323,8 +323,17 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   const badge = ready ? roleBadge(me()) : ''
   useEffect(() => {
     if (!ready) return
-    const dup = noteAccount({ pubkey: me(), email: session.email, name: meP?.name, picture: meP?.picture, label: guestInfo() ? 'Guest' : badge || 'Member' })
-    if (dup) void (async () => { if (session.backend === 'belfry') await endSession(session); discardActiveFor(dup.id) })()
+    const dups = noteAccount({ pubkey: me(), email: session.email, name: meP?.name, picture: meP?.picture, label: guestInfo() ? 'Guest' : badge || 'Member' })
+    if (!dups.length) return
+    // the slot that was there first stays; every other slot of the same person goes, its session ended
+    const all = [...dups, accounts().find((a) => a.id === activeId())!].filter(Boolean)
+    const keep = all.reduce((a, b) => (slotAge(a.id) <= slotAge(b.id) ? a : b))
+    void (async () => {
+      for (const d of dups) if (d.id !== keep.id) { const s = await readOf<Session>(d, 'session'); if (s) await revokeWith(s); await dropSlot(d.id) }
+      if (keep.id === activeId()) return
+      if (session.backend === 'belfry') await endSession(session)
+      discardActiveFor(keep.id, keep.name || keep.email || meP?.name || 'this account')
+    })()
   }, [ready, meP?.name, meP?.picture, badge]) // eslint-disable-line react-hooks/exhaustive-deps
   // A guest link just used: the loading screen stays until the channel can be drawn in full (the
   // relay let this key in and sent what it has, or said no), at most 10 s more.
@@ -375,6 +384,8 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   useEffect(() => { if (!joined) return; const t = setTimeout(() => setJoined(''), 6000); return () => clearTimeout(t) }, [joined])
   // just signed in by a guest's code: "Signed in as <address>" for 3 s (said once)
   const [signedAs, setSignedAs] = useState(takeSignedInAs)
+  // a second sign-in of the same person opened the account already here (accounts.ts)
+  useEffect(() => { const a = takeAlready(); if (a) setJoined(`You’re already signed in as ${a}.`) }, [])
   // read on each render: a member link sets it while the app runs (the demo doesn't reload)
   const [, nameTick] = useState(0)
   const askName = session.backend === 'demo' || session.bunkerUrl ? nameNext() : null

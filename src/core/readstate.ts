@@ -15,9 +15,14 @@ import { addEvents, all, dropOutbox, outboxItems, subscribe, touch } from './sto
 import { currentSigner, enqueue, isLocalOnly, me, onEose } from './sync'
 
 const KV = 'readstate'
+/** When this device signed in on the account (unix s): nothing dated before it is unread here,
+ *  in any section, direct messages too (the lead, 2026-12-03: what a key pack or the relay's
+ *  history brings to a new device was never news for it). This device's own: never published. */
+const KV_SINCE = 'read-device-since'
 const MENTIONS_SEEN = 'osv-mentions-seen' // the @Mentions list's old mark (localStorage), seeded once
 
 let local: ReadState = empty()
+let since = 0
 let remote: { at: number; id: string; state: ReadState } = { at: 0, id: '', state: empty() }
 let checked = false // the community relay answered this session (EOSE)
 let loaded = false // the stored state is in memory (nothing merges or publishes before)
@@ -36,7 +41,7 @@ let readyResolve!: () => void
 export const readReady = new Promise<void>((r) => { readyResolve = r })
 
 /** Read up to when (unix s): the key's own mark, or the floor (SPEC 19.27). */
-export const readUpTo = (sec: Section | 'm', key = '') => upTo(local, sec, key, nowS())
+export const readUpTo = (sec: Section | 'm', key = '') => Math.max(upTo(local, sec, key, nowS()), since)
 /** The key's own mark (0 when none): whether I opened this thread before. */
 export const ownMark = (sec: Section, key: string) => local[sec][key] ?? 0
 
@@ -134,7 +139,7 @@ let listening = false
 export async function startReadState() {
   if (owner === me()) return
   owner = me()
-  local = empty(); remote = { at: 0, id: '', state: empty() }; checked = false; loaded = false; done.clear(); lastPublish = 0; retryStep = 0
+  local = empty(); since = 0; remote = { at: 0, id: '', state: empty() }; checked = false; loaded = false; done.clear(); lastPublish = 0; retryStep = 0
   clearTimeout(timer); timer = undefined
   // (before any await: the relay's first EOSE may come while the stored state loads)
   if (!listening) {
@@ -148,9 +153,12 @@ export async function startReadState() {
   }
   try {
     const kept = await kvGet<string>(KV)
+    // a device that was signed in before this rule keeps 0: what it shows as unread stays so
+    since = (await kvGet<number>(KV_SINCE)) ?? 0
     if (kept) local = parse(kept)
     else { // first run: start now, with this device's old marks (SPEC 19.27 "migrating")
       local = { ...empty(), s: nowS() }
+      if (!since) { since = nowS(); void kvSet(KV_SINCE, since) }
       for (const [conv, at] of Object.entries((await kvGet<Record<string, number>>('dm-read')) ?? {})) local = mark(local, 'd', conv, at)
       try { local = mark(local, 'm', '', Number(localStorage.getItem(MENTIONS_SEEN) || 0)) } catch { /* private mode */ }
       void kvSet(KV, serialize(local))
@@ -168,6 +176,7 @@ export async function startReadState() {
 if (typeof window !== 'undefined' && getBackend() === 'demo') {
   const w = window as unknown as Record<string, unknown>
   w.__readState = () => JSON.parse(serialize(local))
+  w.__readSince = () => since
   // two "devices" in two browser profiles: copy events from one to the other
   w.__demoExport = () => all(me()).filter((e) => !e.pending)
   w.__demoAddEvents = (list: Parameters<typeof addEvents>[0]) => addEvents(list)

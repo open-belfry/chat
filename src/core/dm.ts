@@ -1243,6 +1243,10 @@ export async function demoMail(sender: string, subject: string, text: string, ve
   addEvents([finalizeEvent({ kind: 1059, created_at: backdate(), tags: [['p', me()]], content: nip44.v2.encrypt(JSON.stringify(seal), nip44.v2.utils.getConversationKey(one, me())) }, one)])
 }
 
+/** Demo mode only (tests): a message from someone new at AT (seconds), as the relay's history or a
+ *  key pack would hand it to this device. */
+export const demoDmAt = (text: string, at: number) => { const sk = generateSecretKey(); return demoDm([getPublicKey(sk)], text, at, sk) }
+
 /** Demo mode only (tests, the encryption boards): a kind 14 message at AT (seconds) in the
  *  conversation of me and PEOPLE, from SK (a demo person's key) or from me (no SK), as my relay
  *  would hold its gift wrap to me. */

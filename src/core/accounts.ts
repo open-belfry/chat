@@ -42,9 +42,10 @@ export const active = (): Account => accounts().find((a) => a.id === activeId())
 /** The IndexedDB of the live account (db.ts opens this one). */
 export const dbName = () => active().db
 
-/** The live account, once signed in: who it is, for its row. Returns another account of this
- *  browser that is the same person (signed in twice), if any. */
-export function noteAccount(patch: Omit<Account, 'id' | 'db'>): Account | undefined {
+/** The live account, once signed in: who it is, for its row. Returns the other accounts of this
+ *  browser that are the same person (signed in twice): an account is its key on this belfry, never
+ *  the address typed to sign in (this browser holds one belfry: the page's). */
+export function noteAccount(patch: Omit<Account, 'id' | 'db'>): Account[] {
   const cur = active()
   const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined && v !== ''))
   const list = accounts()
@@ -53,7 +54,26 @@ export function noteAccount(patch: Omit<Account, 'id' | 'db'>): Account | undefi
   if (i >= 0) list[i] = next; else list.push(next)
   write(REG, list)
   setActive(cur.id)
-  return list.find((a) => a.id !== cur.id && !!a.pubkey && a.pubkey === next.pubkey)
+  return list.filter((a) => a.id !== cur.id && !!a.pubkey && a.pubkey === next.pubkey)
+}
+
+/** A slot that isn't live and is the same person as the live one: its session was ended by the
+ *  caller; its database, its saved keys and its row go (the live one stays). */
+export async function dropSlot(id: string) {
+  const a = accounts().find((x) => x.id === id)
+  if (!a || id === activeId()) return
+  write(REG, accounts().filter((x) => x.id !== id))
+  try { localStorage.removeItem(SNAP + id) } catch { /* private mode */ }
+  await dropDb(a.db)
+}
+
+/** Which slot came first: a0 (the original), then by the time in their ids. */
+export const slotAge = (id: string): number => (id === 'a0' ? 0 : parseInt(id.slice(1), 36) || Number.MAX_SAFE_INTEGER)
+
+const ALREADY = 'belfry-already-signed-in'
+/** "You're already signed in as <name>", once, after a second sign-in of the same person. */
+export function takeAlready(): string {
+  try { const v = sessionStorage.getItem(ALREADY) ?? ''; sessionStorage.removeItem(ALREADY); return v } catch { return '' }
 }
 
 function snapshot(id: string) {
@@ -140,12 +160,13 @@ export async function forgetAll() {
 
 /** Leave the live account slot for account ID and throw the slot away: one nobody signed in to
  *  (Add an account, then back), or a second slot of the same person (signed in twice). */
-export function discardActiveFor(id: string) {
+export function discardActiveFor(id: string, already = '') {
   const cur = active()
   if (cur.id === id || !accounts().some((a) => a.id === id)) return
   write(REG, accounts().filter((a) => a.id !== cur.id))
   void dropDb(cur.db)
   clearLive()
+  if (already) try { sessionStorage.setItem(ALREADY, already) } catch { /* private mode */ }
   restore(id)
   setActive(id)
   reload()
@@ -156,7 +177,7 @@ export function discardActiveFor(id: string) {
 /** "belfry.example.org", "https://chat.example.org/…" → "example.org"; null when it isn't a domain. */
 export function domainOf(input: string): string | null {
   let s = input.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/?#].*$/, '').replace(/\.$/, '')
-  s = s.replace(/^(chat|belfry)\./, '')
+  if (/^(chat|belfry)\.[^.]+\.[^.]+/.test(s)) s = s.replace(/^(chat|belfry)\./, '')
   if (s.length > 253 || !/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(s)) return null
   return s
 }
@@ -173,10 +194,17 @@ export async function addOtherBelfry(input: string): Promise<OtherBelfry> {
     j = await r.json()
   } catch { throw new Error(`No belfry answers at ${domain}.`) }
   const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : undefined)
-  if (j.domain !== domain) throw new Error(`No belfry answers at ${domain}.`)
+  // a belfry with several names (belfry.json "domains"): the name asked may be one of them; the
+  // row is the primary, and one row per belfry whichever of its names was typed
+  const ds = (j.domains && typeof j.domains === 'object' ? j.domains : {}) as Record<string, unknown>
+  const primary = typeof ds.primary === 'string' && ds.primary ? ds.primary.toLowerCase() : typeof j.domain === 'string' ? j.domain.toLowerCase() : ''
+  const names = new Set([primary, typeof j.domain === 'string' ? j.domain.toLowerCase() : '',
+    ...[ds.also, ds.redirects].flatMap((l) => (Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string').map((x) => x.toLowerCase()) : []))].filter(Boolean))
+  if (!primary || !names.has(domain) || !domainOf(primary)) throw new Error(`No belfry answers at ${domain}.`)
+  if ([...names].some(isOwnDomain)) throw new Error('That is this belfry: add another account here instead.')
   const pic = str(j.picture ?? j.logo, 500)
-  const b: OtherBelfry = { domain, name: str(j.name, 80), picture: pic && /^https:\/\//.test(pic) ? pic : undefined }
-  write(OTHERS, [...otherBelfries().filter((x) => x.domain !== domain), b])
+  const b: OtherBelfry = { domain: primary, name: str(j.name, 80), picture: pic && /^https:\/\//.test(pic) ? pic : undefined }
+  write(OTHERS, [...otherBelfries().filter((x) => !names.has(x.domain)), b])
   return b
 }
 export const removeOtherBelfry = (domain: string) => write(OTHERS, otherBelfries().filter((x) => x.domain !== domain))
