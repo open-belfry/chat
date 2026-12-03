@@ -144,6 +144,14 @@ export async function readOf<T>(a: Account, key: string): Promise<T | undefined>
     try { return (await d.get('kv', key)) as T | undefined } finally { d.close() }
   } catch { return undefined }
 }
+/** How many writes wait in account A's own outbox (a duplicate slot holding some is never dropped:
+ *  it merges on a later start, once they went out). Unknown counts as waiting. */
+export async function outboxCountOf(a: Account): Promise<number> {
+  try {
+    const d = await openDB(a.db, 1, { upgrade(x) { for (const n of ['events', 'outbox', 'blobs', 'kv']) x.createObjectStore(n, n === 'events' ? { keyPath: 'id' } : n === 'outbox' ? { keyPath: 'localId' } : undefined) } })
+    try { return await d.count('outbox') } finally { d.close() }
+  } catch { return 1 }
+}
 /** Every account of this browser (the live one too, even before it was noted). */
 export const allAccounts = (): Account[] => { const l = accounts(); return l.some((a) => a.id === activeId()) ? l : [active(), ...l] }
 

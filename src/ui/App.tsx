@@ -49,7 +49,7 @@ import type { SignedIn } from '../core/guestjoin'
 import { CheckIcon } from './icons'
 import { accessState, demoSetAgents, isAdmin, loadAccessInfo, myGrant, onAccessInfo } from '../core/access'
 import { wipe } from '../core/db'
-import { accounts, activeId, allAccounts, discardActiveFor, dropActive, dropSlot, forgetAll, noteAccount, readOf, slotAge, takeAlready } from '../core/accounts'
+import { accounts, activeId, allAccounts, discardActiveFor, dropActive, dropSlot, forgetAll, noteAccount, outboxCountOf, readOf, slotAge, takeAlready } from '../core/accounts'
 import { roleBadge } from '../core/roles'
 import { replyRoot, archivedGroups, deletedGroup, displayName, group, groups, profiles, nameOf } from '../core/model'
 import { createChannel, createPod } from '../core/actions'
@@ -329,7 +329,8 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
     const all = [...dups, accounts().find((a) => a.id === activeId())!].filter(Boolean)
     const keep = all.reduce((a, b) => (slotAge(a.id) <= slotAge(b.id) ? a : b))
     void (async () => {
-      for (const d of dups) if (d.id !== keep.id) { const s = await readOf<Session>(d, 'session'); if (s) await revokeWith(s); await dropSlot(d.id) }
+      // a slot with unsent writes stays until they went out (a merge never loses a message)
+      for (const d of dups) if (d.id !== keep.id && !(await outboxCountOf(d))) { const s = await readOf<Session>(d, 'session'); if (s) await revokeWith(s); await dropSlot(d.id) }
       if (keep.id === activeId()) return
       if (session.backend === 'belfry') await endSession(session)
       discardActiveFor(keep.id, keep.name || keep.email || meP?.name || 'this account')
