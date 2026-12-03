@@ -3,7 +3,7 @@ import { nip19 } from 'nostr-tools'
 import { BELFRY, NAME } from '../config'
 import type { Session } from '../core/auth'
 import { me, signedFetch } from '../core/sync'
-import { back } from './common'
+import { back, Btn } from './common'
 
 // Your key and every session open on it (Belfry: GET /api/me/sessions, NIP-98), each one
 // an app or device that can sign as you. End any of them here.
@@ -101,7 +101,92 @@ export function Connections({ session }: { session: Session }) {
             </div>
           )
         })}
+        {session.backend === 'belfry' && <OtherApps />}
       </div>
     </div>
+  )
+}
+
+// Another Nostr app (gitworkshop.dev, …) that shows a nostrconnect:// code: the belfry answers it
+// as the remote signer, on the app's relays (server docs/remote-apps.md). The phone apps scan the
+// code; here it is pasted (the app's "Copy URI").
+
+interface RemoteApp { id: string; name: string | null; host: string | null; decrypt: boolean; created: number; used: number | null }
+interface Preview { name: string | null; host: string | null; asks: { decrypt: boolean }; known: boolean }
+
+const said = async (r: Response) => {
+  const d = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(d.message ?? `The belfry answered ${r.status}.`)
+  return d
+}
+
+function OtherApps() {
+  const url = `${BELFRY.api}/remote-apps`
+  const [apps, setApps] = useState<RemoteApp[] | null>(null)
+  const [uri, setUri] = useState('')
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const [decrypt, setDecrypt] = useState(false)
+  const [error, setError] = useState('')
+  const load = async () => {
+    try { setApps((await said(await signedFetch(url))).apps ?? []) } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+  }
+  useEffect(() => { void load() }, [])
+  const attempt = (f: () => Promise<void>) => async () => {
+    setError('')
+    try { await f() } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+  }
+  const look = attempt(async () => {
+    setPreview(await said(await signedFetch(url + '/preview', 'POST', { uri: uri.trim() })))
+    setDecrypt(false)
+  })
+  const connect = attempt(async () => {
+    await said(await signedFetch(url, 'POST', { uri: uri.trim(), decrypt }))
+    setUri(''); setPreview(null)
+    await load()
+  })
+  const disconnect = (a: RemoteApp) => attempt(async () => {
+    if (!confirm(`Disconnect ${a.name ?? a.host ?? 'this app'}? It will no longer sign as you.`)) return
+    await said(await signedFetch(`${url}/${encodeURIComponent(a.id)}/disconnect`, 'POST', {}))
+    await load()
+  })
+  const who = (p: { name: string | null; host: string | null }) => p.name ?? p.host ?? 'An app'
+
+  return (
+    <>
+      <div className="section-title" style={{ margin: '18px 4px 8px' }}>Other Nostr apps</div>
+      {apps?.map((a) => (
+        <div key={a.id} className="card row" style={{ justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{who(a)}</div>
+            {a.name && a.host && <div style={{ fontSize: 14 }}>{a.host}</div>}
+            <div className="hint" style={{ fontSize: 13 }}>
+              Since {day(new Date(a.created * 1000).toISOString())}{a.used ? ` · last used ${day(new Date(a.used * 1000).toISOString())}` : ''}{a.decrypt ? ' · reads private messages' : ''}
+            </div>
+          </div>
+          <Btn className="btn ghost small" onClick={disconnect(a)}>Disconnect</Btn>
+        </div>
+      ))}
+      <div className="card">
+        <label className="field">
+          <span>In the app, choose a remote signer (Nostr Connect), copy its code and paste it here.</span>
+          <input className="input" value={uri} placeholder="nostrconnect://…" autoCapitalize="none" spellCheck={false}
+            onChange={(e) => { setUri(e.target.value); setPreview(null) }} />
+        </label>
+        {!preview && <Btn className="btn" disabled={!uri.trim().startsWith('nostrconnect://')} onClick={look}>Continue</Btn>}
+        {preview && (
+          <>
+            <p><b>{who(preview)}</b>{preview.name && preview.host ? ` (${preview.host})` : ''} will sign as you.{preview.known ? ' It is connected already; this connects it again.' : ''}</p>
+            {preview.asks.decrypt && (
+              <label className="switch-row">
+                <span><b>May it read your private messages?</b></span>
+                <input type="checkbox" role="switch" checked={decrypt} onChange={(e) => setDecrypt(e.target.checked)} />
+              </label>
+            )}
+            <Btn className="btn" onClick={connect}>Connect</Btn>
+          </>
+        )}
+        {error && <p className="error">{error}</p>}
+      </div>
+    </>
   )
 }

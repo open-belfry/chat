@@ -19,6 +19,7 @@ API calls the chat makes (all NIP-98 except the two marked public):
   `POST /channel-invites` (make a guest link)
 - `POST /guest/save`, `POST /guest/save/verify` (a guest adds an e-mail)
 - `GET /me/sessions`, `POST /me/sessions/revoke`
+- `GET /remote-apps`, `POST /remote-apps/preview`, `POST /remote-apps`, `POST /remote-apps/<id>/disconnect`: other Nostr apps connected with their pasted `nostrconnect://` code (Me → Connections; server `docs/remote-apps.md`)
 - `GET|POST /me/follows` (announcements by e-mail)
 - `POST /username`, `POST /admins`
 - `GET /places?q=` (public), `POST /places`
