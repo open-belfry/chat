@@ -5,12 +5,14 @@ import './styles.css'
 import { NAME, THEME } from './config'
 import { applyBranding } from './core/branding'
 import { Guard, reloadOnce } from './ui/common'
+import { askBelfry } from './ui/community'
 
 if (THEME === 'belfry') {
   document.documentElement.dataset.theme = 'belfry'
   document.title = `Chat · ${NAME}`
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', '#ffffff')
   applyBranding() // the admins' colours and logo, from the last copy on this device
+  askBelfry() // belfry.json at once: its name and the belfry's names (the primary), signed in or not
 }
 
 // iPhones zoom the page in when a text field under 16px gets the focus, and the page then

@@ -1,4 +1,5 @@
 import { replaceHash } from '../core/nav'
+import { useCommunityName } from './community'
 import { AgreementAbout } from './Charter'
 import { accounts, activeId, discardActiveFor } from '../core/accounts'
 import { useEffect, useRef, useState } from 'react'
@@ -22,8 +23,9 @@ export const Arms = ({ size = 18 }: { size?: number }) => (
   </svg>
 )
 
-export const Logo = () =>
-  THEME === 'belfry' ? (
+export const Logo = () => {
+  useCommunityName('') // re-shown when belfry.json gives the belfry's primary name (NAME)
+  return THEME === 'belfry' ? (
     <div className="logo app-logo">
       <span className="app-icon"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4Z" fill="currentColor" /></svg></span>
       <span><b>Chat</b><small>{NAME}</small></span>
@@ -31,6 +33,7 @@ export const Logo = () =>
   ) : (
     <img className="logo" src="./icons/osv-logo-horizontal-white.svg" alt="Open Source Village" />
   )
+}
 
 // An invite code typed before signing in (or from ?invite=) waits here until there is a key
 // to send it with.
