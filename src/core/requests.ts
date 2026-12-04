@@ -12,6 +12,11 @@
 //     `belfry/vouch`) and Belfry admits them (vouches.py; POST /group-requests/check right after).
 // And the belfry's Membership settings: GET/POST /membership → {invite, accept, vouches,
 // may_invite_members, admin}.
+// Accept / Decline are instant and work offline (UI-71, SRV-67, docs/membership.md; Xavier
+// 2026-12-04): the decision is an outbox item (a call to the belfry, signed when it goes, its own
+// queue), the row leaves the list at once and stays out while it waits, also when a fresh list
+// still has it; 5xx / no answer: tried again; "decided" (someone answered first, or the same
+// decision again) counts as done; any other refusal puts the row back with why.
 // Names, notes and answers are the askers' own words: shown as plain text, never as HTML.
 import { BELFRY, getBackend } from '../config'
 import { agentOwner, agentOwners } from './access'
@@ -19,12 +24,12 @@ import { kvGet, kvSet } from './db'
 import { isAgent, isGuest } from './invite'
 import { groups, vouchesFor, type Application, type Group } from './model'
 import { cleanTag, isBelfryAdmin } from './people'
-import { touch } from './store'
-import { isLocalOnly, me, signedFetch } from './sync'
+import { dropOutbox, outboxItems, touch } from './store'
+import { enqueue, enqueueApi, isLocalOnly, me, onOutbox, signedFetch } from './sync'
 import { vouch } from './actions'
 
 export interface Membership { invite: 'admins' | 'members'; accept: 'admins' | 'vouches'; vouches: number; mayInviteMembers: boolean }
-export interface BelfryRequest { id: number; name: string; /** the username they asked for (canvas v54) */ username?: string; motivation: string; created: string; vouches: number; vouched: boolean; email?: string; /** a guest asking from the app (docs/membership.md): their key, channels, who invited them, since when */ guest?: { pubkey?: string; channels: string[]; inviter: string; since: string } }
+export interface BelfryRequest { id: number; /** the belfry could not finish an accepted / declined one (it tried five times): back in the list */ failed?: boolean; name: string; /** the username they asked for (canvas v54) */ username?: string; motivation: string; created: string; vouches: number; vouched: boolean; email?: string; /** a guest asking from the app (docs/membership.md): their key, channels, who invited them, since when */ guest?: { pubkey?: string; channels: string[]; inviter: string; since: string } }
 export interface AgentRequest { id: number; pubkey: string; name: string; about: string; created: string; forMe: boolean }
 
 export type RequestError = 'not_admin' | 'not_here' | 'not_vouching' | 'not_found' | 'decided' | 'invalid' | 'unsupported' | 'limit' | 'offline' | 'failed'
@@ -52,8 +57,60 @@ export const membership = () => settings
 export const membershipLoaded = () => settingsLoaded
 /** May I make member links (Belfry: admins, or any member when the setting says so)? */
 export const mayInviteMembers = () => isBelfryAdmin(me()) || (settings.mayInviteMembers && !isGuest(me()) && !agentOwner(me()))
-export const belfryRequests = () => people
-export const agentRequests = () => agents
+export const belfryRequests = () => people.filter((p) => !deciding('p:' + p.id))
+export const agentRequests = () => agents.filter((a) => !deciding('a:' + a.id))
+
+// ---- decisions on their way (UI-71) ----------------------------------------------------------
+
+/** A local outbox item kind: never published, never shown (only its call to the belfry goes). */
+const DECIDE_KIND = -1
+/** decisions out (key → when): kept out of a list fetched before the belfry had them */
+const sentAt = new Map<string, number>()
+const GROUP_SENT_KEEP = 10 * 60_000
+const decision = (key: string) => outboxItems().find((o) => o.http?.key === key)
+/** decisions the belfry refused for good (key → why): their rows are back, with it */
+const refused = new Map<string, string>()
+/** Is a decision on KEY queued, or out but not yet in a fresh list? */
+export function deciding(key: string): boolean {
+  const o = decision(key)
+  if (o) return o.status !== 'failed'
+  const t = sentAt.get(key)
+  return t !== undefined && (!key.startsWith('g:') || Date.now() - t < GROUP_SENT_KEEP)
+}
+/** Why a decision on KEY was refused (its row is back), or ''. */
+export const decideError = (key: string): string => refused.get(key) ?? ''
+async function queueDecision(key: string, path: string, body: unknown, done: string[]) {
+  for (const o of outboxItems()) if (o.http?.key === key) await dropOutbox(o.localId) // a refused one, or the other answer
+  sentAt.delete(key)
+  refused.delete(key)
+  await enqueueApi('main', { kind: DECIDE_KIND, tags: [] }, path, body, { queue: 'decide', done, key })
+  touch()
+}
+let listening = false
+function listen() {
+  if (listening || typeof window === 'undefined') return
+  listening = true
+  onOutbox((item) => {
+    const key = item.http?.key
+    if (!key) return
+    sentAt.set(key, Date.now())
+    if (isLocalOnly()) { // demo: what the belfry does
+      if (key.startsWith('p:')) people = people.filter((p) => 'p:' + p.id !== key)
+      if (key.startsWith('a:')) agents = agents.filter((a) => 'a:' + a.id !== key)
+      const b = item.http!.body as { channel?: string; pubkey?: string; action?: string }
+      if (key.startsWith('g:') && b.channel && b.pubkey) void enqueue('groups', b.action === 'approve' ? { kind: 9000, tags: [['h', b.channel], ['p', b.pubkey, 'member']] } : { kind: 9001, tags: [['h', b.channel], ['p', b.pubkey]] })
+    } else if (!key.startsWith('g:')) void loadRequests()
+    touch()
+  }, (item) => {
+    const key = item.http?.key
+    if (!key) return
+    // refused for good (not an admin, …): the row is back with why; nothing stays stuck in the outbox
+    const said = (item.error ?? '').replace(/^error:\s*/, '')
+    const known = Object.values(REQUEST_ERRORS).includes(said) && said !== REQUEST_ERRORS.failed && said !== REQUEST_ERRORS.invalid
+    refused.set(key, known ? said : 'Your answer did not go through. Try again.')
+    void dropOutbox(item.localId).then(touch)
+  })
+}
 
 async function call(path: string, method: 'GET' | 'POST', body?: unknown): Promise<Record<string, unknown>> {
   let r: Response
@@ -84,7 +141,7 @@ const takeSettings = (d: Record<string, unknown>, persist = true) => {
   touch()
 }
 const cleanPeople = (x: unknown): BelfryRequest[] => (Array.isArray(x) ? x : []).filter((r) => r && typeof r.id === 'number').map((r) => ({
-  id: r.id, name: str(r.name), ...(typeof r.username === 'string' && /^[a-z0-9][a-z0-9._-]{0,29}$/.test(r.username) ? { username: r.username } : {}), motivation: str(r.motivation), created: str(r.created), vouches: Number(r.vouches) || 0, vouched: !!r.vouched, ...(typeof r.email === 'string' ? { email: r.email } : {}),
+  id: r.id, name: str(r.name), ...(typeof r.username === 'string' && /^[a-z0-9][a-z0-9._-]{0,29}$/.test(r.username) ? { username: r.username } : {}), motivation: str(r.motivation), created: str(r.created), vouches: Number(r.vouches) || 0, vouched: !!r.vouched, ...(typeof r.email === 'string' ? { email: r.email } : {}), ...(r.failed === true ? { failed: true } : {}),
   ...(r.kind === 'guest' ? { guest: { pubkey: /^[0-9a-f]{64}$/.test(r.pubkey) ? r.pubkey : undefined, channels: (Array.isArray(r.channels) ? r.channels : []).filter((c: unknown): c is string => typeof c === 'string'), inviter: str(r.inviter), since: str(r.since) } } : {}),
 }))
 const cleanAgents = (x: unknown): AgentRequest[] => (Array.isArray(x) ? x : []).filter((r) => r && typeof r.id === 'number' && /^[0-9a-f]{64}$/.test(r.pubkey)).map((r) => ({
@@ -131,10 +188,12 @@ export function loadRequests(): Promise<void> {
     const admin = isBelfryAdmin(me())
     const jobs: Promise<unknown>[] = []
     // any member sees who asks and vouches (#issues 2026-11-15), whatever the setting
+    const started = Date.now()
+    const fresh = (prefix: string) => { for (const [k, t] of sentAt) if (k.startsWith(prefix) && t < started) sentAt.delete(k) }
     if (admin || (!isGuest(me()) && !agentOwner(me())))
-      jobs.push(call('/applications', 'POST', { list: true }).then((d) => { people = cleanPeople(d.applications); void kvSet(KV_PEOPLE, people).catch(() => {}) }, () => { /* not allowed or offline */ }))
+      jobs.push(call('/applications', 'POST', { list: true }).then((d) => { people = cleanPeople(d.applications); fresh('p:'); void kvSet(KV_PEOPLE, people).catch(() => {}) }, () => { /* not allowed or offline */ }))
     else people = []
-    if (admin) jobs.push(call('/agent-requests', 'POST', { list: true }).then((d) => { agents = cleanAgents(d.requests); void kvSet(KV_AGENTS, agents).catch(() => {}) }, () => { /* offline */ }))
+    if (admin) jobs.push(call('/agent-requests', 'POST', { list: true }).then((d) => { agents = cleanAgents(d.requests); fresh('a:'); void kvSet(KV_AGENTS, agents).catch(() => {}) }, () => { /* offline */ }))
     else agents = []
     await Promise.all(jobs)
     touch()
@@ -145,15 +204,17 @@ export function loadRequests(): Promise<void> {
 let timer = 0
 /** Keep the lists fresh while the app is open (every two minutes, and when it comes back). */
 export function startRequests() {
+  listen()
   if (timer) return
   void loadRequests()
   timer = window.setInterval(() => { if (document.visibilityState === 'visible') void loadRequests() }, 120_000)
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void loadRequests() })
 }
 
-export async function decidePerson(id: number, approve: boolean): Promise<void> {
-  if (isLocalOnly()) { await new Promise((r) => setTimeout(r, 300)); people = people.filter((p) => p.id !== id); touch(); return }
-  try { await call('/applications', 'POST', { decide: id, approve }) } finally { await loadRequests() }
+/** Accept or decline someone asking to join the belfry: at once, from the outbox (UI-71). */
+export function decidePerson(id: number, approve: boolean): Promise<void> {
+  listen()
+  return queueDecision('p:' + id, '/applications', { decide: id, approve }, ['decided', 'not_found'])
 }
 
 /** Vouch for (or take back) a request to join the belfry; true when it got in by it. */
@@ -171,10 +232,19 @@ export async function vouchPerson(id: number, on: boolean): Promise<boolean> {
 }
 
 /** Let an agent in as my own agent, or decline it. */
-export async function decideAgent(id: number, approve: boolean): Promise<void> {
-  if (isLocalOnly()) { await new Promise((r) => setTimeout(r, 300)); agents = agents.filter((a) => a.id !== id); touch(); return }
-  try { await call('/agent-requests', 'POST', { decide: id, approve }) } finally { await loadRequests() }
+export function decideAgent(id: number, approve: boolean): Promise<void> {
+  listen()
+  return queueDecision('a:' + id, '/agent-requests', { decide: id, approve }, ['decided', 'not_found'])
 }
+
+/** Accept or decline A's request to join group G through the belfry, from the outbox (UI-71);
+ *  the 9000 / 9001 it publishes comes back from the relay. "already" / no_request: done. */
+export function decideInGroup(g: Group, a: Application, approve: boolean): Promise<void> {
+  listen()
+  return queueDecision('g:' + a.ev.id, '/group-requests/decide', { channel: g.id, pubkey: a.pubkey, action: approve ? 'approve' : 'decline' }, ['no_request', 'decided'])
+}
+/** G's open requests, without those I answered (on their way). */
+export const openApplications = (g: Group): Application[] => g.applications.filter((a) => !deciding('g:' + a.ev.id))
 
 // ---- groups --------------------------------------------------------------------------------
 
@@ -185,8 +255,8 @@ export const counts = (pk: string) => !isGuest(pk) && !isAgent(pk)
  *  by vouches, its members (of the belfry) see them to vouch. */
 export function groupRequestsFor(g: Group): Application[] {
   if (!g.closed || g.applications.length === 0) return []
-  if (g.admins.has(me())) return g.applications
-  if (g.vouches > 0 && g.members.has(me()) && counts(me())) return g.applications.filter((a) => a.pubkey !== me())
+  if (g.admins.has(me())) return openApplications(g)
+  if (g.vouches > 0 && g.members.has(me()) && counts(me())) return openApplications(g).filter((a) => a.pubkey !== me())
   return []
 }
 export const groupRequests = (): { g: Group; list: Application[] }[] =>
@@ -205,8 +275,8 @@ export async function vouchInGroup(g: Group, a: Application, on: boolean): Promi
 export function requestCount(): number {
   const admin = isBelfryAdmin(me())
   let n = 0
-  if (admin) n += agents.length
-  n += people.filter((p) => admin || !p.vouched).length
+  if (admin) n += agentRequests().length
+  n += belfryRequests().filter((p) => admin || !p.vouched).length
   for (const { g, list } of groupRequests()) n += g.admins.has(me()) ? list.length : list.filter((a) => !groupVouches(g, a).includes(me())).length
   return n
 }
@@ -220,6 +290,7 @@ export function demoRequests(opts: { vouching?: boolean; needed?: number; invite
   if (getBackend() !== 'demo') return
   settings = { invite: opts.inviteMembers ? 'members' : 'admins', accept: opts.vouching ? 'vouches' : 'admins', vouches: opts.needed ?? 2, mayInviteMembers: !!opts.inviteMembers }
   settingsLoaded = true
+  for (const k of [...sentAt.keys()]) if (!k.startsWith('g:')) sentAt.delete(k) // a fresh list
   const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString().slice(0, 19).replace('T', ' ')
   people = [
     { id: 1, name: 'Nora Lindqvist', username: 'nora', motivation: 'I run the repair café on Thursdays and would like to bring it here. <b>not bold</b>', created: ago(5), vouches: 1, vouched: false, ...(isBelfryAdmin(me()) ? { email: 'nora@example.org' } : {}) },
@@ -279,3 +350,6 @@ export async function loadGuestTags(pk: string): Promise<void> {
     guestTagsOf.set(pk, clean); touch()
   } catch { askedTags.delete(pk) }
 }
+
+if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __decisions: () => unknown }).__decisions = () => outboxItems().filter((o) => o.http?.key).map((o) => ({ key: o.http!.key, status: o.status, tries: o.tries }))
+listen() // decisions queued on an earlier visit go out with the first flush

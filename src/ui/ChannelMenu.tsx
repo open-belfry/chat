@@ -8,6 +8,7 @@
 //    the right on a phone; ‹ goes back up (never pushes). Members holds Invite. Settings: those
 //    who may edit the channel. The others show when they hold at least one thing.
 // "Channel info" is gone; its parts live here (old links c/<id>/info… land on these screens).
+import { openApplications } from '../core/requests'
 import { replaceHash } from '../core/nav'
 import { isVisual } from '../core/pictures'
 import { useState, type ReactNode } from 'react'
@@ -92,7 +93,7 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
     { page: 'groups', icon: <PodShape members={6} size={20} />, title: 'Groups', n: f.pods.length },
     { page: 'topics', icon: <HashIcon />, title: 'Topics', n: c.topics },
   ].filter((r) => (r.n as number) > 0 || (r.page === 'todos' && f.allTasks.length > 0))
-  const asking = g.isPod && canAdmin(g) ? g.applications.length : 0
+  const asking = g.isPod && canAdmin(g) ? openApplications(g).length : 0
   // a channel's people are its followers (Xavier, 23 Nov); a group keeps its members
   rows.push({ page: 'members', icon: <PeopleIcon />, title: followsIt(g) ? 'Followers' : 'Members', n: g.members.size, hint: asking ? `${asking} asking to join` : undefined })
   if (!guestish) rows.push({ page: 'notifications', icon: <BellIcon on={notifyRow.on} />, title: 'Notifications', n: notifyRow.value })

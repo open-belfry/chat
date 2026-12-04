@@ -65,11 +65,11 @@ export async function enqueue(
 
 /** Like enqueue, but sent as a call to the belfry (POST BELFRY.api + PATH with BODY), which
  *  publishes the change itself; T is how it shows meanwhile. */
-export async function enqueueApi(target: Target, t: { kind: number; content?: string; tags: string[][] }, path: string, body: unknown) {
+export async function enqueueApi(target: Target, t: { kind: number; content?: string; tags: string[][] }, path: string, body: unknown, more: Omit<NonNullable<OutboxItem['http']>, 'path' | 'body'> = {}) {
   if (reading()) { askToJoin(); throw new Error(GUEST_MODE) }
   const refused = target === 'groups' ? writeGuard?.(t) : undefined
   if (refused) throw new Error(refused)
-  return put(target, t, [], { path, body })
+  return put(target, t, [], { path, body, ...more })
 }
 
 /** Save and send, whoever asks (the app's own first events; everything else goes through enqueue). */
@@ -157,6 +157,7 @@ let holdBack: (item: OutboxItem) => boolean = () => false
 export function setHoldBack(f: (item: OutboxItem) => boolean) { holdBack = f }
 
 const queueOf = (o: OutboxItem) => {
+  if (o.http?.queue) return 'q:' + o.http.queue
   if (o.conv) return 'c:' + o.conv
   if (o.dm) return 'd:' + o.dm
   const h = o.tags.find((t) => t[0] === 'h')?.[1]
@@ -359,7 +360,10 @@ if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown
 async function sendApi(item: OutboxItem): Promise<NostrEvent> {
   const http = item.http!
   if (localOnly) {
+    if (demoApiFail === 'timeout') throw new Error('timeout: the belfry answered 503')
+    if (demoApiFail && http.done?.includes(demoApiFail)) return {} as NostrEvent
     if (demoApiFail) throw new Error('error: ' + (apiErrors[demoApiFail] ?? apiErrors.failed ?? 'That did not work.'))
+    if (item.kind < 0) return {} as NostrEvent // a decision (requests.ts): nothing to show
     // what the belfry would publish: the event, as the groups key would sign it
     const ev = await signer!.sign({ kind: item.kind, content: item.content, tags: item.tags, created_at: item.created_at })
     addEvents([ev])
@@ -372,6 +376,7 @@ async function sendApi(item: OutboxItem): Promise<NostrEvent> {
   }
   if (r.ok) return {} as NostrEvent
   const d = (await r.json().catch(() => ({}))) as { error?: string }
+  if (d.error && http.done?.includes(d.error)) return {} as NostrEvent // decided already: done
   if (r.status >= 400 && r.status < 500 && ![401, 408, 429].includes(r.status)) {
     const code = r.status === 404 && !d.error ? 'missing' : String(d.error ?? 'failed')
     throw new Error('error: ' + (apiErrors[code] ?? (code === 'missing' ? 'This belfry can’t do this yet.' : apiErrors.failed ?? 'That did not work.')))

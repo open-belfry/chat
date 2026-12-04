@@ -38,7 +38,15 @@ export interface OutboxItem {
   /** Not an event to publish but a call to the belfry's API (POST BELFRY.api + path, NIP-98
    *  signed when it is sent). Its kind and tags still show in the app while it waits (a 9002:
    *  the channel's new name at once); what the belfry publishes comes back from the relay. */
-  http?: { path: string; body: unknown }
+  http?: {
+    path: string; body: unknown
+    /** its own queue (a decision never waits behind the relay's writes) */
+    queue?: string
+    /** error codes that mean it is done already (someone decided first: 409 "decided") */
+    done?: string[]
+    /** what it decides (requests.ts: 'p:<id>', 'a:<id>', 'g:<9021 id>'): hides that row meanwhile */
+    key?: string
+  }
   /** When it was first saved (ms): the UI's "Still sending…" after 5 s, "Not sent yet" after 30 s. */
   queuedAt?: number
   /** The conversation a direct message belongs to: its order is kept within it (sync.ts). */

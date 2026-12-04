@@ -24,7 +24,7 @@ import { Avatar, back, devMode, fmtDay, fmtTime, go, Guard, MediaGrid, Sheet, Sh
 import { all, type Ev } from '../core/store'
 import { isAdmin } from '../core/access'
 import { GroupRequest } from './Requests'
-import { groupRequestsFor } from '../core/requests'
+import { groupRequestsFor, openApplications } from '../core/requests'
 import { ArchiveIcon, ChevronRightIcon, GearIcon, MoreIcon, PeopleIcon, ThreadIcon, TrashIcon } from './icons'
 import { ArchivedBar } from './GroupPage'
 import { CardSettings } from './Card'
@@ -648,7 +648,7 @@ export function Members({ groupId }: { groupId: string }) {
   const g = group(groupId)
   const members = [...new Set([...(g?.members ?? []), ...(g?.isPod ? [] : [me()])])].filter(Boolean)
   // requests to join: its admins answer; while it accepts by vouches, its members vouch
-  const reviewing = g && (g.isPod || g.closed) && !g.archived ? (canAdmin(g) ? g.applications : groupRequestsFor(g)) : []
+  const reviewing = g && (g.isPod || g.closed) && !g.archived ? (canAdmin(g) ? openApplications(g) : groupRequestsFor(g)) : []
   // guest mode: people who opened an invite link and have not joined are a number, not members
   const readingN = g ? [...g.reading].filter((p) => p !== me()).length : 0
   // guests (people or agents) and who brought them in: whose agent it is

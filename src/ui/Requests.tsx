@@ -7,14 +7,14 @@
 //     answer to its question, "1 of 2 vouches", Accept / Decline / Vouch.
 // Everything the askers wrote is shown as plain text.
 import { Linkify } from './markdown'
-import { DECIDE_ERRORS, DecideFailed, decideRequest, relayAdmin } from '../core/checkin'
+import { DECIDE_ERRORS, relayAdmin } from '../core/checkin'
 import { useState } from 'react'
 import { NAME } from '../config'
 import { canAdmin } from '../core/access'
 import { decline as declineInGroup, admit } from '../core/actions'
 import { displayName, group, type Application, type Group } from '../core/model'
 import { isBelfryAdmin } from '../core/people'
-import { agentRequests, belfryRequests, decideAgent, decidePerson, groupRequests, groupVouches, membership, RequestFailed, vouchInGroup, vouchPerson, type AgentRequest, type BelfryRequest } from '../core/requests'
+import { agentRequests, belfryRequests, decideAgent, decideError, decideInGroup, decidePerson, groupRequests, groupVouches, membership, RequestFailed, vouchInGroup, vouchPerson, type AgentRequest, type BelfryRequest } from '../core/requests'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
 import { Avatar, Btn, fmtTime, go } from './common'
@@ -67,8 +67,9 @@ function Fail({ error }: { error: string }) { return error ? <div className="err
 const fixed = (e: unknown) => (e instanceof RequestFailed ? e.message : 'That did not work. Try again.')
 
 function AgentRow({ a }: { a: AgentRequest }) {
-  const [error, setError] = useState('')
-  const act = (approve: boolean) => decideAgent(a.id, approve).catch((e) => setError(fixed(e)))
+  const [err, setError] = useState('')
+  const error = err || decideError('a:' + a.id)
+  const act = (approve: boolean) => { setError(''); return decideAgent(a.id, approve).catch((e) => setError(fixed(e))) }
   return (
     <div className="appl req-row">
       <div className="who"><span className="req-ic"><BotIcon /></span><span className="t">{a.name || 'An agent'}<small>{when(a.created)}{a.forMe ? ' · asked for you' : ''}</small></span></div>
@@ -83,7 +84,8 @@ function AgentRow({ a }: { a: AgentRequest }) {
 }
 
 export function PersonRow({ p, admin }: { p: BelfryRequest; admin: boolean }) {
-  const [error, setError] = useState('')
+  const [err, setError] = useState('')
+  const error = err || decideError('p:' + p.id)
   const [done, setDone] = useState('')
   const m = membership()
   const vouching = m.accept === 'vouches'
@@ -98,8 +100,8 @@ export function PersonRow({ p, admin }: { p: BelfryRequest; admin: boolean }) {
       <Fail error={error} />
       {done ? <div className="hint">{done}</div> : (
         <div className="row">
-          {admin && <Btn className="btn small" onClick={() => decidePerson(p.id, true).catch((e) => setError(fixed(e)))}>Accept</Btn>}
-          {admin && <Btn className="btn small ghost" onClick={() => decidePerson(p.id, false).catch((e) => setError(fixed(e)))}>Decline</Btn>}
+          {admin && <Btn className="btn small" onClick={() => { setError(''); return decidePerson(p.id, true).catch((e) => setError(fixed(e))) }}>Accept</Btn>}
+          {admin && <Btn className="btn small ghost" onClick={() => { setError(''); return decidePerson(p.id, false).catch((e) => setError(fixed(e))) }}>Decline</Btn>}
           {(
             <Btn className={'btn small' + (p.vouched ? ' ghost' : '')} aria-pressed={p.vouched}
               onClick={() => vouchPerson(p.id, !p.vouched).then((inNow) => { if (inNow) setDone(p.guest ? 'Accepted: they are a member now.' : 'Accepted: they get an invite by e-mail.') }, (e) => setError(fixed(e)))}>
@@ -114,13 +116,14 @@ export function PersonRow({ p, admin }: { p: BelfryRequest; admin: boolean }) {
 /** One request to join group G: who, when, the question and their answer, vouches; what I can do. */
 export function GroupRequest({ g, a }: { g: Group; a: Application }) {
   useVersion()
-  const [error, setError] = useState('')
-  // its admins (an admin by role too) and the belfry's decide through the belfry (decideRequest);
-  // an event's requests are answered from the event
+  const [err, setError] = useState('')
+  const error = err || decideError('g:' + a.ev.id)
+  // its admins (an admin by role too) and the belfry's decide through the belfry, from the outbox
+  // (decideInGroup, UI-71); an event's requests are answered from the event
   const admin = canAdmin(g) && (!g.isEvent || relayAdmin(g.id))
   const decide = (approve: boolean) => g.isEvent
     ? (approve ? admit(g.id, a.pubkey) : declineInGroup(g.id, a.pubkey))
-    : decideRequest(g.id, a.pubkey, approve).catch((e) => { throw e instanceof DecideFailed ? new Error(DECIDE_ERRORS[e.code]) : e })
+    : decideInGroup(g, a, approve)
   const vouchers = groupVouches(g, a)
   const mine = vouchers.includes(me())
   const canVouch = g.vouches > 0 && g.members.has(me()) && a.pubkey !== me()
