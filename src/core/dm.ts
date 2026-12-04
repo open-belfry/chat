@@ -1,4 +1,5 @@
 import { guestInfo } from './auth'
+import { hideWaitingCopy } from './receiptscore'
 import { finalizeEvent, generateSecretKey, getEventHash, getPublicKey, nip44, verifyEvent, type NostrEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils'
@@ -353,7 +354,8 @@ async function process() {
           if (!o.ok) {
             if (!o.retry) { markSeen(e); if (items.delete('p:' + e.id)) save(); continue }
             // its conversation is known (its key is here): "Opening this message…" there until it opens
-            if (o.conv && o.state === 'opening' && !items.has('p:' + e.id)) {
+            // a receipt's copy (silent + receipt) that can't open yet: invisible (receipts.md §3)
+            if (o.conv && o.state === 'opening' && !items.has('p:' + e.id) && !hideWaitingCopy(e.tags)) {
               const others = o.conv.split(',').filter((p) => p !== self)
               items.set('p:' + e.id, { rid: 'p:' + e.id, conv: 'n:' + (others.join(',') || self), from: '', mine: false, at: e.created_at, kind: 14, text: '', opening: true })
               save()

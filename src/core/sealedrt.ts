@@ -13,6 +13,7 @@
 // A change of my roster (§3.2) is done only when the relay accepted the roster and the anchor
 // naming it and, read again, the roster is on the anchored path; otherwise it is done again on the
 // new head, and the action shows as not done until then.
+import { hideWaitingCopy } from './receiptscore'
 import { finalizeEvent, getPublicKey, nip44, type Filter, type NostrEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
 import { loadSession } from './auth'
@@ -513,7 +514,7 @@ export async function openDm(wrap: NostrEvent, belfry?: string): Promise<Opened>
       return { ok: false, retry: true }
     }
     unknownLbAt.delete(wrap.id)
-    missingLbs.add(lb)
+    if (!hideWaitingCopy(wrap.tags)) missingLbs.add(lb) // a receipt's copy waiting: not counted (receipts.md §3)
     return { ok: false, retry: true }
   }
   let o: { seal: NostrEvent; rumor: C.Rumor }

@@ -5,6 +5,7 @@
 // always. Every signed-in chat session runs it, guests too (the lead's ruling: they are devices).
 //
 // Keys live in this account's own database (kv 'enc-keys'), never localStorage, never logged.
+import { hideWaitingCopy } from '../receiptscore'
 import { metadataPinned } from '../relayself'
 import { hexToBytes } from '@noble/hashes/utils'
 import { finalizeEvent, getPublicKey, nip19, type Filter, type NostrEvent } from 'nostr-tools'
@@ -448,7 +449,7 @@ export async function repairKey(envId: string): Promise<NostrEvent[]> {
 export function unresolvedCount(): number {
   const m = me()
   let n = 0
-  for (const e of all(m)) if (e.kind === E.MSG && e.tags.some((t) => t[0] === 'p' && t[1] === m)) { const d = E.named(e); if (d && !byAlias.has(d)) n++ }
+  for (const e of all(m)) if (e.kind === E.MSG && e.tags.some((t) => t[0] === 'p' && t[1] === m) && !hideWaitingCopy(e.tags)) { const d = E.named(e); if (d && !byAlias.has(d)) n++ }
   return n
 }
 /** My devices listed before this one (they hold what this device misses; §17.6). */
@@ -839,4 +840,4 @@ export const encConvHere = (conv: string) => conv.startsWith('n:') && isEncConv(
 // tests against a local relay (TEST_RELAYS): public facts only, never a secret
 export const encProbe = async (h: string) => { const got = await queryPaged('groups', [{ kinds: [39002], '#d': [h] }], 5000).catch((e) => String(e)); return { got: Array.isArray(got) ? got.length : got, conn: connectionOf('groups'), members: [...(groupOf(h)?.members ?? [])].length, mine: !!groupOf(h)?.members.has(me()) } }
 export const encWhy = (e: NostrEvent) => { const h = hOf(e) ?? ''; return { private: isPrivateGroup(h), first: groupFirstAt(h) ?? null, clear: clearInGroup(e), refused: refuseClear(e), sig: !!e.sig } }
-export const encTest = () => ({ device: encDevice(), keys: encKeyCount(), listed: listedHere(), on: encOn(), convs: [...encConvs.keys()], relay: BELFRY.mainRelay })
+export const encTest = () => ({ device: encDevice(), keys: encKeyCount(), unresolved: unresolvedCount(), listed: listedHere(), on: encOn(), convs: [...encConvs.keys()], relay: BELFRY.mainRelay })
