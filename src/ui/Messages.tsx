@@ -31,7 +31,8 @@ import { LOCKED_LINE, outOfHead, waitingForSibling, notSealed, anyLockedHere, de
 import { AddedBanner, DeviceLineRow, LockButton, LockedBanner, LockedBlock, LockedHereText, NotSealedMark, ShareHistorySheet, SharedByLine, SealIcon } from './Sealed'
 import { Avatar, Btn, up, fmtDay, fmtTime, go, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
 import { placesOn } from './Places'
-import { MarkButton, dayOf, sendPart, timeOf, type MarkInfo, type StepRow } from './Sending'
+import { MarkButton, dayOf, receiptsPart, sendPart, timeOf, type MarkInfo, type StepRow } from './Sending'
+import { privEverWrote, privReceiptsIn, privWhenReached } from '../core/privreceipts'
 import { manualTries } from '../core/sync'
 import { TypingDots, TypingLine } from './Typing'
 import { cleared, messageSent, onTyping, typed, typingIn, type Place } from '../core/typing'
@@ -398,7 +399,7 @@ function DmState({ d, r, group }: { d: Dm; r?: ReturnType<typeof report>; group?
 }
 
 /** The mark of my private message or e-mail, from what this device knows (part 1 of the ticks: the
- *  relay's OK, the belfry's 7679 report, failures; receipts come later). */
+ *  relay's OK, the belfry's 7679 report, failures; the others' 8576 receipts). */
 export function dmMarkInfo(d: Dm, r?: ReturnType<typeof report>, group?: Dm[]): MarkInfo {
   const all = group ?? [d]
   const sent = d.at * 1000
@@ -423,7 +424,9 @@ export function dmMarkInfo(d: Dm, r?: ReturnType<typeof report>, group?: Dm[]): 
   }
   const arrived: StepRow = { label: mail ? 'The belfry got it' : 'Arrived at the belfry', at: sent, done: true }
   if (note) return { mark: 'one', title: 'At the belfry', what, steps: [sentRow, arrived] }
-  if (!mail) return { mark: 'one', title: 'At the belfry', what, steps: [sentRow, arrived, { label: 'Delivered' + toWho }, { label: 'Read' + byWho }] }
+  // the others' private receipts (8576, receipts.md §3): Delivered / Read, People in a group conversation
+  if (!mail) return { what, ...receiptsPart({ where: 'people', at: d.at, others, members: others.length + 1, name: displayName,
+    src: { rs: privReceiptsIn(d.conv), when: (k, at, w) => privWhenReached(d.conv, k, at, w), everWrote: (k) => privEverWrote(d.conv, k) } }, sentRow, arrived) }
   // an e-mail: the belfry's report (UI-69; docs/receipts.md §4, 439d45b): delivered = two grey (a provider's
   // refusal of some recipients on the Delivered step); failed = !, "Refused by X's mail" with its words, Discard
   // and Copy details only (the same event again changes nothing); delayed keeps one tick with its words; no

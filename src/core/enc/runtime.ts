@@ -6,6 +6,7 @@
 //
 // Keys live in this account's own database (kv 'enc-keys'), never localStorage, never logged.
 import { hideWaitingCopy } from '../receiptscore'
+import { PRIV_RECEIPT_KIND, takeGroupReceipt } from '../privreceipts'
 import { metadataPinned } from '../relayself'
 import { hexToBytes } from '@noble/hashes/utils'
 import { finalizeEvent, getPublicKey, nip19, type Filter, type NostrEvent } from 'nostr-tools'
@@ -714,6 +715,12 @@ async function openGroupMessages() {
     // (metadata, members, roles…) and 1985s in belfry/* label spaces are dropped; a press (belfry/action)
     // and the groups key's own answers (belfry/action-result) are what buttons are made of
     if (privileged(o.rumor)) continue
+    // a private receipt (receipts.md §3): only from the group's 8572, only a member's, its h the group's;
+    // never into the store (no message, no Log line, no unread)
+    if (o.rumor.kind === PRIV_RECEIPT_KIND) {
+      if (hOf(o.rumor) === h && groupOf(h)?.members.has(o.rumor.pubkey)) takeGroupReceipt(h, o.rumor)
+      continue
+    }
     outerToRumor.set(e.id, o.rumor.id)
     noteConv('g:' + h, key.at)
     add.push({ ...o.rumor, sig: '' } as NostrEvent) // into the store as the group's event (mentions from the rumor only, §18.8)

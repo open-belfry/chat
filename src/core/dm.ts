@@ -1,5 +1,6 @@
 import { guestInfo } from './auth'
 import { hideWaitingCopy } from './receiptscore'
+import { PRIV_RECEIPT_KIND, loadPrivReceipts, recheckWaiting, takePeopleReceipt } from './privreceipts'
 import { finalizeEvent, generateSecretKey, getEventHash, getPublicKey, nip44, verifyEvent, type NostrEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils'
@@ -183,6 +184,7 @@ async function load() {
   for (const h of await kvPrefix<Held>(KV_HELD).catch(() => [] as Held[])) held.set(h.rumor.id, h)
   for (const r of await kvPrefix<Rumor>(KV_OUT).catch(() => [] as Rumor[])) outRumors.set(r.id, r)
   for (const o of await kvPrefix<EncOut>(KV_ENCOUT).catch(() => [] as EncOut[])) if (o?.rumor?.id && Array.isArray(o.left)) encOut.set(o.rumor.id, o)
+  await loadPrivReceipts()
   await readReady // read marks: readstate.ts (shared across my devices; seeded from the old 'dm-read')
   // mail stored before threads: one conversation per address → one per subject
   const waiting = new Set([...outboxItems().map((o) => o.dm).filter(Boolean), ...held.keys()])
@@ -324,6 +326,10 @@ function rejudgeClear() {
   if (changed) save()
 }
 
+/** An opened 8576 (receipts.md §3): to privreceipts, never a message, never unread. */
+const knownConv = (conv: string) => { for (const d of items.values()) if (d.conv === conv) return true; return false }
+const privReceipt = (rumor: NostrEvent) => takePeopleReceipt({ id: rumor.id || getEventHash(rumor), pubkey: rumor.pubkey, created_at: rumor.created_at, tags: rumor.tags }, me(), knownConv)
+
 let busy = false
 let oldWaitSince: number | null = null
 async function process() {
@@ -364,7 +370,8 @@ async function process() {
           }
           items.delete('p:' + e.id)
           const rumor = o.rumor
-          if (rumor.kind === 7 || rumor.kind === 5) reactionRumor(rumor)
+          if (rumor.kind === PRIV_RECEIPT_KIND) privReceipt(rumor) // the device check passed (openEnc), as for a message
+          else if (rumor.kind === 7 || rumor.kind === 5) reactionRumor(rumor)
           else { d = await fromRumor(rumor); if (d) d.sealed = true }
         } else if (e.kind === 1059 && e.tags.some((t) => t[0] === 'lb')) {
           // sealed (docs/sealed.md §4): opened with my letterbox key, never by the signer; no key
@@ -373,12 +380,13 @@ async function process() {
           const o = await openDm(e, isLocalOnly() || TEST_RELAYS ? await bridge() : belfryNostrKey() || undefined)
           if (!o.ok) { if (!o.retry) markSeen(e); continue }
           const rumor = o.rumor as unknown as NostrEvent
-          if (rumor.kind === 7 || rumor.kind === 5) reactionRumor(rumor)
+          if (rumor.kind === PRIV_RECEIPT_KIND) privReceipt(rumor)
+          else if (rumor.kind === 7 || rumor.kind === 5) reactionRumor(rumor)
           else { d = await fromRumor(rumor); if (d) { d.sealed = true; acceptedSealed(d.conv) } }
         } else if (e.kind === 1059) {
           if (oldWait) continue // not marked seen: read once caught up
           const rumor = await unwrap(e)
-          if (rumor && actsWait && (rumor.kind === 7 || rumor.kind === 5)) continue // acts only once caught up (not marked seen)
+          if (rumor && actsWait && (rumor.kind === 7 || rumor.kind === 5 || rumor.kind === PRIV_RECEIPT_KIND)) continue // acts only once caught up (not marked seen)
           if (rumor) {
             rumor.id = getEventHash(rumor) // computed by the opener on the old path too (§6)
             // in a sealed conversation, after this device first saw it sealed: an old-style
@@ -390,7 +398,8 @@ async function process() {
             const people = [rumor.pubkey, ...rumor.tags.filter((t) => t[0] === 'p').map((t) => t[1])]
             const first = isEncConv(people) ? encFirstAt(people) : undefined
             const late = first !== undefined && rumor.created_at > first
-            if (rumor.kind === 7 || rumor.kind === 5) { if (!after && !late) reactionRumor(rumor, true) }
+            if (rumor.kind === PRIV_RECEIPT_KIND) { if (!after && !late) privReceipt(rumor) } // after a key / sealing: a clear receipt never acts (as a reaction)
+            else if (rumor.kind === 7 || rumor.kind === 5) { if (!after && !late) reactionRumor(rumor, true) }
             else { d = await fromRumor(rumor); if (d && items.has(d.rid) && (after || late)) d = null; else if (d && late) d.clear = true }
           }
         } else if (e.pubkey === self || e.tags.some((t) => t[0] === 'p' && t[1] === self)) {
@@ -407,6 +416,7 @@ async function process() {
       }
       save()
     }
+    recheckWaiting(knownConv) // receipts that came before their conversation's messages
   } finally {
     busy = false
   }
@@ -1247,7 +1257,21 @@ export async function demoMail(sender: string, subject: string, text: string, ve
 
 /** Demo mode only (tests): a message from someone new at AT (seconds), as the relay's history or a
  *  key pack would hand it to this device. */
-export const demoDmAt = (text: string, at: number) => { const sk = generateSecretKey(); return demoDm([getPublicKey(sk)], text, at, sk) }
+export const demoDmAt = (text: string, at: number, skHex?: string, people?: string[]) => { const sk = skHex ? hexToBytes(skHex) : generateSecretKey(); return demoDm(people ?? [getPublicKey(sk)], text, at, sk) }
+/** Demo mode only (tests): a person's key (hex) and pubkey. */
+export const demoPersonKey = () => { const sk = generateSecretKey(); return { sk: bytesToHex(sk), pk: getPublicKey(sk) } }
+/** Demo mode only (tests): a private receipt (8576, receipts.md §3) from SKHEX in the conversation of
+ *  me and PEOPLE, wrapped as the relay holds it to me (the wrap tagged silent + receipt). */
+export async function demoReceipt(skHex: string, people: string[], delivered: number, read: number | 'off', at = Math.floor(Date.now() / 1000)) {
+  if (!isLocalOnly()) return
+  const sk = hexToBytes(skHex), from = getPublicKey(sk)
+  const rumor = { kind: 8576, pubkey: from, created_at: at, content: '', tags: [...[...new Set([...people, me()])].filter((p) => p !== from).map((p) => ['p', p]), ['delivered', String(delivered)], ['read', String(read)]] } as unknown as NostrEvent
+  rumor.id = getEventHash(rumor)
+  const seal = finalizeEvent({ kind: 13, created_at: at, tags: [], content: nip44.v2.encrypt(JSON.stringify(rumor), nip44.v2.utils.getConversationKey(sk, me())) }, sk)
+  const one = generateSecretKey()
+  addEvents([finalizeEvent({ kind: 1059, created_at: at, tags: [['p', me()], ['silent', '1'], ['receipt', '1']], content: nip44.v2.encrypt(JSON.stringify(seal), nip44.v2.utils.getConversationKey(one, me())) }, one)])
+  return rumor.id
+}
 
 /** Demo mode only (tests, the encryption boards): a kind 14 message at AT (seconds) in the
  *  conversation of me and PEOPLE, from SK (a demo person's key) or from me (no SK), as my relay

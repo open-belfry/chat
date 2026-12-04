@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { markFor, type Receipt } from '../core/receiptscore'
 import type { SendFacts } from '../core/sendfacts'
 import { TRY_MS } from '../core/sync'
 import { Avatar, SheetOrPopover, type Anchor } from './common'
@@ -73,6 +74,52 @@ export function detailsOf(f: SendFacts, state: string): string {
 export type Mark = 'clock' | 'one' | 'two' | 'half' | 'blue' | 'failed'
 export interface StepRow { label: string; at?: number; value?: string; sub?: string; bad?: boolean; done?: boolean }
 export interface PersonRow { k?: string; label: string; state: 'read' | 'opened' | 'delivered' | 'waiting'; at?: number }
+/** Where a conversation's receipts come from: per author the highest values, when a value first
+ *  reached a message, and whether someone ever wrote one. */
+export interface ReceiptsSource { rs: Record<string, Receipt>; when: (k: string, at: number, what: 'd' | 'r', root?: string) => number | undefined; everWrote: (k: string) => boolean }
+
+/** Delivered, Read and People for my message at AT (boards ticks-sheet-group, ticks-sheet-channel-a,
+ *  ticks-sheet-dm): agents and reading guests never count; someone who never wrote a receipt is
+ *  "Waiting"; a person whose receipts are off is left out of "everyone" (shows Delivered). */
+export function receiptsPart(o: { where: 'channel' | 'people' | 'private-group'; at: number; root?: string; others: string[]; agents?: string[]; reading?: string[]; members?: number; src: ReceiptsSource; name: (k: string) => string }, sentRow: StepRow, arrived: StepRow): Omit<MarkInfo, 'what'> {
+  const { at, root, src } = o
+  const rs = src.rs
+  const mark = markFor({ where: o.where, sent: 'ok', at, thread_root: root, others: o.others, agents: o.agents, reading: o.reading, members: o.members, receipts: rs })
+  const skip = new Set([...(o.agents ?? []), ...(o.reading ?? [])])
+  const people = o.others.filter((k) => !skip.has(k))
+  const dWhen = (k: string) => (rs[k]?.delivered ?? 0) >= at ? (src.when(k, at, 'd') ?? at) : undefined
+  const rWhen = (k: string) => {
+    const r = rs[k]
+    if (!r || r.read === 'off') return undefined
+    const v = root ? (r.threads[root] ?? 0) : r.read
+    return v >= at ? (src.when(k, at, 'r', root) ?? at) : undefined
+  }
+  const rows: (PersonRow & { t: number })[] = people.map((k) => {
+    const r = rWhen(k), d = dWhen(k)
+    return r !== undefined ? { k, label: o.name(k), state: 'read' as const, at: r * 1000, t: r }
+      : d !== undefined ? { k, label: o.name(k), state: 'delivered' as const, at: d * 1000, t: 1e12 + d }
+      : { k, label: o.name(k), state: 'waiting' as const, t: 2e12 }
+  }).sort((a, b) => a.t - b.t || a.label.localeCompare(b.label))
+  const everyone = people.filter((k) => rs[k]?.read !== 'off')
+  const nD = rows.filter((r) => r.state !== 'waiting').length
+  const nR = rows.filter((r) => r.state === 'read').length
+  const one = people.length === 1 ? o.name(people[0]).split(' ')[0] : ''
+  // "· waiting" and "not yet" are a group's or channel's words (§2); a conversation keeps its plain steps
+  const group = o.where !== 'people' || people.length > 1
+  const dTimes = rows.filter((r) => r.state !== 'waiting').map((r) => r.at!)
+  const rTimes = rows.filter((r) => r.state === 'read').map((r) => r.at!)
+  // "Not picked up yet": nobody has it two minutes after the belfry took it, and someone waited for
+  // writes receipts (their app sends them, §2)
+  const late = !nD && Date.now() / 1000 - at > 120 && people.some((k) => src.everWrote(k))
+  const dStep: StepRow = { label: one ? `Delivered to ${one}` : nD ? `Delivered to ${nD} of ${people.length}` : 'Delivered', done: nD > 0,
+    ...(nD ? { at: Math.min(...dTimes) } : { ...(group ? { value: 'waiting' } : {}), ...(late ? { sub: 'Not picked up yet: the phone may be off or offline' } : {}) }) }
+  const readLabel = one ? `Read by ${one}` : nR ? `Read by ${nR} of ${everyone.length}` : 'Read'
+  const rStep: StepRow = !everyone.length ? { label: 'Read' }
+    : { label: readLabel, done: nR > 0, ...(nR ? { at: Math.max(...rTimes) } : nD && group ? { value: 'not yet' } : {}) }
+  const title = mark === 'blue' ? 'Read' : mark === 'half' ? readLabel : mark === 'two' ? 'Delivered' : 'At the belfry'
+  return { mark, title, steps: [sentRow, arrived, dStep, rStep], ...(people.length > 1 ? { people: { title: 'People', rows: rows.map(({ t: _t, ...r }) => r) } } : {}) }
+}
+
 export interface MarkInfo {
   mark: Mark
   title: string

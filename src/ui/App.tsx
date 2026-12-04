@@ -83,7 +83,8 @@ import { ChannelList, ChannelView, ThreadView } from './Chat'
 import { orderContent } from '../core/order'
 import { ChannelPage, CHANNEL_PAGES } from './ChannelMenu'
 import { MessagesList, MessageThread } from './Messages'
-import { demoDmAt, demoMail, groupsKey, lastChannelMail, setMyAddress, startDms } from '../core/dm'
+import { privReceiptsAll } from '../core/privreceipts'
+import { demoDmAt, demoMail, demoPersonKey, demoReceipt, groupsKey, lastChannelMail, setMyAddress, startDms } from '../core/dm'
 import { startReadState } from '../core/readstate'
 import { demoInboxChannel, demoInboxMail, demoMailPost } from './MailPost'
 import { Avatar, back, Btn, devMode, fmtDay, fmtTime, go, setDevMode, useRoute, useWide, WIDE3 } from './common'
@@ -301,7 +302,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         watchDms() // others typing to me (typing.ts): one live subscription on the community relay
         startNames() // names never known: asked for, never a shortened npub
         void groupsKey()
-        if (session.backend === 'demo') Object.assign(window, { demoRole: applyRole, demoButtons, demoMail, demoMailPost, demoInboxMail, demoInboxChannel, lastChannelMail, demoGuestJoin, demoGuestReading, demoPeople, demoApply, demoGuest, demoRoles, demoAgentPost, demoRequests, demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents, demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere, __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(), __demoOrder: () => orderContent(), __demoDomains: demoDomains, demoDmAt })
+        if (session.backend === 'demo') Object.assign(window, { demoRole: applyRole, demoButtons, demoMail, demoMailPost, demoInboxMail, demoInboxChannel, lastChannelMail, demoGuestJoin, demoGuestReading, demoPeople, demoApply, demoGuest, demoRoles, demoAgentPost, demoRequests, demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents, demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere, __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(), __demoOrder: () => orderContent(), __demoDomains: demoDomains, demoDmAt, demoPersonKey, demoReceipt, __privReceipts: privReceiptsAll })
         setReady(true)
         // the village's read-only state (admins, whether it needs a first admin)
         if (session.backend === 'belfry') void loadAccessInfo()

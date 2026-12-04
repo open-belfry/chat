@@ -89,7 +89,8 @@ function eventTags(text: string): string[][] {
 
 /** The community's name from the belfry (/.well-known/belfry.json), else the domain. */
 import { useCommunityName } from './community'
-import { MarkButton, dayOf, factsOf, sendPart, type MarkInfo, type PersonRow, type StepRow } from './Sending'
+import { MarkButton, dayOf, factsOf, receiptsPart, sendPart, type MarkInfo, type ReceiptsSource, type StepRow } from './Sending'
+import { privEverWrote, privReceiptsIn, privWhenReached } from '../core/privreceipts'
 import { manualTries } from '../core/sync'
 import { ActivityLine, ActivityRun, JoinRun } from './Activity'
 import { activities, actKey, JOIN_KEY, runsOf, type Activity } from '../core/activity'
@@ -2051,52 +2052,21 @@ function chanMarkInfo(m: Message, p: import('../core/db').OutboxItem | undefined
       onRetry: () => void retry(p.localId), onDiscard: () => void dropOutbox(p.localId) }
   }
   const arrived: StepRow = { label: 'Arrived at the belfry', at: sent, done: true }
-  if (big || !g || !receiptsGroup(groupId)) return { mark: 'one', title: 'At the belfry', what, steps: [sentRow, arrived, delivered, ...(big ? [] : [{ label: 'Read' }])] }
+  if (big || !g || (!receiptsGroup(groupId) && !isPrivateGroup(groupId))) return { mark: 'one', title: 'At the belfry', what, steps: [sentRow, arrived, delivered, ...(big ? [] : [{ label: 'Read' }])] }
   return { what, ...groupReceiptsPart(m, groupId, g, sentRow, arrived) }
 }
 
 /** Delivered, Read and People for my message M in a group with receipts (boards ticks-sheet-group,
- *  ticks-sheet-channel-a). Agents and reading guests never count; someone who never wrote a receipt
- *  is "Waiting"; a person whose receipts are off is left out of "everyone" (shows Delivered). */
+ *  ticks-sheet-channel-a): a channel's 38576s (§2), a private group's 8576s (§3). */
 function groupReceiptsPart(m: Message, groupId: string, g: Group, sentRow: StepRow, arrived: StepRow): Omit<MarkInfo, 'what'> {
-  const at = m.ev.created_at
-  const root = m.ev.kind === 1111 ? rootOf(m.ev) : undefined
   const mine = me()
   const others = [...g.members].filter((k) => k !== mine)
-  const agents = others.filter((k) => isAgent(k))
-  const rs = receiptsIn(groupId)
-  const mark = markFor({ where: 'channel', sent: 'ok', at, thread_root: root, others, agents, reading: [...g.reading], members: g.members.size, receipts: rs })
-  const skip = new Set([...agents, ...g.reading])
-  const people = others.filter((k) => !skip.has(k))
-  const dWhen = (k: string) => (rs[k]?.delivered ?? 0) >= at ? (whenReached(groupId, k, at, 'd') ?? at) : undefined
-  const rWhen = (k: string) => {
-    const r = rs[k]
-    if (!r || r.read === 'off') return undefined
-    const v = root ? (r.threads[root] ?? 0) : r.read
-    return v >= at ? (whenReached(groupId, k, at, 'r', root) ?? at) : undefined
-  }
-  const rows: (PersonRow & { t: number })[] = people.map((k) => {
-    const r = rWhen(k), d = dWhen(k)
-    return r !== undefined ? { k, label: displayName(k), state: 'read' as const, at: r * 1000, t: r }
-      : d !== undefined ? { k, label: displayName(k), state: 'delivered' as const, at: d * 1000, t: 1e12 + d }
-      : { k, label: displayName(k), state: 'waiting' as const, t: 2e12 }
-  }).sort((a, b) => a.t - b.t || a.label.localeCompare(b.label))
-  const everyone = people.filter((k) => rs[k]?.read !== 'off')
-  const nD = rows.filter((r) => r.state !== 'waiting').length
-  const nR = rows.filter((r) => r.state === 'read').length
-  const one = people.length === 1 ? displayName(people[0]).split(' ')[0] : ''
-  const dTimes = rows.filter((r) => r.state !== 'waiting').map((r) => r.at!)
-  const rTimes = rows.filter((r) => r.state === 'read').map((r) => r.at!)
-  // "Not picked up yet": nobody has it two minutes after the belfry took it, and someone waited for
-  // writes receipts (their app sends them, §2)
-  const late = !nD && Date.now() / 1000 - at > 120 && people.some((k) => everWrote(groupId, k))
-  const dStep: StepRow = { label: one ? `Delivered to ${one}` : nD ? `Delivered to ${nD} of ${people.length}` : 'Delivered', done: nD > 0,
-    ...(nD ? { at: Math.min(...dTimes) } : { value: 'waiting', ...(late ? { sub: 'Not picked up yet: the phone may be off or offline' } : {}) }) }
-  const readLabel = one ? `Read by ${one}` : nR ? `Read by ${nR} of ${everyone.length}` : 'Read'
-  const rStep: StepRow = !everyone.length ? { label: 'Read' }
-    : { label: readLabel, done: nR > 0, ...(nR ? { at: Math.max(...rTimes) } : nD ? { value: 'not yet' } : {}) }
-  const title = mark === 'blue' ? 'Read' : mark === 'half' ? readLabel : mark === 'two' ? 'Delivered' : 'At the belfry'
-  return { mark, title, steps: [sentRow, arrived, dStep, rStep], ...(people.length > 1 ? { people: { title: 'People', rows: rows.map(({ t: _t, ...r }) => r) } } : {}) }
+  const priv = isPrivateGroup(groupId)
+  const src: ReceiptsSource = priv
+    ? { rs: privReceiptsIn('g:' + groupId), when: (k, at, w, root) => privWhenReached('g:' + groupId, k, at, w, root), everWrote: (k) => privEverWrote('g:' + groupId, k) }
+    : { rs: receiptsIn(groupId), when: (k, at, w, root) => whenReached(groupId, k, at, w, root), everWrote: (k) => everWrote(groupId, k) }
+  return receiptsPart({ where: priv ? 'private-group' : 'channel', at: m.ev.created_at, root: m.ev.kind === 1111 ? rootOf(m.ev) : undefined, others,
+    agents: others.filter((k) => isAgent(k)), reading: [...g.reading], members: g.members.size, src, name: displayName }, sentRow, arrived)
 }
 
 /** The sent card of a channel's e-mail reply carries ["email-id", id] (docs/receipts.md §4, 439d45b): on the
