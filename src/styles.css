@@ -2497,3 +2497,20 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .dsh .warn { margin: 8px 6px 0; font-size: 13px; color: var(--danger); }
 .dsh .cp { display: block; margin: 10px auto 2px; border: 0; background: none; font-size: 15px; font-weight: 600; color: var(--link, var(--accent)); cursor: pointer; }
 .sheet .dsh .bt button { flex: 1; height: 46px; }
+
+/* Values saved here first (UI-74/80/82, boards local/username-*): the line under a checked field keeps
+   its space (UI-77); the green check in the field; the red ! on my picture */
+.ul { min-height: 19px; display: flex; align-items: center; gap: 6px; margin: 6px 2px 0; font-size: 14px; line-height: 19px; font-weight: 600; }
+.ul.ok { color: var(--ok, #1B7F3B); }
+.ul.no { color: var(--danger); }
+.ul.q { color: var(--muted); font-weight: 500; }
+.ul svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ul .link { font-weight: 600; color: inherit; text-decoration: underline; }
+.handle-field .okm { color: var(--ok, #1B7F3B); display: inline-flex; flex: none; }
+.handle-field .okm svg { width: 18px; height: 18px; }
+.handle-field.no .input { color: var(--danger); }
+.face-wrap { position: relative; display: inline-flex; flex: none; }
+.face-bdg { position: absolute; right: -2px; top: -2px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--danger); color: #fff; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; border: 2px solid var(--bg); line-height: 1; }
+.profile-address .mk { margin-left: 6px; }
+@media (prefers-color-scheme: dark) { .ul.ok, .handle-field .okm { color: #6fcf8a; } }
+.ul .bang { width: 16px; height: 16px; border-radius: 8px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; line-height: 1; flex: none; }

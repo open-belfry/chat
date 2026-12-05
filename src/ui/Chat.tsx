@@ -1,4 +1,5 @@
 import { plainError } from '../core/net'
+import { MyFace } from './Pending'
 import { typingSlug } from '../core/cards'
 import { NO_PREVIEW, buildPreviewTags, outsideLink, shownFor } from '../core/linkpreview'
 import { ComposerPreview, OgCard } from './LinkPreview'
@@ -104,7 +105,7 @@ function SideUser() {
   const p = profiles().get(me())
   return (
     <button className="side-user" onClick={() => closeDrawer('accounts')} aria-label="Accounts: switch, add one, or open Me">
-      <span className="me-btn"><Avatar pubkey={me()} size={36} /><SyncDot /></span>
+      <span className="me-btn"><MyFace size={36} /><SyncDot /></span>
       <span className="t"><b>{p?.name ?? displayName(me())}</b><small>{placesOn() && amGuest() ? guestLine() : address()}</small></span>
       <span className="hint"><GearIcon /></span>
     </button>

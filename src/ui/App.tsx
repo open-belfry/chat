@@ -1,4 +1,5 @@
 import { privSentAll, startPrivReceipts } from '../core/privsend'
+import { MyFace } from './Pending'
 import { dismissNotice, notices } from '../core/notice'
 import { plainError } from '../core/net'
 import { startReceipts } from '../core/receipts'
@@ -588,7 +589,7 @@ function Me({ session, onSignOut }: { session: Session; onSignOut: () => void | 
       <div className="scroll pad">
         <div className="card row" style={{ gap: 12 }}>
           <label className="avatar-edit" aria-label="Change your picture">
-            <Avatar pubkey={me()} size={56} />
+            <MyFace size={56} />
             <span className="avatar-badge" aria-hidden="true">{avatarBusy ? '…' : '✎'}</span>
             <input type="file" accept="image/*" hidden disabled={avatarBusy} onChange={async (e) => {
               const f = e.target.files?.[0]

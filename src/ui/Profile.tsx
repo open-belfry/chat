@@ -2,7 +2,11 @@
 // Yours has Edit: name, about, picture, tags (suggested from every member's tags) and where you
 // are (a city from the belfry's list, one you add next to the nearest city, the country only,
 // or nothing). Belfry admins set another member's role here (the role picker, roles.ts).
-import { queueUsername } from '../core/localcalls'
+import { discardRefused, queueUsername, usernameItem, usernameRefused, usernameWaiting } from '../core/localcalls'
+import { checkUsername, type Check } from '../core/direct'
+import { dropOutbox } from '../core/store'
+import { MyFace, UsernameMark } from './Pending'
+import { MarkIcon } from './Sending'
 import { keptGet, keptNow, keptSet, keptThenFresh } from '../core/keep'
 import { BelfryUnreachable, belfryFetch, plainError } from '../core/net'
 import { myRole } from '../core/myrole'
@@ -27,7 +31,7 @@ import { useVersion } from '../core/store'
 import { isLocalOnly, me, setAvatar } from '../core/sync'
 import { Avatar, back, fmtDay, go, Sheet, Form, Btn } from './common'
 import { Markdown } from './markdown'
-import { ChevronRightIcon, CopyIcon, MailIcon, MessageIcon, PencilIcon, PinIcon, ShareIcon, TrashIcon } from './icons'
+import { CheckIcon, ChevronRightIcon, CopyIcon, MailIcon, MessageIcon, PencilIcon, PinIcon, ShareIcon, TrashIcon } from './icons'
 
 export const profileHref = (pubkey: string) => 'u/' + nip19.npubEncode(pubkey)
 /** IN: the group it is opened from (a channel's or an event's people): the profile then shows the
@@ -132,14 +136,16 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
       <div className="scroll pad profile">
         {/* a contact card (board home/profile, as on iOS): face, name, address, then Message · E-mail · Share */}
         <div className="profile-head card-head">
-          <Avatar pubkey={pk} size={96} />
+          {mine ? <MyFace size={96} /> : <Avatar pubkey={pk} size={96} />}
           <div className="profile-name">{p?.name || displayName(pk)}</div>
           {guest && !guest.agent
             ? <div className="hint profile-address profile-guest">
                 <div>Guest in #{guest.group.name || 'a channel'}{guest.unsaved ? ' (not saved)' : ''}</div>
                 {guest.by && <button type="button" className="invited-by" onClick={() => openProfile(guest.by!)}>invited by {displayName(guest.by)}</button>}
               </div>
-            : address && <div className="hint profile-address">{address}</div>}
+            : mine && usernameWaiting() && address
+              ? <div className="hint profile-address">{usernameWaiting()}@{address.slice(address.lastIndexOf('@') + 1)}<UsernameMark /></div> // UI-74: the new value in place, with its mark
+              : address && <div className="hint profile-address">{address}</div>}
           <div className="profile-badges">
             {owner && <><span className="chip">agent</span><span className="hint" style={{ fontSize: 13 }}>of <button className="link" onClick={() => openProfile(owner)}>{owner === me() ? 'you' : displayName(owner)}</button></span></>}
             {guest?.agent && <span className="chip">agent</span>}
@@ -389,7 +395,12 @@ function EditProfile({ onClose }: { onClose: () => void }) {
   const nip05 = profiles().get(pk)?.nip05 ?? ''
   const own = nip05.includes('@') && isOwnDomain(nip05.slice(nip05.lastIndexOf('@') + 1)) // any of this belfry's names
   const user0 = own ? nip05.slice(0, nip05.lastIndexOf('@')).toLowerCase() : ''
-  const [user, setUser] = useState(user0)
+  // UI-82: reopened, the field shows the name waiting (with its mark) or the refused one (with its line)
+  const waiting = usernameWaiting()
+  const refusedNow = usernameRefused()
+  const shown0 = waiting ?? refusedNow?.username ?? user0
+  const [user, setUser] = useState(shown0)
+  const check = useUsernameCheck(user, shown0, user0, own)
   const [tags, setTags] = useState<string[]>(x?.tags ?? [])
   const [share, setShare] = useState<Share>(x?.share ?? 'city')
   const [place, setPlace] = useState<Place | undefined>(x?.place)
@@ -400,6 +411,7 @@ function EditProfile({ onClose }: { onClose: () => void }) {
     <Sheet title="Edit your profile" onClose={onClose}>
       <Form onSubmit={async (e) => {
         e.preventDefault()
+        if (check.blocks) return // checking, taken or invalid: Save is off (UI-82)
         setSaving(true); setError('')
         try {
           const p0 = profiles().get(pk)
@@ -408,12 +420,17 @@ function EditProfile({ onClose }: { onClose: () => void }) {
           // it waits in the outbox on its own (localcalls.ts), never holding back the rest
           if (name.trim() !== (p0?.name ?? '') || about.trim() !== aboutOf(pk)) await saveProfile({ name, about })
           await saveExtras({ tags, share, place })
-          if (own && wanted && wanted !== user0) await queueUsername(wanted)
+          // the username travels on its own (UI-82): a new one is queued; back to the current one, the
+          // one waiting is cancelled and a refusal discarded; untouched, nothing goes
+          if (own && wanted && wanted !== shown0) {
+            if (wanted === user0) { const o = usernameItem(); if (o) await dropOutbox(o.localId); await discardRefused() }
+            else await queueUsername(wanted)
+          }
           onClose()
         } catch (er) { setError(plainError(er)) } finally { setSaving(false) }
       }}>
         <div className="row" style={{ gap: 12, marginBottom: 14 }}>
-          <Avatar pubkey={pk} size={56} />
+          <MyFace size={56} />
           <label className="btn small ghost" style={{ cursor: 'pointer' }}>{pic || 'Change picture'}
             <input type="file" accept="image/*" hidden onChange={async (e) => {
               const f = e.target.files?.[0]; e.target.value = ''
@@ -425,19 +442,74 @@ function EditProfile({ onClose }: { onClose: () => void }) {
         </div>
         <label className="field"><span>Name</span><input className="input" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} /></label>
         {own && (
-          <label className="field"><span>Username · your address here</span>
-            <span className="handle-field"><input className="input" value={user} maxLength={30} autoCapitalize="none" autoCorrect="off" spellCheck={false}
-              onChange={(e) => setUser(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''))} /><em>@{PRIMARY}</em></span>
-          </label>
+          <div className="field"><span id="edit-username-label">Username · your address here</span>
+            <span className={'handle-field' + (check.bad ? ' no' : '')}><input id="edit-username" className="input" value={user} maxLength={30} autoCapitalize="none" autoCorrect="off" spellCheck={false}
+              aria-labelledby="edit-username-label" aria-describedby="edit-username-line"
+              onChange={(e) => setUser(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''))} /><em>@{PRIMARY}</em>
+              {check.state === 'free' && <span className="okm" aria-hidden="true"><CheckIcon /></span>}
+              {user === shown0 && user !== user0 && <UsernameMark />}</span>
+            <div id="edit-username-line" className={'ul ' + (check.bad ? 'no' : check.state === 'free' ? 'ok' : 'q')} aria-live="polite">{check.line(setUser)}</div>
+          </div>
         )}
         <label className="field"><span>About you · Markdown works</span><textarea className="input" rows={4} value={about} maxLength={2000} onChange={(e) => setAbout(e.target.value)} /></label>
         <TagInput tags={tags} setTags={setTags} />
         <PlaceField share={share} setShare={setShare} place={place} setPlace={setPlace} />
         {error && <div className="error">{error}</div>}
-        <button className="btn" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+        <button className="btn" disabled={saving || check.blocks}>{saving ? 'Saving…' : 'Save'}</button>
       </Form>
     </Sheet>
   )
+}
+
+const REASON: Record<string, string> = {
+  short: 'At least 3 characters', long: 'At most 30 characters', chars: 'Lowercase letters, digits, dots, dashes or underscores',
+  reserved: 'That name is kept for the belfry',
+}
+
+/** UI-82, the username in Edit profile. Online: checked as it is typed (after a 0.4 s pause), "Free ·
+ *  not saved yet" with a green check, Save immediate; taken or invalid: red, Save locked. Offline: no
+ *  check, Save queues it. Reopened while it waits: no line (the mark is beside the value); refused:
+ *  "‹name› is taken · still @old · Discard". The line keeps its space (UI-77). */
+function useUsernameCheck(user: string, shown0: string, user0: string, own: boolean) {
+  useVersion()
+  const [st, setSt] = useState<{ for: string; state: 'checking' | 'free' | 'taken' | 'invalid' | 'unknown'; c?: Check }>({ for: '', state: 'unknown' })
+  const online = typeof navigator === 'undefined' || navigator.onLine
+  const wanted = user.trim().toLowerCase()
+  const asks = own && online && !!wanted && wanted !== shown0 && wanted !== user0
+  useEffect(() => {
+    if (!asks) return
+    setSt({ for: wanted, state: 'checking' })
+    let on = true
+    const t = setTimeout(() => {
+      void checkUsername({ username: wanted }, 'session').then((r) => {
+        if (!on) return
+        if (!r) return // too many asks: keep the last state
+        const c = r.check
+        setSt({ for: wanted, state: !c ? 'unknown' : c.state === 'available' ? 'free' : c.state, c })
+      }).catch(() => { if (on) setSt({ for: wanted, state: 'unknown' }) }) // no answer: no line, Save works (it queues)
+    }, 400)
+    return () => { on = false; clearTimeout(t) }
+  }, [asks, wanted])
+  const refused = usernameRefused()
+  const now = asks && st.for === wanted ? st.state : asks ? 'checking' : 'unknown'
+  const showRefused = !!refused && wanted === refused.username && wanted === shown0
+  const bad = now === 'taken' || now === 'invalid' || showRefused
+  const line = (set: (u: string) => void) => {
+    if (showRefused) {
+      const taken = /taken/i.test(refused!.why)
+      return <><MarkIcon mark="failed" />{taken ? `${refused!.username} is taken` : refused!.why.replace(/\.$/, '')}{user0 ? ` · still @${user0}` : ''} · <button type="button" className="link" onClick={() => { void discardRefused(); set(user0) }}>Discard</button></>
+    }
+    if (own && !online && wanted && wanted !== shown0 && wanted !== user0) return <><MarkIcon mark="clock" />Offline · checked when you are back online</>
+    if (now === 'checking') return 'Checking…'
+    if (now === 'free') return 'Free · not saved yet'
+    if (now === 'taken') {
+      const s = st.c?.suggestions.find((x) => x !== wanted)
+      return <><MarkIcon mark="failed" />That name is taken{s ? <> · try <button type="button" className="link" onClick={() => set(s)}>{s}</button></> : ''}</>
+    }
+    if (now === 'invalid') return <><MarkIcon mark="failed" />{REASON[st.c?.reason ?? ''] ?? 'That name can’t be used'}</>
+    return null
+  }
+  return { state: now, bad, blocks: now === 'checking' || now === 'taken' || now === 'invalid', line }
 }
 
 // ---- tags, with suggestions from everyone's -----------------------------------------------------
