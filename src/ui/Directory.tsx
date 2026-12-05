@@ -46,7 +46,7 @@ export function MembersDirectory() {
       <div className="scroll">
         <RequestSections />
         <div className="pad-x dir-search"><input className="input" type="search" placeholder="Search members" aria-label="Search members" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        {!directory() && <div className="empty">{busy ? 'Loading…' : 'The list could not be loaded.'}</div>}
+        {!directory() && <div className="empty">{busy ? 'Loading…' : 'No connection to the belfry: the members show as soon as it is back.'}</div>}
         {/* board home/members (v93, Xavier): a member's agents have no row of their own; the
             member's row says "+ N agents", or, when the search found an agent, "+ <its name>" */}
         {list.map((m) => {

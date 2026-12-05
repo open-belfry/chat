@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { BELFRY } from '../config'
 import { devicesOf, encDevice, groupCantCheck } from '../core/enc/runtime'
 import { displayName, group, realName } from '../core/model'
-import { mySessions, type SessionRow } from '../core/sealedrt'
+import { loadKeptSessions, mySessions, sessionsShown, type SessionRow } from '../core/sealedrt'
 import { useVersion } from '../core/store'
 import { me, signedFetch } from '../core/sync'
 import { isMail, mailAddress, convName, peers, type Conv } from '../core/dm'
@@ -38,10 +38,10 @@ type Removing = { kind: 'device'; key: string; name: string; bunker?: string } |
 
 export function WhoCanRead({ conv }: { conv: Conv }) {
   useVersion()
-  const [rows, setRows] = useState<SessionRow[] | null>(null)
+  const [rows, setRows] = useState<SessionRow[] | null>(sessionsShown() ?? null)
   const [removing, setRemoving] = useState<Removing | null>(null)
   const [done, setDone] = useState('')
-  useEffect(() => { void mySessions().then((r) => setRows(r ?? [])) }, [])
+  useEffect(() => { void loadKeptSessions().then((k) => setRows((r) => r ?? k ?? null)); void mySessions().then((r) => setRows(r ?? sessionsShown() ?? [])) }, [])
   const mail = isMail(conv)
   const others = peers(conv).filter((p) => p !== me()).sort((a, b) => displayName(a).localeCompare(displayName(b)))
   const mine = devicesOf(me())
@@ -129,10 +129,10 @@ export function RemoveSheet({ r, onClose, onDone }: { r: Removing; onClose: () =
  *  the one row, this one first; my agent when it may read. No detail screen behind a click. */
 export function EncDevicesScreen() {
   useVersion()
-  const [rows, setRows] = useState<SessionRow[] | null>(null)
+  const [rows, setRows] = useState<SessionRow[] | null>(sessionsShown() ?? null)
   const [removing, setRemoving] = useState<Removing | null>(null)
   const [done, setDone] = useState('')
-  useEffect(() => { void mySessions(0).then((r) => setRows(r ?? [])) }, [])
+  useEffect(() => { void loadKeptSessions().then((k) => setRows((r) => r ?? k ?? null)); void mySessions(0).then((r) => setRows(r ?? sessionsShown() ?? [])) }, [])
   const agent = (devicesOf(me())?.readers.length ?? 0) > 0
   return (
     <div className="screen seal-screen enc-devices">
@@ -192,10 +192,10 @@ export function AgentAccess({ agent }: { agent: string }) {
  *  then each other member with a count only; when the entries seen don't add up, "Can't check". */
 export function GroupWho({ id }: { id: string }) {
   useVersion()
-  const [rows, setRows] = useState<SessionRow[] | null>(null)
+  const [rows, setRows] = useState<SessionRow[] | null>(sessionsShown() ?? null)
   const [removing, setRemoving] = useState<Removing | null>(null)
   const [done, setDone] = useState('')
-  useEffect(() => { void mySessions().then((r) => setRows(r ?? [])) }, [])
+  useEffect(() => { void loadKeptSessions().then((k) => setRows((r) => r ?? k ?? null)); void mySessions().then((r) => setRows(r ?? sessionsShown() ?? [])) }, [])
   const g = group(id)
   const people = [...(g?.members ?? [])]
   const others = people.filter((p) => p !== me()).sort((a, b) => displayName(a).localeCompare(displayName(b)))

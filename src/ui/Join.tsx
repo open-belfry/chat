@@ -7,6 +7,7 @@
 //   Pending  → asked every 5 s and when the tab comes back: approved = in the chat, no reload;
 //              declined = said so. Opening the chat later in this browser asks first.
 // One address and one code per device: never asked twice.
+import { plainError } from '../core/net'
 import { useEffect, useRef, useState } from 'react'
 import { BELFRY, NAME } from '../config'
 import { startSignIn } from '../core/auth'
@@ -89,6 +90,9 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
   const named = { name: who.name.trim(), username: who.username.trim() }
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   const [rules, setRules] = useState<RemoteAgreement[] | null>(null)
+  // UI-76: no charter (no connection, nothing kept) blocks applying with a reason, never an empty list
+  const [charterError, setCharterError] = useState('')
+  const [charterTry, setCharterTry] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
@@ -153,7 +157,7 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
     return () => { clearTimeout(t); document.removeEventListener('visibilitychange', back); removeEventListener('focus', back) }
   }, [step.s]) // eslint-disable-line react-hooks/exhaustive-deps
   // the charter, for the apply screen
-  useEffect(() => { if (step.s === 'apply' && !rules) void loadRemoteCharter(true).then((r) => setRules([...r].sort((a, b) => a.order - b.order))).catch(() => setRules([])) }, [step.s]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (step.s === 'apply' && !rules) void loadRemoteCharter(true).then((r) => setRules([...r].sort((a, b) => a.order - b.order))).catch((e) => setCharterError(plainError(e))) }, [step.s, charterTry]) // eslint-disable-line react-hooks/exhaustive-deps
   // the address bar follows Apply (chat.<domain>/apply), never pushing on a ‹
   useEffect(() => {
     const want = step.s === 'apply' || step.s === 'apply-email' || step.s === 'apply-code' ? '/apply' : '/'
@@ -297,7 +301,9 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
           {proof && <p className="hint start-unknown">With <b className="addr">{email.trim()}</b>: the stewards answer there by e-mail.</p>}
           <label className="field"><span>Why would you like to join?</span>
             <textarea className="input" rows={4} required maxLength={4000} value={why} onChange={(e) => setWhy(e.target.value)} /></label>
-          {rules === null && <div className="spinner" aria-label="Loading the charter" />}
+          {rules === null && (charterError
+            ? <div className="error" role="alert">{charterError} <button type="button" className="link" onClick={() => { setCharterError(''); setCharterTry((n) => n + 1) }}>Try again</button></div>
+            : <div className="spinner" aria-label="Loading the charter" />)}
           {list.length > 0 && <>
             <div className="field"><span>Our charter: tick each agreement</span></div>
             <div className="charter-list" style={{ marginTop: -6 }}>

@@ -1,3 +1,4 @@
+import { keptGet, keptNow, keptSet } from '../core/keep'
 import { TodoField, todoOver } from './TodoField'
 import { isPicture, isPictureMedia, isVisual } from '../core/pictures'
 import { roleBadge } from '../core/roles'
@@ -359,7 +360,10 @@ function MailForwardRow({ id }: { id: string }) {
   const fail = (e: unknown) => setError(e instanceof ForwardFailed ? e.message : FORWARD_ERRORS.failed)
   useEffect(() => {
     let live = true
-    const load = () => loadForward(id).then((f) => { if (live) { show(f); setLoaded(true) } }, (e) => { if (live) { fail(e); setLoaded(true) } })
+    // UI-72: what the belfry said last shows at once; no answer keeps it, quietly
+    void keptGet<Forward | null>('forward:' + id).then((f) => { if (live && f !== undefined && !fresh) { show(f); setLoaded(true) } })
+    let fresh = false
+    const load = () => loadForward(id).then((f) => { fresh = true; keptSet('forward:' + id, f); if (live) { show(f); setLoaded(true) } }, (e) => { if (live) { if (keptNow('forward:' + id) === undefined) fail(e); setLoaded(true) } })
     void load()
     const off = onDemoForward(() => void load())
     return () => { live = false; off() }

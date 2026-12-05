@@ -1,3 +1,4 @@
+import { keptGet, keptNow, keptSet } from '../core/keep'
 import { plainError } from '../core/net'
 import { useEffect, useState } from 'react'
 import { nip19 } from 'nostr-tools'
@@ -42,19 +43,21 @@ const day = (s: string | null) => (s ? new Date(s).toLocaleDateString([], { day:
 export function Connections({ session }: { session: Session }) {
   const npub = me() ? nip19.npubEncode(me()) : ''
   const mine = (session.bunkerUrl ?? '').replace(/^bunker:\/\//, '').split('?')[0]
-  const [rows, setRows] = useState<Conn[] | null>(null)
+  const [rows, setRows] = useState<Conn[] | null>(keptNow<Conn[]>('connections') ?? null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
   const url = `${BELFRY.api}/me/sessions`
 
   const load = async () => {
     setError('')
+    const kept = await keptGet<Conn[]>('connections')
+    if (kept) setRows((r) => r ?? kept) // UI-72: the kept list at once, the fresh one behind
     try {
       const r = await signedFetch(url)
       const d = await r.json().catch(() => ({}))
-      if (!r.ok) throw new Error(`The belfry answered ${r.status}.`)
-      setRows(d.sessions ?? [])
-    } catch (e) { setError(plainError(e)) }
+      if (!r.ok) throw new Error('The belfry could not list your sessions just now.')
+      setRows(d.sessions ?? []); keptSet('connections', d.sessions ?? [])
+    } catch (e) { if (!kept) setError(plainError(e)) }
   }
   useEffect(() => { if (session.backend === 'belfry') void load() }, [])
 

@@ -66,7 +66,7 @@ function CharterList() {
   const steward = isBelfryAdmin(me())
   const [editing, setEditing] = useState(false)
   const [writing, setWriting] = useState<Agreement | 'new' | null>(null)
-  useEffect(() => { if (guest) void loadRemoteCharter(); else if (!directory()) void loadDirectory() }, [guest])
+  useEffect(() => { if (guest) void loadRemoteCharter().catch(() => {}); else if (!directory()) void loadDirectory() }, [guest])
   const rules = charter()
   const people = charterPeople()
   const back_ = () => back('home')

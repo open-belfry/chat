@@ -3,6 +3,7 @@
 // straight in; not signed in: name and e-mail, the 6-digit code, then in). A claimed card is a
 // guest link: its invite takes the usual way in (App.tsx). Dead ends say why, with the way to the
 // belfry's page. Nothing from the address is shown.
+import { keptNow, keptThenFresh } from '../core/keep'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import qrcode from 'qrcode-generator'
 import { BELFRY, NAME, PRIMARY } from '../config'
@@ -268,12 +269,12 @@ function StartForm({ id, kind, signedIn, signedEmail, onSignOut, onIn, onTaken, 
 /** Group settings, for its stewards (canvas cards/steward): the card this group was started from,
  *  its QR to print again, and Retire. Nothing when the group has no card. */
 export function CardSettings({ group: gid, word }: { group: string; word: string }) {
-  const [card, setCard] = useState<GroupCard | null>(null)
+  const [card, setCard] = useState<GroupCard | null>(keptNow<GroupCard | null>('card:' + gid) ?? null)
   const [qr, setQr] = useState(false)
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
   const [retired, setRetired] = useState(false)
-  useEffect(() => { let live = true; groupCard(gid, signedFetch).then((c) => { if (live) setCard(c) }, () => {}); return () => { live = false } }, [gid])
+  useEffect(() => keptThenFresh('card:' + gid, () => groupCard(gid, signedFetch), setCard), [gid])
   const img = useMemo(() => {
     if (!card) return ''
     const q = qrcode(0, 'M'); q.addData(cardUrl(card.id)); q.make()

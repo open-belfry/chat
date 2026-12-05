@@ -13,6 +13,7 @@
 // A change of my roster (§3.2) is done only when the relay accepted the roster and the anchor
 // naming it and, read again, the roster is on the anchored path; otherwise it is done again on the
 // new head, and the action shows as not done until then.
+import { keptGet, keptNow, keptSet } from './keep'
 import { belfryFetch } from './net'
 import { hideWaitingCopy } from './receiptscore'
 import { finalizeEvent, getPublicKey, nip44, type Filter, type NostrEvent } from 'nostr-tools'
@@ -576,6 +577,11 @@ export function sealMailOut(rumor: C.Rumor, belfry: string): NostrEvent {
 export interface SessionRow extends C.SessionRow { bunker_pubkey?: string }
 let sessionsCache: { at: number; rows: SessionRow[] } | null = null
 export const sessionsNow = () => sessionsCache?.rows
+/** For showing (names, last seen): the fresh list, else the one kept on this device (UI-72); never
+ *  for deciding who may read or what to revoke (those ask mySessions(0)). */
+export const sessionsShown = (): SessionRow[] | undefined => sessionsCache?.rows ?? keptNow<SessionRow[]>('sessions')
+/** Load the kept list into memory (a screen calls it before drawing). */
+export const loadKeptSessions = () => keptGet<SessionRow[]>('sessions')
 /** /api/me/sessions, only when well formed (a list of rows); null otherwise. */
 export async function mySessions(maxAgeMs = 60e3): Promise<SessionRow[] | null> {
   if (sessionsCache && Date.now() - sessionsCache.at < maxAgeMs) return sessionsCache.rows
@@ -585,6 +591,7 @@ export async function mySessions(maxAgeMs = 60e3): Promise<SessionRow[] | null> 
     const d = await r.json() as { sessions?: unknown }
     if (!Array.isArray(d.sessions) || !d.sessions.every((x) => x && typeof x === 'object')) return null
     sessionsCache = { at: Date.now(), rows: d.sessions as SessionRow[] }
+    keptSet('sessions', sessionsCache.rows) // UI-72: the device names stay on screen offline (display only)
     setChatSessions((d.sessions as SessionRow[]).filter((x) => x.chat === true).length) // format 3: 'full' vs 'not yet' (§17.4)
     void nameThisSession(sessionsCache.rows)
     return sessionsCache.rows

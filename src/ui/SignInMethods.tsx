@@ -1,4 +1,5 @@
 // #/me/signin: how I get into my account (#issues 2026-11-15): my e-mail (a code), and passkeys.
+import { keptNow, keptSet, keptThenFresh } from '../core/keep'
 import { plainError } from '../core/net'
 import { useEffect, useState } from 'react'
 import { BELFRY, PRIMARY } from '../config'
@@ -7,11 +8,11 @@ import { address } from '../core/dm'
 import { back, Btn, Sheet } from './common'
 
 export function SignInMethods() {
-  const [m, setM] = useState<Methods | null>(null)
+  const [m, setM] = useState<Methods | null>(keptNow<Methods>('signin-methods') ?? null)
   const [error, setError] = useState('')
   const [naming, setNaming] = useState<Passkey | null>(null)
-  useEffect(() => { methods().then(setM, (e) => setError(plainError(e))) }, [])
-  const run = async (f: () => Promise<Methods>) => { setError(''); try { setM(await f()) } catch (e) { setError(plainError(e)) } }
+  useEffect(() => keptThenFresh('signin-methods', methods, setM, (e, kept) => { if (!kept) setError(plainError(e)) }), [])
+  const run = async (f: () => Promise<Methods>) => { setError(''); try { const v = await f(); setM(v); keptSet('signin-methods', v) } catch (e) { setError(plainError(e)) } }
   const only = !!m && m.passkeys.length === 1 && !m.email
   return (
     <div className="screen signin-methods">

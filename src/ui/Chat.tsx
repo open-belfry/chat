@@ -741,6 +741,7 @@ function AddPeople({ id, onDone }: { id: string; onDone: () => void }) {
       <div className="steps">2 of 2{g ? ` · ${g.name}` : ''}</div>
       <input className="input add-people-search" type="search" placeholder="Search members" aria-label="Search members" value={q} onChange={(e) => setQ(e.target.value)} />
       {loading && !directory() ? <div className="empty">Loading…</div>
+        : !directory() ? <div className="empty">No connection to the belfry: the members show as soon as it is back.</div>
         : people.length === 0 ? <div className="empty">{needle ? 'Nobody by that name.' : 'No other members yet.'}</div>
         : <div className="face-grid" role="group" aria-label="Members">
             {people.map((m) => (

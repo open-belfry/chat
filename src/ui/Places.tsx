@@ -374,7 +374,7 @@ const OPEN_IDS = ['issues', 'requests']
 function GuestHome() {
   useVersion()
   const community = useCommunityName(NAME)
-  useEffect(() => { void loadApplyStatus(); void loadRemoteCharter() }, [])
+  useEffect(() => { void loadApplyStatus(); void loadRemoteCharter().catch(() => {}) }, [])
   const st = applyStatus()
   const name = realName(me()) || 'guest'
   const mine = myGuestChannels()
@@ -452,7 +452,7 @@ export function ApplyScreen() {
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   const [showRules, setShowRules] = useState(false)
   const [error, setError] = useState('')
-  useEffect(() => { void loadRemoteCharter(); void loadApplyStatus() }, [])
+  useEffect(() => { void loadRemoteCharter().catch(() => {}); void loadApplyStatus() }, [])
   useEffect(() => { try { localStorage.setItem('belfry-apply-draft', answer) } catch { /* private mode */ } }, [answer])
   const rules = remoteAgreements() ?? []
   const saved = !!guestInfo()?.saved || allGroups().some((g) => guestJoins(g.id).some((j) => j.pubkey === me() && !j.unsaved))

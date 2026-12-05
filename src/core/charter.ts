@@ -15,6 +15,7 @@
 //    person is asked again, for that rule only (the owner's decision). A new or changed rule never
 //    stops anyone from posting: Home reminds them.
 //  - Order: order ascending (none last), then the 2100's created_at, then id.
+import { keptGet, keptSet } from './keep'
 import { belfryFetch } from './net'
 import { BELFRY } from '../config'
 import { belfryAdminKeys } from './access'
@@ -151,8 +152,14 @@ export async function loadRemoteCharter(fromBelfry = false): Promise<RemoteAgree
     const list = (Array.isArray(d.agreements) ? d.agreements : []).filter((a): a is RemoteAgreement => !!a && typeof a === 'object' && typeof (a as RemoteAgreement).id === 'string' && typeof (a as RemoteAgreement).title === 'string')
       .map((a) => ({ id: a.id, title: String(a.title).slice(0, 300), about: String(a.about ?? '').slice(0, 200), order: Number(a.order) || 0 }))
     remoteCharter = { agreements: list }
+    keptSet('charter', list)
     touch()
     return list
-  } catch { return remoteCharter?.agreements ?? [] }
+  } catch {
+    // UI-72: the charter kept from the last time, never "no agreements" because the belfry is away
+    const kept = remoteCharter?.agreements ?? await keptGet<RemoteAgreement[]>('charter')
+    if (kept) { remoteCharter = { agreements: kept }; touch(); return kept }
+    throw new Error('No connection to the belfry: the charter could not be read. Try again.')
+  }
 }
 export const remoteAgreements = () => remoteCharter?.agreements

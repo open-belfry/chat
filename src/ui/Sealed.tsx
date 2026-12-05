@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import { convName, isMail, mailAddress, peers, type Conv } from '../core/dm'
 import { displayName, realName } from '../core/model'
 import { touch, useVersion } from '../core/store'
-import { FULL, PENDING_OTHER, active as sealedOn, mySessions, sessionsNow } from '../core/sealedrt'
+import { FULL, PENDING_OTHER, active as sealedOn, loadKeptSessions, mySessions, sessionsShown } from '../core/sealedrt'
 import { isLocalOnly, me } from '../core/sync'
 import type { SessionRow } from '../core/sealedcore'
 import { replaceHash } from '../core/nav'
@@ -115,12 +115,12 @@ export function AddedBanner() {
 }
 
 /** A format-1 device's session (by its key); demo mode has no sessions: its own name and last seen. */
-const rowOf = (d: MyDevice): SessionRow | undefined => sessionsNow()?.find((r) => r.client_pubkey === d.id) ?? (isLocalOnly() ? { device: d.name, last_activity: d.active ? d.active / 1000 : null } : undefined)
+const rowOf = (d: MyDevice): SessionRow | undefined => sessionsShown()?.find((r) => r.client_pubkey === d.id) ?? (isLocalOnly() ? { device: d.name, last_activity: d.active ? d.active / 1000 : null } : undefined)
 /** My devices in format 1, by the one row (UI-67): its trash asks first, then removes. */
 export function MyDeviceRows({ list }: { list: MyDevice[] }) {
   useVersion()
-  const [read, setRead] = useState(!!sessionsNow())
-  useEffect(() => { void mySessions(60e3).finally(() => { setRead(true); touch() }) }, [])
+  const [read, setRead] = useState(!!sessionsShown())
+  useEffect(() => { void loadKeptSessions().then((k) => { if (k) { setRead(true); touch() } }); void mySessions(60e3).finally(() => { setRead(true); touch() }) }, [])
   const auto = new Map(addedNotices().map((n) => [n.id, n]))
   const [asked, setAsked] = useState<MyDevice | null>(null)
   const [removing, setRemoving] = useState('')

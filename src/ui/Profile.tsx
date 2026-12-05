@@ -2,6 +2,7 @@
 // Yours has Edit: name, about, picture, tags (suggested from every member's tags) and where you
 // are (a city from the belfry's list, one you add next to the nearest city, the country only,
 // or nothing). Belfry admins set another member's role here (the role picker, roles.ts).
+import { keptGet, keptNow, keptSet, keptThenFresh } from '../core/keep'
 import { BelfryUnreachable, belfryFetch, plainError } from '../core/net'
 import { myRole } from '../core/myrole'
 import { agentGivenName } from '../core/access'
@@ -60,8 +61,8 @@ function ProfileByName({ name, inGroup }: { name: string; inGroup?: string }) {
     let on = true
     belfryFetch(`https://${BELFRY.domain}/.well-known/nostr.json?name=${encodeURIComponent(name)}`)
       .then((r) => { if (!r.ok && r.status !== 404) throw new BelfryUnreachable('timeout'); return r.ok ? r.json() : {} })
-      .then((d: { names?: Record<string, unknown> }) => { const k = d.names?.[name]; if (on) { setUnreached(false); setFound(typeof k === 'string' && /^[0-9a-f]{64}$/.test(k) ? k : null) } })
-      .catch(() => { if (on) setUnreached(true) })
+      .then((d: { names?: Record<string, unknown> }) => { const k = d.names?.[name]; const pk = typeof k === 'string' && /^[0-9a-f]{64}$/.test(k) ? k : null; keptSet('nip05:' + name, pk); if (on) { setUnreached(false); setFound(pk) } })
+      .catch(() => { if (on) void keptGet<string | null>('nip05:' + name).then((pk) => { if (!on) return; if (pk) setFound(pk); else setUnreached(true) }) })
     return () => { on = false }
   }, [name, local, again])
   const pk = local ?? found
@@ -273,11 +274,12 @@ function GroupRoleCard({ groupId, pk }: { groupId: string; pk: string }) {
 function MyAgentCard() {
   useVersion()
   const community = useCommunityName(NAME)
-  const [mine, setMine] = useState<MyAgents | null>(null)
+  const [mine, setMine] = useState<MyAgents | null>(keptNow<MyAgents>('my-agents') ?? null)
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState('')
   const [open, setOpen] = useState<{ pubkey: string; naming?: boolean } | null>(null)
-  useEffect(() => { myAgents().then(setMine, () => setMine({ agents: [], limit: 1 })) }, [JSON.stringify(agentOwners())]) // eslint-disable-line react-hooks/exhaustive-deps
+  // UI-72: the kept list at once; offline without one the card waits (never "no agents" by mistake)
+  useEffect(() => keptThenFresh('my-agents', myAgents, setMine), [JSON.stringify(agentOwners())]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!mine) return null
   // several agents (Xavier, 25 Nov; Home canvas me2): admins any number, members up to the belfry's limit
   const room = mine.unlimited ? Infinity : mine.limit - mine.agents.length

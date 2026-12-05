@@ -344,7 +344,7 @@ export function ApplyForm({ email: known }: { email?: string }) {
   const [error, setError] = useState('')
   const [sent, setSent] = useState(false)
   const trap = useRef<HTMLInputElement>(null)
-  useEffect(() => { void loadRemoteCharter(true).then((r) => setRules([...r].sort((a, b) => a.order - b.order))) }, [])
+  useEffect(() => { void loadRemoteCharter(true).then((r) => setRules([...r].sort((a, b) => a.order - b.order)), () => { /* the old /apply form: the belfry checks */ }) }, [])
   if (sent)
     return (
       <div className="apply-done" role="status">

@@ -4,6 +4,7 @@
 //                  shows a card for 2 s; scanning goes on), then "12 of 40 checked in", a search
 //                  and the list (tap → check in; a checked one asks before undoing).
 //   TicketCard     a ticket's QR opened by someone who checks in: the result, on the event.
+import { keptNow, keptThenFresh } from '../core/keep'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import qrcode from 'qrcode-generator'
 import { displayName, profiles, type CalEvent } from '../core/model'
@@ -104,7 +105,7 @@ export function TicketCard({ e, code, holders, titles, onDone }: { e: CalEvent; 
 export function CheckInScreen({ e, holders, titles, onClose }: { e: CalEvent; holders: Map<string, string>; titles: Map<string, string>; onClose: () => void }) {
   useVersion()
   useWakeLock()
-  const [list, setList] = useState<Attendee[] | null>(null)
+  const [list, setList] = useState<Attendee[] | null>(keptNow<Attendee[]>('attendees:' + e.d) ?? null)
   const [loadError, setLoadError] = useState<CheckError | ''>('')
   const [local, setLocal] = useState<Map<string, number | null>>(new Map()) // answers from my own check-ins
   const [q, setQ] = useState('')
@@ -114,7 +115,9 @@ export function CheckInScreen({ e, holders, titles, onClose }: { e: CalEvent; ho
   const video = useRef<HTMLVideoElement>(null)
   const last = useRef<{ code: string; at: number }>({ code: '', at: 0 })
 
-  const load = () => attendees(e, holders, titles).then((x) => { setList(x.people); setLoadError('') }, (x) => setLoadError(errorOf(x)))
+  // UI-72: the door's list is kept on the device: it opens at once, and offline it still shows
+  // who has a ticket (checking in still needs the belfry)
+  const load = () => new Promise<void>((done) => { keptThenFresh('attendees:' + e.d, () => attendees(e, holders, titles).then((x) => x.people), (p) => { setList(p); setLoadError(''); done() }, (x, kept) => { if (!kept) setLoadError(errorOf(x)); done() }) })
   useEffect(() => { void load() }, [e.d])
   useEffect(() => {
     const k = (x: KeyboardEvent) => { if (x.key === 'Escape') onClose() }

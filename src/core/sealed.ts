@@ -82,12 +82,12 @@ let state: State = empty()
 const real = () => !demo && R.active()
 const DAY_MS = 864e5
 const kindOf = (name: string): DeviceKind => (/iphone|android|pixel|galaxy|phone|mobile/i.test(name) ? (/ipad|tablet/i.test(name) ? 'tablet' : 'phone') : /ipad|tablet/i.test(name) ? 'tablet' : 'computer')
-const sessionName = (pk: string) => { const n = R.deviceNames()[pk]?.name; if (typeof n === 'string' && n) return n; const r = R.sessionsNow()?.find((x) => x.client_pubkey === pk); return r ? SC.deviceName(r) : '' }
+const sessionName = (pk: string) => { const n = R.deviceNames()[pk]?.name; if (typeof n === 'string' && n) return n; const r = R.sessionsShown()?.find((x) => x.client_pubkey === pk); return r ? SC.deviceName(r) : '' }
 const participantsOf = (conv: Conv) => (conv.startsWith('n:') ? conv.slice(2).split(',') : [])
 
 function realMine(): MyDevice[] {
   const c = R.chainOf(me())
-  const rows = R.sessionsNow() ?? []
+  const rows = R.sessionsShown() ?? []
   // no chain yet: where I'm signed in is still my list (the chat sessions, canvas v88)
   if (!c) return rows.filter((r) => r.chat === true && r.client_pubkey).map((r) => {
     const name = SC.deviceName(r)

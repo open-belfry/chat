@@ -9,6 +9,7 @@
 //   RSVP          NIP-52 31925 (`ticket` when one is held); a guest's goes on the groups relay
 //   status        NIP-32 label belfry/event-status (cancelled | scheduled) by a host
 import { belfryFetch, isUnreachable } from './net'
+import { keptGet, keptSet } from './keep'
 import { nip19 } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
@@ -74,7 +75,9 @@ export function remoteEvent(link: string, signed = true): ApiEvent | undefined {
   if (!asking.has(link) && !isLocalOnly()) {
     asking.add(link)
     // no answer keeps the copy it had (UI-72) and is asked again as soon as the connection is back
-    void fetchEvent(link, signed).then((ev) => remote.set(link, { at: Date.now(), ev }), (e) => remote.set(link, { at: isUnreachable(e) ? 0 : Date.now(), ev: remote.get(link)?.ev, error: isUnreachable(e) ? 'offline' : String(e?.message ?? e) }))
+    // UI-72: the copy kept on the device shows while the belfry is asked
+    if (!got) void keptGet<ApiEvent>('event:' + link).then((ev) => { const now = remote.get(link); if (ev && !now?.ev) { remote.set(link, { ...(now ?? { at: 0 }), ev }); touch() } })
+    void fetchEvent(link, signed).then((ev) => { remote.set(link, { at: Date.now(), ev }); keptSet('event:' + link, ev) }, (e) => remote.set(link, { at: isUnreachable(e) ? Date.now() - 50_000 : Date.now(), ev: remote.get(link)?.ev, error: isUnreachable(e) ? 'offline' : String(e?.message ?? e) }))
       .finally(() => { asking.delete(link); touch() })
   }
   return got?.ev

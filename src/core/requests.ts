@@ -328,7 +328,7 @@ export async function loadDirectory(): Promise<void> {
         agents: Object.entries(agents).filter(([a, o]) => o === m.pubkey && hex.test(a)).map(([a]) => ({ pubkey: a, name: String(names[a] ?? '').slice(0, 100) })),
       }))
     void kvSet(KV_DIR, dir).catch(() => {})
-  } catch { dir = dir ?? [] }
+  } catch { /* offline: what was kept (UI-72), else still unknown: never "nobody" */ }
   touch()
 }
 
