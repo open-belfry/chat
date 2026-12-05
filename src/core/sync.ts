@@ -379,7 +379,11 @@ async function sendApi(item: OutboxItem): Promise<NostrEvent> {
     if (demoApiFail && http.retry?.includes(demoApiFail)) throw new Error('timeout: the belfry said ' + demoApiFail)
     if (demoApiFail && http.said?.[demoApiFail]) throw new Error('error: ' + http.said[demoApiFail])
     if (demoApiFail) throw new Error('error: ' + (apiErrors[demoApiFail] ?? apiErrors.failed ?? 'That did not work.'))
-    if (item.kind < 0) return {} as NostrEvent // a decision (requests.ts): nothing to show
+    if (item.kind < 0) { // a call with no event (requests.ts, localcalls.ts): the belfry's answer
+      const u = (http.body as { username?: string } | undefined)?.username
+      if (http.path === '/username' && u) apiAnswers.set(item.localId, { nip05: `${u}@${BELFRY.domain}` })
+      return {} as NostrEvent
+    }
     // what the belfry would publish: the event, as the groups key would sign it
     const ev = await signer!.sign({ kind: item.kind, content: item.content, tags: item.tags, created_at: item.created_at })
     addEvents([ev])

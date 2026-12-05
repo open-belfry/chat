@@ -6,7 +6,7 @@ import { BELFRY, getBackend } from '../config'
 import { notice } from './notice'
 import { saveNip05 } from './people'
 import { dropOutbox, outboxItems } from './store'
-import { apiAnswer, enqueueApi, onOutbox } from './sync'
+import { apiAnswer, enqueueApi, isLocalOnly, onOutbox } from './sync'
 
 /** A local outbox kind: never published, never shown (only its call to the belfry goes). */
 const CALL_KIND = -1
@@ -45,9 +45,11 @@ export function listenLocalCalls() {
   listening = true
   onOutbox((item) => {
     if (item.http?.key !== 'username') return
+    // only a 2xx answer (first or replayed) gives the name, and the belfry itself writes it into my
+    // kind 0 on POST /username: that event comes back from the relay; never a nip05 from a guess
+    // (the lead, 2026-12-05). Demo: no belfry, so the device does what it would.
     const d = apiAnswer(item.localId)
-    if (typeof d?.nip05 === 'string') void saveNip05(d.nip05)
-    else { const u = (item.http.body as { username?: string }).username; if (u) void saveNip05(`${u}@${BELFRY.domain}`) }
+    if (isLocalOnly() && typeof d?.nip05 === 'string') void saveNip05(d.nip05)
   }, (item) => {
     const key = item.http?.key
     if (!key || !(key === 'username' || key.startsWith('slug:'))) return
