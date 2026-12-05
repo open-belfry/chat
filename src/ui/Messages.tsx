@@ -1,4 +1,5 @@
 import { plainError } from '../core/net'
+import { BelfryRow, PullHint, usePullToReveal } from './BelfryEvents'
 import { myListDevices } from '../core/enc/runtime'
 import { NO_PREVIEW, buildPreviewTags, outsideLink, shownFor } from '../core/linkpreview'
 import { encryptedFormat } from '../core/access'
@@ -62,6 +63,8 @@ export function MessagesList() {
   const [creating, setCreating] = useState(false)
   const all = threads()
   const list = all.filter((t) => !isNotes(t.conv))
+  const scroller = useRef<HTMLDivElement>(null)
+  const { revealed, pull } = usePullToReveal(scroller)
   return (
     <div className="screen">
       <div className="topbar">
@@ -70,7 +73,10 @@ export function MessagesList() {
         <h1>Messages{address() && <small>{address()}</small>}</h1>
         <button className="icon-btn" aria-label="New message" onClick={() => setCreating(true)}>＋</button>
       </div>
-      <div className="scroll">
+      <div className="scroll" ref={scroller}>
+        <PullHint pull={pull} />
+        {/* your belfry (UI-75): hidden above the list until pulled; pinned while something waits */}
+        <BelfryRow revealed={revealed} />
         <AddedBanner />
         <AddedCards />
         {anyLockedHere() && <LockedBanner />}

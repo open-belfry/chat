@@ -377,6 +377,8 @@ if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown
 
 /** What the belfry answered an outbox call (its JSON), for whoever listens for it going out. */
 const apiAnswers = new Map<string, unknown>()
+/** The answer, left for its owner (the belfry's events log reads it too). */
+export const peekApiAnswer = (localId: string) => apiAnswers.get(localId) as Record<string, unknown> | undefined
 export const apiAnswer = (localId: string) => { const a = apiAnswers.get(localId); apiAnswers.delete(localId); return a as Record<string, unknown> | undefined }
 /** An outbox call to the belfry. Refused for good (4xx but 401, 408, 429): "error: <sentence>";
  *  anything else (offline, 5xx, a signer that was away) is tried again. */

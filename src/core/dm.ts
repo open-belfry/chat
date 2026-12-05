@@ -518,6 +518,8 @@ export function threads(): Thread[] {
 }
 
 export const unreadTotal = () => threads().reduce((n, t) => n + (t.unread ? 1 : 0), 0)
+/** The direct message RID (its row, for the belfry's events). */
+export const dmByRid = (rid: string) => items.get(rid)
 export const thread = (conv: Conv) => [...items.values()].filter((d) => d.conv === conv).sort((a, b) => a.at - b.at)
 export const report = (emailId?: string) => (emailId ? reports.get(emailId) : undefined)
 /** A channel's sent e-mail card of mine (its email-id) with no report here yet: ask for its 7679 too

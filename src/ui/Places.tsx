@@ -10,6 +10,7 @@
 //   Town     = the town's channels, with the ☰ drawer
 //   Messages = direct messages and e-mail (the bar's middle since 2026-11-22: no Create sheet; each
 //              thing is made where it lives: the composer's +, Calendar's +, Groups' +)
+import { belfryTab } from './BelfryEvents'
 import { askVersions } from '../core/events'
 import { myRole } from '../core/myrole'
 import { GroupName } from './GroupName'
@@ -116,9 +117,12 @@ export function TabBar({ place }: { place?: Place }) {
   const guest = amGuest()
   const homeN = homeCount()
   const dmN = unreadTotal()
-  const Tab = ({ p, label, icon: I, to, n }: { p: Place; label: string; icon: () => JSX.Element; to: string; n?: number }) => (
-    <button className={'tab' + (place === p ? ' on' : '')} aria-current={place === p ? 'page' : undefined} onClick={() => { if (p === 'town') tapTown(route); else if (place !== p) go(to) }}>
-      <span className="tab-ico"><I />{n ? <span className="tab-n" aria-hidden="true">{n > 99 ? '99+' : n}</span> : null}</span>
+  // the Messages tab also tells what waits to go to the belfry (grey) and a refusal (red !), apart from unread (UI-75)
+  const bt = belfryTab()
+  const Tab = ({ p, label, icon: I, to, n, out }: { p: Place; label: string; icon: () => JSX.Element; to: string; n?: number; out?: { waiting: number; failed: boolean } }) => (
+    <button className={'tab' + (place === p ? ' on' : '')} aria-current={place === p ? 'page' : undefined} onClick={() => { if (p === 'town') tapTown(route); else if (place !== p) go(to) }}
+      aria-label={out && (out.failed || out.waiting) ? `${label}${n ? `, ${n} unread` : ''}${out.waiting ? `, ${out.waiting} waiting to go` : ''}${out.failed ? ', something was refused' : ''}` : undefined}>
+      <span className="tab-ico"><I />{out?.failed ? <span className="tab-n bang" aria-hidden="true">!</span> : n ? <span className="tab-n" aria-hidden="true">{n > 99 ? '99+' : n}</span> : out?.waiting ? <span className="tab-n grey" aria-hidden="true">{out.waiting}</span> : null}</span>
       <span>{label}</span>
     </button>
   )
@@ -128,7 +132,7 @@ export function TabBar({ place }: { place?: Place }) {
     <nav className={'tabbar' + (guest ? ' guest' : '')} aria-label="Places" hidden={typing}>
       <Tab p="home" label="Today" icon={HomeIcon} to="home" n={homeN} />
       <Tab p="calendar" label="Calendar" icon={CalendarIcon} to="calendar" />
-      {!guest && <Tab p="messages" label="Messages" icon={MessageIcon} to="dm" n={dmN} />}
+      {!guest && <Tab p="messages" label="Messages" icon={MessageIcon} to="dm" n={dmN} out={bt} />}
       {!guest && <Tab p="groups" label="Groups" icon={PeopleIcon} to="groups" />}
       <Tab p="town" label="Town" icon={TownIcon} to={townPath()} />
     </nav>
@@ -158,7 +162,7 @@ export function SidePlaces({ place }: { place?: Place }) {
       <Row p="town" label="Town" icon={TownIcon} to={townPath()} />
       <button className={'chan side-place' + (route[0] === 'dm' ? ' on' : '')} onClick={() => go('dm')}>
         <span className="hash"><MessageIcon /></span><span className="t"><b>Messages</b></span>
-        {unreadTotal() ? <span className="badge lime">{unreadTotal()}</span> : null}
+        {belfryTab().failed ? <span className="badge bang" aria-label="Something was refused">!</span> : unreadTotal() ? <span className="badge lime">{unreadTotal()}</span> : belfryTab().waiting ? <span className="badge grey" aria-label={`${belfryTab().waiting} waiting to go`}>{belfryTab().waiting}</span> : null}
       </button>
       <button className={'chan side-place' + (route[0] === 'mentions' ? ' on' : '')} onClick={() => go('mentions')}>
         <span className="hash"><AtIcon /></span><span className="t"><b>Mentions</b></span>

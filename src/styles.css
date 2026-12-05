@@ -2566,3 +2566,41 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .dir-split .dir-main { display: flex; }
 .dir-row.on { background: var(--surface); }
 .rq .req-ic, .rq-open .req-ic, .dir-row .req-ic { background: var(--bg); border: 1px solid var(--line); }
+
+/* Your belfry's events (UI-75/83, Local first v21 section E) */
+.tabbar .tab-n.grey { background: var(--faint); }
+.tabbar .tab-n.bang { background: var(--danger); }
+.badge.grey { background: var(--line); color: var(--muted); }
+.badge.bang { background: var(--danger); color: #fff; }
+.pull-hint { display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px; font-size: 13px; color: var(--muted); overflow: hidden; }
+.belfry-row .belfry-face { width: 36px; height: 36px; border-radius: 50%; background: #1F3A5F; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.belfry-row .belfry-face svg { width: 18px; height: 18px; }
+.belfry-row .belfry-line { display: flex; align-items: center; gap: 6px; }
+.belfry-row .belfry-line svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; flex: none; }
+.belfry-row .bang, .belfry-why .bang { width: 16px; height: 16px; border-radius: 8px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.belfry-row.bad .belfry-line { color: var(--danger); }
+.belfry-intro { margin: 4px 16px 10px; }
+.belfry-events .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.belfry-events .chip u { text-decoration: none; margin-left: 4px; font-weight: 700; }
+.belfry-events .chip.bad u { color: var(--danger); }
+.lg-list { background: var(--surface); border-radius: var(--radius); margin: 0 12px 8px; overflow: hidden; }
+.lg { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 14px; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.lg + .lg { border-top: 1px solid var(--line); }
+.lg.on { box-shadow: inset 3px 0 0 var(--accent); }
+.lg .di { width: 22px; flex: none; text-align: center; color: var(--muted); font-weight: 700; }
+.lg .rt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lg .t1 { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg .t2 { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg .t2.r { color: var(--danger); font-weight: 600; }
+.lg .tm { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); flex: none; }
+.lg .tm .mk { margin: 0; cursor: default; }
+.belfry-raw .what { overflow-wrap: anywhere; }
+.belfry-why { color: var(--danger); font-weight: 600; margin: 8px 0; }
+.belfry-raw .raw-link { display: inline-flex; align-items: center; gap: 4px; margin: 12px 0 4px; }
+.belfry-raw .raw-link svg { width: 14px; height: 14px; }
+.belfry-raw .rawh { display: flex; justify-content: space-between; margin: 14px 0 6px; font-weight: 600; font-size: 14px; }
+.belfry-raw .json { background: var(--surface); border-radius: 10px; padding: 10px 12px; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow: auto; margin: 0; }
+.belfry-split { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(360px, 1fr); height: 100%; min-height: 0; }
+.belfry-split > .screen { border-right: 1px solid var(--line); min-width: 0; }
+.belfry-side { overflow: auto; padding: 16px; min-width: 0; }
+.belfry-side .empty { margin-top: 30vh; }

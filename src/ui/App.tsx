@@ -1,4 +1,5 @@
 import { privSentAll, startPrivReceipts } from '../core/privsend'
+import { BelfryEventsScreen } from './BelfryEvents'
 import { RequestScreen, UndoBar } from './Requests'
 import { MyFace } from './Pending'
 import { dismissNotice, notices } from '../core/notice'
@@ -471,6 +472,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   else if (section === 'settings' && THEME === 'belfry') view = <SettingsScreen section={a} id={b} />
   else if (section === 'archived') view = <ArchivedScreen />
   else if (section === 'requests') view = <MembersDirectory />
+  else if (section === 'belfry') view = <BelfryEventsScreen key={a ?? ''} id={a} />
   else if (section === 'request' && a) view = <RequestScreen key={a} route={(() => { try { return decodeURIComponent(a) } catch { return a } })()} />
   else if (section === 'members') view = <MembersDirectory />
   else if (section === 'admin') view = <Admin sub={a} id={b} />
