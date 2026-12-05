@@ -1,3 +1,4 @@
+import { belfryFetch } from './net'
 import { replaceHash } from './nav'
 import { finalizeEvent, generateSecretKey, getPublicKey, nip04, nip44, verifyEvent, type EventTemplate, type NostrEvent, type VerifiedEvent } from 'nostr-tools'
 import { parseBunkerInput } from 'nostr-tools/nip46'
@@ -76,7 +77,7 @@ export async function finishSignIn(): Promise<Session | null> {
   if (!flow || q.get('state') !== flow.state) throw new Error('This sign-in did not start here. Please try again.')
   const err = q.get('error')
   if (err) throw new Error(err === 'access_denied' ? 'Sign-in was cancelled.' : `Not signed in (${err}).`)
-  const res = await fetch(SIGNIN.token, {
+  const res = await belfryFetch(SIGNIN.token, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -85,7 +86,7 @@ export async function finishSignIn(): Promise<Session | null> {
     }),
   })
   const body = (await res.json().catch(() => ({}))) as { bunker_url?: string; refresh_token?: string; error?: string }
-  if (!res.ok || !body.bunker_url) throw new Error(`Not signed in: ${body.error ?? 'token ' + res.status}`)
+  if (!res.ok || !body.bunker_url) throw new Error(res.status >= 500 || !res.status ? 'The sign-in service didn’t answer properly. Try again.' : 'Signing in did not work. Try again.')
   await kvDel('pubkey')
   return {
     backend: 'belfry',
@@ -132,7 +133,7 @@ export function takeInviteFromUrl(): string {
 }
 
 export async function inviteInfo(token: string): Promise<InviteInfo> {
-  const res = await fetch(`${BELFRY.api}/channel-invites/${token}`)
+  const res = await belfryFetch(`${BELFRY.api}/channel-invites/${token}`)
   if (res.status === 404) throw new Error('This invite link is not known here. Ask for a new one.')
   if (!res.ok) throw new Error('The invite could not be read just now. Try again.')
   return (await res.json()) as InviteInfo
@@ -171,7 +172,7 @@ export async function joinAsNew(token: string, retried = false): Promise<Session
   }, sk)
   let res: Response
   try {
-    res = await fetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text })
+    res = await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text })
   } catch { throw new Error('No connection to the belfry. Try again.') }
   const body = (await res.json().catch(() => ({}))) as { bunker_url?: string; pubkey?: string; channel?: string; error?: string; email_needed?: boolean; reading?: boolean; card?: unknown; as?: string; member_role?: string; member_role_label?: string; membership?: string }
   if (res.status === 409 && body.error === 'session_taken') {
@@ -242,7 +243,7 @@ export async function revokeWith(s: Session) {
         const text = JSON.stringify({ bunker_pubkey: bunker })
         const auth = await signer.sign({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000),
           tags: [['u', url], ['method', 'POST'], ['payload', bytesToHex(sha256(new TextEncoder().encode(text)))]] })
-        await fetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text })
+        await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text })
       })(),
       new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 5000)),
     ])
@@ -263,7 +264,7 @@ export function forgetDevice() {
 /** Ends this app's authorization and the sign-in for every village app, then comes back. */
 export async function belfrySignOut(s: Session) {
   if (s.refreshToken) {
-    await fetch(SIGNIN.revoke, {
+    await belfryFetch(SIGNIN.revoke, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: s.refreshToken, client_id: CLIENT_ID }),

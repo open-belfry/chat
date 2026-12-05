@@ -1,3 +1,4 @@
+import { plainError } from '../core/net'
 import { myListDevices } from '../core/enc/runtime'
 import { NO_PREVIEW, buildPreviewTags, outsideLink, shownFor } from '../core/linkpreview'
 import { encryptedFormat } from '../core/access'
@@ -555,7 +556,7 @@ function DmComposer({ conv, needsSubject }: { conv: Conv; needsSubject: boolean 
       setBusy(true)
       const sending = files
       setFiles([]); setText('')
-      try { await sendDmFiles(conv, sending.map((file) => ({ file })), t) } catch (e) { setFiles(sending); setText(t); setError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+      try { await sendDmFiles(conv, sending.map((file) => ({ file })), t) } catch (e) { setFiles(sending); setText(t); setError(plainError(e)) } finally { setBusy(false) }
       return
     }
     setText('')
@@ -567,7 +568,7 @@ function DmComposer({ conv, needsSubject }: { conv: Conv; needsSubject: boolean 
       setSubject('')
       if (target && target !== conv) go('dm/' + enc(target)) // a new e-mail: its thread
     } catch (e) {
-      setText(t); setError(e instanceof Error ? e.message : String(e))
+      setText(t); setError(plainError(e))
     }
   }
   return (

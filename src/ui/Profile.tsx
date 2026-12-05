@@ -2,6 +2,7 @@
 // Yours has Edit: name, about, picture, tags (suggested from every member's tags) and where you
 // are (a city from the belfry's list, one you add next to the nearest city, the country only,
 // or nothing). Belfry admins set another member's role here (the role picker, roles.ts).
+import { BelfryUnreachable, belfryFetch, plainError } from '../core/net'
 import { myRole } from '../core/myrole'
 import { agentGivenName } from '../core/access'
 import { AgentAccess } from './WhoCanRead'
@@ -51,20 +52,23 @@ function ProfileByName({ name, inGroup }: { name: string; inGroup?: string }) {
   // name@<any of this belfry's names>
   const local = [...profiles()].find(([, p]) => { const [u, d] = (p.nip05 ?? '').toLowerCase().split('@'); return u === name && !!d && isOwnDomain(d) })?.[0]
   const [found, setFound] = useState<string | null | undefined>(undefined) // undefined: asking; null: nobody
+  const [unreached, setUnreached] = useState(false) // no connection: never "Nobody here" (UI-76)
+  const [again, setAgain] = useState(0)
+  useEffect(() => { const on = () => setAgain((n) => n + 1); window.addEventListener('online', on); return () => window.removeEventListener('online', on) }, [])
   useEffect(() => {
     if (local || isLocalOnly()) { setFound(null); return }
     let on = true
-    fetch(`https://${BELFRY.domain}/.well-known/nostr.json?name=${encodeURIComponent(name)}`)
-      .then((r) => (r.ok ? r.json() : {}))
-      .then((d: { names?: Record<string, unknown> }) => { const k = d.names?.[name]; if (on) setFound(typeof k === 'string' && /^[0-9a-f]{64}$/.test(k) ? k : null) })
-      .catch(() => { if (on) setFound(null) })
+    belfryFetch(`https://${BELFRY.domain}/.well-known/nostr.json?name=${encodeURIComponent(name)}`)
+      .then((r) => { if (!r.ok && r.status !== 404) throw new BelfryUnreachable('timeout'); return r.ok ? r.json() : {} })
+      .then((d: { names?: Record<string, unknown> }) => { const k = d.names?.[name]; if (on) { setUnreached(false); setFound(typeof k === 'string' && /^[0-9a-f]{64}$/.test(k) ? k : null) } })
+      .catch(() => { if (on) setUnreached(true) })
     return () => { on = false }
-  }, [name, local])
+  }, [name, local, again])
   const pk = local ?? found
   if (pk) return <ProfileByKey id={pk} inGroup={inGroup} />
   return (
     <div className="screen"><div className="topbar"><button className="icon-btn" aria-label="Back" onClick={() => back('c')}>‹</button><h1>Profile</h1></div>
-      {found === undefined ? <div className="spinner" aria-label="Looking for this person" /> : <div className="empty">Nobody here by that name</div>}
+      {unreached && found === undefined ? <div className="empty">No connection to the belfry: this profile opens as soon as it is back.</div> : found === undefined ? <div className="spinner" aria-label="Looking for this person" /> : <div className="empty">Nobody here by that name</div>}
     </div>
   )
 }
@@ -186,7 +190,7 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
             {canOwn && <>
               <b>Make it my agent</b>
               <p className="hint" style={{ margin: '4px 0 10px' }}>It is a guest for 30 days now. As your agent it becomes a member and stays for as long as you are one: it reads every open channel and people can message it. Everyone sees it is yours.</p>
-              <Btn className="btn" onClick={async () => { setAgentError(''); try { await setMyAgent(pk, true) } catch (e) { setAgentError(e instanceof Error ? e.message : String(e)) } }}>Make it my agent</Btn>
+              <Btn className="btn" onClick={async () => { setAgentError(''); try { await setMyAgent(pk, true) } catch (e) { setAgentError(plainError(e)) } }}>Make it my agent</Btn>
             </>}
             {canDrop && <>
               <b>{owner === me() ? 'Your agent' : `${displayName(owner!)}'s agent`}</b>
@@ -194,7 +198,7 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
               {owner === me() && encOn() && <AgentAccess agent={pk} />}
               {dropping
                 ? <div className="row" style={{ gap: 8 }}>
-                    <Btn className="btn danger" onClick={async () => { setAgentError(''); try { await setMyAgent(pk, false); setDropping(false) } catch (e) { setAgentError(e instanceof Error ? e.message : String(e)) } }}>Remove {displayName(pk)}</Btn>
+                    <Btn className="btn danger" onClick={async () => { setAgentError(''); try { await setMyAgent(pk, false); setDropping(false) } catch (e) { setAgentError(plainError(e)) } }}>Remove {displayName(pk)}</Btn>
                     <button className="btn ghost" onClick={() => setDropping(false)}>Keep</button>
                   </div>
                 : <button className="btn ghost" onClick={() => setDropping(true)}>Remove this agent…</button>}
@@ -294,7 +298,7 @@ function MyAgentCard() {
       {error && <div className="error" role="alert" style={{ marginTop: 8 }}>{error}</div>}
       {adding && <AddAgentSheet community={community} onClose={() => setAdding(false)} />}
       {open && mine.agents.find((a) => a.pubkey === open.pubkey) && <AgentSheet a={mine.agents.find((a) => a.pubkey === open.pubkey)!} naming={!!open.naming} onClose={() => setOpen(null)}
-        onRemoved={async () => { setError(''); try { setMine(await setMyAgent(open.pubkey, false)); setOpen(null) } catch (x) { setError(x instanceof Error ? x.message : String(x)) } }} />}
+        onRemoved={async () => { setError(''); try { setMine(await setMyAgent(open.pubkey, false)); setOpen(null) } catch (x) { setError(plainError(x)) } }} />}
     </div>
   )
 }
@@ -314,7 +318,7 @@ function AgentSheet({ a, naming, onClose, onRemoved }: { a: MyAgents['agents'][n
       <div className="agent-head"><Avatar pubkey={a.pubkey} size={48} /><span className="t"><b>{shown}</b><small>Your agent{since && !isNaN(+since) ? ` · made ${fmtDay(since)}` : ''}</small></span></div>
       <Form className="agent-name" onSubmit={async () => {
         setError(''); setSaid('')
-        try { const got = await nameMyAgent(a.pubkey, name); setName(got); setSaid('Saved.') } catch (x) { setError(x instanceof Error ? x.message : String(x)) }
+        try { const got = await nameMyAgent(a.pubkey, name); setName(got); setSaid('Saved.') } catch (x) { setError(plainError(x)) }
       }}>
         <label className="field"><span>Name</span>
           <input className="input" aria-label="Name" value={name} maxLength={60} autoFocus={naming} placeholder={a.profile_name || 'Errand helper'} onChange={(e) => { setName(e.target.value); setSaid('') }} /></label>
@@ -401,7 +405,7 @@ function EditProfile({ onClose }: { onClose: () => void }) {
           if (address || name.trim() !== (p0?.name ?? '') || about.trim() !== aboutOf(pk)) await saveProfile({ name, about, nip05: address })
           await saveExtras({ tags, share, place })
           onClose()
-        } catch (er) { setError(er instanceof Error ? er.message : String(er)) } finally { setSaving(false) }
+        } catch (er) { setError(plainError(er)) } finally { setSaving(false) }
       }}>
         <div className="row" style={{ gap: 12, marginBottom: 14 }}>
           <Avatar pubkey={pk} size={56} />
@@ -530,7 +534,7 @@ function CityPicker({ onPick, onCancel }: { onPick: (p: Place) => void; onCancel
         onPick={async (near) => {
           if (!newName.trim() || !newCountry) { setError('Give the place a name and a country first.'); return }
           setError('')
-          try { onPick(await addPlace(newName.trim(), newCountry, near)) } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+          try { onPick(await addPlace(newName.trim(), newCountry, near)) } catch (e) { setError(plainError(e)) }
         }} />
       {error && <div className="error">{error}</div>}
     </div>

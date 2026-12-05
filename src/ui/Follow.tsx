@@ -1,3 +1,4 @@
+import { plainError } from '../core/net'
 import { useEffect, useState } from 'react'
 import { BellIcon } from './icons'
 import { BELFRY, NAME } from '../config'
@@ -44,7 +45,7 @@ async function load() {
     cache = { email: d.email ?? '', map }
     void kvSet(CACHE_KV, { email: cache.email, entries: [...cache.map] }).catch(() => {})
   } catch (e) {
-    if (!cache) failed = e instanceof Error ? e.message : String(e)
+    if (!cache) failed = plainError(e)
   } finally {
     loading = null
     changed()
@@ -115,7 +116,7 @@ export function FollowOptions({ channel, onDone }: { channel: string; onDone?: (
   const pick = async (c: Frequency | 'stop') => {
     if (c === current) return onDone?.()
     setBusy(true); setError('')
-    try { await setFollow(channel, c); onDone?.() } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+    try { await setFollow(channel, c); onDone?.() } catch (e) { setError(plainError(e)) } finally { setBusy(false) }
   }
   return (
     <>
@@ -177,13 +178,13 @@ export function NotifyOptions({ channel }: { channel: string }) {
   const pick = async (c: Choice) => {
     if (c === current || busy) return
     setBusy(true); setError('')
-    try { await setChoice(channel, c) } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+    try { await setChoice(channel, c) } catch (e) { setError(plainError(e)) } finally { setBusy(false) }
   }
   const follow = f?.map.get(channel)
   const [mailBusy, setMailBusy] = useState(false)
   const toggleMail = async (on: boolean) => {
     setMailBusy(true); setError('')
-    try { await setFollow(channel, on ? 'asap' : 'stop') } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setMailBusy(false) }
+    try { await setFollow(channel, on ? 'asap' : 'stop') } catch (e) { setError(plainError(e)) } finally { setMailBusy(false) }
   }
   return (
     <div className="notify">

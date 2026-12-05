@@ -8,6 +8,7 @@
 //   application   kind 9021 in ev-<d>, `ticket`, content = the answer; `waitlist` when full
 //   RSVP          NIP-52 31925 (`ticket` when one is held); a guest's goes on the groups relay
 //   status        NIP-32 label belfry/event-status (cancelled | scheduled) by a host
+import { belfryFetch, isUnreachable } from './net'
 import { nip19 } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
@@ -62,15 +63,18 @@ export interface ApiEvent {
 }
 
 const remote = new Map<string, { at: number; ev?: ApiEvent; error?: string }>()
+if (typeof window !== 'undefined') window.addEventListener('online', () => touch())
 const asking = new Set<string>()
 
 /** The event as the belfry tells it (cached a minute); undefined while asking. */
 export function remoteEvent(link: string, signed = true): ApiEvent | undefined {
   const got = remote.get(link)
   if (got && Date.now() - got.at < 60_000) return got.ev
+  if (got?.error === 'offline' && typeof navigator !== 'undefined' && !navigator.onLine) return got.ev
   if (!asking.has(link) && !isLocalOnly()) {
     asking.add(link)
-    void fetchEvent(link, signed).then((ev) => remote.set(link, { at: Date.now(), ev }), (e) => remote.set(link, { at: Date.now(), error: String(e?.message ?? e) }))
+    // no answer keeps the copy it had (UI-72) and is asked again as soon as the connection is back
+    void fetchEvent(link, signed).then((ev) => remote.set(link, { at: Date.now(), ev }), (e) => remote.set(link, { at: isUnreachable(e) ? 0 : Date.now(), ev: remote.get(link)?.ev, error: isUnreachable(e) ? 'offline' : String(e?.message ?? e) }))
       .finally(() => { asking.delete(link); touch() })
   }
   return got?.ev
@@ -90,7 +94,7 @@ export function refreshEvent(link: string) {
 
 export async function fetchEvent(link: string, signed = true): Promise<ApiEvent> {
   const url = `${BELFRY.api}/events/${encodeURIComponent(link)}`
-  const r = signed && me() ? await signedFetch(url) : await fetch(url)
+  const r = signed && me() ? await signedFetch(url) : await belfryFetch(url)
   const d = await r.json().catch(() => ({}))
   if (r.status === 403) throw new Error('members_only')
   if (!r.ok) throw new Error(typeof d.error === 'string' ? d.error : 'not_found')
@@ -120,7 +124,7 @@ export function publicEvents(): CalEvent[] {
   if (!isLocalOnly() && !publicAsking && (!publicList || Date.now() - publicList.at > 300_000)) {
     publicAsking = true
     const from = Math.floor(Date.now() / 1000) - 86400
-    void fetch(`${BELFRY.api}/events?visibility=public&from=${from}`)
+    void belfryFetch(`${BELFRY.api}/events?visibility=public&from=${from}`)
       .then((r) => (r.ok ? r.json() : { events: [] }))
       .then((d: { events?: unknown }) => {
         const list = (Array.isArray(d.events) ? d.events : []).filter((a): a is ApiEvent => !!a && typeof a === 'object' && typeof (a as ApiEvent).coord === 'string' && typeof (a as ApiEvent).d === 'string')
@@ -598,7 +602,7 @@ export async function decide(e: CalEvent, pubkey: string, action: 'approve' | 'd
   // a guest co-host, or a co-host by role (zooid refuses their 9000 / 9001): through the belfry
   if (amGuest() || (!isLocalOnly() && !relayAdmin(e.groupId))) {
     const r = await signedFetch(`${BELFRY.api}/events/${e.d}/decide`, 'POST', { pubkey, action, ticket: ticketD })
-    if (!r.ok) throw new Error('That did not work.')
+    if (!r.ok) throw new Error(r.status === 403 ? 'Only the event’s hosts can answer applications.' : 'That did not work. Try again.')
     return
   }
   if (action === 'decline') return void (await enqueue('groups', { kind: 9001, tags: [['h', e.groupId], ['p', pubkey]] }))

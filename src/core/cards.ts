@@ -14,6 +14,7 @@
 // 400 wrong_code {tries_left}, 410 expired, 422 invalid {field}, 429, 503 signer | relay.
 // A claimed card IS a guest link: its invite goes through the usual path (auth.ts pendingInvite).
 // Nothing from the address is ever shown: the id only picks what to ask the belfry.
+import { belfryFetch } from './net'
 import { bytesToHex } from '@noble/hashes/utils'
 import { sha256 } from '@noble/hashes/sha256'
 import { finalizeEvent } from 'nostr-tools'
@@ -162,7 +163,7 @@ export async function cardInfo(id: string): Promise<CardInfo> {
   if (!CARD_ID.test(id)) return { state: 'unknown' }
   if (demo()) return demoInfo(id)
   let r: Response
-  try { r = await fetch(api('/' + id)) } catch { throw new CardFailed('offline') }
+  try { r = await belfryFetch(api('/' + id)) } catch { throw new CardFailed('offline') }
   if (r.status === 404) return { state: 'unknown' }
   const d = (await r.json().catch(() => ({}))) as Record<string, unknown>
   if (!r.ok) throw cardFailure(r.status, d)
@@ -185,7 +186,7 @@ export async function hashtagState(hashtag: string): Promise<'free' | 'taken' | 
   if (h.length < 2) return 'invalid'
   if (demo()) return ['general', 'events', 'market', 'requests'].includes(h) ? 'taken' : 'free'
   try {
-    const r = await fetch(api('/hashtag/' + encodeURIComponent(h)))
+    const r = await belfryFetch(api('/hashtag/' + encodeURIComponent(h)))
     if (r.status >= 500 || r.status === 429) return 'unknown'
     const d = (await r.json().catch(() => ({}))) as { state?: string }
     return d.state === 'free' || d.state === 'taken' ? d.state : 'invalid' // a reserved name answers taken
@@ -212,7 +213,7 @@ async function postNew(path: string, body: Record<string, unknown>): Promise<Rec
   const auth = finalizeEvent({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000),
     tags: [['u', url], ['method', 'POST'], ['payload', bytesToHex(sha256(new TextEncoder().encode(text)))]] }, applicantKey())
   let r: Response
-  try { r = await fetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text }) } catch { throw new CardFailed('offline') }
+  try { r = await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text }) } catch { throw new CardFailed('offline') }
   const d = (await r.json().catch(() => ({}))) as Record<string, unknown>
   if (!r.ok) {
     const f = cardFailure(r.status, d)

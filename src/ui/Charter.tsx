@@ -3,6 +3,7 @@
 // first channel). Members tick for themselves; stewards write, change, reorder and remove the
 // agreements and see who agreed. Guests read them (from the belfry: they can't read the group)
 // and tick them when they apply (Places.tsx ApplyScreen).
+import { plainError } from '../core/net'
 import { replaceHash } from '../core/nav'
 import { directory, loadDirectory } from '../core/requests'
 import { generateSecretKey, getPublicKey } from 'nostr-tools'
@@ -162,7 +163,7 @@ function AgreementSheet({ r, onClose }: { r?: Agreement; onClose: () => void }) 
         e.preventDefault()
         if (!title.trim()) return
         setError('')
-        try { if (r) { if (changed) await editAgreement(r, title, about) } else await addAgreement(title, about); onClose() } catch (x) { setError(x instanceof Error ? x.message : String(x)) }
+        try { if (r) { if (changed) await editAgreement(r, title, about) } else await addAgreement(title, about); onClose() } catch (x) { setError(plainError(x)) }
       }}>
         <label className="field"><span>Agreement</span><input className="input" autoFocus maxLength={300} placeholder="e.g. We look after each other" value={title} onChange={(e) => setTitle(e.target.value)} /></label>
         <label className="field"><span>One line to explain it (optional)</span><input className="input" maxLength={200} value={about} onChange={(e) => setAbout(e.target.value)} /></label>
@@ -283,7 +284,7 @@ export function WelcomeFlow() {
         <div className="pad">
           <Btn className="btn" disabled={!all_} onClick={async () => {
             setError('')
-            try { for (const r of rules) if (!r.agreed.has(me())) await agree(r, true); finish() } catch (x) { setError(x instanceof Error ? x.message : String(x)) }
+            try { for (const r of rules) if (!r.agreed.has(me())) await agree(r, true); finish() } catch (x) { setError(plainError(x)) }
           }}>{all_ ? 'Continue' : `${ticked.size} of ${rules.length} agreed`}</Btn>
         </div>
       </div>

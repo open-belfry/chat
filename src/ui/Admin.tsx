@@ -1,3 +1,4 @@
+import { plainError } from '../core/net'
 import { useEffect, useState } from 'react'
 import { nip19 } from 'nostr-tools'
 import { accessInfo, accessState, createInvite, grant, inviteCode, loadAccessInfo, requestNotes, revoke, withdrawInvite, type RequestNote } from '../core/access'
@@ -74,7 +75,7 @@ function Answer({ wrapId, pubkey, note, onClose }: { wrapId: string; pubkey: str
   const [days, setDays] = useState('')
   const [error, setError] = useState('')
   const act = async (f: () => Promise<void>) => {
-    try { await f(); onClose() } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+    try { await f(); onClose() } catch (e) { setError(plainError(e)) }
   }
   return (
     <Sheet title={note?.name ?? name(pubkey)} onClose={onClose}>
@@ -137,7 +138,7 @@ function AddMember({ onClose }: { onClose: () => void }) {
           if (d.type !== 'npub') throw new Error('That is not an npub.')
           await grant(d.data, role, Number(days) || undefined)
           onClose()
-        } catch (err) { setError(err instanceof Error ? err.message : String(err)) }
+        } catch (err) { setError(plainError(err)) }
       }}>
         <label className="field"><span>Their npub</span>
           <input className="input" autoCapitalize="off" spellCheck={false} placeholder="npub1…" value={npub} onChange={(e) => setNpub(e.target.value)} /></label>
@@ -219,7 +220,7 @@ function NewInvite({ onClose }: { onClose: () => void }) {
     <Sheet title="New invite code" onClose={onClose}>
       <Form onSubmit={async (e) => {
         e.preventDefault()
-        try { setCode(await createInvite(role, Number(days) || undefined, Number(max) || undefined)) } catch (err) { setError(err instanceof Error ? err.message : String(err)) }
+        try { setCode(await createInvite(role, Number(days) || undefined, Number(max) || undefined)) } catch (err) { setError(plainError(err)) }
       }}>
         <RoleDays role={role} setRole={setRole} days={days} setDays={setDays} />
         <label className="field"><span>How many people can use it (empty = no limit)</span>

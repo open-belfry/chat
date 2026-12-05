@@ -5,6 +5,7 @@
 //     "place": { "id": "gn:2800866", "name": "Brussels", "region": "…", "country": "BE", "lat": 50.85, "lon": 4.35 } }
 // "country" keeps only { country }; "none" keeps no place. A place is always a city's point
 // (from the belfry's list, or the nearest city of one a member added), never the phone's GPS.
+import { belfryFetch } from './net'
 import { BELFRY } from '../config'
 import { loadAccessInfo, accessInfo, belfryAdminKeys } from './access'
 import { all, touch, type Ev } from './store'
@@ -131,7 +132,7 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 export async function searchPlaces(q: string, signal?: AbortSignal): Promise<{ places: Place[]; attribution?: string }> {
   if (q.trim().length < 2) return { places: [] }
   if (isLocalOnly()) return { places: DEMO_PLACES.filter((p) => fold(p.name!).startsWith(fold(q.trim()))) }
-  const res = await fetch(`${BELFRY.api}/places?q=${encodeURIComponent(q.trim())}&limit=8`, { signal })
+  const res = await belfryFetch(`${BELFRY.api}/places?q=${encodeURIComponent(q.trim())}&limit=8`, { signal })
   if (!res.ok) throw new Error('The list of places is not available right now.')
   return (await res.json()) as { places: Place[]; attribution?: string }
 }

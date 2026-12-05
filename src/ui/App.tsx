@@ -1,3 +1,4 @@
+import { plainError } from '../core/net'
 import { startReceipts } from '../core/receipts'
 import * as domainsCfg from '../config'
 import { cardUrl as domCardUrl } from '../core/cards'
@@ -151,7 +152,7 @@ export function App() {
           return setPhase({ p: 'in', s: fresh })
         }
       } catch (e) {
-        return setPhase({ p: 'out', error: e instanceof Error ? e.message : String(e) })
+        return setPhase({ p: 'out', error: plainError(e) })
       }
       // Offline first: a stored session opens straight into the app, from cache.
       let s = await loadSession()
@@ -312,7 +313,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         if (THEME === 'belfry' && !reading()) startRequests()
       } catch (e) {
         setOpening(null)
-        setError(e instanceof Error ? e.message : String(e))
+        setError(plainError(e))
       }
     })()
     return () => { cancelled = true; stop() }
@@ -380,7 +381,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
     if (session.backend === 'demo') { setJoined('You joined # general'); go('c/general'); return }
     joinWithAccount(token).then(
       ({ channel, already }) => { go('c/' + encodeURIComponent(channel)); setJoined(already ? '' : `You joined # ${nameOf(channel)}`) },
-      (e) => setJoined(e instanceof Error ? e.message : String(e)),
+      (e) => setJoined(plainError(e)),
     )
   }, [ready, route.join('/')])
   useEffect(() => { if (!joined) return; const t = setTimeout(() => setJoined(''), 6000); return () => clearTimeout(t) }, [joined])
@@ -591,7 +592,7 @@ function Me({ session, onSignOut }: { session: Session; onSignOut: () => void | 
               e.target.value = ''
               if (!f) return
               setAvatarBusy(true); setAvatarError('')
-              try { await setAvatar(f) } catch (x) { setAvatarError(x instanceof Error ? x.message : String(x)) } finally { setAvatarBusy(false) }
+              try { await setAvatar(f) } catch (x) { setAvatarError(plainError(x)) } finally { setAvatarBusy(false) }
             }} />
           </label>
           <div style={{ minWidth: 0, flex: 1 }}>

@@ -1,6 +1,7 @@
 // A new meeting in a few taps (Xavier, 2026-11-12): the composer's ＋ → Meeting. Topic, people
 // (faces of the channel's most active members first, then a search by name), when, how long,
 // where (the last place by default). Members only. core/meetings.ts says how it is stored.
+import { plainError } from '../core/net'
 import { useState } from 'react'
 import { jitsiLink } from '../core/actions'
 import { calendar, displayName } from '../core/model'
@@ -108,7 +109,7 @@ export function MeetingSheet({ channel, onClose, onCreated }: { channel: string;
           clearDraft()
           onClose()
           onCreated?.(d)
-        } catch (x) { setError(x instanceof Error ? x.message : String(x)) }
+        } catch (x) { setError(plainError(x)) }
       }}>
         <label className="field"><span>Topic</span>
           <input className="input" autoFocus placeholder="e.g. Plan the garden day" value={m.topic} maxLength={200} onChange={(e) => set({ topic: e.target.value })} /></label>

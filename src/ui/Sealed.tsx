@@ -1,6 +1,7 @@
 // Sealed conversations, the screens (canvas "Messages · encryption", approved 20 Nov). Data:
 // core/sealed.ts (demo only until the lead's docs/sealed.md). Never a key, npub or id as text;
 // only my own devices are named.
+import { plainError } from '../core/net'
 import { devicesOf, encConvHere, encOn, encOnlyDevice } from '../core/enc/runtime'
 import { EncDevicesScreen, WhoCanRead } from './WhoCanRead'
 import { DeviceRow, deviceName } from './DeviceRow'
@@ -81,7 +82,7 @@ function RemoveAddedSheet({ n, onClose }: { n: AddedNotice; onClose: () => void 
         {error && <div className="error" role="alert">{error}</div>}
         <button className="btn seal-red" disabled={busy} aria-busy={busy || undefined} onClick={async () => {
           setBusy(true); setError('')
-          try { await removeAdded(n.id); onClose() } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+          try { await removeAdded(n.id); onClose() } catch (e) { setError(plainError(e)) } finally { setBusy(false) }
         }}>{busy ? <><Spin /> Removing…</> : 'Remove'}</button>
         <button className="btn ghost" disabled={busy} onClick={onClose}>It was me</button>
       </div>
@@ -126,7 +127,7 @@ export function MyDeviceRows({ list }: { list: MyDevice[] }) {
   const [error, setError] = useState('')
   const remove = async (d: MyDevice) => {
     setAsked(null); setRemoving(d.id); setError('')
-    try { if (auto.has(d.id)) await removeAdded(d.id); else await removeDevice(d.id) } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setRemoving('') }
+    try { if (auto.has(d.id)) await removeAdded(d.id); else await removeDevice(d.id) } catch (e) { setError(plainError(e)) } finally { setRemoving('') }
   }
   return <>
     {list.map((d) => (
@@ -277,7 +278,7 @@ function StartFreshConfirm({ onClose }: { onClose: () => void }) {
   useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal() }, [])
   const go2 = async () => {
     setBusy(true); setError('')
-    try { await startFresh(); onClose() } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+    try { await startFresh(); onClose() } catch (e) { setError(plainError(e)) } finally { setBusy(false) }
   }
   return (
     <dialog ref={ref} className="seal-alert seal-fresh-confirm" role="alertdialog" aria-labelledby="seal-fresh-t" onCancel={(e) => { e.preventDefault(); if (!busy) onClose() }}>
@@ -299,7 +300,7 @@ function usePair() {
   const run = (which: string, f: () => Promise<unknown>) => async () => {
     if (busy) return
     setBusy(which); setError('')
-    try { await f() } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setBusy('') }
+    try { await f() } catch (e) { setError(plainError(e)) } finally { setBusy('') }
   }
   return { busy, error, run }
 }
@@ -517,7 +518,7 @@ export function FreshElsewherePrompt({ email }: { email?: string }) {
       {error && <div className="error">{error}</div>}
       <button className="btn seal-red" style={{ marginTop: 14 }} disabled={busy} aria-busy={busy || undefined} onClick={async () => {
         setBusy(true); setError('')
-        try { setDone(await signOutOthers()) } catch (x) { setError(x instanceof Error ? x.message : String(x)) } finally { setBusy(false) }
+        try { setDone(await signOutOthers()) } catch (x) { setError(plainError(x)) } finally { setBusy(false) }
       }}>{busy ? <><Spin /> Signing out…</> : 'Sign out every other device'}</button>
       <button className="btn ghost" disabled={busy} onClick={() => void finish()}>It was me</button>
     </dialog>

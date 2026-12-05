@@ -1,3 +1,4 @@
+import { belfryFetch, plainError } from '../core/net'
 import { replaceHash } from '../core/nav'
 import { useCommunityName } from './community'
 import { AgreementAbout } from './Charter'
@@ -252,7 +253,7 @@ export function MembershipScreen({ session, reason, onSignOut }: {
       if (kind === 'code') dropCode()
       setSent(kind)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(plainError(e))
     } finally {
       setBusy(false)
     }
@@ -357,11 +358,11 @@ export function ApplyForm({ email: known }: { email?: string }) {
       e.preventDefault()
       setError('')
       try {
-        const r = await fetch(`${BELFRY.api}/apply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim(), motivation: why.trim(), agreed: [...ticked], website: trap.current?.value ?? '' }) })
+        const r = await belfryFetch(`${BELFRY.api}/apply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim(), motivation: why.trim(), agreed: [...ticked], website: trap.current?.value ?? '' }) })
         const j = await r.json().catch(() => ({}))
         if (!r.ok) throw new Error('That did not go through. Try again.')
         setSent(true)
-      } catch (x) { setError(x instanceof TypeError ? 'No connection to the belfry. Try again.' : x instanceof Error ? x.message : String(x)) }
+      } catch (x) { setError(x instanceof TypeError ? 'No connection to the belfry. Try again.' : plainError(x)) }
     }}>
       <h2>Apply to join</h2>
       <label className="field"><span>Your e-mail</span>

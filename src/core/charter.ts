@@ -15,6 +15,7 @@
 //    person is asked again, for that rule only (the owner's decision). A new or changed rule never
 //    stops anyone from posting: Home reminds them.
 //  - Order: order ascending (none last), then the 2100's created_at, then id.
+import { belfryFetch } from './net'
 import { BELFRY } from '../config'
 import { belfryAdminKeys } from './access'
 import { group, listIdFor } from './model'
@@ -144,7 +145,7 @@ export interface RemoteAgreement { id: string; title: string; about: string; ord
 export async function loadRemoteCharter(fromBelfry = false): Promise<RemoteAgreement[]> {
   if (isLocalOnly() && !fromBelfry) { remoteCharter = { agreements: charter().map((r) => ({ id: r.id, title: r.title, about: r.about, order: r.order })) }; touch(); return remoteCharter.agreements }
   try {
-    const r = await fetch(`${BELFRY.api}/charter`)
+    const r = await belfryFetch(`${BELFRY.api}/charter`)
     if (!r.ok) return remoteCharter?.agreements ?? []
     const d = (await r.json()) as { agreements?: unknown }
     const list = (Array.isArray(d.agreements) ? d.agreements : []).filter((a): a is RemoteAgreement => !!a && typeof a === 'object' && typeof (a as RemoteAgreement).id === 'string' && typeof (a as RemoteAgreement).title === 'string')

@@ -5,6 +5,7 @@
 // always. Every signed-in chat session runs it, guests too (the lead's ruling: they are devices).
 //
 // Keys live in this account's own database (kv 'enc-keys'), never localStorage, never logged.
+import { belfryFetch } from '../net'
 import { hideWaitingCopy } from '../receiptscore'
 import { PRIV_RECEIPT_KIND, takeGroupReceipt } from '../privreceipts'
 import { metadataPinned } from '../relayself'
@@ -822,7 +823,7 @@ export async function checkRemoved(): Promise<void> {
   const auth = finalizeEvent({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000), tags: [['u', url], ['method', 'GET']] }, device.secret)
   let d: { removed?: unknown; at?: unknown; by_name?: unknown }
   try {
-    const r = await fetch(url, { headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)) } })
+    const r = await belfryFetch(url, { headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)) } })
     if (!r.ok) return
     d = await r.json()
   } catch { return }

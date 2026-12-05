@@ -2,6 +2,7 @@
 // length so far; at the end, which event or meeting it was (not asked in an event's own chat),
 // a new meeting made on the spot if needed. Saved on the device as it records (core/recorder.ts)
 // and only forgotten once the outbox holds it; an unsent one is offered back in the chat.
+import { plainError } from '../core/net'
 import { useEffect, useState } from 'react'
 import { postMessage } from '../core/actions'
 import { calendar, group, type CalEvent } from '../core/model'
@@ -45,7 +46,7 @@ export function RecorderSheet({ groupId, resumeOf, onClose }: { groupId: string;
   const go = async () => {
     setError('')
     try { await start(groupId); setStep('live') } catch (x) {
-      setError(x instanceof DOMException && x.name === 'NotAllowedError' ? 'The microphone is not allowed: allow it for this site in your browser settings.' : x instanceof Error ? x.message : String(x))
+      setError(x instanceof DOMException && x.name === 'NotAllowedError' ? 'The microphone is not allowed: allow it for this site in your browser settings.' : plainError(x))
     }
   }
   const finish = async () => {
@@ -64,7 +65,7 @@ export function RecorderSheet({ groupId, resumeOf, onClose }: { groupId: string;
       await postMessage(target, `🎙 Recording · ${clock(m.ms)}${files.length > 1 ? ` · ${files.length} parts` : ''}`, files)
       await discard(m.id)
       onClose()
-    } catch (x) { setError(x instanceof Error ? x.message : String(x)); setStep('where') }
+    } catch (x) { setError(plainError(x)); setStep('where') }
   }
   const ms = live ? elapsed() : done?.ms ?? 0
   const lvl = level()

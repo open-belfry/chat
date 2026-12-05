@@ -1,3 +1,4 @@
+import { plainError } from '../core/net'
 import { useEffect, useRef, useState } from 'react'
 import { fileUrl, type Dm } from '../core/dm'
 import { UNREADABLE, fileLabel, sizeLabel } from '../core/dmfiles'
@@ -116,7 +117,7 @@ export function DmRecordSheet({ conv, onSend, onClose }: { conv: string; onSend:
   return (
     <Sheet title="Audio recording" onClose={() => void close()}>
       {error && <p className="error">{error}</p>}
-      {!meta && !done && <Btn className="btn" onClick={async () => { setError(''); try { setMeta(await start('dm:' + conv)) } catch (e) { setError(e instanceof Error ? e.message : String(e)) } }}>Record</Btn>}
+      {!meta && !done && <Btn className="btn" onClick={async () => { setError(''); try { setMeta(await start('dm:' + conv)) } catch (e) { setError(plainError(e)) } }}>Record</Btn>}
       {meta && !done && (
         <>
           <p className="rec-clock" role="timer">{clock(elapsed())}</p>
@@ -136,7 +137,7 @@ export function DmRecordSheet({ conv, onSend, onClose }: { conv: string; onSend:
                 await onSend(f, done.ms / 1000)
                 await discard(done.id)
                 onClose()
-              } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+              } catch (e) { setError(plainError(e)) }
             }}>Send</Btn>
           </div>
         </>

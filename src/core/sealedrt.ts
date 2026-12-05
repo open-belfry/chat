@@ -13,6 +13,7 @@
 // A change of my roster (§3.2) is done only when the relay accepted the roster and the anchor
 // naming it and, read again, the roster is on the anchored path; otherwise it is done again on the
 // new head, and the action shows as not done until then.
+import { belfryFetch } from './net'
 import { hideWaitingCopy } from './receiptscore'
 import { finalizeEvent, getPublicKey, nip44, type Filter, type NostrEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
@@ -605,7 +606,7 @@ async function nameThisSession(rows: SessionRow[]) {
   const url = `${BELFRY.api}/sessions/device`, text = JSON.stringify({ pubkey: me() })
   try {
     const auth = finalizeEvent({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000), tags: [['u', url], ['method', 'POST'], ['payload', bytesToHex(sha256(new TextEncoder().encode(text)))]] }, hexToBytes(s.clientSecret))
-    const r = await fetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text })
+    const r = await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text })
     if (!r.ok) return
     const d = await r.json() as { device?: unknown; application_name?: unknown }
     if (typeof d.device === 'string' && d.device.trim()) { row.device = d.device; if (typeof d.application_name === 'string') row.application_name = d.application_name; touch() }

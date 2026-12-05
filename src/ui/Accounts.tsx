@@ -1,3 +1,4 @@
+import { plainError } from '../core/net'
 import { active as sealedActive, lastAutoPass, lastStorePass, newLinkCode } from '../core/sealedrt'
 import { clearLinked, linkedByScan } from '../core/sealed'
 import { LinkedByScan } from './Sealed'
@@ -156,7 +157,7 @@ function AddAccountSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (
   )
   return (
     <Sheet title="Another belfry" onClose={onClose}>
-      <Form onSubmit={async (e) => { e.preventDefault(); setError(''); try { await addOtherBelfry(address); onAdded() } catch (x) { setError(x instanceof Error ? x.message : String(x)) } }}>
+      <Form onSubmit={async (e) => { e.preventDefault(); setError(''); try { await addOtherBelfry(address); onAdded() } catch (x) { setError(plainError(x)) } }}>
         <label className="field"><span>Its address</span>
           <input className="input" autoFocus inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="example.org" value={address} onChange={(e) => { setAddress(e.target.value); setError('') }} /></label>
         {error && <p className="error">{error}</p>}

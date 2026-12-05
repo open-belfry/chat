@@ -1,4 +1,5 @@
 // #/me/signin: how I get into my account (#issues 2026-11-15): my e-mail (a code), and passkeys.
+import { plainError } from '../core/net'
 import { useEffect, useState } from 'react'
 import { BELFRY, PRIMARY } from '../config'
 import { addPasskey, methods, passkeysWork, removePasskey, renamePasskey, type Methods, type Passkey } from '../core/passkeys'
@@ -9,8 +10,8 @@ export function SignInMethods() {
   const [m, setM] = useState<Methods | null>(null)
   const [error, setError] = useState('')
   const [naming, setNaming] = useState<Passkey | null>(null)
-  useEffect(() => { methods().then(setM, (e) => setError(e.message)) }, [])
-  const run = async (f: () => Promise<Methods>) => { setError(''); try { setM(await f()) } catch (e) { setError(e instanceof Error ? e.message : String(e)) } }
+  useEffect(() => { methods().then(setM, (e) => setError(plainError(e))) }, [])
+  const run = async (f: () => Promise<Methods>) => { setError(''); try { setM(await f()) } catch (e) { setError(plainError(e)) } }
   const only = !!m && m.passkeys.length === 1 && !m.email
   return (
     <div className="screen signin-methods">

@@ -1,3 +1,4 @@
+import { plainError } from '../core/net'
 import { typingSlug } from '../core/cards'
 import { NO_PREVIEW, buildPreviewTags, outsideLink, shownFor } from '../core/linkpreview'
 import { ComposerPreview, OgCard } from './LinkPreview'
@@ -1578,7 +1579,7 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
       for (const [label, ref] of chansPicked) pickedChans.current.set(label, ref)
       setFiles((now) => (now.length ? now : f))
       if (a) setAnn(true)
-      const why = e instanceof Error ? e.message : String(e)
+      const why = plainError(e)
       if (why !== UNDONE) setError(`Not ${plain ? 'sent' : 'saved'}: ${why.replace(/\.$/, "")}. Try again.`)
       else requestAnimationFrame(() => ta.current?.focus())
     } finally { setBusy(false) }

@@ -1,3 +1,4 @@
+import { plainError } from '../core/net'
 import { useEffect, useState } from 'react'
 import { BELFRY, PRIMARY } from '../config'
 import { applyBranding, branding, fetchBranding, onColor, saveBranding, type Branding } from '../core/branding'
@@ -24,7 +25,7 @@ export function BrandingScreen({ parent, embedded = false }: { /** opened from t
   const pick = async (k: 'logo' | 'cover', f?: File) => {
     if (!f) return
     setBusy(k); setError('')
-    try { set(k, await uploadBlob(f, k === 'logo' ? 512 : 1600)) } catch (x) { setError(x instanceof Error ? x.message : String(x)) } finally { setBusy('') }
+    try { set(k, await uploadBlob(f, k === 'logo' ? 512 : 1600)) } catch (x) { setError(plainError(x)) } finally { setBusy('') }
   }
   const Color = ({ k, label, hint }: { k: 'primary' | 'secondary'; label: string; hint: string }) => (
     <div>
@@ -50,7 +51,7 @@ export function BrandingScreen({ parent, embedded = false }: { /** opened from t
           e.preventDefault()
           if (bad) { setError(`The ${bad} colour: #rrggbb, like #2563eb.`); return }
           setError('')
-          try { await saveBranding(b); setSaved(true) } catch (x) { setError(x instanceof Error ? x.message : String(x)) }
+          try { await saveBranding(b); setSaved(true) } catch (x) { setError(plainError(x)) }
         }}>
           <p className="hint" style={{ fontSize: 14, marginTop: 0 }}>
             Shown in the chat, in the mails and in any Nostr app: they are kept in the profile of the belfry's own Nostr account.

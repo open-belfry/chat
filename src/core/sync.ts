@@ -240,7 +240,8 @@ async function sendOne(item: OutboxItem): Promise<'sent' | 'failed' | 'retry'> {
   const trace = (result: string) => addTrace({ at: t0, what, steps: marks, ms: Date.now() - t0, result, tries: item.tries + 1 })
   try {
     // UI-66: a try that gets no answer in TRY_MS counts as failed (tried again later); an upload
-    // still running has its own limits, and a call to the belfry is never cut (it may still act)
+    // still running has its own limits, and a call to the belfry has its own (belfryFetch, UI-76;
+    // a repeat is answered the same way, so a cut call is simply sent again)
     const uploading = !!item.upload && !item.upload.done
     const ev = item.http || uploading ? await send(item, step) : await within(send(item, step), TRY_MS, `no answer within ${TRY_MS / 1000} seconds`)
     sending.delete(item.localId)
@@ -527,6 +528,9 @@ async function resize(file: File, max: number): Promise<Blob> {
   return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('Could not read the image.'))), 'image/jpeg', 0.85))
 }
 
+import { belfryFetch } from './net'
+export { BELFRY_MS, BelfryUnreachable, NO_ANSWER, NO_CONNECTION, belfryFetch, isUnreachable } from './net'
+
 /** fetch() with a NIP-98 Authorization signed by the member's key (through the session). */
 export async function signedFetch(url: string, method = 'GET', body?: unknown): Promise<Response> {
   if (!signer) throw new Error('Not signed in.')
@@ -536,7 +540,7 @@ export async function signedFetch(url: string, method = 'GET', body?: unknown): 
   const tags = [['u', url], ['method', method]]
   if (text) tags.push(['payload', bytesToHex(sha256(new TextEncoder().encode(text)))])
   const auth = await signer.sign({ kind: 27235, content: '', tags, created_at: Math.floor(Date.now() / 1000) })
-  return fetch(url, {
+  return belfryFetch(url, {
     method,
     headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), ...(text ? { 'Content-Type': 'application/json' } : {}) },
     body: text || undefined,
@@ -551,6 +555,7 @@ export async function joinWithAccount(token: string): Promise<{ channel: string;
   return { channel: body.channel, already: !!body.already }
 }
 
+const UPLOAD_STALL_MS = 45_000
 async function upload(blob: Blob, a: Attachment, progress?: (sent: number) => void): Promise<string> {
   const buf = new Uint8Array(await blob.arrayBuffer())
   const x = bytesToHex(sha256(buf))
@@ -566,7 +571,15 @@ async function upload(blob: Blob, a: Attachment, progress?: (sent: number) => vo
     q.open('PUT', BELFRY.blossom + '/upload')
     q.setRequestHeader('Authorization', 'Nostr ' + btoa(JSON.stringify(auth)))
     q.setRequestHeader('Content-Type', a.mime)
-    q.upload.onprogress = (e) => progress?.(e.loaded)
+    // UI-76: an upload that makes no progress for UPLOAD_STALL_MS counts as no answer (tried again);
+    // a slow one that keeps moving is never cut
+    let stall: ReturnType<typeof setTimeout> | undefined
+    const watch = () => { clearTimeout(stall); stall = setTimeout(() => q.abort(), UPLOAD_STALL_MS) }
+    q.onloadend = () => clearTimeout(stall)
+    q.onabort = () => reject(new Error('timeout: the upload stopped moving'))
+    watch()
+    q.upload.onprogress = (e) => { watch(); progress?.(e.loaded) }
+    q.upload.onload = () => watch() // all sent: its answer gets the same time
     q.onload = () => {
       if (q.status < 200 || q.status >= 300) { reject(new Error(`upload failed (${q.status} ${q.getResponseHeader('x-reason') ?? ''})`)); return }
       try { resolve((JSON.parse(q.responseText) as { url: string }).url) } catch { reject(new Error('timeout: the upload answer could not be read')) }

@@ -2,6 +2,7 @@
 // Admins set them (Branding screen, POST {api}/branding); Belfry keeps them in the kind-0 profile
 // of the belfry's own key and lists them in belfry.json "branding", which loadAccessInfo reads.
 // Applied at once from the last copy on this device (localStorage), so the colours don't flash.
+import { belfryFetch } from './net'
 import { BELFRY, THEME, getBackend } from '../config'
 import { useEffect, useState } from 'react'
 import { signedFetch } from './sync'
@@ -118,7 +119,7 @@ export async function saveBranding(change: Partial<Branding>): Promise<Branding>
 export async function fetchBranding(): Promise<Branding | null> {
   if (getBackend() === 'demo') return brand
   try {
-    const res = await fetch(`${BELFRY.api}/branding`)
+    const res = await belfryFetch(`${BELFRY.api}/branding`)
     return res.ok ? clean(await res.json()) : null
   } catch { return null }
 }

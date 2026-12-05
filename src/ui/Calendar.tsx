@@ -1,5 +1,6 @@
 // Events in lists and cards, and the form that makes or edits one (Belfry events,
 // work/events-design/PROTOCOL.md). The event's own screen is in Events.tsx.
+import { plainError } from '../core/net'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BELFRY, NAME, THEME, PRIMARY } from '../config'
 import { postMessage } from '../core/actions'
@@ -315,7 +316,7 @@ export function EventFormSheet({ edit, onClose, onSaved, visibility = 'members',
         onClose()
         onSaved?.(form.slug || d)
       }
-    } catch (err) { setError(err instanceof Error ? err.message : String(err)) }
+    } catch (err) { setError(plainError(err)) }
   }
   const field = (label: string, chip: ReactNode, child: ReactNode, cls = 'field') => <label className={cls}><span>{label}{chip}</span>{child}</label>
 
@@ -367,7 +368,7 @@ export function EventFormSheet({ edit, onClose, onSaved, visibility = 'members',
                 e.target.value = ''
                 if (!f) return
                 setCoverBusy(true); setError('')
-                try { set({ cover: await uploadCover(f) }) } catch (err) { setError(err instanceof Error ? err.message : String(err)) } finally { setCoverBusy(false) }
+                try { set({ cover: await uploadCover(f) }) } catch (err) { setError(plainError(err)) } finally { setCoverBusy(false) }
               }} />
             </label>
             {field('Title', changedChip('title'), <input className="input" aria-label="Title" autoFocus={!edit} value={n.title} maxLength={200} onChange={(e) => set({ title: e.target.value })} />)}

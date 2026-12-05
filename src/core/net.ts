@@ -1,0 +1,51 @@
+import { getBackend } from '../config'
+
+// ---- every call to the belfry (UI-76): a timeout, and plain words when it can't be reached --------
+
+/** How long a call to the belfry may take before it counts as no answer (UI-76). */
+export const BELFRY_MS = 20_000
+export const NO_CONNECTION = 'No connection to the belfry. Try again.'
+export const NO_ANSWER = 'The belfry didn’t answer in time. Try again.'
+/** The belfry could not be reached ('offline') or did not answer in time ('timeout'): never the
+ *  browser's own words ("Failed to fetch"). */
+export class BelfryUnreachable extends Error {
+  constructor(public why: 'offline' | 'timeout') { super(why === 'offline' ? NO_CONNECTION : NO_ANSWER) }
+}
+export const isUnreachable = (e: unknown): e is BelfryUnreachable => e instanceof BelfryUnreachable
+/** fetch() to the belfry (or its sign-in), cut after MS; a caller's own signal still aborts it. */
+export async function belfryFetch(url: string, init: RequestInit = {}, ms = BELFRY_MS): Promise<Response> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new BelfryUnreachable('offline')
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), ms)
+  const outer = init.signal
+  if (outer) { if (outer.aborted) ctl.abort(); else outer.addEventListener('abort', () => ctl.abort(), { once: true }) }
+  try {
+    return await fetch(url, { ...init, signal: ctl.signal })
+  } catch (e) {
+    if (outer?.aborted) throw e // the caller cancelled it: theirs to handle
+    throw new BelfryUnreachable(ctl.signal.aborted ? 'timeout' : 'offline')
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** What a failure says to a person: a sentence, never the browser's or the outbox's own words
+ *  ("Failed to fetch", "timeout: …", "upload failed (413 …)"). */
+export function plainError(e: unknown): string {
+  const m = e instanceof Error ? e.message : typeof e === 'string' ? e : ''
+  if (!m) return 'That did not work. Try again.'
+  if (/^(Failed to fetch|NetworkError|Load failed|network error)/i.test(m) || (e instanceof TypeError && /fetch/i.test(m))) return NO_CONNECTION
+  if (/^upload failed \(413/.test(m)) return 'This file is too big for the belfry.'
+  if (/^upload failed/.test(m)) return 'The file could not be uploaded. Try again.'
+  if (/^timeout: .*upload/.test(m)) return 'The file could not be uploaded: no connection. Try again.'
+  if (/^timeout:/.test(m)) return NO_ANSWER
+  if (/^(error|blocked|invalid|restricted|pow|duplicate): /.test(m)) return m.replace(/^\w+: /, '')
+  return m
+}
+
+// demo only (tests): the pieces, to try against a server that never answers and an offline browser
+if (typeof window !== 'undefined' && getBackend() === 'demo')
+  (window as unknown as { __net: object }).__net = {
+    call: (url: string, ms: number) => belfryFetch(url, {}, ms).then((r) => 'answered ' + r.status, (e) => (e instanceof BelfryUnreachable ? e.why + ': ' : 'other: ') + (e as Error).message),
+    plain: (m: string, type?: boolean) => plainError(type ? new TypeError(m) : new Error(m)),
+  }

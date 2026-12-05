@@ -11,6 +11,7 @@
 // Errors in fixed words by code (never the server's text): 422 wrong_code {tries_left}, 410
 // expired, 409 taken {nip05} (an account holding its own key), 409 key_taken (a new key, a new
 // code), 503 signer, 429 too_many, 400 missing, 422 proof (stale: back to the code step).
+import { belfryFetch } from './net'
 import { finalizeEvent, generateSecretKey } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils'
@@ -104,7 +105,7 @@ async function post(path: string, body: Record<string, unknown>): Promise<{ stat
   const auth = finalizeEvent({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000),
     tags: [['u', url], ['method', 'POST'], ['payload', bytesToHex(sha256(new TextEncoder().encode(text)))]] }, applicantKey())
   let r: Response
-  try { r = await fetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text }) } catch { throw new DirectFailed('offline') }
+  try { r = await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text }) } catch { throw new DirectFailed('offline') }
   const d = (await r.json().catch(() => ({}))) as Record<string, unknown>
   if (!r.ok) {
     const f = failureOf(r.status, d)
@@ -232,7 +233,7 @@ export function statusOf(d: Record<string, unknown>, email: string, domain?: str
 export async function applyOld(email: string, motivation: string, agreed: string[]) {
   if (demo()) { await wait(300); return }
   let r: Response
-  try { r = await fetch(`${BELFRY.api}/apply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim(), motivation: motivation.trim(), agreed, website: '' }) }) } catch { throw new DirectFailed('offline') }
+  try { r = await belfryFetch(`${BELFRY.api}/apply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim(), motivation: motivation.trim(), agreed, website: '' }) }) } catch { throw new DirectFailed('offline') }
   if (!r.ok) { const d = (await r.json().catch(() => ({}))) as Record<string, unknown>; const e = String(d.error ?? '') as DirectError; throw new DirectFailed(KNOWN.has(e) && e !== 'unsupported' ? e : 'failed') }
 }
 

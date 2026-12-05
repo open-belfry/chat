@@ -8,6 +8,7 @@
 // may not invite members gets the guest link (board -guest): People and Works for only. Agent
 // swaps the QR for the line to paste to the agent (inviting/add-agent); its link works once.
 // Belfry's POST /channel-invites (guests.py, roles.py): never offer what the server refuses.
+import { plainError } from '../core/net'
 import { LinkPair } from './LinkPair'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import qrcode from 'qrcode-generator'
@@ -223,7 +224,7 @@ function InviteMember({ id }: { id: string }) {
             {done.has(pk) || (here && isGuest(pk))
               ? <span className="hint">{done.get(pk) ?? ''}</span>
               : <Btn className="btn small" onClick={async () => {
-                  try { const s = await inviteMember(id, pk); setDone((m) => new Map(m).set(pk, SAID[s])) } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+                  try { const s = await inviteMember(id, pk); setDone((m) => new Map(m).set(pk, SAID[s])) } catch (e) { setError(plainError(e)) }
                 }}>{isGuest(pk) ? 'Add as a guest' : here ? 'Send the link' : 'Invite'}</Btn>}
           </div>
         )

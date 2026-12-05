@@ -1,6 +1,7 @@
 // An event's own screen (#/events/<link>): the channel header's pattern (one line, pulled down
 // for the rest), the event's chat under it, RSVP or apply in one tap, the guest list for hosts.
 // And the screen someone with no account sees when they open an event's URL in the chat.
+import { belfryFetch, isUnreachable, plainError } from '../core/net'
 import { LinkPair, copyText } from './LinkPair'
 import { isPictureMedia } from '../core/pictures'
 import { replaceHash } from '../core/nav'
@@ -60,7 +61,7 @@ export function EventScreen({ link, coord, activeThread, ticket }: { link?: stri
     return (
       <div className="screen">
         <div className="topbar"><button className="icon-btn" aria-label="Back" onClick={() => back('events')}>‹</button><h1>Event</h1></div>
-        <div className="empty">{err === 'members_only' ? 'This event is for members.' : err ? 'There is no such event here.' : 'Opening the event…'}</div>
+        <div className="empty">{err === 'members_only' ? 'This event is for members.' : err === 'offline' ? 'No connection to the belfry: the event opens as soon as it is back.' : err ? 'There is no such event here.' : 'Opening the event…'}</div>
       </div>
     )
   }
@@ -457,18 +458,18 @@ function MeetingPeople({ e, host }: { e: CalEvent; host: boolean }) {
       {removing && (
         <Sheet title={`Remove ${displayName(removing)}?`} onClose={() => setRemoving(null)}>
           <p className="hint">They are no longer invited to {e.title}.</p>
-          <Btn className="btn danger" onClick={async () => { setErr(''); try { await removeFromMeeting(e, removing); setRemoving(null) } catch (y) { setErr(y instanceof Error ? y.message : String(y)) } }}>Remove</Btn>
+          <Btn className="btn danger" onClick={async () => { setErr(''); try { await removeFromMeeting(e, removing); setRemoving(null) } catch (y) { setErr(plainError(y)) } }}>Remove</Btn>
           <button className="btn ghost" onClick={() => setRemoving(null)}>Cancel</button>
         </Sheet>
       )}
       {giving && (
-        <Form className="row meet-give" onSubmit={async (x) => { x.preventDefault(); setErr(''); try { await handOver(e.groupId, giving.k, giving.email); setGiving(null) } catch (y) { setErr(y instanceof Error ? y.message : String(y)) } }}>
+        <Form className="row meet-give" onSubmit={async (x) => { x.preventDefault(); setErr(''); try { await handOver(e.groupId, giving.k, giving.email); setGiving(null) } catch (y) { setErr(plainError(y)) } }}>
           <input className="input" type="email" autoFocus placeholder={`${displayName(giving.k)}'s e-mail`} value={giving.email} onChange={(x) => setGiving({ ...giving, email: x.target.value })} aria-label="Their e-mail" />
           <button className="btn small" disabled={!/^\S+@\S+\.\S+$/.test(giving.email.trim())}>Give it</button>
         </Form>
       )}
       {host && (
-        <Form className="row meet-add" onSubmit={async (x) => { x.preventDefault(); setErr(''); try { await addByName(e, { name: adding.name, ...(adding.email.trim() ? { email: adding.email.trim() } : {}) }); setAdding({ name: '', email: '' }) } catch (y) { setErr(y instanceof Error ? y.message : String(y)) } }}>
+        <Form className="row meet-add" onSubmit={async (x) => { x.preventDefault(); setErr(''); try { await addByName(e, { name: adding.name, ...(adding.email.trim() ? { email: adding.email.trim() } : {}) }); setAdding({ name: '', email: '' }) } catch (y) { setErr(plainError(y)) } }}>
           <input className="input" placeholder="Add someone by name" value={adding.name} maxLength={100} onChange={(x) => setAdding({ ...adding, name: x.target.value })} aria-label="Their name" />
           <input className="input" type="email" placeholder="E-mail (optional)" value={adding.email} onChange={(x) => setAdding({ ...adding, email: x.target.value })} aria-label="Their e-mail (optional)" />
           <button className="btn small ghost" disabled={!adding.name.trim()}>Add</button>
@@ -542,7 +543,7 @@ function TakeSheet({ e, tks, p, t, onPick, onClose }: { e: CalEvent; tks: Ticket
           if (needs) await applyFor(e, t, answer.trim(), waitlist)
           else await takeTicket(e, t)
           onClose()
-        } catch (err) { setError(err instanceof Error ? err.message : String(err)) }
+        } catch (err) { setError(plainError(err)) }
       }}>
         {t.closed && !waitlist && <p className="apply-q">{t.prompt || 'Why would you like to come?'}</p>}
         {waitlist && <p className="hint">It is full. Leave a word for the hosts: they may make an exception.</p>}
@@ -620,7 +621,7 @@ function CoHostSheet({ e, onClose }: { e: CalEvent; onClose: () => void }) {
   const [url, setUrl] = useState('')
   const [error, setError] = useState('')
   const [qr, setQr] = useState(false)
-  useEffect(() => { coHostLink(e).then(setUrl, (x) => setError(x instanceof Error ? x.message : String(x))) }, [e.d])
+  useEffect(() => { coHostLink(e).then(setUrl, (x) => setError(plainError(x))) }, [e.d])
   if (qr && url) return <QrSheet url={url} title="Co-host invitation link" onClose={onClose} />
   return (
     <Sheet title="Co-host invitation link" onClose={onClose}>
@@ -741,10 +742,13 @@ function GuestList({ e, onClose }: { e: CalEvent; onClose: () => void }) {
       {children}
     </div>
   )
+  // a call through the belfry that fails says so (it was silent: the lead's audit 2026-12-04)
+  const [fail, setFail] = useState('')
+  const said = (x: unknown) => setFail(x instanceof Error && x.message ? x.message : 'That did not work. Try again.')
   const Decide = ({ a }: { a: (typeof p.applications)[number] }) => (
     <span className="row" style={{ gap: 6 }}>
-      <Btn className="btn small" onClick={() => decide(e, a.pubkey, 'approve', a.ticket, a.ev)}>{tks.find((t) => t.d === a.ticket)?.priced && !a.waitlist ? 'Mark paid and admit' : 'Approve'}</Btn>
-      <Btn className="btn small ghost" onClick={() => decide(e, a.pubkey, 'decline')}>Decline</Btn>
+      <Btn className="btn small" onClick={() => { setFail(''); return decide(e, a.pubkey, 'approve', a.ticket, a.ev).catch(said) }}>{tks.find((t) => t.d === a.ticket)?.priced && !a.waitlist ? 'Mark paid and admit' : 'Approve'}</Btn>
+      <Btn className="btn small ghost" onClick={() => { setFail(''); return decide(e, a.pubkey, 'decline').catch(said) }}>Decline</Btn>
     </span>
   )
   return (
@@ -753,10 +757,11 @@ function GuestList({ e, onClose }: { e: CalEvent; onClose: () => void }) {
         {([['going', `Going ${going.length}`], ['asking', `Asking ${asking.length}`], ['waitlist', `Waitlist ${waiting.length}`], ['other', 'Others']] as [GTab, string][]).map(([k, l]) =>
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </div>
+      {fail && <div className="error" role="alert">{fail}</div>}
       <div className="guest-list">
         {tab === 'going' && (going.length ? going.map((k) => (
           <Person key={k} k={k} sub={titleOf(p.holders.get(k))}>
-            {!e.hosts.has(k) && !isGuest(k) && !e.remote && <Btn className="btn small ghost" onClick={() => addCoHost(e, k)}>Make co-host</Btn>}
+            {!e.hosts.has(k) && !isGuest(k) && !e.remote && <Btn className="btn small ghost" onClick={() => { setFail(''); return Promise.resolve(addCoHost(e, k)).catch(said) }}>Make co-host</Btn>}
           </Person>)) : <p className="hint">Nobody yet.</p>)}
         {tab === 'asking' && (asking.length ? asking.map((a) => <Person key={a.pubkey} k={a.pubkey} sub={`${titleOf(a.ticket)}${a.answer ? ' · “' + a.answer.slice(0, 200) + '”' : ''}`}><Decide a={a} /></Person>) : <p className="hint">No applications waiting.</p>)}
         {tab === 'waitlist' && (waiting.length ? waiting.map((a) => <Person key={a.pubkey} k={a.pubkey} sub={`${titleOf(a.ticket)}${a.answer ? ' · “' + a.answer.slice(0, 200) + '”' : ''}`}><Decide a={a} /></Person>) : <p className="hint">Nobody on the waitlist.</p>)}
@@ -788,7 +793,7 @@ function keyFor(link: string): Uint8Array {
 async function signedWith(sign: (t: { kind: number; content: string; created_at: number; tags: string[][] }) => Promise<unknown>, url: string, body: unknown) {
   const text = JSON.stringify(body)
   const auth = await sign({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000), tags: [['u', url], ['method', 'POST'], ['payload', bytesToHex(sha256(new TextEncoder().encode(text)))]] })
-  const r = await fetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text })
+  const r = await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text })
   const j = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error('That did not work just now. Try again.')
   return j
@@ -818,7 +823,7 @@ export function EventJoinScreen({ link, backend, onJoined, onSignIn, onApply, on
   const [sent, setSent] = useState<Session | null>(null)
   useEffect(() => {
     if (backend === 'demo') return setEv(DEMO)
-    fetchEvent(link, false).then(setEv, (x) => setError(x instanceof Error && x.message === 'members_only' ? 'members' : 'missing'))
+    fetchEvent(link, false).then(setEv, (x) => setError(isUnreachable(x) ? 'offline' : x instanceof Error && x.message === 'members_only' ? 'members' : 'missing'))
   }, [link])
   if (sent)
     return (
@@ -833,7 +838,7 @@ export function EventJoinScreen({ link, backend, onJoined, onSignIn, onApply, on
     return (
       <div className="screen login">
         <Logo />
-        {error ? <><h2>{error === 'members' ? 'This event is for members' : 'There is no such event here'}</h2><button className="btn" onClick={onSignIn}>I have an account: sign in</button>{error === 'members' && onApply && <button className="link start-apply" onClick={onApply}>Apply to join {community}</button>}</> : <p role="status">Opening the event…</p>}
+        {error ? <><h2>{error === 'members' ? 'This event is for members' : error === 'offline' ? 'No connection to the belfry. Try again in a moment.' : 'There is no such event here'}</h2><button className="btn" onClick={onSignIn}>I have an account: sign in</button>{error === 'members' && onApply && <button className="link start-apply" onClick={onApply}>Apply to join {community}</button>}</> : <p role="status">Opening the event…</p>}
       </div>
     )
   const start = ev.start ? new Date(ev.start) : undefined
@@ -865,7 +870,7 @@ export function EventJoinScreen({ link, backend, onJoined, onSignIn, onApply, on
       setPendingApplication({ link, title: ev.title })
       setSent(session)
     } catch (err) {
-      const m = err instanceof Error ? err.message : String(err)
+      const m = plainError(err)
       setError(/fetch|network|load/i.test(m) ? 'No connection to the belfry. Try again.' : m)
     }
   }

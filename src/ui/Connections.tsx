@@ -1,3 +1,4 @@
+import { plainError } from '../core/net'
 import { useEffect, useState } from 'react'
 import { nip19 } from 'nostr-tools'
 import { BELFRY, NAME } from '../config'
@@ -53,7 +54,7 @@ export function Connections({ session }: { session: Session }) {
       const d = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(`The belfry answered ${r.status}.`)
       setRows(d.sessions ?? [])
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+    } catch (e) { setError(plainError(e)) }
   }
   useEffect(() => { if (session.backend === 'belfry') void load() }, [])
 
@@ -64,7 +65,7 @@ export function Connections({ session }: { session: Session }) {
       const r = await signedFetch(url + '/revoke', 'POST', { bunker_pubkey: c.bunker_pubkey })
       if (!r.ok) throw new Error('Not ended.')
       await load()
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setBusy('') }
+    } catch (e) { setError(plainError(e)) } finally { setBusy('') }
   }
 
   return (
