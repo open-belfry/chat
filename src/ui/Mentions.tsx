@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { NOT_CHANNELS } from '../core/places'
 import { nip19 } from 'nostr-tools'
 import { displayName, group, plainRefs } from '../core/model'
 import { all, useVersion, type Ev } from '../core/store'
@@ -19,7 +20,7 @@ export function mentions(limit = 100): Ev[] {
   try { npub = 'nostr:' + nip19.npubEncode(mine) } catch { /* not a key yet */ }
   const seen = new Set<string>()
   return all(mine)
-    .filter((e) => (e.kind === 9 || e.kind === 1111) && e.pubkey !== mine && !!tag(e, 'h') && !seen.has(e.id) && seen.add(e.id) &&
+    .filter((e) => (e.kind === 9 || e.kind === 1111) && e.pubkey !== mine && !!tag(e, 'h') && !NOT_CHANNELS.has(tag(e, 'h')!) && !seen.has(e.id) && seen.add(e.id) &&
       (e.tags.some((t) => t[0] === 'p' && t[1] === mine) || (!!npub && (e.content || '').includes(npub))))
     .sort((a, b) => b.created_at - a.created_at)
     .slice(0, limit)

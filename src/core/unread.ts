@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 // Unread counts, from my read state (readstate.ts, SPEC 19.27): a channel's top-level messages
 // (kind 9) by others after its mark; a thread's replies (kind 1111) by others after its mark, when
 // I am in it (I wrote the message or a reply, or opened it before). Direct messages: dm.ts.
+import { NOT_CHANNELS } from './places'
 import { deleted, rootOf } from './model'
 import { ownMark, readUpTo } from './readstate'
 import { all, type Ev } from './store'
@@ -25,14 +26,14 @@ function index() {
     if (del.has(e.id)) continue
     if (e.kind === 9) {
       const h = tag(e, 'h')
-      if (!h) continue
+      if (!h || NOT_CHANNELS.has(h)) continue // the charter, the requests to join: never unread
       authors.set(e.id, e.pubkey)
       const f = chans.get(h) ?? chans.set(h, { others: [], newest: 0 }).get(h)!
       f.newest = Math.max(f.newest, e.created_at)
       if (e.pubkey !== mine) f.others.push(e.created_at)
     } else if (e.kind === 1111) {
       const root = rootOf(e)
-      if (!root || !tag(e, 'h')) continue
+      if (!root || !tag(e, 'h') || NOT_CHANNELS.has(tag(e, 'h')!)) continue
       const t = threads.get(root) ?? threads.set(root, { others: [], newest: 0, mine: false }).get(root)!
       t.newest = Math.max(t.newest, e.created_at)
       if (e.pubkey === mine) t.mine = true

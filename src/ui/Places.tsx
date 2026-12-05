@@ -26,7 +26,7 @@ import { allDaySpan, allDayWord, isPastEvent, myState, publicEvents } from '../c
 import { askToJoin, reading } from '../core/guestmode'
 import { isGuest } from '../core/invite'
 import { allGroups, archivedGroups, calendar, channelIcon, displayName, realName, group, groups, guestJoins, messages, tasklist, isWorking, workingSince, type CalEvent, type Group, type Task , hiddenFromMe } from '../core/model'
-import { CHARTER_ID, MEMBERS } from '../core/places'
+import { CHARTER_ID, MEMBERS, NOT_CHANNELS } from '../core/places'
 import { agentRequests, belfryRequests, groupRequests, requestCount, startRequests } from '../core/requests'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
@@ -55,7 +55,7 @@ export const amGuest = () => { const r = myRole(); if (r) return r === 'guest' /
 
 /** A channel of the town (the drawer's): not a group, an event's chat or a proposal. */
 export function isTownChannel(id: string): boolean {
-  if (id === CHARTER_ID) return false
+  if (NOT_CHANNELS.has(id)) return false
   const g = group(id)
   if (g) return !g.isPod && !g.isEvent && !g.isProposal
   return !/^(pod-|ev-|ws-|prop-)/.test(id)
@@ -220,7 +220,7 @@ function comingUp(): CalEvent[] {
 
 /** Channels and groups with something unread, newest first. */
 function recentActivity(): Group[] {
-  return groups().filter((g) => !g.isEvent && g.id !== CHARTER_ID && channelUnread(g.id) > 0).sort((a, b) => channelNewest(b.id) - channelNewest(a.id))
+  return groups().filter((g) => !g.isEvent && !NOT_CHANNELS.has(g.id) && channelUnread(g.id) > 0).sort((a, b) => channelNewest(b.id) - channelNewest(a.id))
 }
 
 /** The count on Home's tab: things waiting for me (requests, an agreement, my to-dos, mentions, messages). */

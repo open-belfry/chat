@@ -10,7 +10,7 @@ import { addEvents, all, type Ev } from './store'
 import { isLocalOnly, me, queryComplete, setWriteGuard, groupWrapReady, setPrivateVerdict } from './sync'
 import { plainName, plainOf } from './refs'
 import { agentOwner, belfryAdminKeys, belfryGroupsKey, isAdmin as isAdminNow, encryptedFormat, encSeen, agentGivenName } from './access'
-import { CHARTER_ID, placeName } from './places'
+import { NOT_CHANNELS, placeName } from './places'
 
 // Derived views over the event log. Pure functions of all(); cheap enough to
 // recompute per render for a village-sized dataset.
@@ -399,8 +399,9 @@ const groupSets: () => GroupSets = perLog((list) => {
     if (!t) g.unnamed = true
   }
   const kept = [...map.values()].filter((g) => !gone.has(g.id))
-  // the charter (19.32) is a group of the relay, never a channel or a group in any list
-  const every = kept.filter((g) => g.id !== CHARTER_ID)
+  // the charter (19.32) and the requests to join (`joining`) are groups of the relay, never a channel
+  // or a group in any list (they stay reachable by id: group())
+  const every = kept.filter((g) => !NOT_CHANNELS.has(g.id))
     .sort((a, b) => (a.id === 'general' ? -1 : b.id === 'general' ? 1 : b.lastActivity - a.lastActivity))
   return { every, live: every.filter((g) => !g.archived), archived: every.filter((g) => g.archived), byId: new Map(kept.map((g) => [g.id, g])), gone }
 })

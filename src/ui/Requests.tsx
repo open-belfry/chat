@@ -189,7 +189,7 @@ function Swipe({ enabled, onAccept, onDecline, children }: { enabled: boolean; o
   if (!enabled) return <>{children}</>
   return (
     <div className="swr"
-      onPointerDown={(e) => { if (e.pointerType !== 'touch') return; st.current = { x: e.clientX, y: e.clientY, id: e.pointerId, locked: false }; moved.current = false }}
+      onPointerDown={(e) => { if (e.pointerType !== 'touch' || e.clientX < 24) return; /* the screen's left edge stays Safari's back-swipe (the lead) */ st.current = { x: e.clientX, y: e.clientY, id: e.pointerId, locked: false }; moved.current = false }}
       onPointerMove={(e) => {
         const s = st.current
         if (!s || e.pointerId !== s.id) return

@@ -16,6 +16,11 @@ export const STEWARD = 'Steward'
 export const DOOR = 'Door'
 /** The `charter` group (19.32): never listed as a channel or a group. */
 export const CHARTER_ID = 'charter'
+/** Requests to join (docs/join-requests.md, the server makes it on every belfry, 2026-12-05): a group of
+ *  the relay like the charter, never a channel in any list, picker, search, count or view. */
+export const JOINING_ID = 'joining'
+/** Groups of the relay that are never channels. */
+export const NOT_CHANNELS = new Set([CHARTER_ID, JOINING_ID])
 
 /** On-brand names are on in the Belfry look (the OSV look keeps its own words). */
 export const placeNamesOn = () => THEME === 'belfry'
