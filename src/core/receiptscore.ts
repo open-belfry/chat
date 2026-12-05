@@ -109,3 +109,13 @@ export function receiptConversation(pTags: string[], author: string, known: stri
  *  copy of a real message and still counts. */
 export const hideWaitingCopy = (outerTags: string[][]) =>
   outerTags.some((t) => t.length === 2 && t[0] === 'silent' && t[1] === '1') && outerTags.some((t) => t.length === 2 && t[0] === 'receipt' && t[1] === '1')
+
+/** §3 + vectors/receipt-copies.json (open-belfry/ios): a receipt's copy is built exactly as the same
+ *  copy of a message, then ["silent","1"] is appended unless it is there already, then ["receipt","1"]. */
+export const asReceiptCopy = (outer: string[][]): string[][] =>
+  [...outer, ...(outer.some((t) => t.length === 2 && t[0] === 'silent' && t[1] === '1') ? [] : [['silent', '1']]), ['receipt', '1']]
+
+/** §3 + vectors/receipt-copies.json "rumor": a private receipt's tags: the place's own tags (the p tags,
+ *  or the private group's h), then delivered, then read; no thread tags. */
+export const privReceiptTags = (place: string[][], r: { delivered: number; read: number | 'off' }): string[][] =>
+  [...place, ...(r.delivered ? [['delivered', String(r.delivered)]] : []), ['read', String(r.read)]]

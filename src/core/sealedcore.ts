@@ -9,6 +9,7 @@ import { sha256 } from '@noble/hashes/sha256'
 import { hmac } from '@noble/hashes/hmac'
 import { bytesToHex, hexToBytes, randomBytes } from '@noble/hashes/utils'
 import { getEventHash, getPublicKey, nip44, verifyEvent, type NostrEvent } from 'nostr-tools'
+import { asReceiptCopy } from './receiptscore'
 
 export const ROSTER = 8560, KEYS = 8561, REQUEST = 8562, CONFIRM = 8563, HISTORY = 8564, SEAL = 13, WRAP = 1059, MAIL = 1301, ANCHOR = 30078
 export const ANCHOR_D = 'belfry:sealed'
@@ -230,9 +231,10 @@ function wrapTo(signer: Uint8Array, rumor: Rumor, to: string, tags: string[][], 
 export const sealToKey = (signer: Uint8Array, rumor: Rumor, to: string, tags: string[][], f?: Fixed) => wrapTo(signer, rumor, to, tags, f)
 
 /** §4: RUMOR sealed by a device key (the belfry's for its mail) to the letterbox LB of ACCOUNT. */
-export function sealToLetterbox(signer: Uint8Array, rumor: Rumor, account: string, lb: string, f?: Fixed, silent = false): NostrEvent {
+export function sealToLetterbox(signer: Uint8Array, rumor: Rumor, account: string, lb: string, f?: Fixed, silent = false, receipt = false): NostrEvent {
   if (!isKey(account) || !isKey(lb)) throw new Error('account and letterbox are 64 hex characters')
-  return wrapTo(signer, rumor, lb, [['p', account], ['lb', lb], ...(silent ? [SILENT] : [])], f)
+  const tags = [['p', account], ['lb', lb], ...(silent ? [SILENT] : [])]
+  return wrapTo(signer, rumor, lb, receipt ? asReceiptCopy(tags) : tags, f)
 }
 
 /** (seal, rumor as sent) of a gift wrap to SECRET's key; throws when it doesn't open. */

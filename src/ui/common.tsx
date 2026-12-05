@@ -33,7 +33,7 @@ import { CloseIcon } from './icons'
 import { db } from '../core/db'
 import { displayName, profiles, type Media } from '../core/model'
 import { outboxItems, status, useVersion } from '../core/store'
-import { isLocalOnly } from '../core/sync'
+import { isLocalOnly, unsentItems } from '../core/sync'
 import { BELFRY } from '../config'
 
 // ---- hash router: #/c/general, #/c/general/info, #/cal, #/cal/<d>, #/me, #/channels
@@ -486,7 +486,7 @@ export function useWide(q = '(min-width: 900px)') {
 
 /** The sync state as a dot (on your avatar, top right): green synced, orange sending, grey offline / demo. */
 export function syncState(): { cls: 'ok' | 'busy' | 'off'; label: string } {
-  const queued = outboxItems().length
+  const queued = unsentItems().length
   if (isLocalOnly()) return { cls: 'off', label: 'Demo: kept on this device' }
   const up = status.relays[BELFRY.groupsRelay] === 'up'
   if (!status.online || !up) return { cls: 'off', label: `Offline${queued ? `, ${queued} to send` : ''}` }

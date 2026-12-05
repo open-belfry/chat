@@ -1,5 +1,6 @@
 import { guestInfo } from './auth'
-import { hideWaitingCopy } from './receiptscore'
+import { asReceiptCopy, hideWaitingCopy, privReceiptTags } from './receiptscore'
+const outerTags = (tags: string[][], receipt: boolean) => (receipt ? asReceiptCopy(tags) : tags)
 import { PRIV_RECEIPT_KIND, loadPrivReceipts, recheckWaiting, takePeopleReceipt } from './privreceipts'
 import { finalizeEvent, generateSecretKey, getEventHash, getPublicKey, nip44, verifyEvent, type NostrEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
@@ -552,12 +553,12 @@ export function markRead(conv: Conv) {
 
 const backdate = () => Math.floor(Date.now() / 1000) - Math.floor(Math.random() * 2 * 86400)
 
-async function giftWrap(rumor: NostrEvent, to: string): Promise<NostrEvent> {
+async function giftWrap(rumor: NostrEvent, to: string, receipt = false): Promise<NostrEvent> {
   const s = currentSigner()!
   const seal = await s.sign({ kind: 13, created_at: backdate(), tags: [], content: await s.encrypt(to, JSON.stringify(rumor)) })
   const one = generateSecretKey()
   return finalizeEvent({
-    kind: 1059, created_at: backdate(), tags: [['p', to], ...(to === me() ? [['silent', '1']] : [])], // my own copy: silent (sealed.md §4)
+    kind: 1059, created_at: backdate(), tags: outerTags([['p', to], ...(to === me() ? [['silent', '1']] : [])], receipt), // my own copy: silent (sealed.md §4); a receipt's copy: receipts.md §3
     content: nip44.v2.encrypt(JSON.stringify(seal), nip44.v2.utils.getConversationKey(one, to)),
   }, one)
 }
@@ -708,6 +709,41 @@ async function rebuildEnc(rid: string) {
   const { left: _left, ...h } = o
   hold(h)
   void sendHeld(true)
+  return true
+}
+
+/** A private receipt (kind 8576, receipts.md §3) in the people conversation CONV, with VALUES (the
+ *  delivered and read values): the same way a message there would go (format 3, version-1 sealed, NIP-17;
+ *  a guest: the old way), each copy tagged silent + receipt, a copy to myself. Never held, never a
+ *  row: false when it can't go now (a held conversation, the format or the way undecided, no key). */
+export async function sendReceipt(conv: Conv, values: { delivered: number; read: number | 'off' }): Promise<boolean> {
+  await load()
+  if (!conv.startsWith('n:') || isNotes(conv)) return false
+  const to = peers(conv).filter((p) => p !== me())
+  if (!to.length) return false
+  if ([...held.values()].some((h) => h.conv === conv)) return false // a held conversation sends no receipt
+  const rumor = rumorOf(PRIV_RECEIPT_KIND, privReceiptTags(to.map((p) => ['p', p]), values), '')
+  const q = 'rcpt:' + [...new Set([...to, me()])].sort().join(',')
+  const nip17 = async () => Promise.all([...new Set([...to, me()])].map((p) => giftWrap(rumor, p, true)))
+  let wraps: NostrEvent[]
+  try {
+    const guestSession = !!guestInfo() || isGuest(me())
+    let f: 1 | 3 | undefined = 1
+    if (!guestSession && !isLocalOnly() && (encryptedFormat() === 3 || encSeen())) { await formatReady(); f = await freshFormat() }
+    const encConv = !guestSession && isEncConv([...to, me()])
+    if (guestSession) wraps = await nip17()
+    else if (f === undefined && !encConv) return false
+    else if (f === 3 || encConv) {
+      const r = await encryptFor(rumor as unknown as Rumor, [...to, me()], { receipt: true })
+      wraps = r ? r.events : await nip17()
+    } else {
+      const mode = await sendMode(conv)
+      if (mode === 'undecided') return false
+      wraps = mode === 'sealed' ? sealWraps(rumor as unknown as Rumor, to, true) : await nip17()
+    }
+  } catch { return false } // held (a list unknown, a device waiting), no key, the signer away: none now
+  if (isLocalOnly()) addEvents(wraps.filter((w) => w.tags.some((t) => t[0] === 'p' && t[1] === me())))
+  try { for (const w of wraps) await enqueueSigned('main', w, undefined, q) } catch { return false }
   return true
 }
 

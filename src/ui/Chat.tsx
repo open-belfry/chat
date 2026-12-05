@@ -2036,7 +2036,7 @@ function writeDraft(key: string, text: string, picked: Map<string, string>, chan
 /** The mark of my message in a channel, a group or a thread (MSG-80): clock / ! from the outbox, one
  *  tick once the relay took it, then the group receipts (docs/receipts.md §2, receipts.ts): two grey
  *  when someone has it, the first blue when some read it, both when everyone who shares receipts did.
- *  More than 100 people, or a private group (its receipts are 8576, not sent yet): one tick. */
+ *  More than 100 people: one tick. A private group: its members' 8576s (§3). */
 function chanMarkInfo(m: Message, p: import('../core/db').OutboxItem | undefined, groupId: string): MarkInfo {
   const g = group(groupId)
   const sent = m.ev.created_at * 1000

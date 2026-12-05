@@ -158,7 +158,15 @@ let holdBack: (item: OutboxItem) => boolean = () => false
 /** sealedrt.ts: items that must not go now (sealed wraps from a device that left my head): kept. */
 export function setHoldBack(f: (item: OutboxItem) => boolean) { holdBack = f }
 
+/** A receipt (38576, 8576, or a copy tagged receipt, receipts.md §2/§3): its own queue (never holds
+ *  back a message), in no unsent count, and silent when it fails: dropped after its tries. */
+export const isReceiptItem = (o: Pick<OutboxItem, 'kind' | 'signed'>) =>
+  o.kind === 38576 || o.kind === 8576 || !!o.signed?.tags.some((t) => t.length === 2 && t[0] === 'receipt' && t[1] === '1')
+const RECEIPT_TRIES = 5
+/** What the person has waiting to go (receipts aside). */
+export const unsentItems = () => outboxItems().filter((o) => !isReceiptItem(o))
 const queueOf = (o: OutboxItem) => {
+  if (isReceiptItem(o)) return 'r:' + (o.conv ?? o.tags.find((t) => t[0] === 'h')?.[1] ?? o.target)
   if (o.http?.queue) return 'q:' + o.http.queue
   if (o.conv) return 'c:' + o.conv
   if (o.dm) return 'd:' + o.dm
@@ -283,6 +291,7 @@ async function sendOne(item: OutboxItem): Promise<'sent' | 'failed' | 'retry'> {
     const log = [...(outboxItems().find((o) => o.localId === item.localId)?.log ?? item.log ?? []), { at: t0, ms: Date.now() - t0, steps: marks.slice(0, 12), result: msg.slice(0, 300) }].slice(-6)
     const cur = outboxItems().find((o) => o.localId === item.localId)
     const next = { ...item, ...(cur?.triedAt ? { triedAt: cur.triedAt } : {}), tries: item.tries + 1, status: permanent ? 'failed' as const : 'queued' as const, error: msg, log }
+    if (isReceiptItem(item) && (permanent || next.tries >= RECEIPT_TRIES)) { await dropOutbox(item.localId); return 'failed' } // silent (§3)
     await putOutbox(next)
     if (permanent) {
       failListeners.forEach((f) => f(next))
@@ -452,10 +461,14 @@ async function send(item: OutboxItem, step: (name: string) => void): Promise<Nos
     content = content ? content + '\n' + url : url
   }
   const tpl: EventTemplate = { kind: item.kind, content, tags, created_at: item.created_at }
+  // a private receipt (8576) on the groups relay goes only inside the group's 8572, never clear
+  const privReceipt = item.kind === 8576 && item.target === 'groups'
+  if (privReceipt && !localOnly && (verdict !== 'enc' || !groupWrap)) throw new Error('error: a private receipt is never sent clear')
   // a private group (docs/encrypted.md §6): encrypted now, after its uploads (enc/runtime.ts)
   if (!localOnly && groupWrap && item.target === 'groups') {
     step('encrypting')
     const w = await groupWrap(tpl)
+    if (!w && privReceipt) throw new Error('error: a private receipt is never sent clear')
     if (w) {
       for (const b of w.before) { step('signing'); await publish(item.target, await signer!.sign(b), step) }
       w.beforeOut?.()

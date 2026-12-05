@@ -10,6 +10,9 @@ import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex, hexToBytes, randomBytes } from '@noble/hashes/utils'
 import { getPublicKey, nip44, type NostrEvent } from 'nostr-tools'
 import { isKey, rumorJson, signWith, validEvent, withId, SEAL, SILENT, type Rumor } from '../sealedcore'
+import { asReceiptCopy } from '../receiptscore'
+/** a message's outer tags, or a receipt copy's (receipts.md §3) */
+const outer = (tags: string[][], receipt: boolean) => (receipt ? asReceiptCopy(tags) : tags)
 
 export { isKey, withId, type Rumor }
 export const LIST = 8570, KEY = 8571, MSG = 8572, PACK = 8573, ASK = 8574, ANSWER = 8575
@@ -319,12 +322,12 @@ const sealFor = (device: Uint8Array, r: Rumor, K: string, f?: Fixed, i = 0) => {
 }
 
 /** §6 people: one 8572 per person (the sender's own copy silent), each under its own one-time key. */
-export function peopleMessage(device: Uint8Array, rumor: Rumor, K: string, people: string[], me: string, f?: Fixed): NostrEvent[] {
+export function peopleMessage(device: Uint8Array, rumor: Rumor, K: string, people: string[], me: string, f?: Fixed, receipt = false): NostrEvent[] {
   const r = withId(rumor)
   const seal = JSON.stringify(sealFor(device, r, K, f, 0))
   return people.map((a, i) => {
     const once = f?.oneTime ?? randomBytes(32)
-    return signWith(once, { kind: MSG, created_at: f?.at ?? now0(), tags: [['p', a], ['d', alias(K, a)], ...(a === me ? [SILENT] : [])], content: nip44.v2.encrypt(seal, conv(once, K), nonceOf(f, 100 + i)) }, f?.aux)
+    return signWith(once, { kind: MSG, created_at: f?.at ?? now0(), tags: outer([['p', a], ['d', alias(K, a)], ...(a === me ? [SILENT] : [])], receipt), content: nip44.v2.encrypt(seal, conv(once, K), nonceOf(f, 100 + i)) }, f?.aux)
   })
 }
 

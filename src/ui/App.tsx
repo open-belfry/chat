@@ -1,3 +1,4 @@
+import { privSentAll, startPrivReceipts } from '../core/privsend'
 import { dismissNotice, notices } from '../core/notice'
 import { plainError } from '../core/net'
 import { startReceipts } from '../core/receipts'
@@ -56,7 +57,7 @@ import { roleBadge } from '../core/roles'
 import { replyRoot, archivedGroups, deletedGroup, displayName, group, groups, profiles, nameOf } from '../core/model'
 import { createChannel, createPod } from '../core/actions'
 import { addEvents, hasEvent, loadAll, outboxItems, status, useVersion } from '../core/store'
-import { enqueue, isLocalOnly, joinWithAccount, me, setAvatar, start, stop } from '../core/sync'
+import { enqueue, isLocalOnly, unsentItems, joinWithAccount, me, setAvatar, start, stop } from '../core/sync'
 import { BELFRY, NAME, PLACE, TEST_RELAYS, THEME, getBackend, PRIMARY, ownOrigin } from '../config'
 import { Admin } from './Admin'
 import { AboutBelfry, AccountsScreen, Diagnostics } from './Accounts'
@@ -188,7 +189,7 @@ export function App() {
   }
 
   const signOut = async () => {
-    if (outboxItems().length && !confirm(`${outboxItems().length} messages are not sent yet and will be lost. Sign out anyway?`)) return
+    if (unsentItems().length && !confirm(`${unsentItems().length} messages are not sent yet and will be lost. Sign out anyway?`)) return
     const s = phase.p === 'in' ? phase.s : undefined
     // this device's session ends in the signer too (its key can sign nothing any more), while
     // the session can still sign the request; then nothing of it stays on the device, and the
@@ -283,6 +284,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         setMyAddress(session.membership.nip05 ?? profiles().get(signer.pubkey)?.nip05 ?? (session.backend === 'demo' ? `${(session.email ?? 'me').split('@')[0]}@${PRIMARY}` : undefined))
         void startReadState() // what I read, shared across my devices (before startDms: it reads the marks)
         void startReceipts() // group receipts (docs/receipts.md §2): the ticks under my channel messages
+        void startPrivReceipts() // private receipts, sending (§3): my 8576 in people conversations and private groups
         // sealed conversations (docs/sealed.md): this sign-in's device key is the session's client
         // key; members and admins only, never a guest session (§5.1). Sends wait until it has loaded.
         const sealedOn = (session.backend === 'belfry' || TEST_RELAYS) && !!session.clientSecret && !guestInfo()
@@ -304,7 +306,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         watchDms() // others typing to me (typing.ts): one live subscription on the community relay
         startNames() // names never known: asked for, never a shortened npub
         void groupsKey()
-        if (session.backend === 'demo') Object.assign(window, { demoRole: applyRole, demoButtons, demoMail, demoMailPost, demoInboxMail, demoInboxChannel, lastChannelMail, demoGuestJoin, demoGuestReading, demoPeople, demoApply, demoGuest, demoRoles, demoAgentPost, demoRequests, demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents, demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere, __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(), __demoOrder: () => orderContent(), __demoDomains: demoDomains, demoDmAt, demoPersonKey, demoReceipt, __privReceipts: privReceiptsAll })
+        if (session.backend === 'demo') Object.assign(window, { demoRole: applyRole, demoButtons, demoMail, demoMailPost, demoInboxMail, demoInboxChannel, lastChannelMail, demoGuestJoin, demoGuestReading, demoPeople, demoApply, demoGuest, demoRoles, demoAgentPost, demoRequests, demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents, demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere, __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(), __demoOrder: () => orderContent(), __demoDomains: demoDomains, demoDmAt, demoPersonKey, demoReceipt, __privReceipts: privReceiptsAll, __privSent: privSentAll })
         setReady(true)
         // the village's read-only state (admins, whether it needs a first admin)
         if (session.backend === 'belfry') void loadAccessInfo()

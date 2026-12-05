@@ -8,6 +8,8 @@
 import { belfryFetch } from '../net'
 import { hideWaitingCopy } from '../receiptscore'
 import { PRIV_RECEIPT_KIND, takeGroupReceipt } from '../privreceipts'
+import { asReceiptCopy } from '../receiptscore'
+const receiptCopy = <T extends { tags: string[][] }>(e: T, receipt: boolean): T => (receipt ? { ...e, tags: asReceiptCopy(e.tags) } : e)
 import { metadataPinned } from '../relayself'
 import { hexToBytes } from '@noble/hashes/utils'
 import { finalizeEvent, getPublicKey, nip19, type Filter, type NostrEvent } from 'nostr-tools'
@@ -369,7 +371,11 @@ async function neverEncrypted(conv: string): Promise<boolean> {
  *  first when a new key is made (or its unconfirmed ones again), then one copy per person. Null: not
  *  encrypted (a conversation that starts over 100 devices: no lock). Throws Held when it can't be
  *  encrypted now. MISSING: people with no device, who won't get it (§17.5). */
-export async function encryptFor(rumor: E.Rumor, people: string[]): Promise<{ events: NostrEvent[]; missing: string[] } | null> {
+/** A receipt (receipts.md §3, 2026-12-04): never makes a key; no key here (or its envelopes not
+ *  confirmed out yet): no receipt. */
+export class NoReceiptKey extends Error { constructor() { super('error: no key, no receipt') } }
+
+export async function encryptFor(rumor: E.Rumor, people: string[], opts: { receipt?: boolean } = {}): Promise<{ events: NostrEvent[]; missing: string[] } | null> {
   const m = me()
   const all = [...new Set([m, ...people])].sort()
   // guests first (a guest's session runs no runtime: the lead): unencrypted, or held when encrypted here before
@@ -402,6 +408,7 @@ export async function encryptFor(rumor: E.Rumor, people: string[]): Promise<{ ev
   const lists = E.peopleLists(per.filter((p) => p.list).map((p) => ({ account: p.account, id: p.list! })))
   const out: NostrEvent[] = []
   let key = E.pickKey([...keys.values()], conv, lists) as KeyRec | undefined
+  if (opts.receipt && (!key || key.unconfirmed?.length)) throw new NoReceiptKey()
   if (!key) {
     const { k, K } = E.newKey()
     const r = E.keyRumor(device.pub, k, per.map((p) => ({ account: p.account, ...(p.list ? { list: p.list } : {}) })))
@@ -425,7 +432,7 @@ export async function encryptFor(rumor: E.Rumor, people: string[]): Promise<{ ev
     } else out.push(...key.unconfirmed) // (an earlier build's record: sent as it was)
   }
   const to = all.filter((a) => !missing.includes(a))
-  out.push(...E.peopleMessage(device.secret, rumor, key.K, to, m))
+  out.push(...E.peopleMessage(device.secret, rumor, key.K, to, m, undefined, !!opts.receipt))
   noteConv(conv, key.at)
   return { events: out, missing }
 }
@@ -777,6 +784,9 @@ async function wrapForGroup(tpl: { kind: number; content: string; tags: string[]
     if (!key.mine && key.lists !== set) key = undefined
   }
   const before: { kind: number; created_at: number; tags: string[][]; content: string }[] = []
+  // a receipt (receipts.md §3): never makes a key, never sends envelopes; refused for good (dropped silently)
+  const receipt = tpl.kind === PRIV_RECEIPT_KIND
+  if (receipt && (!key || key.unconfirmedGroup?.length)) throw new NoReceiptKey()
   if (!key) {
     const { k, K } = E.newKey()
     const envs = E.groupEnvelopes(device.secret, k, h, devices, E.listsHash(lines))
@@ -791,7 +801,7 @@ async function wrapForGroup(tpl: { kind: number; content: string; tags: string[]
   const mentions: string[] = []
   for (const m of tpl.content.matchAll(/nostr:(npub1[02-9ac-hj-np-z]{58})/g)) { try { const d = nip19.decode(m[1]); if (d.type === 'npub') mentions.push(d.data) } catch { /* not an npub */ } }
   const K = key.K, rec = key
-  return { before, beforeOut: () => { if (rec.unconfirmedGroup) { delete rec.unconfirmedGroup; void saveKeys() } }, event: E.groupMessage(device.secret, rumor, K, h, undefined, [...new Set(mentions)]) }
+  return { before, beforeOut: () => { if (rec.unconfirmedGroup) { delete rec.unconfirmedGroup; void saveKeys() } }, event: receiptCopy(E.groupMessage(device.secret, rumor, K, h, undefined, [...new Set(mentions)]), receipt) }
 }
 
 // ---- for the screens (Who can read this, Me › Devices) --------------------------------------

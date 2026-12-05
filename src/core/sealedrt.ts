@@ -552,7 +552,7 @@ export class NoHead extends Error {}
 
 /** The wraps of a sealed message: one per participant's head letterbox and one to mine, sealed by
  *  this device (no signer call). NoHead when a letterbox is unknown; an Error when too big. */
-export function sealWraps(rumor: C.Rumor, to: string[]): NostrEvent[] {
+export function sealWraps(rumor: C.Rumor, to: string[], receipt = false): NostrEvent[] {
   // not in my head (removed, or my account started fresh elsewhere): nobody would accept it; held
   if (!device || notInHead()) throw new NoHead('')
   const r = C.withId(rumor)
@@ -560,7 +560,7 @@ export function sealWraps(rumor: C.Rumor, to: string[]): NostrEvent[] {
   return [...new Set([...to, me()])].map((p) => {
     const lb = lbFor(p)
     if (!lb) throw new NoHead(p) // whose device isn't ready (v98: "‹Name›'s new device isn't ready")
-    return C.sealToLetterbox(device!.secret, r, p, lb, undefined, p === me()) // my own copy: silent (§4)
+    return C.sealToLetterbox(device!.secret, r, p, lb, undefined, p === me(), receipt) // my own copy: silent (§4)
   })
 }
 
