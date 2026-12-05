@@ -1,5 +1,6 @@
 // Events in lists and cards, and the form that makes or edits one (Belfry events,
 // work/events-design/PROTOCOL.md). The event's own screen is in Events.tsx.
+import { queueSlug } from '../core/localcalls'
 import { plainError } from '../core/net'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BELFRY, NAME, THEME, PRIMARY } from '../config'
@@ -12,7 +13,7 @@ import { calendar, eventByCoord, eventLink, group, type CalEvent, type Rsvp, typ
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
 import PlaceInput from './PlaceInput'
-import { allDayWord, claimSlug, isPastEvent, createEvent, editEvent, eventByLink, formOf, goingList, localTz, myState, people, rsvp, slugFree, slugOf, slugProblem, tickets, uploadCover, askVersions, fetchEventDetails, utcToZoned, type EventForm } from '../core/events'
+import { allDayWord, isPastEvent, createEvent, editEvent, eventByLink, formOf, goingList, localTz, myState, people, rsvp, slugFree, slugOf, slugProblem, tickets, uploadCover, askVersions, fetchEventDetails, utcToZoned, type EventForm } from '../core/events'
 import { back, fmtDay, go, Sheet, Btn, Form, up, useFormDraft } from './common'
 import { Tabs } from './ChannelInfo'
 import { CalendarIcon, ImageIcon } from './icons'
@@ -305,8 +306,9 @@ export function EventFormSheet({ edit, onClose, onSaved, visibility = 'members',
     setError('')
     try {
       if (edit) {
-        if (form.slug && form.slug !== edit.slug) await claimSlug(edit.d, form.slug)
         await editEvent(edit, form, extra)
+        // UI-73: the new address is claimed from the outbox after the edit is saved (never lost offline)
+        if (form.slug && form.slug !== edit.slug) await queueSlug(edit.d, form.slug)
         if (line) await postMessage(edit.groupId, line, []) // the chat line (the server mails people going: notify=1)
         onClose()
         onSaved?.(form.slug || edit.d)

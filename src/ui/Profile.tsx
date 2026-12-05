@@ -2,6 +2,7 @@
 // Yours has Edit: name, about, picture, tags (suggested from every member's tags) and where you
 // are (a city from the belfry's list, one you add next to the nearest city, the country only,
 // or nothing). Belfry admins set another member's role here (the role picker, roles.ts).
+import { queueUsername } from '../core/localcalls'
 import { keptGet, keptNow, keptSet, keptThenFresh } from '../core/keep'
 import { BelfryUnreachable, belfryFetch, plainError } from '../core/net'
 import { myRole } from '../core/myrole'
@@ -15,7 +16,7 @@ import { canAdmin } from '../core/access'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { nip19 } from 'nostr-tools'
 import { allGroups, channelIcon, displayName, realName, eventOfGroup, group, groups, guestJoins, profiles } from '../core/model'
-import { aboutOf, addPlace, allTags, cleanTag, countries, extras, isBelfryAdmin, placeLabel, saveExtras, saveProfile, searchPlaces, setUsername, type Place, type Share } from '../core/people'
+import { aboutOf, addPlace, allTags, cleanTag, countries, extras, isBelfryAdmin, placeLabel, saveExtras, saveProfile, searchPlaces, type Place, type Share } from '../core/people'
 import { ADMIN, loadRoles, roleById, roleOf, rolesLoaded, setMemberRole } from '../core/roles'
 import { RolePickerSheet } from './RolePicker'
 import { DOOR, STEWARD } from '../core/places'
@@ -403,9 +404,11 @@ function EditProfile({ onClose }: { onClose: () => void }) {
         try {
           const p0 = profiles().get(pk)
           const wanted = user.trim().toLowerCase()
-          const address = own && wanted && wanted !== user0 ? await setUsername(wanted) : undefined
-          if (address || name.trim() !== (p0?.name ?? '') || about.trim() !== aboutOf(pk)) await saveProfile({ name, about, nip05: address })
+          // UI-73: the edit is saved at once; a new username is a claim only the belfry can check:
+          // it waits in the outbox on its own (localcalls.ts), never holding back the rest
+          if (name.trim() !== (p0?.name ?? '') || about.trim() !== aboutOf(pk)) await saveProfile({ name, about })
           await saveExtras({ tags, share, place })
+          if (own && wanted && wanted !== user0) await queueUsername(wanted)
           onClose()
         } catch (er) { setError(plainError(er)) } finally { setSaving(false) }
       }}>

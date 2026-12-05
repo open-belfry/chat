@@ -313,7 +313,7 @@ export async function editGroupMeta(groupId: string, tags: string[][], fields: {
   // both through the outbox: saved at once, shown at once, sent when it can be (a reload or
   // being offline doesn't lose it); a refusal shows next to the channel's name (ChannelHeader)
   if (isLocalOnly() ? !demoViaBelfry : relayAdmin(groupId)) { await enqueue('groups', ev); return }
-  await enqueueApi('groups', ev, '/group-meta', { channel: groupId, ...fields })
+  await enqueueApi('groups', ev, '/group-meta', { channel: groupId, ...fields }, { setsState: true })
 }
 // demo only (tests): edits go the belfry's way (POST /group-meta through the outbox)
 let demoViaBelfry = false

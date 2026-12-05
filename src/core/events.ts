@@ -8,6 +8,7 @@
 //   application   kind 9021 in ev-<d>, `ticket`, content = the answer; `waitlist` when full
 //   RSVP          NIP-52 31925 (`ticket` when one is held); a guest's goes on the groups relay
 //   status        NIP-32 label belfry/event-status (cancelled | scheduled) by a host
+import { queueSlug } from './localcalls'
 import { belfryFetch, isUnreachable } from './net'
 import { keptGet, keptSet } from './keep'
 import { nip19 } from 'nostr-tools'
@@ -392,7 +393,7 @@ export async function createEvent(n: EventForm, extra: string[][] = []): Promise
   await enqueue('main', { kind: v.kind, content: n.description, tags: v.tags })
   // the belfry also adopts the event's own `slug` tag when it loads it (Belfry ba5024b); claiming
   // right away can reach it before the event does (404), so try again a few times
-  if (n.slug) void claimSoon(d, n.slug)
+  if (n.slug) await queueSlug(d, n.slug) // from the outbox: asked again while the belfry hasn't read the event (not_found)
   return d
 }
 
@@ -493,20 +494,6 @@ export async function slugFree(name: string, d = ''): Promise<{ free: boolean; s
   if (!r.ok) throw new Error('Could not check the URL.')
   return j
 }
-async function claimSoon(d: string, slug: string) {
-  for (const wait of [0, 2000, 5000, 15000]) {
-    if (wait) await new Promise((r) => setTimeout(r, wait))
-    try { await claimSlug(d, slug); return } catch (x) { if (!(x instanceof SlugError) || x.code !== 'not_found') return }
-  }
-}
-class SlugError extends Error { constructor(m: string, readonly code?: string) { super(m) } }
-export async function claimSlug(d: string, slug: string) {
-  if (isLocalOnly()) return
-  const r = await signedFetch(`${BELFRY.api}/events/${d}/slug`, 'PUT', { slug })
-  const j = await r.json().catch(() => ({}))
-  if (!r.ok) throw new SlugError('That URL could not be set.', j.error)
-}
-
 /** Cancel (with a line to the guests) or reopen: a label in the group and a new version. */
 export async function setStatus(e: CalEvent, status: 'cancelled' | 'scheduled', reason = '') {
   await enqueue('groups', { kind: 1985, content: reason.slice(0, 500), tags: [['h', e.groupId], ['L', EVENT_STATUS_NS], ['l', status, EVENT_STATUS_NS], ['a', e.coord]] })

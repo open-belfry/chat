@@ -46,6 +46,18 @@ export interface OutboxItem {
     done?: string[]
     /** what it decides (requests.ts: 'p:<id>', 'a:<id>', 'g:<9021 id>'): hides that row meanwhile */
     key?: string
+    /** HTTP method (default POST) */
+    method?: 'POST' | 'PUT'
+    /** error codes that mean "not yet" (an event the belfry hasn't read yet: not_found): tried again */
+    retry?: string[]
+    /** docs/retries.md (SRV-69): one per item, the same on every try; the belfry answers a repeat
+     *  with its first answer (writes only; never on a code step) */
+    clientId?: string
+    /** a set-to-a-state call (a name, an address, a group's settings): older than 24 h it is
+     *  dropped, not sent (it would overwrite newer changes from another device; the lead 2026-12-05) */
+    setsState?: boolean
+    /** the sentence for each refusal code (else the generic one) */
+    said?: Record<string, string>
   }
   /** When it was first saved (ms): the UI's "Still sending…" after 5 s, "Not sent yet" after 30 s. */
   queuedAt?: number

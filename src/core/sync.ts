@@ -69,7 +69,9 @@ export async function enqueueApi(target: Target, t: { kind: number; content?: st
   if (reading()) { askToJoin(); throw new Error(GUEST_MODE) }
   const refused = target === 'groups' ? writeGuard?.(t) : undefined
   if (refused) throw new Error(refused)
-  return put(target, t, [], { path, body, ...more })
+  // docs/retries.md: every outbox call is a write, sent with its own client_id (same on every try)
+  const clientId = 'w' + newId().replace(/[^A-Za-z0-9-]/g, '').slice(0, 40).padEnd(12, '0')
+  return put(target, t, [], { path, body, clientId, ...more })
 }
 
 /** Save and send, whoever asks (the app's own first events; everything else goes through enqueue). */
@@ -182,6 +184,12 @@ export async function flush() {
     const queues = new Map<string, OutboxItem[]>()
     for (const item of outboxItems()) {
       if (item.status === 'failed' || holdBack(item)) continue
+      if (item.http?.setsState && Date.now() - (item.queuedAt ?? item.created_at * 1000) > STATE_KEEP_MS) {
+        addTrace({ at: Date.now(), what: `call to the belfry ${item.http.path}`, steps: [], ms: 0, result: 'dropped: waited over 24 h (newer changes may exist)', tries: item.tries })
+        await dropOutbox(item.localId)
+        failListeners.forEach((f) => f({ ...item, status: 'failed', error: 'error: It waited more than a day without a connection, so it was not sent.' }))
+        continue
+      }
       const k = queueOf(item)
       if ((notBefore.get(k) ?? 0) > Date.now()) continue
       const q = queues.get(k)
@@ -199,6 +207,8 @@ export async function flush() {
 /** UI-66: each try of a message has 30 seconds (the lead, 30 Nov: the boards' 15 s was a placeholder; an
  *  upload has its own, longer limits); past that without going out an item reads "Not sent" (Sending.tsx). */
 export const TRY_MS = 30_000
+/** A queued set-to-a-state call older than this is dropped, not sent (the lead, 2026-12-05). */
+const STATE_KEEP_MS = 24 * 3600_000
 /** UI-66: once an item reads "Not sent" the outbox keeps trying quietly, never faster than once a minute. */
 const LATE_EVERY_MS = 60_000
 const lateItem = (o: OutboxItem) => Date.now() - (o.triedAt ?? o.queuedAt ?? o.created_at * 1000) > TRY_MS
@@ -356,6 +366,9 @@ export function setApiErrors(m: Record<string, string>) { apiErrors = m }
 let demoApiFail = ''
 if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __demoApiFail: (code: string) => void }).__demoApiFail = (code) => { demoApiFail = code }
 
+/** What the belfry answered an outbox call (its JSON), for whoever listens for it going out. */
+const apiAnswers = new Map<string, unknown>()
+export const apiAnswer = (localId: string) => { const a = apiAnswers.get(localId); apiAnswers.delete(localId); return a as Record<string, unknown> | undefined }
 /** An outbox call to the belfry. Refused for good (4xx but 401, 408, 429): "error: <sentence>";
  *  anything else (offline, 5xx, a signer that was away) is tried again. */
 async function sendApi(item: OutboxItem): Promise<NostrEvent> {
@@ -363,6 +376,8 @@ async function sendApi(item: OutboxItem): Promise<NostrEvent> {
   if (localOnly) {
     if (demoApiFail === 'timeout') throw new Error('timeout: the belfry answered 503')
     if (demoApiFail && http.done?.includes(demoApiFail)) return {} as NostrEvent
+    if (demoApiFail && http.retry?.includes(demoApiFail)) throw new Error('timeout: the belfry said ' + demoApiFail)
+    if (demoApiFail && http.said?.[demoApiFail]) throw new Error('error: ' + http.said[demoApiFail])
     if (demoApiFail) throw new Error('error: ' + (apiErrors[demoApiFail] ?? apiErrors.failed ?? 'That did not work.'))
     if (item.kind < 0) return {} as NostrEvent // a decision (requests.ts): nothing to show
     // what the belfry would publish: the event, as the groups key would sign it
@@ -372,12 +387,16 @@ async function sendApi(item: OutboxItem): Promise<NostrEvent> {
     return {} as NostrEvent
   }
   let r: Response
-  try { r = await signedFetch(`${BELFRY.api}${http.path}`, 'POST', http.body) } catch (e) {
+  const body = http.clientId && http.body && typeof http.body === 'object' && !Array.isArray(http.body) ? { ...(http.body as object), client_id: http.clientId } : http.body
+  try { r = await signedFetch(`${BELFRY.api}${http.path}`, http.method ?? 'POST', body) } catch (e) {
     throw new Error('timeout: no connection to the belfry (' + (e instanceof Error ? e.message : String(e)) + ')')
   }
-  if (r.ok) return {} as NostrEvent
   const d = (await r.json().catch(() => ({}))) as { error?: string }
+  if (r.ok) { apiAnswers.set(item.localId, d); return {} as NostrEvent }
   if (d.error && http.done?.includes(d.error)) return {} as NostrEvent // decided already: done
+  if (r.status === 409 && d.error === 'in_progress') throw new Error('timeout: the belfry is still on it') // its first try still runs
+  if (d.error && http.retry?.includes(d.error)) throw new Error(`timeout: the belfry said ${d.error}`)
+  if (d.error && http.said?.[d.error]) throw new Error('error: ' + http.said[d.error])
   if (r.status >= 400 && r.status < 500 && ![401, 408, 429].includes(r.status)) {
     const code = r.status === 404 && !d.error ? 'missing' : String(d.error ?? 'failed')
     throw new Error('error: ' + (apiErrors[code] ?? (code === 'missing' ? 'This belfry can’t do this yet.' : apiErrors.failed ?? 'That did not work.')))

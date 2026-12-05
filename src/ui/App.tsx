@@ -1,3 +1,4 @@
+import { dismissNotice, notices } from '../core/notice'
 import { plainError } from '../core/net'
 import { startReceipts } from '../core/receipts'
 import * as domainsCfg from '../config'
@@ -403,7 +404,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
     if (ch) { setOpenAfterSignIn(''); go('c/' + encodeURIComponent(ch)) }
   }, [ready])
   useEffect(() => { if (status.access === 'ok' && pendingApplication()) setPendingApplication(null) }, [status.access])
-  const toast = <>{joined ? <div className="toast" role="status"><span>{joined}</span><button onClick={() => setJoined('')}>OK</button></div> : null}{signedAs ? <div className="toast signed-as" role="status"><CheckIcon /><span>Signed in as {signedAs}</span></div> : null}<GuestJoinHost onSignIn={onSignIn} /></>
+  const toast = <>{joined ? <div className="toast" role="status"><span>{joined}</span><button onClick={() => setJoined('')}>OK</button></div> : null}{notices().slice(-1).map((t) => <div key={t} className="toast" role="alert"><span>{t}</span><button onClick={() => dismissNotice(t)}>OK</button></div>)}{signedAs ? <div className="toast signed-as" role="status"><CheckIcon /><span>Signed in as {signedAs}</span></div> : null}<GuestJoinHost onSignIn={onSignIn} /></>
   if (opening) return null // under the guest link's loading screen: nothing else is drawn
   if (error)
     return (

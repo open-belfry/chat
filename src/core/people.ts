@@ -89,22 +89,14 @@ export async function saveExtras(x: { tags: string[]; share: Share; place?: Plac
   await enqueue('main', { kind: 30078, content: extrasContent(myRawExtras(), x), tags: [['d', PROFILE_D]] })
 }
 
-/** Name and about in the kind-0 profile, the rest of it kept. */
-/** Change my address here (<username>@<domain>): the belfry checks the name and keeps it in the
- *  signer (usernames.py). Returns the full address. */
-export async function setUsername(username: string): Promise<string> {
-  const res = await signedFetch(`${BELFRY.api}/username`, 'POST', { username })
-  const body = (await res.json().catch(() => ({}))) as { error?: string; nip05?: string }
-  if (!res.ok || !body.nip05) {
-    throw new Error(body.error === 'taken' ? 'That username is taken.'
-      : body.error === 'invalid' ? 'A username is 1 to 30 lowercase letters, digits, dots, dashes or underscores.'
-      : body.error === 'not_member' ? 'Only members have an address here.'
-      : body.error === 'own_key' ? 'You hold your own key: set your address in your own profile.'
-      : 'Could not change the username. Try again.')
-  }
-  return body.nip05
+/** My address here in my profile (the belfry gave it: localcalls.ts); the rest of it kept. */
+export async function saveNip05(nip05: string) {
+  const { content, after } = myProfile()
+  if (content.nip05 === nip05) return
+  await enqueue('main', { kind: 0, content: JSON.stringify({ ...content, nip05 }), tags: [], created_at: after })
 }
 
+/** Name and about in the kind-0 profile, the rest of it kept. */
 export async function saveProfile(p: { name: string; about: string; nip05?: string }) {
   const { content, after } = myProfile()
   const name = p.name.trim().slice(0, 100)
