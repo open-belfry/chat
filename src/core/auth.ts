@@ -77,6 +77,7 @@ export async function finishSignIn(): Promise<Session | null> {
   if (!flow || q.get('state') !== flow.state) throw new Error('This sign-in did not start here. Please try again.')
   const err = q.get('error')
   if (err) throw new Error(err === 'access_denied' ? 'Sign-in was cancelled.' : `Not signed in (${err}).`)
+  // single use: a cut exchange is never sent again (the flow is gone already); the person starts over
   const res = await belfryFetch(SIGNIN.token, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -84,7 +85,7 @@ export async function finishSignIn(): Promise<Session | null> {
       grant_type: 'authorization_code', code: q.get('code'), client_id: CLIENT_ID,
       redirect_uri: redirectUri(), code_verifier: flow.verifier,
     }),
-  })
+  }).catch(() => { throw new Error('Signing in did not work. Try again.') })
   const body = (await res.json().catch(() => ({}))) as { bunker_url?: string; refresh_token?: string; error?: string }
   if (!res.ok || !body.bunker_url) throw new Error(res.status >= 500 || !res.status ? 'The sign-in service didn’t answer properly. Try again.' : 'Signing in did not work. Try again.')
   await kvDel('pubkey')

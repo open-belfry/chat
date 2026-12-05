@@ -5,6 +5,7 @@
 // The right code puts name and address on the account; the channel gets the guest's 9000 with
 // the name (the join line). 409 `taken`: the address is another account's here; for a guest who
 // was only reading, that account got the channel ("moved") and this one is closed: sign in.
+import { BelfryUnreachable } from './net'
 import { replaceHash } from './nav'
 import { BELFRY, OWN } from '../config'
 import { demoSession, guestInfo, setGuestInfo, type Session } from './auth'
@@ -58,7 +59,10 @@ async function post(path: string, body: unknown | (() => unknown)): Promise<Reco
   // 2026-11-13, "Can't enter the 6-digit after join")
   for (let i = 0; ; i++) {
     try { tries++; r = await signedFetch(`${BELFRY.api}${path}`, 'POST', typeof body === 'function' ? body() : body); break } catch (e) {
-      if (i >= 3) throw new JoinFailed(/timeout/i.test(String((e as Error)?.message ?? e)) ? 'failed' : 'offline')
+      // a code step (…/verify) that may have reached the belfry is never sent again: its code is
+      // single use (the lead, 2026-12-05); the person tries again themselves
+      const once = /\/verify$/.test(path) && e instanceof BelfryUnreachable && e.sent
+      if (i >= 3 || once) throw new JoinFailed((e instanceof BelfryUnreachable ? e.why === 'timeout' : /timeout/i.test(String((e as Error)?.message ?? e))) ? 'failed' : 'offline')
       await wait(1000 * (i + 1))
     }
   }

@@ -9,12 +9,13 @@ export const NO_ANSWER = 'The belfry didn’t answer in time. Try again.'
 /** The belfry could not be reached ('offline') or did not answer in time ('timeout'): never the
  *  browser's own words ("Failed to fetch"). */
 export class BelfryUnreachable extends Error {
-  constructor(public why: 'offline' | 'timeout') { super(why === 'offline' ? NO_CONNECTION : NO_ANSWER) }
+  /** SENT: the request may have reached the belfry (a single-use code step is then never repeated) */
+  constructor(public why: 'offline' | 'timeout', public sent = true) { super(why === 'offline' ? NO_CONNECTION : NO_ANSWER) }
 }
 export const isUnreachable = (e: unknown): e is BelfryUnreachable => e instanceof BelfryUnreachable
 /** fetch() to the belfry (or its sign-in), cut after MS; a caller's own signal still aborts it. */
 export async function belfryFetch(url: string, init: RequestInit = {}, ms = BELFRY_MS): Promise<Response> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new BelfryUnreachable('offline')
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new BelfryUnreachable('offline', false)
   const ctl = new AbortController()
   const timer = setTimeout(() => ctl.abort(), ms)
   const outer = init.signal
