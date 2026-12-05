@@ -159,6 +159,7 @@ export async function loadRemoteCharter(fromBelfry = false): Promise<RemoteAgree
     // UI-72: the charter kept from the last time, never "no agreements" because the belfry is away
     const kept = remoteCharter?.agreements ?? await keptGet<RemoteAgreement[]>('charter')
     if (kept) { remoteCharter = { agreements: kept }; touch(); return kept }
+    if (isLocalOnly()) { remoteCharter = { agreements: charter().map((r) => ({ id: r.id, title: r.title, about: r.about, order: r.order })) }; touch(); return remoteCharter.agreements } // demo: the device's own
     throw new Error('No connection to the belfry: the charter could not be read. Try again.')
   }
 }
