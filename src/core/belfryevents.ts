@@ -9,7 +9,7 @@ import { kvGet, kvSet, type OutboxItem } from './db'
 import { convName, dmByRid } from './dm'
 import { displayName, group } from './model'
 import { all, outboxItems, touch, type Ev } from './store'
-import { isReceiptItem, me, onOutbox, peekApiAnswer } from './sync'
+import { isReceiptItem, me, onOutbox } from './sync'
 
 export type Dir = 'out' | 'in'
 export type State = 'waiting' | 'failed' | 'done'
@@ -39,7 +39,20 @@ export interface BelfryEvent {
 
 // ---- the log of calls (a record per item, kept on this device: the lead's plumbing, 2026-12-04) ----
 
-interface Logged { n: number; key?: string; method: string; path: string; body: unknown; at: number; done: number; ok: boolean; why?: string; answer?: unknown }
+interface Logged { n: number; key?: string; method: string; path: string; body: unknown; at: number; done: number; ok: boolean; why?: string }
+
+/** UI-75, the lead's rule (2026-12-05): no secret is ever kept or shown. Only calls that went through
+ *  the outbox are logged; never a code step (sign-in, apply, guest save, claim, the token exchange:
+ *  those never go through the outbox anyway); the request body without client_id and without any
+ *  field that could carry a credential; of the answer only ok / failed and the error sentence, never
+ *  its body. The payload view uses the same scrub. */
+const CODE_STEP = /\/(login|apply|session|guest\/save|claim|oauth|token)(\/|$|-)/i
+const SECRET_KEY = /^(client_id|bunker(_url)?|token|.*_token|code|.*_code|proof|secret|.*_secret|password|key|nsec|thread_key|confirm|link)$/i
+export function scrubBody(body: unknown): unknown {
+  if (!body || typeof body !== 'object') return body
+  if (Array.isArray(body)) return body.map(scrubBody)
+  return Object.fromEntries(Object.entries(body as Record<string, unknown>).filter(([k]) => !SECRET_KEY.test(k)).map(([k, v]) => [k, typeof v === 'string' && /^(bunker|nsec1|nostrconnect):/i.test(v) ? '(not shown)' : scrubBody(v)]))
+}
 let log: Logged[] = []
 let logOwner = ''
 const KV_LOG = 'belfry-call-log'
@@ -49,10 +62,10 @@ function loadLog() {
   void kvGet<Logged[]>(KV_LOG).then((l) => { if (Array.isArray(l) && logOwner === me()) { log = [...l, ...log].slice(-200); touch() } }).catch(() => {})
 }
 function record(o: OutboxItem, ok: boolean) {
-  if (!o.http) return
+  if (!o.http || CODE_STEP.test(o.http.path)) return
   loadLog()
   const why = ok ? undefined : (o.error ?? '').replace(/^error:\s*/, '')
-  log = [...log, { n: Date.now(), key: o.http.key, method: o.http.method ?? 'POST', path: o.http.path, body: o.http.body, at: o.queuedAt ?? o.created_at * 1000, done: Date.now(), ok, why, answer: ok ? peekApiAnswer(o.localId) : undefined }].slice(-200)
+  log = [...log, { n: Date.now(), key: o.http.key, method: o.http.method ?? 'POST', path: o.http.path, body: scrubBody(o.http.body), at: o.queuedAt ?? o.created_at * 1000, done: Date.now(), ok, why }].slice(-200)
   void kvSet(KV_LOG, log).catch(() => {})
 }
 let listening = false
@@ -128,7 +141,7 @@ function outboxRows(mine: string): BelfryEvent[] {
     if (o.http) {
       const h = o.http
       out.push({ id: 'outbox:' + o.localId, dir: 'out', what: callWords(h.path, h.body), how: 'call to the belfry, not an event yet', call: true, state, why, at, items: [o.localId], key: h.key, mine: true,
-        payload: () => ({ call: { method: h.method ?? 'POST', path: h.path, body: h.body } }) })
+        payload: () => ({ call: { method: h.method ?? 'POST', path: h.path, body: scrubBody(h.body) } }) })
       continue
     }
     const h = tag(o, 'h')
@@ -152,7 +165,7 @@ function logRows(): BelfryEvent[] {
   loadLog()
   return log.map((l) => ({
     id: 'log:' + l.n, dir: 'out' as Dir, what: callWords(l.path, l.body), how: 'call to the belfry, not an event yet', call: true, state: (l.ok ? 'done' : 'failed') as State, why: l.why, at: l.at, key: l.key, mine: true,
-    payload: () => ({ call: { method: l.method, path: l.path, body: l.body } }),
+    payload: () => ({ call: { method: l.method, path: l.path, body: scrubBody(l.body) } }),
   }))
 }
 

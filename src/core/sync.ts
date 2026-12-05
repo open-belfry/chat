@@ -377,11 +377,12 @@ if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown
 
 /** What the belfry answered an outbox call (its JSON), for whoever listens for it going out. */
 const apiAnswers = new Map<string, unknown>()
-/** The answer, left for its owner (the belfry's events log reads it too). */
-export const peekApiAnswer = (localId: string) => apiAnswers.get(localId) as Record<string, unknown> | undefined
 export const apiAnswer = (localId: string) => { const a = apiAnswers.get(localId); apiAnswers.delete(localId); return a as Record<string, unknown> | undefined }
 /** An outbox call to the belfry. Refused for good (4xx but 401, 408, 429): "error: <sentence>";
  *  anything else (offline, 5xx, a signer that was away) is tried again. */
+/** demo tests: extra fields in the belfry's answer (a bunker_url that must never be kept or shown) */
+let demoAnswerExtra: Record<string, unknown> = {}
+if (typeof window !== 'undefined') (window as unknown as { __demoAnswerExtra: (x: Record<string, unknown>) => void }).__demoAnswerExtra = (x) => { if (localOnly) demoAnswerExtra = x }
 async function sendApi(item: OutboxItem): Promise<NostrEvent> {
   const http = item.http!
   if (localOnly) {
@@ -392,7 +393,7 @@ async function sendApi(item: OutboxItem): Promise<NostrEvent> {
     if (demoApiFail) throw new Error('error: ' + (apiErrors[demoApiFail] ?? apiErrors.failed ?? 'That did not work.'))
     if (item.kind < 0) { // a call with no event (requests.ts, localcalls.ts): the belfry's answer
       const u = (http.body as { username?: string } | undefined)?.username
-      if (http.path === '/username' && u) apiAnswers.set(item.localId, { nip05: `${u}@${BELFRY.domain}` })
+      if (http.path === '/username' && u) { apiAnswers.set(item.localId, { nip05: `${u}@${BELFRY.domain}`, ...demoAnswerExtra }); (window as unknown as { __demoAnswered: number }).__demoAnswered = Object.keys(demoAnswerExtra).length }
       return {} as NostrEvent
     }
     // what the belfry would publish: the event, as the groups key would sign it
