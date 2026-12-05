@@ -1,4 +1,6 @@
 import { keptGet, keptNow, keptSet } from '../core/keep'
+import { acceptedHere } from '../core/requests'
+import { DecisionMark } from './Pending'
 import { TodoField, todoOver } from './TodoField'
 import { isPicture, isPictureMedia, isVisual } from '../core/pictures'
 import { roleBadge } from '../core/roles'
@@ -671,6 +673,15 @@ export function Members({ groupId }: { groupId: string }) {
       </Suspense></Guard>
       {/* a row: face, name, the role here when it isn't the default (no labels: docs/checkin.md §5);
           a tap opens the profile, which shows the role here and lets this channel's admins change it */}
+      {/* accepted a moment ago (board groups/requests-accepted): in the list at once, "Accepted by you",
+          with the decision's mark until the belfry's 9000 makes them a member here */}
+      {acceptedHere(groupId).filter((a) => a.pubkey && !g?.members.has(a.pubkey)).map((a) => (
+        <button key={a.key} className="member member-row" onClick={() => openProfile(a.pubkey!, groupId)} aria-label={`${a.name}: profile`}>
+          <Avatar pubkey={a.pubkey!} />
+          <span className="t"><b>{a.name}</b><small>Accepted by you</small></span>
+          <DecisionMark k={a.key} what={`${a.name} accepted`} />
+        </button>
+      ))}
       {members.map((p) => {
         const role = roleWord(groupId, p) || roleBadge(p)
         const inv = invited.get(p)

@@ -2514,3 +2514,55 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .profile-address .mk { margin-left: 6px; }
 @media (prefers-color-scheme: dark) { .ul.ok, .handle-field .okm { color: #6fcf8a; } }
 .ul .bang { width: 16px; height: 16px; border-radius: 8px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; line-height: 1; flex: none; }
+
+/* Requests as messages (Local first v21 section D: home/members-request-*, groups/request-*): no buttons
+   on rows (UI-78); the row opens the request; swipe on touch; the 👍 chip; the error line (UI-77) */
+.rq-list { background: var(--surface); border-radius: var(--radius); margin: 0 12px 8px; overflow: hidden; }
+.rq { padding: 14px 16px; position: relative; background: var(--surface); }
+.rq + .rq, .swr + .swr .rq { border-top: 1px solid var(--line); }
+.rq.on { box-shadow: inset 3px 0 0 var(--accent); }
+.rq-hd { display: flex; gap: 12px; align-items: center; width: 100%; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.rq-hd > svg { width: 18px; height: 18px; color: var(--faint); flex: none; }
+.rq .rt, .rq-open .rt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.rq .t1 { font-weight: 600; font-size: 16px; }
+.rq .t2, .acts .t2 { font-size: 13px; color: var(--muted); }
+.tagm { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: var(--line); color: var(--muted); font-size: 12px; font-weight: 600; vertical-align: 1px; }
+.req-ic.agent svg { width: 20px; height: 20px; }
+.rq .say, .rq-open .say { font-size: 15px; line-height: 20px; margin: 8px 0 0; overflow-wrap: anywhere; }
+.rq .acts, .rq-open .acts { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.rxc { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); font: inherit; font-size: 14px; font-weight: 600; color: var(--text); cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.rxc.mine { border-color: var(--tick-blue, #0a5fc4); background: color-mix(in srgb, var(--tick-blue, #0a5fc4) 10%, var(--bg)); }
+.fl { display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 19px; min-height: 19px; color: var(--danger); font-weight: 600; margin: 8px 0 0; }
+.fl.inline { display: inline-flex; margin: 0; }
+.fl .mk { margin: -6px 0 -6px -6px; }
+.swr { position: relative; overflow: hidden; touch-action: pan-y; }
+.sw-under { position: absolute; inset: 0; display: flex; }
+.sw-under.l { justify-content: flex-end; }
+.sw-act { display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 15px; overflow: hidden; white-space: nowrap; }
+.sw-act.ok { background: #1B7F3B; }
+.sw-act.no { background: #C4291C; }
+.sw-top { position: relative; }
+.rq-open .root { display: flex; gap: 12px; padding: 16px; }
+.rq-open .body { flex: 1; min-width: 0; }
+.rq-open .who { font-weight: 600; }
+.rq-open .tm { font-size: 13px; color: var(--muted); margin-left: 6px; }
+.rq-open .acts.dec { margin-top: 14px; }
+.req-extra { font-size: 13px; }
+.undo-bar { position: fixed; left: 12px; right: 12px; bottom: calc(76px + var(--bottom)); max-width: 520px; margin: 0 auto; height: 48px; border-radius: 14px; background: #1C1C1E; color: #fff; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 16px; font-size: 15px; box-shadow: 0 6px 20px rgba(0,0,0,.25); z-index: 60; }
+.undo-bar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.undo-bar button { height: 36px; padding: 0 14px; border-radius: 18px; color: #7EB6FF; font-weight: 700; border: 0; background: none; font: inherit; font-weight: 700; cursor: pointer; }
+.vouch-who { min-width: 260px; }
+.vouch-who .sub2 { font-size: 14px; color: var(--muted); margin: 0 4px 10px; }
+.vouch-who .who2 { display: flex; align-items: center; gap: 12px; padding: 8px 4px; }
+.vouch-who .who2 .n { flex: 1; font-size: 16px; }
+.vouch-who .who2 .t { font-size: 14px; color: var(--muted); }
+.vouch-who .who-act { margin-top: 12px; }
+.vouch-who .who-act .btn { width: 100%; }
+.dir-split { display: grid; grid-template-columns: minmax(340px, 1fr) minmax(360px, 1.2fr); }
+.dir-split .dir-main { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--line); min-height: 0; }
+.dir-split .dir-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; }
+.dir-split .dir-side .empty { margin-top: 30vh; }
+.dir-main { display: contents; }
+.dir-split .dir-main { display: flex; }
+.dir-row.on { background: var(--surface); }
+.rq .req-ic, .rq-open .req-ic, .dir-row .req-ic { background: var(--bg); border: 1px solid var(--line); }

@@ -5,7 +5,8 @@
 import { useEffect, useState } from 'react'
 import { MARK_AFTER_MS, discardRefused, usernameItem, usernameMark, usernameRefused } from '../core/localcalls'
 import { dropOutbox, useVersion } from '../core/store'
-import { me, retry } from '../core/sync'
+import { me, retry, sendStep } from '../core/sync'
+import { decisionItem, isHeld } from '../core/requests'
 import { manualTries } from '../core/sync'
 import { factsOf } from '../core/sendfacts'
 import { Avatar } from './common'
@@ -64,4 +65,27 @@ export function MyFace({ size }: { size: number }) {
   useVersion()
   const bad = !!usernameRefused()
   return <span className="face-wrap"><Avatar pubkey={me()} size={size} />{bad && <span className="face-bdg" role="img" aria-label="An update to your profile failed">!</span>}</span>
+}
+
+/** A decision on a request (boards home/members-accepted, -accepted-offline): its mark while the belfry
+ *  hasn't confirmed it. None while held for Undo (nothing sent yet, and the row says "Accepted by you"),
+ *  none online under 2 s, the clock while it waits, one tick while the belfry has it; nothing once done. */
+export function decisionMarkInfo(key: string, what: string): MarkInfo | undefined {
+  if (isHeld(key)) return undefined
+  const o = decisionItem(key)
+  if (!o) return undefined
+  const offline = !navigator.onLine
+  const saved = o.queuedAt ?? o.created_at * 1000
+  if (!offline && Date.now() - saved < MARK_AFTER_MS) return undefined
+  const savedRow = { label: 'Saved on this device', at: saved, done: true }
+  if (!offline && sendStep(o.localId)) return { mark: 'one', title: 'At the belfry', what, steps: [savedRow, { label: 'Sent to the belfry', done: true }, { label: 'Confirmed' }] }
+  const f = factsOf([o], 'an answer to a request', undefined, offline, saved)
+  return { mark: 'clock', title: 'Not sent yet', what, facts: f, manual: manualTries(o.localId), steps: [savedRow, sendPart(f).step, { label: 'Confirmed' }], onRetry: () => void retry(o.localId) }
+}
+export function DecisionMark({ k, what }: { k: string; what: string }) {
+  useVersion()
+  const o = decisionItem(k)
+  useAfterTwoSeconds(o ? (o.queuedAt ?? o.created_at * 1000) : undefined)
+  const info = decisionMarkInfo(k, what)
+  return info ? <MarkButton info={() => decisionMarkInfo(k, what) ?? info} /> : null
 }

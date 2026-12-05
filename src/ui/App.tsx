@@ -1,4 +1,5 @@
 import { privSentAll, startPrivReceipts } from '../core/privsend'
+import { RequestScreen, UndoBar } from './Requests'
 import { MyFace } from './Pending'
 import { dismissNotice, notices } from '../core/notice'
 import { plainError } from '../core/net'
@@ -407,7 +408,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
     if (ch) { setOpenAfterSignIn(''); go('c/' + encodeURIComponent(ch)) }
   }, [ready])
   useEffect(() => { if (status.access === 'ok' && pendingApplication()) setPendingApplication(null) }, [status.access])
-  const toast = <>{joined ? <div className="toast" role="status"><span>{joined}</span><button onClick={() => setJoined('')}>OK</button></div> : null}{notices().slice(-1).map((t) => <div key={t} className="toast" role="alert"><span>{t}</span><button onClick={() => dismissNotice(t)}>OK</button></div>)}{signedAs ? <div className="toast signed-as" role="status"><CheckIcon /><span>Signed in as {signedAs}</span></div> : null}<GuestJoinHost onSignIn={onSignIn} /></>
+  const toast = <>{joined ? <div className="toast" role="status"><span>{joined}</span><button onClick={() => setJoined('')}>OK</button></div> : null}{notices().slice(-1).map((t) => <div key={t} className="toast" role="alert"><span>{t}</span><button onClick={() => dismissNotice(t)}>OK</button></div>)}{signedAs ? <div className="toast signed-as" role="status"><CheckIcon /><span>Signed in as {signedAs}</span></div> : null}<GuestJoinHost onSignIn={onSignIn} /><UndoBar /></>
   if (opening) return null // under the guest link's loading screen: nothing else is drawn
   if (error)
     return (
@@ -470,6 +471,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   else if (section === 'settings' && THEME === 'belfry') view = <SettingsScreen section={a} id={b} />
   else if (section === 'archived') view = <ArchivedScreen />
   else if (section === 'requests') view = <MembersDirectory />
+  else if (section === 'request' && a) view = <RequestScreen key={a} route={(() => { try { return decodeURIComponent(a) } catch { return a } })()} />
   else if (section === 'members') view = <MembersDirectory />
   else if (section === 'admin') view = <Admin sub={a} id={b} />
   else if (section === 'search') view = <SearchView channel={a} />
