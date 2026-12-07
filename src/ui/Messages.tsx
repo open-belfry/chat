@@ -30,8 +30,8 @@ import { me } from '../core/sync'
 import { useVisible } from '../core/unread'
 import { BELFRY, isOwnDomain, PRIMARY } from '../config'
 import { refreshChains } from '../core/sealedrt'
-import { LOCKED_LINE, outOfHead, waitingForSibling, notSealed, anyLockedHere, deviceLines, isSealed, lockedHere, lockedMsg, sealedAt, sharedBy, type DeviceLine, myDevices } from '../core/sealed'
-import { AddedBanner, DeviceLineRow, LockButton, LockedBanner, LockedBlock, LockedHereText, NotSealedMark, ShareHistorySheet, SharedByLine, SealIcon } from './Sealed'
+import { LOCKED_LINE, outOfHead, waitingForSibling, anyLockedHere, deviceLines, isSealed, lockedHere, lockedMsg, sealedAt, sharedBy, type DeviceLine, myDevices } from '../core/sealed'
+import { AddedBanner, DeviceLineRow, LockButton, LockedBanner, LockedBlock, LockedHereText, ShareHistorySheet, SharedByLine, SealIcon } from './Sealed'
 import { Avatar, Btn, up, fmtDay, fmtTime, go, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
 import { placesOn } from './Places'
 import { MarkButton, dayOf, receiptsPart, sendPart, timeOf, type MarkInfo, type StepRow } from './Sending'
@@ -343,7 +343,7 @@ function Bubble({ d, head, hold }: { d: Dm; head: string; hold: React.HTMLAttrib
       <div className="dm-foot">
         <time>{fmtTime(d.at)}</time>
         {d.mine && <DmState d={d} r={r} />}
-        {d.clear ? <span className="dm-state">Not encrypted</span> : notSealed(d.conv, d) && <NotSealedMark />}
+        {d.clear && <span className="dm-state">Not encrypted</span>}
         {d.mine && d.notTo?.length ? <span className="dm-state">{d.notTo.map((p) => displayName(p)).join(', ')} won’t get this</span> : null}
         {d.kind === 1301 && !d.mine && !d.verified && <span className="dm-warn" title="The sender's provider did not prove this address (no DKIM or SPF)">unverified sender</span>}
       </div>

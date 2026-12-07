@@ -421,29 +421,6 @@ export function SharedByLine({ who }: { who: string }) {
   )
 }
 
-const OpenLock = () => <Ico size={12}><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V8a4 4 0 0 1 7.5-2" /></Ico>
-
-/** Board messages/encryption-thread (v89): under a message that came the old way after the
- *  conversation was sealed; a tap explains (a popover on a laptop, a sheet on a phone). */
-export function NotSealedMark() {
-  const [anchor, setAnchor] = useState<Anchor | null | undefined>(undefined)
-  return (
-    <>
-      <button className="seal-notsealed" aria-haspopup="dialog" onClick={(e) => { const el = e.currentTarget; setAnchor({ rect: () => el.getBoundingClientRect(), el }) }}>
-        <OpenLock />Not sealed
-      </button>
-      {anchor !== undefined && (
-        <SheetOrPopover title="Not sealed" anchor={anchor} onClose={() => setAnchor(undefined)}>
-          <div className="seal-why">
-            <p>This message was not sent with the lock. It may come from an old app version.</p>
-            <button className="btn" onClick={() => setAnchor(undefined)}>OK</button>
-          </div>
-        </SheetOrPopover>
-      )}
-    </>
-  )
-}
-
 /** Board messages/encryption-only-device (canvas v117): before this browser, my only device for
  *  sealed conversations, signs out or is forgotten (its letterbox key goes with it). Link a device
  *  opens Accounts → Link your phone; the red button locks and shows progress. */

@@ -169,15 +169,6 @@ export function asking() {
   return a && { id: a.id, name: a.name, kind: kindOf(a.name), at: a.signedIn ?? a.at }
 }
 export const linkedByScan = () => (real() ? (R.linkedName() ? { name: R.linkedName()!, kind: kindOf(R.linkedName()!) } : undefined) : state.linked)
-/** Board messages/encryption-thread (v89): a message that came the old way in a sealed
- *  conversation, dated after this device first saw it sealed. */
-export function notSealed(conv: Conv, d: { rid: string; at: number; sealed?: boolean; pending?: boolean; failed?: string }): boolean {
-  if (!v1ui()) return false // (format 3 marks its own: §17.2)
-  if (!real()) return state.unsealed.has(d.rid)
-  if (d.sealed || d.pending || d.failed || !R.isSealedConv(conv)) return false
-  const first = R.firstSeenOf(conv)
-  return first !== undefined && d.at * 1000 >= first
-}
 /** Remove is offered only on a device that can change the list (demo: always). */
 /** §5.4: Start fresh is offered when this device isn't in my head (it can never read what is sealed
  *  to my devices without another device's Allow). */
