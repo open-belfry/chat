@@ -1,4 +1,5 @@
 import { privSentAll, startPrivReceipts } from '../core/privsend'
+import { readReceipts, setReadReceipts, startSettings, settingsNow } from '../core/settings'
 import { BelfryEventsScreen } from './BelfryEvents'
 import { RequestScreen, UndoBar } from './Requests'
 import { MyFace } from './Pending'
@@ -287,6 +288,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         setMyAddress(session.membership.nip05 ?? profiles().get(signer.pubkey)?.nip05 ?? (session.backend === 'demo' ? `${(session.email ?? 'me').split('@')[0]}@${PRIMARY}` : undefined))
         void startReadState() // what I read, shared across my devices (before startDms: it reads the marks)
         void startReceipts() // group receipts (docs/receipts.md §2): the ticks under my channel messages
+        void startSettings() // my settings across my devices (belfry:settings: read receipts, §5)
         void startPrivReceipts() // private receipts, sending (§3): my 8576 in people conversations and private groups
         // sealed conversations (docs/sealed.md): this sign-in's device key is the session's client
         // key; members and admins only, never a guest session (§5.1). Sends wait until it has loaded.
@@ -309,7 +311,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         watchDms() // others typing to me (typing.ts): one live subscription on the community relay
         startNames() // names never known: asked for, never a shortened npub
         void groupsKey()
-        if (session.backend === 'demo') Object.assign(window, { demoRole: applyRole, demoButtons, demoMail, demoMailPost, demoInboxMail, demoInboxChannel, lastChannelMail, demoGuestJoin, demoGuestReading, demoPeople, demoApply, demoGuest, demoRoles, demoAgentPost, demoRequests, demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents, demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere, __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(), __demoOrder: () => orderContent(), __demoDomains: demoDomains, demoDmAt, demoPersonKey, demoReceipt, __privReceipts: privReceiptsAll, __privSent: privSentAll })
+        if (session.backend === 'demo') Object.assign(window, { demoRole: applyRole, demoButtons, demoMail, demoMailPost, demoInboxMail, demoInboxChannel, lastChannelMail, demoGuestJoin, demoGuestReading, demoPeople, demoApply, demoGuest, demoRoles, demoAgentPost, demoRequests, demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents, demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere, __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(), __demoOrder: () => orderContent(), __demoDomains: demoDomains, demoDmAt, demoPersonKey, demoReceipt, __privReceipts: privReceiptsAll, __privSent: privSentAll, __settings: settingsNow })
         setReady(true)
         // the village's read-only state (admins, whether it needs a first admin)
         if (session.backend === 'belfry') void loadAccessInfo()
@@ -535,6 +537,7 @@ const setPendingEvent = (link: string) => { try { if (link) localStorage.setItem
 
 /** Me → Privacy (canvas v110 messages/typing-setting): this browser's own settings. */
 function Privacy() {
+  useVersion()
   const [on, setOn] = useState(showMyTyping())
   return (
     <div className="screen privacy">
@@ -543,6 +546,14 @@ function Privacy() {
         <h1>Privacy</h1>
       </div>
       <div className="scroll" style={{ padding: 16 }}>
+        {/* docs/receipts.md §5 (PRIV-37): kept on all my devices (a guest: this browser only) */}
+        <label className="card switch-row" style={{ width: '100%' }}>
+          <span><b>Read receipts</b></span>
+          <input type="checkbox" role="switch" checked={readReceipts()} onChange={(e) => void setReadReceipts(e.target.checked)} />
+        </label>
+        <p className="hint">{readReceipts()
+          ? 'People see when you have read their messages, and your e-mails tell you when they were opened. You see the same for your own messages.'
+          : 'Nobody sees when you have read their messages, and you don’t see when yours were read: your messages stop at two grey ticks.'} This applies on all your devices.</p>
         <h3 className="privacy-sec">This browser</h3>
         <label className="card switch-row" style={{ width: '100%' }}>
           <span><b>Show others when I'm typing</b></span>

@@ -8,6 +8,7 @@
 //     sent there (kept across restarts), raised to what my other devices said ("up to")
 //   - never a new key; a held conversation sends none; one that can't go now is tried at the next change
 //   - conversations with a message from someone else in the last 7 days; Notes: none
+import { readReceiptsOff } from './settings'
 import { kvGet, kvSet } from './db'
 import { isNotes, sendReceipt, thread, threads } from './dm'
 import { groupEncrypts } from './enc/runtime'
@@ -28,9 +29,8 @@ const hOf = (e: { tags: string[][] }) => e.tags.find((t) => t[0] === 'h')?.[1]
 let sent: Record<string, Receipt> = {} // per conversation ('n:…' or 'g:<group>'): the last receipt this device wrote
 let owner = ''
 let loaded = false
-/** my read receipts are off (§5): set by the setting (part 3b); read goes as "off" */
-let off = () => false
-export const setReceiptsOff = (f: () => boolean) => { off = f }
+/** my read receipts are off (§5, settings.ts): read goes as "off", delivered still goes */
+const off = () => readReceiptsOff()
 
 /** What this device knows in a people conversation (only others' messages move a value). */
 function peopleReceipt(conv: string): Receipt {

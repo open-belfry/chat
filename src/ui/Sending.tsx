@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { readReceiptsOff } from '../core/settings'
 import { markFor, type Receipt } from '../core/receiptscore'
 import type { SendFacts } from '../core/sendfacts'
 import { TRY_MS } from '../core/sync'
@@ -84,7 +85,8 @@ export interface ReceiptsSource { rs: Record<string, Receipt>; when: (k: string,
 export function receiptsPart(o: { where: 'channel' | 'people' | 'private-group'; at: number; root?: string; others: string[]; agents?: string[]; reading?: string[]; members?: number; src: ReceiptsSource; name: (k: string) => string }, sentRow: StepRow, arrived: StepRow): Omit<MarkInfo, 'what'> {
   const { at, root, src } = o
   const rs = src.rs
-  const mark = markFor({ where: o.where, sent: 'ok', at, thread_root: root, others: o.others, agents: o.agents, reading: o.reading, members: o.members, receipts: rs })
+  const off = readReceiptsOff() // mine off (§5): no blue on my messages, the Read step says so
+  const mark = markFor({ where: o.where, sent: 'ok', at, thread_root: root, others: o.others, agents: o.agents, reading: o.reading, members: o.members, receipts: rs, my_receipts_off: off })
   const skip = new Set([...(o.agents ?? []), ...(o.reading ?? [])])
   const people = o.others.filter((k) => !skip.has(k))
   const dWhen = (k: string) => (rs[k]?.delivered ?? 0) >= at ? (src.when(k, at, 'd') ?? at) : undefined
@@ -95,7 +97,7 @@ export function receiptsPart(o: { where: 'channel' | 'people' | 'private-group';
     return v >= at ? (src.when(k, at, 'r', root) ?? at) : undefined
   }
   const rows: (PersonRow & { t: number })[] = people.map((k) => {
-    const r = rWhen(k), d = dWhen(k)
+    const r = off ? undefined : rWhen(k), d = dWhen(k)
     return r !== undefined ? { k, label: o.name(k), state: 'read' as const, at: r * 1000, t: r }
       : d !== undefined ? { k, label: o.name(k), state: 'delivered' as const, at: d * 1000, t: 1e12 + d }
       : { k, label: o.name(k), state: 'waiting' as const, t: 2e12 }
@@ -114,7 +116,7 @@ export function receiptsPart(o: { where: 'channel' | 'people' | 'private-group';
   const dStep: StepRow = { label: one ? `Delivered to ${one}` : nD ? `Delivered to ${nD} of ${people.length}` : 'Delivered', done: nD > 0,
     ...(nD ? { at: Math.min(...dTimes) } : { ...(group ? { value: 'waiting' } : {}), ...(late ? { sub: 'Not picked up yet: the phone may be off or offline' } : {}) }) }
   const readLabel = one ? `Read by ${one}` : nR ? `Read by ${nR} of ${everyone.length}` : 'Read'
-  const rStep: StepRow = !everyone.length ? { label: 'Read' }
+  const rStep: StepRow = off ? { label: 'Read', sub: 'Read receipts are off' } : !everyone.length ? { label: 'Read' }
     : { label: readLabel, done: nR > 0, ...(nR ? { at: Math.max(...rTimes) } : nD && group ? { value: 'not yet' } : {}) }
   const title = mark === 'blue' ? 'Read' : mark === 'half' ? readLabel : mark === 'two' ? 'Delivered' : 'At the belfry'
   return { mark, title, steps: [sentRow, arrived, dStep, rStep], ...(people.length > 1 ? { people: { title: 'People', rows: rows.map(({ t: _t, ...r }) => r) } } : {}) }

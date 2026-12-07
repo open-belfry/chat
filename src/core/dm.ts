@@ -1,4 +1,5 @@
 import { guestInfo } from './auth'
+import { readReceiptsOff } from './settings'
 import { asReceiptCopy, hideWaitingCopy, privReceiptTags } from './receiptscore'
 const outerTags = (tags: string[][], receipt: boolean) => (receipt ? asReceiptCopy(tags) : tags)
 import { PRIV_RECEIPT_KIND, loadPrivReceipts, recheckWaiting, takePeopleReceipt } from './privreceipts'
@@ -143,7 +144,7 @@ export async function sendAsChannel(m: { channel: string; /** the channel's addr
   const from = `${m.local || m.channel}@${PRIMARY}` // the primary name (the server also takes an older one)
   const { raw, messageId } = buildMail({ fromName: channelSignature(m.channelName), from, to: m.to, subject: m.subject, text: m.text, inReplyTo: m.inReplyTo, references: m.references, domain: PRIMARY })
   const emailId = crypto.randomUUID()
-  const rumor = rumorOf(1301, [['email-id', emailId], ['mail-from', from], ['rcpt-to', m.to], ['subject', m.subject], ['e', m.cardId], ...mailP3()], raw)
+  const rumor = rumorOf(1301, [['email-id', emailId], ['mail-from', from], ['rcpt-to', m.to], ['subject', m.subject], ['e', m.cardId], ...(readReceiptsOff() ? [['receipts', 'off']] : []), ...mailP3()], raw)
   lastRaw = raw
   if (isLocalOnly()) { reports.set(emailId, { status: 'queued', details: 'Sending…' }); channelSends.add(emailId); touch(); demoSent({ ...m, messageId }, emailId); return emailId }
   await deliver(rumor, [b], false, 'm:' + m.to.toLowerCase()) // throws before anything shows as sending
@@ -1207,7 +1208,7 @@ export async function sendDm(conv: Conv, text: string, subject?: string, extra: 
   })
   const target = fresh ? mailThreadOf(to, subj) : conv
   const emailId = crypto.randomUUID()
-  const rumor = rumorOf(1301, [['email-id', emailId], ['mail-from', myAddress], ['rcpt-to', to], ['subject', subj], ...mailP3()], raw)
+  const rumor = rumorOf(1301, [['email-id', emailId], ['mail-from', myAddress], ['rcpt-to', to], ['subject', subj], ...(readReceiptsOff() ? [['receipts', 'off']] : []), ...mailP3()], raw)
   items.set(rumor.id, { rid: rumor.id, conv: target, from: me(), mine: true, at: rumor.created_at, kind: 1301, text, subject: subj, emailId, raw, mailTags: rumor.tags, messageId, references: before ? [before.references, before.messageId].filter(Boolean).join(' ') : undefined, pending: true })
   reports.set(emailId, { status: 'queued', details: 'Waiting for the connection…' })
   save()

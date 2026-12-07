@@ -3,6 +3,7 @@
 // receiptscore.ts (vectors/receipts.json); this file does the I/O: what this device has received and
 // read becomes my receipt (written through the outbox, rate-limited), and the others' receipts become
 // the marks under my messages. Private groups and conversations use 8576 (§3), not here.
+import { readReceiptsOff } from './settings'
 import { isPrivateGroup } from './enc/runtime'
 import { kvGet, kvSet } from './db'
 import { reading } from './guestmode'
@@ -200,6 +201,8 @@ function withRelay(g: string, now: Receipt): Receipt {
   const s = sent[g]
   if (s) r = mergeReceipt(s.read === 'off' ? { ...s, read: 0 } : s, r)
   const top = Object.entries(r.threads).sort((a, b) => b[1] - a[1]).slice(0, MAX_THREADS)
+  // read receipts off (§5): read goes as "off" and no thread values; delivered still goes
+  if (readReceiptsOff()) return { ...r, read: 'off', threads: {} }
   return { ...r, threads: Object.fromEntries(top) }
 }
 

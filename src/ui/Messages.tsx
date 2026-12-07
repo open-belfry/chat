@@ -1,4 +1,5 @@
 import { plainError } from '../core/net'
+import { readReceiptsOff } from '../core/settings'
 import { BelfryRow, PullHint, usePullToReveal } from './BelfryEvents'
 import { myListDevices } from '../core/enc/runtime'
 import { NO_PREVIEW, buildPreviewTags, outsideLink, shownFor } from '../core/linkpreview'
@@ -438,7 +439,7 @@ export function dmMarkInfo(d: Dm, r?: ReturnType<typeof report>, group?: Dm[]): 
   // refusal of some recipients on the Delivered step); failed = !, "Refused by X's mail" with its words, Discard
   // and Copy details only (the same event again changes nothing); delayed keeps one tick with its words; no
   // answer within 2 minutes stays at one tick, "The belfry has not confirmed yet", Try again (the same event) · Discard
-  const opened: StepRow = { label: 'Opened' + byWho }
+  const opened: StepRow = readReceiptsOff() ? { label: 'Opened', sub: 'Read receipts are off' } : { label: 'Opened' + byWho }
   const got: StepRow = { label: 'The belfry got it', at: sent, done: true }
   const mailWhat = `E-mail to ${to}${to !== mailAddress(d.conv) && mailAddress(d.conv) ? ` (${mailAddress(d.conv)})` : ''} · ${dayOf(sent)}`
   if (r?.status === 'delivered') return { mark: 'two', title: 'Delivered', what: mailWhat, steps: [sentRow, got, { label: 'Delivered' + toWho, done: true, value: '', sub: /^not delivered to/i.test(r.details || '') ? r.details : undefined }, opened] }
