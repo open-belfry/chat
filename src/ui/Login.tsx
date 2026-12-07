@@ -36,15 +36,12 @@ export const Logo = () => {
   )
 }
 
-// An invite code typed before signing in (or from ?invite=) waits here until there is a key
-// to send it with.
+// An invite code typed before signing in waits here until there is a key to send it with.
+// Never from the address (?invite=): free URL text never lands on screen, an editable field
+// included (the lead, 7 Dec).
 const CODE_KEY = 'osv-invite-code'
 export function savedCode() {
-  const q = new URLSearchParams(location.search).get('invite')
-  try {
-    if (q) localStorage.setItem(CODE_KEY, normalizeCode(q))
-    return localStorage.getItem(CODE_KEY) ?? ''
-  } catch { return q ?? '' }
+  try { return localStorage.getItem(CODE_KEY) ?? '' } catch { return '' }
 }
 const saveCode = (code: string) => { try { localStorage.setItem(CODE_KEY, normalizeCode(code)) } catch { /* private mode */ } }
 export const dropCode = () => { try { localStorage.removeItem(CODE_KEY) } catch { /* private mode */ } }
