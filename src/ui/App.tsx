@@ -1,5 +1,5 @@
 import { privSentAll, startPrivReceipts } from '../core/privsend'
-import { readReceipts, setReadReceipts, startSettings, settingsNow } from '../core/settings'
+import { demoPhoneSettings, readReceipts, setReadReceipts, startSettings, settingsNow } from '../core/settings'
 import { BelfryEventsScreen } from './BelfryEvents'
 import { RequestScreen, UndoBar } from './Requests'
 import { MyFace } from './Pending'
@@ -311,7 +311,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         watchDms() // others typing to me (typing.ts): one live subscription on the community relay
         startNames() // names never known: asked for, never a shortened npub
         void groupsKey()
-        if (session.backend === 'demo') Object.assign(window, { demoRole: applyRole, demoButtons, demoMail, demoMailPost, demoInboxMail, demoInboxChannel, lastChannelMail, demoGuestJoin, demoGuestReading, demoPeople, demoApply, demoGuest, demoRoles, demoAgentPost, demoRequests, demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents, demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere, __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(), __demoOrder: () => orderContent(), __demoDomains: demoDomains, demoDmAt, demoPersonKey, demoReceipt, __privReceipts: privReceiptsAll, __privSent: privSentAll, __settings: settingsNow })
+        if (session.backend === 'demo') Object.assign(window, { demoRole: applyRole, demoButtons, demoMail, demoMailPost, demoInboxMail, demoInboxChannel, lastChannelMail, demoGuestJoin, demoGuestReading, demoPeople, demoApply, demoGuest, demoRoles, demoAgentPost, demoRequests, demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents, demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere, __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(), __demoOrder: () => orderContent(), __demoDomains: demoDomains, demoDmAt, demoPersonKey, demoReceipt, __privReceipts: privReceiptsAll, __privSent: privSentAll, __settings: settingsNow, __demoPhoneSettings: demoPhoneSettings })
         setReady(true)
         // the village's read-only state (admins, whether it needs a first admin)
         if (session.backend === 'belfry') void loadAccessInfo()
