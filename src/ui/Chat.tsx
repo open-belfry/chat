@@ -1,4 +1,5 @@
 import { plainError } from '../core/net'
+import { privateHere } from '../core/enc/runtime'
 import { MyFace } from './Pending'
 import { typingSlug } from '../core/cards'
 import { NO_PREVIEW, buildPreviewTags, outsideLink, shownFor } from '../core/linkpreview'
@@ -1428,7 +1429,8 @@ function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, 
 export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onProposal, onTodo, groupId, placeholder = 'Message', canAnnounce = false, announcing = false, autoFocus = false, compact = false, prefill, mention, draft, above, below, imagesOnly = false, className, plain = false, linkPreview = true, onEditLast }: { /** ↑ in the empty field: edit my latest message here; true when there was one */ onEditLast?: () => boolean; /** the preview of an outside link above the field, ✕ = sent without it (channels/og-composer); off where the message can't carry the tag */ linkPreview?: boolean; /** a line above the text field (who receives it: an e-mail thread) */ above?: ReactNode; /** a line under it ("Sending as a guest · Log in") */ below?: ReactNode; /** photos only from the + (a guest in a topic from a card) */ imagesOnly?: boolean; /** an extra class (mail-mode: going out by e-mail) */ className?: string; /** plain text only: no files, no @people or #channels (an e-mail) */ plain?: boolean; /** where its unsent text is kept on this device (a channel, a thread): switching away and back brings it back */ draft?: string; prefill?: string; /** CH-86: Reply on an activity line: an @mention of this person put in, the field focused (N: each Reply anew) */ mention?: { pubkey: string; n: number }; onSend: (text: string, files: File[], announce: boolean, preview: string[][]) => Promise<unknown>; onEvent?: () => void; /** a members-only meeting (Meeting.tsx) */ onMeeting?: () => void; /** an audio recording (Recorder.tsx) */ onRecord?: () => void; onPod?: () => void; onProposal?: () => void; onTodo?: () => void; /** the channel written in: mentions of people who are not in it are pointed out */ groupId?: string; placeholder?: string; canAnnounce?: boolean; announcing?: boolean; autoFocus?: boolean; compact?: boolean }) {
   const [text, setText] = useState('')
   // typing indicators (docs/typing.md): this conversation or this thread; not by e-mail
-  const tplace = useMemo<Place | null>(() => (groupId && draft && !plain ? (draft.startsWith('t:') ? { h: groupId, root: draft.slice(2) } : { h: groupId }) : null), [groupId, draft, plain])
+  // MSG-43: nothing in the clear in a private group, so no typing there (nothing sent, nothing shown)
+  const tplace = useMemo<Place | null>(() => (groupId && draft && !plain && !privateHere(groupId) ? (draft.startsWith('t:') ? { h: groupId, root: draft.slice(2) } : { h: groupId }) : null), [groupId, draft, plain])
   // (never in a private group on format 3: typing isn't encrypted, the review's P3)
   const tallowed = () => !!groupId && !group(groupId)?.archived && !reading() && !noExtrasHere(groupId)
   const [ann, setAnn] = useState(announcing)

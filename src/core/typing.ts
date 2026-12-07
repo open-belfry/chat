@@ -1,6 +1,7 @@
 // Typing indicators on the relays (docs/typing.md; the rules are in typingcore.ts). Best effort
 // throughout: never through the outbox, never retried, nothing sent when the socket is down or
 // the signer doesn't answer within 3 s, so a typing event never delays a message.
+import { privateHere } from './enc/runtime'
 import type { NostrEvent } from 'nostr-tools'
 import type { Subscription } from 'nostr-tools/relay'
 import { within } from './conn'
@@ -29,6 +30,8 @@ export function setShowMyTyping(on: boolean) {
 const throttle = new Throttle()
 const pausedUntil: Partial<Record<Target, number>> = {}
 const targetOf = (p: Place): Target => ('h' in p ? 'groups' : 'main')
+/** MSG-43: everything in a private group is encrypted, so a typing event (kind 20100, in the clear) never goes there. */
+const inPrivate = (p: Place) => 'h' in p && privateHere(p.h)
 /** what went out, for the tests and Diagnostics: no content (there is none), no keys */
 export const typingStats = { sent: 0, skipped: 0, refused: 0, signerCalls: 0 }
 
@@ -67,12 +70,12 @@ async function emit(place: Place, stop: boolean) {
  *  an older message: the caller doesn't call then). ALLOWED: false in an archived channel, for a
  *  reading guest. */
 export function typed(place: Place, text: string, allowed = true) {
-  if (!allowed || !showMyTyping() || !me()) return
+  if (!allowed || !showMyTyping() || !me() || inPrivate(place)) return
   if (throttle.typed(placeKey(place), text, Date.now())) void emit(place, false)
 }
 /** The field of PLACE was emptied without sending: "stop", when a typing event went out lately. */
 export function cleared(place: Place, allowed = true) {
-  if (throttle.cleared(placeKey(place), Date.now()) && allowed && showMyTyping() && me()) void emit(place, true)
+  if (throttle.cleared(placeKey(place), Date.now()) && allowed && showMyTyping() && me() && !inPrivate(place)) void emit(place, true)
 }
 /** The message of PLACE went (the message itself ends the indicator: no stop). */
 export function messageSent(place: Place) { throttle.sent(placeKey(place)) }
@@ -99,6 +102,7 @@ function seen(s: Seen | null) {
 /** Who types in PLACE now, by pubkey. LASTMSG: when each one's latest message there was
  *  written (seconds): a message ends their indicator. */
 export function typingIn(place: Place, lastMsg?: (pubkey: string) => number): string[] {
+  if (inPrivate(place)) return [] // a 20100 in a private group is never shown (MSG-43)
   const who = typists.who(placeKey(place), Date.now(), lastMsg)
   if (!('h' in place)) return who
   // not in the group (or removed from it): ignored
@@ -134,7 +138,7 @@ function live(target: Target, filter: () => Record<string, unknown>, onevent: (e
 const groupSubs = new Map<string, { n: number; stop: () => void }>()
 /** While a group conversation (or one of its threads) is open: its typing events. */
 export function watchGroup(h: string): () => void {
-  if (isLocalOnly()) return () => {}
+  if (isLocalOnly() || privateHere(h)) return () => {}
   let w = groupSubs.get(h)
   if (!w) {
     const stop = live('groups', () => ({ kinds: [TYPING_KIND], '#h': [h], since: Math.floor(Date.now() / 1000) - 5 }), (e) => seen(readGroupTyping(e, me(), Date.now())))
