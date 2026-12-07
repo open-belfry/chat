@@ -46,7 +46,8 @@ const setAppliedEmail = (e: string) => { try { localStorage.setItem(EMAIL, e) } 
 export type DirectError = 'missing' | 'unticked' | 'invalid' | 'unsupported' | 'username_invalid' | 'username_taken' | 'wrong_code' | 'expired' | 'taken' | 'key_taken' | 'signer' | 'too_many' | 'proof' | 'offline' | 'failed'
 export class DirectFailed extends Error {
   constructor(public code: DirectError, public triesLeft?: number, /** username_taken: the belfry's suggestions */ public suggestions: string[] = [],
-    /** username_invalid: why (chars, short, long, reserved) */ public reason?: string, /** taken: the account's address */ public nip05?: string) { super(code) }
+    /** username_invalid: why (chars, short, long, reserved) */ public reason?: string, /** taken: the account's address */ public nip05?: string,
+    /** 503 on /apply/verify after the code was used (docs/join-requests.md §2): send the form again to /apply/start with it, no second code */ public proof?: string) { super(code) }
 }
 const KNOWN = new Set<DirectError>(['missing', 'unticked', 'invalid', 'unsupported', 'username_invalid', 'username_taken', 'wrong_code', 'expired', 'taken', 'key_taken', 'signer', 'too_many', 'proof'])
 // The words are the apps' own, the same on iOS and Android (vectors/way-in.json), never the server's text.
@@ -80,7 +81,8 @@ export function failureOf(status: number, d: Record<string, unknown>): DirectFai
   const e = String(d.error ?? '') as DirectError
   const left = typeof d.tries_left === 'number' && Number.isInteger(d.tries_left) && d.tries_left >= 0 && d.tries_left < 100 ? d.tries_left : undefined
   const nip05 = typeof d.nip05 === 'string' && d.nip05.length < 200 ? d.nip05 : undefined
-  return new DirectFailed(KNOWN.has(e) ? e : 'failed', left, suggestionsOf(d), typeof d.reason === 'string' ? d.reason : undefined, nip05)
+  const proof = status === 503 && typeof d.proof === 'string' && d.proof.length < 2000 ? d.proof : undefined
+  return new DirectFailed(KNOWN.has(e) ? e : 'failed', left, suggestionsOf(d), typeof d.reason === 'string' ? d.reason : undefined, nip05, proof)
 }
 /** What a refusal does on screen: the older ways (unsupported), the own-key sign-in (taken), ask
  *  again without the proof (proof), else the words on the screen that asked (and whether the
@@ -196,7 +198,30 @@ export async function applyVerify(email: string, code: string): Promise<Verified
 }
 
 /** What a pending request says (for its screen): the name, the username asked for, the e-mail, the message. */
-export interface Pending { name: string; username: string; email: string; motivation: string }
+export interface Pending { name: string; username: string; email: string; motivation: string; /** stage 2 (docs/join-requests.md §4): the request's thread, names only */ thread?: ApplyThread }
+export interface ApplyComment { id: string; name: string; text: string; at: number; mine: boolean; edited_at?: number }
+export interface ApplyThread { id: string; comments: ApplyComment[]; reactions: { emoji: string; count: number }[] }
+/** /apply/status's `thread`, checked field by field (names only, never keys). */
+export function threadOf(x: unknown): ApplyThread | undefined {
+  if (!x || typeof x !== 'object') return undefined
+  const t = x as Record<string, unknown>
+  if (typeof t.id !== 'string') return undefined
+  const comments = (Array.isArray(t.comments) ? t.comments : []).filter((c): c is Record<string, unknown> => !!c && typeof c === 'object' && typeof (c as { id?: unknown }).id === 'string' && typeof (c as { text?: unknown }).text === 'string')
+    .map((c) => ({ id: String(c.id), name: text(c.name, 100) || 'Somebody', text: text(c.text, 2000), at: typeof c.at === 'number' ? c.at : 0, mine: c.mine === true, ...(typeof c.edited_at === 'number' ? { edited_at: c.edited_at } : {}) }))
+  const reactions = (Array.isArray(t.reactions) ? t.reactions : []).filter((r): r is { emoji: string; count: number } => !!r && typeof r.emoji === 'string' && typeof r.count === 'number' && r.count > 0).map((r) => ({ emoji: r.emoji.slice(0, 16), count: r.count }))
+  return { id: t.id.slice(0, 64), comments, reactions }
+}
+
+/** The person asking replies in their request's thread (POST /apply/comment; the belfry posts it as
+ *  them). CLIENT_ID: one per reply, so a repeat is answered the same (docs/retries.md). */
+export async function applyComment(body: string, clientId: string): Promise<ApplyComment> {
+  if (demo()) { await wait(200); const c: ApplyComment = { id: clientId, name: demoWho()?.name || 'You', text: body, at: Math.floor(Date.now() / 1000), mine: true }; demoComments.push(c); return c }
+  const { d } = await post('/apply/comment', { text: body, client_id: clientId })
+  const c = threadOf({ id: 'x', comments: [d.comment] })?.comments[0]
+  if (!c) throw new DirectFailed('failed')
+  return c
+}
+const demoComments: ApplyComment[] = []
 export type Status = { state: 'none' } | { state: 'pending'; pending?: Pending } | { state: 'declined'; note?: string } | { state: 'approved'; signed?: SignedIn; nip05?: string }
 const text = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max) : '')
 
@@ -207,7 +232,11 @@ export async function applyStatus(): Promise<Status> {
     await wait(150)
     const s = demoState()
     if (s === 'approved') { setDemoState('none'); return { state: 'approved', signed: demoSigned(appliedEmail() || 'new@example.org') } }
-    if (s === 'pending') { const w = demoWho(); return { state: 'pending', ...(w ? { pending: w } : {}) } }
+    if (s === 'pending') {
+      const w = demoWho()
+      const thread: ApplyThread = { id: 'demo', reactions: [{ emoji: '👍', count: 1 }, { emoji: '☕', count: 2 }], comments: [{ id: 'c1', name: 'Chloé Martin', text: 'Could you fix the café’s coffee grinder too?', at: Math.floor(Date.now() / 1000) - 3600, mine: false }, ...demoComments] }
+      return { state: 'pending', pending: { ...(w ?? { name: '', username: '', email: appliedEmail(), motivation: '' }), thread } }
+    }
     if (s === 'declined') return { state: 'declined' }
     return { state: 'none' }
   }
@@ -221,8 +250,9 @@ export function statusOf(d: Record<string, unknown>, email: string, domain?: str
     return { state: 'approved', nip05: typeof d.nip05 === 'string' ? d.nip05 : undefined }
   }
   if (d.state === 'pending') {
-    const p: Pending = { name: text(d.name, 100), username: text(d.username, 30), email: text(d.email, 200), motivation: text(d.motivation, 4000) }
-    return { state: 'pending', ...(p.name || p.email || p.motivation ? { pending: p } : {}) }
+    const thread = threadOf(d.thread)
+    const p: Pending = { name: text(d.name, 100), username: text(d.username, 30), email: text(d.email, 200), motivation: text(d.motivation, 4000), ...(thread ? { thread } : {}) }
+    return { state: 'pending', ...(p.name || p.email || p.motivation || thread ? { pending: p } : {}) }
   }
   if (d.state === 'declined') return { state: 'declined', ...(text(d.note, 2000) ? { note: text(d.note, 2000) } : {}) }
   return { state: 'none' }

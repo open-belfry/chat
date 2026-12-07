@@ -15,7 +15,11 @@ import { Linkify } from './markdown'
 import { DECIDE_ERRORS, relayAdmin } from '../core/checkin'
 import { NAME } from '../config'
 import { canAdmin } from '../core/access'
-import { decline as declineInGroup, admit } from '../core/actions'
+import { decline as declineInGroup, admit, postThreadReply, react as react7 } from '../core/actions'
+import { requestThread, type RequestReaction } from '../core/joining'
+import { JOINING_ID } from '../core/places'
+import type { Ev } from '../core/store'
+import { EmojiSheet, ReactionChips } from './Reactions'
 import { displayName, group, groups as allGroupsNow, type Application, type Group } from '../core/model'
 import { isBelfryAdmin } from '../core/people'
 import {
@@ -52,6 +56,9 @@ export interface Req {
   /** under the name in the opened view: @username · e-mail (admins), the guest line */
   extra?: string[]
   vouch?: { count: number; mine: boolean; needs?: number; who: Voucher[]; can: boolean; toggle: (on: boolean) => Promise<unknown> }
+  /** stage 2 (docs/join-requests.md): the request is a message in `joining`: its other reactions, its
+   *  replies, the outcome; absent for older requests (list only) */
+  thread?: { msg: { id: string; pubkey: string }; others: RequestReaction[]; replies: Ev[]; outcome?: 'accepted' | 'declined'; react: (emoji: string) => Promise<unknown>; reply: (text: string) => Promise<unknown> }
   canDecide: boolean
   decide: (approve: boolean, now?: boolean) => Promise<unknown>
 }
@@ -65,6 +72,27 @@ function personReq(p: BelfryRequest, admin: boolean, community: string): Req {
       p.guest ? `Guest in ${p.guest.channels.map((c) => group(c)?.name ?? c).join(', ') || 'a channel'}${p.guest.since ? ` since ${fmtTime(secondsOf(p.guest.since))}` : ''}${p.guest.inviter ? `, invited by ${p.guest.inviter}` : ''}` : ''].filter(Boolean),
     vouch: { count: p.vouches, mine: p.vouched, needs: m.accept === 'vouches' ? m.vouches : undefined, who: p.vouchesBy ?? [], can: true, toggle: (on) => vouchPerson(p.id, on) },
     canDecide: admin, decide: (approve, now) => decidePerson(p.id, approve, now),
+    ...(p.event ? threadOf(p.event, p, m.accept === 'vouches' ? m.vouches : undefined) : {}),
+  }
+}
+
+/** Stage 2: a request with its message here. The 👍 chip from the relay (a member's 👍 still there),
+ *  never below the list's count adjusted for my own change (the list also keeps vouches made before);
+ *  a tap is my own kind 7 / kind 5 through the outbox (local first). Without the message: the list. */
+function threadOf(id: string, p: BelfryRequest, needs?: number): Partial<Req> {
+  const t = requestThread(id)
+  if (!t) return {}
+  const thumb = t.reactions.find((r) => r.emoji === '👍')
+  const mine = !!thumb?.mine
+  const adjusted = p.vouches + (mine === p.vouched ? 0 : mine ? 1 : -1)
+  const names = new Map((p.vouchesBy ?? []).map((v) => [v.pubkey, v]))
+  const who: Voucher[] = [...t.vouchers].map(([pk, at]) => ({ pubkey: pk, name: names.get(pk)?.name ?? '', at }))
+  for (const v of p.vouchesBy ?? []) if (!t.vouchers.has(v.pubkey) && v.pubkey !== me()) who.push(v)
+  const root = { id: t.msg.id, pubkey: t.msg.pubkey, kind: 9 }
+  const react = (emoji: string) => react7(JOINING_ID, root, emoji, t.reactions.find((r) => r.emoji === emoji)?.mine)
+  return {
+    vouch: { count: Math.max(t.vouchers.size, adjusted), mine, needs, who, can: true, toggle: () => react('👍') },
+    thread: { msg: root, others: t.reactions.filter((r) => r.emoji !== '👍'), replies: t.replies, outcome: t.outcome, react, reply: (text) => postThreadReply(JOINING_ID, root, text, []) },
   }
 }
 function agentReq(a: AgentRequest): Req {
@@ -166,7 +194,8 @@ function RequestRow({ r, onOpen, selected }: { r: Req; onOpen?: (r: Req) => void
           <ChevronRightIcon />
         </button>
         {r.say && <div className="say"><Linkify text={r.say} /></div>}
-        {r.vouch && <div className="acts"><VouchChip r={r} />{r.vouch.needs ? <span className="t2">Needs {r.vouch.needs} to join</span> : null}</div>}
+        {r.vouch && <div className="acts"><VouchChip r={r} />{r.thread && <OtherChips r={r} />}{r.vouch.needs ? <span className="t2">Needs {r.vouch.needs} to join</span> : null}</div>}
+        {r.thread && r.thread.replies.length > 0 && <button type="button" className="tchip" onClick={open} aria-label={`${r.thread.replies.length} ${r.thread.replies.length === 1 ? 'reply' : 'replies'}. Open the request`}>{r.thread.replies.length} {r.thread.replies.length === 1 ? 'reply' : 'replies'}</button>}
         <RefusedLine r={r} />
       </div>
     </Swipe>
@@ -262,14 +291,53 @@ export function RequestView({ r, onDone }: { r: Req; onDone?: () => void }) {
           {r.extra?.map((x) => <div key={x} className="hint req-extra">{x}</div>)}
           {r.prompt && <div className="hint req-q">{r.prompt}</div>}
           {r.say ? <div className="say"><Linkify text={r.say} /></div> : <div className="say hint">{r.prompt ? '(no answer)' : ''}</div>}
-          {r.vouch && <div className="acts"><VouchChip r={r} />{r.vouch.needs ? <span className="t2">Needs {r.vouch.needs} to join</span> : null}</div>}
-          {r.canDecide && <div className="acts dec">
+          {r.vouch && <div className="acts"><VouchChip r={r} />{r.thread && <OtherChips r={r} />}{r.vouch.needs ? <span className="t2">Needs {r.vouch.needs} to join</span> : null}</div>}
+          {r.thread?.outcome && <div className={'req-outcome ' + r.thread.outcome}>{r.thread.outcome === 'accepted' ? 'Accepted' : 'Declined'}</div>}
+          {r.canDecide && !r.thread?.outcome && <div className="acts dec">
             <button type="button" className="btn small" onClick={() => { void r.decide(true); onDone?.() }}>{r.agent && r.asks.includes('your agent') ? 'Let it in as my agent' : 'Accept'}</button>
             <button type="button" className="btn small ghost" onClick={() => { void r.decide(false); onDone?.() }}>Decline</button>
           </div>}
           <RefusedLine r={r} keep={r.canDecide} />
         </div>
       </div>
+      {r.thread && <Replies r={r} />}
+    </div>
+  )
+}
+
+/** Stage 2: any emoji besides 👍 (a reaction only, never a vouch), and the + to add one. */
+function OtherChips({ r }: { r: Req }) {
+  const t = r.thread!
+  const [adding, setAdding] = useState(false)
+  const chips = t.others.map((x) => ({ emoji: x.emoji, who: x.who, mine: !!x.mine }))
+  return <>
+    <ReactionChips chips={chips} onToggle={(e) => void t.react(e)} onAdd={() => setAdding(true)} />
+    {adding && <EmojiSheet onPick={(e) => { setAdding(false); void t.react(e) }} onClose={() => setAdding(false)} isOn={(e) => (e === '👍' ? !!r.vouch?.mine : t.others.some((x) => x.emoji === e && !!x.mine))} />}
+  </>
+}
+
+/** Stage 2 (board home/members-request-open): the replies under the request, then "Reply to ‹name›";
+ *  the person asking takes part from their waiting screen (the belfry posts for them). */
+function Replies({ r }: { r: Req }) {
+  const t = r.thread!
+  const [text, setText] = useState('')
+  const [err, setErr] = useState('')
+  const first = r.name.split(/\s+/)[0] || r.name
+  const n = t.replies.length
+  return (
+    <div className="rq-replies">
+      {n > 0 && <div className="rsep">{n} {n === 1 ? 'reply' : 'replies'}</div>}
+      {t.replies.map((e) => (
+        <div key={e.id} className="rep">
+          <Avatar pubkey={e.pubkey} size={28} />
+          <div className="body"><span className="who">{e.pubkey === t.msg.pubkey ? r.name : displayName(e.pubkey)}</span><span className="tm">{fmtTime(e.created_at)}</span><div className="say"><Linkify text={e.content} /></div></div>
+        </div>
+      ))}
+      {!t.outcome || t.outcome === 'declined' ? <form className="composer rq-composer" onSubmit={(ev) => { ev.preventDefault(); const v = text.trim(); if (!v) return; setErr(''); setText(''); void t.reply(v).catch((e) => { setText(v); setErr(e instanceof Error ? e.message : 'Not sent. Try again.') }) }}>
+        <input className="input" value={text} maxLength={2000} placeholder={`Reply to ${first}`} aria-label={`Reply to ${first}`} onChange={(e) => setText(e.target.value)} />
+        <button className="btn small" disabled={!text.trim()} aria-label="Send">Send</button>
+      </form> : null}
+      {err && <div className="fl" role="alert">{err}</div>}
     </div>
   )
 }

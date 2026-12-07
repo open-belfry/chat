@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BELFRY, NAME } from '../config'
 import { startSignIn } from '../core/auth'
 import { loadRemoteCharter, type RemoteAgreement } from '../core/charter'
+import { applyComment, type ApplyComment, type ApplyThread } from '../core/direct'
 import { applyOld, applyStart, applyStatus, applyVerify, appliedEmail, DirectFailed, directErrorText, refusalOf, hasApplicantKey, loginStart, loginVerify, takePollTurn, type Verified } from '../core/direct'
 import type { SignedIn } from '../core/guestjoin'
 import type { Pending } from '../core/direct'
@@ -179,7 +180,14 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
   const codeStep = async (c: string, from: 'login' | 'apply') => {
     if (busy) return
     setBusy(true); setError(''); setNote('')
-    try { await landed(from === 'login' ? await loginVerify(sentTo.current, c) : await applyVerify(sentTo.current, c), from) } catch (e) { fail(e) } finally { setBusy(false) }
+    try { await landed(from === 'login' ? await loginVerify(sentTo.current, c) : await applyVerify(sentTo.current, c), from) } catch (e) {
+      // the code was used but the belfry couldn't post the request yet (503 relay / signer with a proof):
+      // the form goes again with the proof, once, never the code again (docs/join-requests.md §2)
+      if (from === 'apply' && e instanceof DirectFailed && e.proof) {
+        try { const v = await applyStart(sentTo.current, why, [...ticked], e.proof, named); if (v !== 'sent') { await landed(v, from); return } } catch (e2) { fail(e2); return }
+      }
+      fail(e)
+    } finally { setBusy(false) }
   }
   const resend = async (from: 'login' | 'apply') => {
     setError(''); setNote('')
@@ -336,6 +344,7 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
           {p.email && <small className="addr">{p.email}</small>}
         </div>}
         {p.motivation && <><div className="field" style={{ width: '100%', maxWidth: 420 }}><span>Your message</span></div><blockquote className="start-why">{p.motivation}</blockquote></>}
+        {p.thread && <ApplyThreadView thread={p.thread} onSent={(c) => setPend({ ...p, thread: { ...p.thread!, comments: [...p.thread!.comments, c] } })} />}
         <p className="hint small">Once approved, you will be logged in to {location.host} with this browser. To log in in another browser or device, just enter your email{p.email ? <> <b className="addr">{p.email}</b></> : null} to receive a new 6-digit code.</p>
       </div>
     )
@@ -379,6 +388,37 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
       <p className="hint">Its account{takenAt ? <> (<b className="addr">{takenAt}</b>)</> : null} holds its own key, so it logs in with your signer.</p>
       <Btn className="btn" onClick={() => startSignIn()}>Log in with my key</Btn>
       <button type="button" className="link" onClick={() => go({ s: 'start' })}>‹ Back</button>
+    </div>
+  )
+}
+
+/** Stage 2 (docs/join-requests.md §4): the person asking sees what members said on their request and
+ *  replies; names only, the belfry posts their reply as them. A reply shows at once, then as sent. */
+function ApplyThreadView({ thread, onSent }: { thread: ApplyThread; onSent: (c: ApplyComment) => void }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const send = async () => {
+    const v = text.trim()
+    if (!v || busy) return
+    setBusy(true); setErr('')
+    const id = 'r' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36) // one client_id per reply (docs/retries.md)
+    try { const c = await applyComment(v, id); setText(''); onSent(c) } catch (e) { setErr(e instanceof DirectFailed ? directErrorText(e) : 'Not sent. Try again.') } finally { setBusy(false) }
+  }
+  const n = thread.comments.length
+  return (
+    <div className="apply-thread" style={{ width: '100%', maxWidth: 420 }}>
+      {thread.reactions.length > 0 && <div className="apply-rx" aria-label="Reactions">{thread.reactions.map((r) => <span key={r.emoji} className="rxc">{r.emoji} {r.count}</span>)}</div>}
+      <div className="field"><span>{n ? `${n} ${n === 1 ? 'reply' : 'replies'}` : 'Replies'}</span></div>
+      {n === 0 && <p className="hint small">Members can ask you questions here. You can reply.</p>}
+      {thread.comments.map((c) => (
+        <div key={c.id} className={'apply-c' + (c.mine ? ' mine' : '')}><b>{c.mine ? 'You' : c.name}</b> <small className="hint">{c.at ? new Date(c.at * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</small><div>{c.text}</div></div>
+      ))}
+      <form className="rq-composer" onSubmit={(e) => { e.preventDefault(); void send() }}>
+        <input className="input" value={text} maxLength={2000} placeholder="Reply" aria-label="Reply" onChange={(e) => setText(e.target.value)} />
+        <button className="btn small" disabled={!text.trim() || busy}>{busy ? 'Sending…' : 'Send'}</button>
+      </form>
+      <div className="fl" role="alert" aria-live="polite">{err}</div>
     </div>
   )
 }

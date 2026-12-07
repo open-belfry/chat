@@ -24,13 +24,15 @@ import { kvGet, kvSet } from './db'
 import { isAgent, isGuest } from './invite'
 import { groups, vouchesFor, type Application, type Group } from './model'
 import { cleanTag, isBelfryAdmin } from './people'
-import { dropOutbox, outboxItems, touch } from './store'
+import { addEvents, dropOutbox, outboxItems, touch } from './store'
+import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools'
+import { JOINING_ID } from './places'
 import { enqueue, enqueueApi, isLocalOnly, me, onOutbox, signedFetch } from './sync'
 import { vouch } from './actions'
 
 export interface Membership { invite: 'admins' | 'members'; accept: 'admins' | 'vouches'; vouches: number; mayInviteMembers: boolean }
 export interface Voucher { pubkey: string; name: string; /** unix seconds; 0 = before the belfry kept the time */ at: number }
-export interface BelfryRequest { id: number; /** who vouched and when (POST /applications `vouches_by`, 2026-12-05) */ vouchesBy?: Voucher[]; /** the belfry could not finish an accepted / declined one (it tried five times): back in the list */ failed?: boolean; name: string; /** the username they asked for (canvas v54) */ username?: string; motivation: string; created: string; vouches: number; vouched: boolean; email?: string; /** a guest asking from the app (docs/membership.md): their key, channels, who invited them, since when */ guest?: { pubkey?: string; channels: string[]; inviter: string; since: string } }
+export interface BelfryRequest { id: number; /** the request's message in `joining` (docs/join-requests.md §5; absent for older requests) */ event?: string; /** who vouched and when (POST /applications `vouches_by`, 2026-12-05) */ vouchesBy?: Voucher[]; /** the belfry could not finish an accepted / declined one (it tried five times): back in the list */ failed?: boolean; name: string; /** the username they asked for (canvas v54) */ username?: string; motivation: string; created: string; vouches: number; vouched: boolean; email?: string; /** a guest asking from the app (docs/membership.md): their key, channels, who invited them, since when */ guest?: { pubkey?: string; channels: string[]; inviter: string; since: string } }
 export interface AgentRequest { id: number; pubkey: string; name: string; about: string; created: string; forMe: boolean }
 
 export type RequestError = 'not_admin' | 'not_here' | 'not_vouching' | 'not_found' | 'decided' | 'invalid' | 'unsupported' | 'limit' | 'offline' | 'failed'
@@ -196,7 +198,7 @@ const takeSettings = (d: Record<string, unknown>, persist = true) => {
   touch()
 }
 const cleanPeople = (x: unknown): BelfryRequest[] => (Array.isArray(x) ? x : []).filter((r) => r && typeof r.id === 'number').map((r) => ({
-  id: r.id, name: str(r.name), ...(Array.isArray(r.vouches_by) ? { vouchesBy: r.vouches_by.filter((v: { pubkey?: unknown }) => v && typeof v.pubkey === 'string' && /^[0-9a-f]{64}$/.test(v.pubkey)).map((v: { pubkey: string; name?: unknown; at?: unknown }) => ({ pubkey: v.pubkey, name: str(v.name).slice(0, 100), at: typeof v.at === 'number' && v.at > 0 ? v.at : 0 })) } : {}), ...(typeof r.username === 'string' && /^[a-z0-9][a-z0-9._-]{0,29}$/.test(r.username) ? { username: r.username } : {}), motivation: str(r.motivation), created: str(r.created), vouches: Number(r.vouches) || 0, vouched: !!r.vouched, ...(typeof r.email === 'string' ? { email: r.email } : {}), ...(r.failed === true ? { failed: true } : {}),
+  id: r.id, name: str(r.name), ...(typeof r.event === 'string' && /^[0-9a-f]{64}$/.test(r.event) ? { event: r.event } : {}), ...(Array.isArray(r.vouches_by) ? { vouchesBy: r.vouches_by.filter((v: { pubkey?: unknown }) => v && typeof v.pubkey === 'string' && /^[0-9a-f]{64}$/.test(v.pubkey)).map((v: { pubkey: string; name?: unknown; at?: unknown }) => ({ pubkey: v.pubkey, name: str(v.name).slice(0, 100), at: typeof v.at === 'number' && v.at > 0 ? v.at : 0 })) } : {}), ...(typeof r.username === 'string' && /^[a-z0-9][a-z0-9._-]{0,29}$/.test(r.username) ? { username: r.username } : {}), motivation: str(r.motivation), created: str(r.created), vouches: Number(r.vouches) || 0, vouched: !!r.vouched, ...(typeof r.email === 'string' ? { email: r.email } : {}), ...(r.failed === true ? { failed: true } : {}),
   ...(r.kind === 'guest' ? { guest: { pubkey: /^[0-9a-f]{64}$/.test(r.pubkey) ? r.pubkey : undefined, channels: (Array.isArray(r.channels) ? r.channels : []).filter((c: unknown): c is string => typeof c === 'string'), inviter: str(r.inviter), since: str(r.since) } } : {}),
 }))
 const cleanAgents = (x: unknown): AgentRequest[] => (Array.isArray(x) ? x : []).filter((r) => r && typeof r.id === 'number' && /^[0-9a-f]{64}$/.test(r.pubkey)).map((r) => ({
@@ -358,7 +360,7 @@ export const showRequests = () => requestCount() > 0 || isBelfryAdmin(me()) || g
 // ---- demo ----------------------------------------------------------------------------------
 
 /** Demo only: a few requests to look at (window.demoRequests). */
-export function demoRequests(opts: { vouching?: boolean; needed?: number; inviteMembers?: boolean } = {}) {
+export function demoRequests(opts: { vouching?: boolean; needed?: number; inviteMembers?: boolean; messages?: boolean } = {}) {
   if (getBackend() !== 'demo') return
   settings = { invite: opts.inviteMembers ? 'members' : 'admins', accept: opts.vouching ? 'vouches' : 'admins', vouches: opts.needed ?? 2, mayInviteMembers: !!opts.inviteMembers }
   settingsLoaded = true
@@ -369,6 +371,17 @@ export function demoRequests(opts: { vouching?: boolean; needed?: number; invite
     { id: 2, name: 'Omar B.', motivation: 'A friend of Ana’s.', created: ago(30), vouches: 0, vouched: false, ...(isBelfryAdmin(me()) ? { email: 'omar@example.org' } : {}) },
   ]
   agents = isBelfryAdmin(me()) ? [{ id: 7, pubkey: 'b'.repeat(64), name: 'Scout', about: 'Sorts the bug reports in #issues.', created: ago(2), forMe: true }] : []
+  // stage 2 (docs/join-requests.md): Nora's request as the belfry posts it in `joining`, signed as her,
+  // with Ana's 👍 and ☕ and a reply from Ana
+  if (opts.messages) {
+    const nora = generateSecretKey(), ana = generateSecretKey()
+    const now = Math.floor(Date.now() / 1000)
+    const msg = finalizeEvent({ kind: 9, created_at: now - 5 * 3600, content: people[0].motivation, tags: [['h', JOINING_ID], ['request', 'join'], ['application', '1'], ['name', 'Nora Lindqvist'], ['username', 'nora'], ['client', 'belfry-join']] }, nora)
+    const r = (emoji: string, at: number) => finalizeEvent({ kind: 7, created_at: at, content: emoji, tags: [['h', JOINING_ID], ['e', msg.id], ['p', msg.pubkey], ['k', '9']] }, ana)
+    const reply = finalizeEvent({ kind: 1111, created_at: now - 3 * 3600, content: 'Could you fix the café’s coffee grinder too?', tags: [['h', JOINING_ID], ['E', msg.id, '', msg.pubkey], ['K', '9'], ['P', msg.pubkey], ['e', msg.id, '', msg.pubkey], ['k', '9'], ['p', msg.pubkey]] }, ana)
+    addEvents([msg, r('👍', now - 4 * 3600), r('☕', now - 4 * 3600 + 5), reply])
+    people[0] = { ...people[0], event: msg.id, vouchesBy: [{ pubkey: getPublicKey(ana), name: 'Ana Silva', at: now - 4 * 3600 }] }
+  }
   touch()
 }
 

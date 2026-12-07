@@ -170,7 +170,9 @@ function logRows(): BelfryEvent[] {
 }
 
 function storeRows(mine: string, limit: number): BelfryEvent[] {
-  const list = all(mine).filter((e) => !e.pending).sort((a, b) => b.created_at - a.created_at).slice(0, limit)
+  // the belfry's 9000 / 9001 around an applicant's write in `joining` (tagged reading + request): no line (docs/join-requests.md §2)
+  const quiet = (e: Ev) => (e.kind === 9000 || e.kind === 9001) && e.tags.some((t) => t[0] === 'reading') && e.tags.some((t) => t[0] === 'request')
+  const list = all(mine).filter((e) => !e.pending && !quiet(e)).sort((a, b) => b.created_at - a.created_at).slice(0, limit)
   return list.map((e) => {
     const sent = e.pubkey === mine
     const enc = ENCRYPTED.has(e.kind)
