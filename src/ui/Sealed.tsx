@@ -200,9 +200,8 @@ export function EncryptionScreen({ conv }: { conv: Conv }) {
               )
             })}
         </div>
-        {!mail && <p className="seal-only">You see only how many devices others have, not which.</p>}
         <div className="seal-facts">
-          <p><EyeOff /><span>The server and the belfry’s admins can’t read it.</span></p>
+          <p><EyeOff /><span>The server and the belfry’s admins can’t read this conversation.</span></p>
           <p><KeyIco /><span>{group ? 'When a device is removed or someone leaves, the lock changes: they can’t read anything new.' : 'When a device is removed, the lock changes: that device can’t read anything new.'}</span></p>
           {mail && <p><span className="seal-mail-ico"><MailIcon /></span><span>E-mails are locked as soon as they arrive. They pass through the belfry’s mail server, and the other side’s mail provider keeps its own copy.</span></p>}
         </div>

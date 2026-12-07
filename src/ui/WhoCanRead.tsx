@@ -74,7 +74,6 @@ export function WhoCanRead({ conv }: { conv: Conv }) {
                 )
               })}
           </div>
-          {!mail && <p className="seal-only">You see how many devices others have, never which.</p>}
         </>}
         <div className="place-section"><h3>{realName(me()) || 'You'} <span className="seal-you">(you)</span> <span className="seal-count">{mine ? devicesWord(mine.devices.length + mine.readers.length) : ''}</span></h3></div>
         <div className="home-card">
@@ -87,7 +86,7 @@ export function WhoCanRead({ conv }: { conv: Conv }) {
             <p>E-mails travel the usual way: they reach the belfry’s mail server unencrypted and are encrypted as soon as they arrive. Your replies leave the same way. Once here, the belfry can’t read them. {convName(conv) || mailAddress(conv)}’s mail provider keeps its own copy.</p>
           </> : <>
             <h3>How it works</h3>
-            <p>Each message is encrypted on the device that sends it. Only the devices above can read it. The belfry stores and delivers your messages but can’t read them, and neither can its admins. It does see who writes to whom, and when.</p>
+            <p>Each message is encrypted on the device that sends it. Only the devices above can read this conversation. The belfry stores and delivers your messages but can’t read them, and neither can its admins. It does see who writes to whom, and when.</p>
             <p>Each device has its own key, made when it signs in, that never leaves it. When a device is added or removed, the next message uses a new lock, so a removed device can’t read anything new.</p>
           </>}
         </div>
@@ -223,7 +222,6 @@ export function GroupWho({ id }: { id: string }) {
               <div key={p} className="home-row seal-person"><Avatar pubkey={p} size={32} /><span className="t"><b>{displayName(p)}</b></span><span className="seal-count">{d ? devicesWord(d.devices.length + d.readers.length) : '…'}</span></div>
             ) })}
           </div>
-          <p className="seal-only">You see how many devices others have, never which.</p>
           {/* §23: a member signed in nowhere gets nothing until they are */}
           {others.some((p) => !((devicesOf(p)?.devices.length ?? 0) + (devicesOf(p)?.readers.length ?? 0))) && <>
             <div className="place-section"><h3>Not signed in on any device</h3></div>
@@ -233,7 +231,7 @@ export function GroupWho({ id }: { id: string }) {
         {done && <p className="hint" role="status">{done}</p>}
         <div className="seal-facts">
           <h3>How it works</h3>
-          <p>Each message is encrypted on the device that sends it. Only the devices above can read it. The belfry stores and delivers your messages but can’t read them, and neither can its admins. It does see who writes to whom, and when.</p>
+          <p>Each message is encrypted on the device that sends it. Only the devices above can read this conversation. The belfry stores and delivers your messages but can’t read them, and neither can its admins. It does see who writes to whom, and when.</p>
           <p>Each device has its own key, made when it signs in, that never leaves it. When a device is added or removed, the next message uses a new lock, so a removed device can’t read anything new.</p>
         </div>
       </div>

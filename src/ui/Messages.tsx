@@ -198,7 +198,10 @@ export function MessageThread({ conv }: { conv: Conv }) {
   // Xavier, 24 Nov: Notes' header says how many devices can read it; tapping it opens Who can read this
   const notesDevices = notes ? (encryptedFormat() === 3 ? myListDevices() : myDevices().length) : 0
   // the device lines between the messages, by time (core/sealed.ts; none unless sealed)
-  const lines = sealed && !locked ? deviceLines(conv) : []
+  // Messages v35 (Xavier, 7 Dec: "That's the problem of the other person. Not yours."): a one-to-one
+  // conversation shows nothing about the other person's devices (only my own lines)
+  const oneToOne = !mail && !notes && peers(conv).length === 1
+  const lines = sealed && !locked ? deviceLines(conv).filter((l) => !oneToOne || l.who === me()) : []
   // pictures sent together and their caption are one bubble (dmfiles.ts bubbles)
   const bs = bubbles(list.map((d) => ({ id: d.rid, kind: d.kind, pubkey: d.from, created_at: d.at, group: d.group, d })))
     .map((b) => ({ d: b.files[0]?.d ?? b.caption!.d, files: b.files.map((f) => f.d), caption: b.caption?.d, t: b.at * 1000 }))
