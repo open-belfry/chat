@@ -1222,7 +1222,7 @@ async function allowOnce(newDevice: string) {
       const devices = [...head.devices, newDevice]
       return { n: head.n + 1, prev: head.id, lb: head.lb, devices, ready: C.isReady(c) || C.mayCarryReady(sessions, devices) }
     }))
-  } catch (e) { throw e instanceof NotDone ? Object.assign(new Error('Not allowed yet: the change didn’t go through. Try again in a moment.'), { why: e.message }) : e }
+  } catch (e) { throw e instanceof NotDone ? Object.assign(new Error('The change didn’t go through. Try again in a moment.'), { why: e.message }) : e }
   // §5.2 step 3: the keys only now the device is on the anchored path (this change, or a roster of
   // mine this change finished anchoring); lost on the way: it asks again and is answered at once (§5.5)
   void ev

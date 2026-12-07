@@ -15,7 +15,7 @@ import type { SessionRow } from '../core/sealedcore'
 import { replaceHash } from '../core/nav'
 import { answerElsewhere, freshElsewhere, signOutOthers, canStartFresh, startFresh, canRemoveDevices, dismissAsking, sealedAt, allowAsking, asking, refuseAsking, removeDevice, shareHistory, anyLockedHere, dayMonth, devicesWord, isSealed, myDevices, recentChange, theirDevices, whenWord, addedNotices, addedWhen, itWasMe, removeAdded, type AddedNotice, type DeviceKind, type DeviceLine, type MyDevice } from '../core/sealed'
 import { MailIcon } from './icons'
-import { Avatar, Sheet, SheetOrPopover, go, up, type Anchor } from './common'
+import { Avatar, Sheet, go, up } from './common'
 
 export const encConv = (c: Conv) => encodeURIComponent(c)
 
@@ -331,8 +331,14 @@ export function AllowPrompt() {
       <span className="seal-meta">Signed in as {realName(me()) || 'you'} · {ago(a.at)}</span>
       {error && error !== PENDING_OTHER && <div className="error">{error}</div>}
       {/* canvas v96 messages/encryption-allow-waiting: in another device's roster, not anchored yet */}
+      {/* Messages v41 (the lead, 7 Dec, ENC-29): never "Not allowed yet"; which device can finish it */}
       {error === PENDING_OTHER
-        ? <div className="seal-allow-waiting" role="status"><Spin /> {PENDING_OTHER}</div>
+        ? <div className="seal-allow-waiting" role="status">{(() => {
+            const others = myDevices().filter((d) => !d.here && d.id !== a.id)
+            return others.length === 1
+              ? <>Open Belfry on {others[0].name} to finish.</>
+              : <>Open Belfry on <button type="button" className="link" onClick={() => { dismissAsking(); go('me/devices') }}>one of your other devices</button> to finish.</>
+          })()}</div>
         : <button className="btn" disabled={!!busy} aria-busy={busy === 'allow' || undefined} onClick={run('allow', allowAsking)}>{busy === 'allow' ? <><Spin /> Allowing…</> : 'Allow'}</button>}
       <button className="btn seal-red" disabled={!!busy} aria-busy={busy === 'no' || undefined} onClick={run('no', refuseAsking)}>{busy === 'no' ? <><Spin /> Removing…</> : 'Not me'}</button>
       <span className="seal-note">Not me removes that device and signs it out.</span>
@@ -398,26 +404,11 @@ function DevicesScreenV1() {
 
 const ShareIco = () => <Ico><path d="M12 15V3M7 8l5-5 5 5" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></Ico>
 
-/** Board messages/encryption-shared-history (+ -why): on the device that received a shared
- *  history, one grey line above each sharer's block; a tap explains (a popover on a laptop). */
+/** Board messages/encryption-shared-history: on the device that received a shared history, one
+ *  grey line above each sharer's block. Not tappable (Messages v41: shared-history-why superseded). */
 export function SharedByLine({ who }: { who: string }) {
-  const [anchor, setAnchor] = useState<Anchor | null | undefined>(undefined)
   const first = displayName(who).split(' ')[0]
-  return (
-    <>
-      <button className="seal-line seal-shby" aria-haspopup="dialog" onClick={(e) => { const el = e.currentTarget; setAnchor({ rect: () => el.getBoundingClientRect(), el }) }}>
-        <ShareIco /><span>Shared by {first}</span><Chev />
-      </button>
-      {anchor !== undefined && (
-        <SheetOrPopover title={`Shared by ${first}`} anchor={anchor} onClose={() => setAnchor(undefined)}>
-          <div className="seal-why">
-            <p>{first} sent you these earlier messages. They come from {first}’s device, so the app can’t check them the way it checks new ones.</p>
-            <button className="btn" onClick={() => setAnchor(undefined)}>OK</button>
-          </div>
-        </SheetOrPopover>
-      )}
-    </>
-  )
+  return <div className="seal-line seal-shby" role="note"><ShareIco /><span>Shared by {first}</span></div>
 }
 
 /** Board messages/encryption-only-device (canvas v117): before this browser, my only device for

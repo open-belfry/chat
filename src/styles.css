@@ -2038,6 +2038,7 @@ a.buy .ico { width: 14px; height: 14px; }
 .dm-person-wrap .seal-lock { margin-bottom: 0; }
 .seal-title { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; }
 .seal-line { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 8px 8px; padding: 2px 4px; font-size: 13px; line-height: 18px; color: var(--muted); text-align: center; background: none; border: 0; cursor: pointer; width: auto; align-self: center; }
+div.seal-line { cursor: default; }
 .seal-line b { font-weight: 600; color: var(--text); }
 .seal-line .ico { flex: none; }
 .seal-line.warn { color: var(--seal-amber); max-width: 330px; }

@@ -380,8 +380,9 @@ function HeldState({ d }: { d: Dm }) {
   // format 3 (encrypted/state-held): why it couldn't be encrypted, with Try again
   const line = failed ? `Not sent: ${failed}`
     : why ? why
-    : who ? `Not sent yet: ${displayName(who)}’s new device isn’t ready.`
-    : long ? 'Not sent yet: this device can’t reach the belfry to check how to lock it.'
+    // Messages v41 (the lead, 7 Dec, ENC-29): no internals; a person with no head yet, or a belfry out of reach
+    : who ? `Not sent yet: ${displayName(who)} can’t receive encrypted messages yet.`
+    : long ? 'Not sent yet: the belfry can’t be reached.'
     : 'Saved · waiting for the connection'
   if (sent) return <span className="dm-state">Already sent</span>
   return (
