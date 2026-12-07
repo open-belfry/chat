@@ -76,7 +76,8 @@ export async function finishSignIn(): Promise<Session | null> {
   history.replaceState(history.state, '', redirectUri() + location.hash)
   if (!flow || q.get('state') !== flow.state) throw new Error('This sign-in did not start here. Please try again.')
   const err = q.get('error')
-  if (err) throw new Error(err === 'access_denied' ? 'Sign-in was cancelled.' : `Not signed in (${err}).`)
+  // never the value itself on screen (it comes from the address): a fixed sentence chosen by key
+  if (err) throw new Error(err === 'access_denied' ? 'Sign-in was cancelled.' : 'Sign-in did not work. Please try again.')
   // single use: a cut exchange is never sent again (the flow is gone already); the person starts over
   const res = await belfryFetch(SIGNIN.token, {
     method: 'POST',
