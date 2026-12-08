@@ -14,6 +14,9 @@ export const queryOnce = async () => []
 export const isLocalOnly = () => true
 export const BELFRY = { groupsRelay: 'wss://groups-relay.example.org', mainRelay: 'wss://relay.example.org', domain: 'example.org' }
 export const LABEL_NS = 'osv/member-label'
+// config.ts's names (a belfry's domains, 9691505): one name, the page's
+export const PRIMARY = 'example.org'
+export const OWN = ['example.org']
 export const THEME = 'osv'
 export const getBackend = () => 'demo'
 export const TZ = 'UTC'

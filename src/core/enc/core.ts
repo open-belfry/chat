@@ -16,6 +16,8 @@ const outer = (tags: string[][], receipt: boolean) => (receipt ? asReceiptCopy(t
 
 export { isKey, withId, type Rumor }
 export const LIST = 8570, KEY = 8571, MSG = 8572, PACK = 8573, ASK = 8574, ANSWER = 8575
+/** typing in an encrypted conversation (collective-belfry docs/typing.md §7): ephemeral, framed as an 8572 */
+export const TYPING = 28572, TYPING_RUMOR = 20100, TYPING_SKEW = 10
 export const MAX_LIST = 20 // devices on one person's list (readers aside)
 export const MAX_PEOPLE_DEVICES = 100 // a people conversation over this is not encrypted (no lock)
 export const MAX_GROUP_DEVICES = 1000 // a private group over this refuses to send
@@ -350,15 +352,15 @@ function openSeal(k: string, sealJson: string): { seal: NostrEvent; rumor: Rumor
   return { seal, rumor }
 }
 /** (seal, rumor) of a people 8572 with the conversation secret k. Throws when it doesn't open. */
-export function openPeopleMessage(k: string, msg: unknown): { seal: NostrEvent; rumor: Rumor } {
-  if (!validEvent(msg) || msg.kind !== MSG) throw new Error('not a message')
+export function openPeopleMessage(k: string, msg: unknown, kind = MSG): { seal: NostrEvent; rumor: Rumor } {
+  if (!validEvent(msg) || msg.kind !== kind) throw new Error('not a message')
   let sealJson: string
   try { sealJson = nip44.v2.decrypt(msg.content, conv(hexToBytes(k), msg.pubkey)) } catch { throw new Error('the message does not open with this key') }
   return openSeal(k, sealJson)
 }
 /** (seal, rumor) of a group 8572 with k. */
-export function openGroupMessage(k: string, msg: unknown): { seal: NostrEvent; rumor: Rumor } {
-  if (!validEvent(msg) || msg.kind !== MSG) throw new Error('not a message')
+export function openGroupMessage(k: string, msg: unknown, kind = MSG): { seal: NostrEvent; rumor: Rumor } {
+  if (!validEvent(msg) || msg.kind !== kind) throw new Error('not a message')
   return openSeal(k, msg.content)
 }
 
@@ -382,6 +384,57 @@ function signer(outer: NostrEvent, seal: NostrEvent, rumor: Rumor, chain: Device
   if (seal.pubkey === rumor.pubkey && !chain.lists.some((l) => l.devices.includes(seal.pubkey))) return 'no'
   const v = signsAt(chain, seal.pubkey, outer.created_at)
   return v === undefined ? 'wait' : v ? 'ok' : 'no'
+}
+
+// ---- typing (docs/typing.md §7): a kind 20100 rumor sent as a message is, outer kind 28572 ------
+
+/** The typing rumor: empty content; people: p for every other participant; group: h (+ e = the
+ *  thread's root); ["status","stop"] when the field was emptied. */
+export const typingRumor = (author: string, tags: string[][], at = now0(), stop = false): Rumor =>
+  withId({ kind: TYPING_RUMOR, pubkey: author, created_at: at, content: '', tags: stop ? [...tags, ['status', 'stop']] : tags } as Rumor)
+
+/** People: one 28572 per OTHER person (never one to myself), each under its own one-time key, dated now. */
+export function peopleTyping(device: Uint8Array, rumor: Rumor, K: string, others: string[], me: string, f?: Fixed): NostrEvent[] {
+  const seal = JSON.stringify(sealFor(device, withId(rumor), K, f, 0))
+  return [...new Set(others)].filter((a) => a !== me).map((a, i) => {
+    const once = f?.oneTime ?? randomBytes(32)
+    return signWith(once, { kind: TYPING, created_at: f?.at ?? now0(), tags: [['p', a], ['d', alias(K, a)]], content: nip44.v2.encrypt(seal, conv(once, K), nonceOf(f, 100 + i)) }, f?.aux)
+  })
+}
+
+/** Group: one 28572 by my account (unsigned: the signer signs it), tags h and d = K, content the seal. */
+export const groupTyping = (device: Uint8Array, rumor: Rumor, K: string, group: string, f?: Fixed) =>
+  ({ kind: TYPING, created_at: f?.at ?? now0(), tags: [['h', group], ['d', K]], content: JSON.stringify(sealFor(device, withId(rumor), K, f, 0)) })
+
+/** What a typing event says once read: who, where (a group h and thread root, or the other people
+ *  of a people conversation, me left out), and whether it's a stop. */
+export interface TypingSeen { from: string; at: number; stop: boolean; h?: string; root?: string; peers?: string[] }
+
+const typingSays = (rumor: Rumor, me: string, now: number): boolean =>
+  rumor.kind === TYPING_RUMOR && rumor.pubkey !== me && Math.abs(rumor.created_at - now) <= TYPING_SKEW
+const isStop = (r: Rumor) => r.tags.some((t) => t[0] === 'status' && t[1] === 'stop')
+
+/** A people 28572 with k (the key its alias names, held already: a typing event never fetches an
+ *  envelope). Accepted as a message is (keyPeople, the seal signer a device of the author) plus the
+ *  10 s rule; anything else: null, dropped without a trace. */
+export function readPeopleTyping(outer: unknown, k: string, keyPeople: string, chains: (account: string) => Devices, me: string, now = now0()): TypingSeen | null {
+  let o: { seal: NostrEvent; rumor: Rumor }
+  try { o = openPeopleMessage(k, outer, TYPING) } catch { return null }
+  if (!typingSays(o.rumor, me, now)) return null
+  if (acceptPeopleMessage(outer as NostrEvent, o.seal, o.rumor, keyPeople, chains(o.rumor.pubkey)) !== 'ok') return null
+  const ps = tagValues(o.rumor, 'p')
+  if (!ps.includes(me)) return null
+  return { from: o.rumor.pubkey, at: o.rumor.created_at, stop: isStop(o.rumor), peers: [...new Set([o.rumor.pubkey, ...ps])].filter((p) => p !== me).sort() }
+}
+
+/** A group 28572 of GROUP with k: the outer event is the author's, the rumor's h the group's. */
+export function readGroupTyping(outer: unknown, k: string, group: string, chains: (account: string) => Devices, me: string, now = now0()): TypingSeen | null {
+  let o: { seal: NostrEvent; rumor: Rumor }
+  try { o = openGroupMessage(k, outer, TYPING) } catch { return null }
+  if (!typingSays(o.rumor, me, now)) return null
+  if (acceptGroupMessage(outer as NostrEvent, o.seal, o.rumor, group, chains(o.rumor.pubkey)) !== 'ok') return null
+  const root = oneTag(o.rumor, 'e')
+  return { from: o.rumor.pubkey, at: o.rumor.created_at, stop: isStop(o.rumor), h: group, ...(root ? { root } : {}) }
 }
 
 // ---- §5 picking the key to send with ---------------------------------------------------------

@@ -1,5 +1,4 @@
 import { plainError } from '../core/net'
-import { privateHere } from '../core/enc/runtime'
 import { MyFace } from './Pending'
 import { typingSlug } from '../core/cards'
 import { NO_PREVIEW, buildPreviewTags, outsideLink, shownFor } from '../core/linkpreview'
@@ -55,7 +54,7 @@ import { coHostToken, guestInfo } from '../core/auth'
 import { askToJoin, guestTopic, reading, useGuestMode } from '../core/guestmode'
 import { switchToLogin } from '../core/signedin'
 import { cleared, messageSent, typed, type Place } from '../core/typing'
-import { TypingLine } from './Typing'
+import { WritingBubble } from './Typing'
 import { GuestBar, JoinSheet } from './GuestJoin'
 import { InviteSheet } from './Invite'
 import { VisibilitySheet } from './ChannelInfo'
@@ -798,6 +797,7 @@ export function MenuButton() {
 
 export function Conversation({ id, events = false, readOnly = false, topic, onTopic, focus, activeThread, empty, placeholder }: { id: string; events?: boolean; readOnly?: boolean; topic?: string; onTopic?: (t?: string) => void; focus?: string; activeThread?: string; /** what an empty conversation shows instead of "… is new" (the event screen's one line and one button) */ empty?: ReactNode; /** the composer's placeholder ("Message the event") */ placeholder?: string }) {
   const [newEvent, setNewEvent] = useState(false)
+  const writingPlace = useMemo<Place>(() => ({ h: id }), [id])
   const [newMeeting, setNewMeeting] = useState(false)
   const [recording, setRecording] = useState(false)
   const [newPod, setNewPod] = useState(false)
@@ -1024,6 +1024,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
                 thread={th.get(m.ev.id)} onThread={() => openThread(m)} onOpenThread={() => openThread(m)} threadOpen={false} todo={todoOf.get(m.ev.id)} active={activeThread === m.ev.id} />
             </Fragment>
           })}
+          {!readOnly && <WritingBubble place={writingPlace} />}
         </div>
       </div>
       {guestReading ? (guestTopic(id) ? <GuestTopicComposer groupId={id} /> : <GuestBar groupId={id} />) : <SaveAccountBar />}
@@ -1092,6 +1093,7 @@ function ThreadBody({ groupId, rootId: asked, pane = false, replying = false, fo
   // an e-mail thread: its first e-mail is the root, whichever of its e-mails was asked for
   const mailT = mailThreads(groupId, gkey).of.get(resolvedAsked)
   const rootId = mailT?.id ?? resolvedAsked
+  const threadPlace = useMemo<Place>(() => ({ h: groupId, root: rootId }), [groupId, rootId])
   const root = messages(groupId).find((m) => m.ev.id === rootId)
   // replies under any of its e-mails (older clients hung them under the one they were on)
   const replies = mailT ? [...mailT.ids].flatMap((x) => threadReplies(groupId, x)).sort((a, b) => a.ev.created_at - b.ev.created_at) : threadReplies(groupId, rootId)
@@ -1151,6 +1153,7 @@ function ThreadBody({ groupId, rootId: asked, pane = false, replying = false, fo
             ? <Row key={x.m.ev.id} m={x.m} prev={flow[j - 1]?.m} head={!flow[j - 1]?.m || !!mailT} name={nameOf(x.m)} groupId={groupId} tag={mailT ? <TeamOnlyTag /> : undefined}
               reactions={rx.get(x.m.ev.id) ?? []} onAct={(emoji) => { if (frozen) return; if (reading()) return askToJoin(); setPicking(!!emoji); setActing(x.m!) }} announce={false} />
             : <TodoStepLine key={x.g!.t.id + x.g!.at + x.g!.what.join()} g={x.g!} />)}
+          {root && <WritingBubble place={threadPlace} />}
         </div>
       </div>
       {frozen && g && <ArchivedBar g={g} />}
@@ -1443,9 +1446,9 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
   const [text, setText] = useState('')
   // typing indicators (docs/typing.md): this conversation or this thread; not by e-mail
   // MSG-43: nothing in the clear in a private group, so no typing there (nothing sent, nothing shown)
-  const tplace = useMemo<Place | null>(() => (groupId && draft && !plain && !privateHere(groupId) ? (draft.startsWith('t:') ? { h: groupId, root: draft.slice(2) } : { h: groupId }) : null), [groupId, draft, plain])
-  // (never in a private group on format 3: typing isn't encrypted, the review's P3)
-  const tallowed = () => !!groupId && !group(groupId)?.archived && !reading() && !noExtrasHere(groupId)
+  // a private group too: typing goes as a 28572 there (docs/typing.md §7, typing.ts)
+  const tplace = useMemo<Place | null>(() => (groupId && draft && !plain ? (draft.startsWith('t:') ? { h: groupId, root: draft.slice(2) } : { h: groupId }) : null), [groupId, draft, plain])
+  const tallowed = () => !!groupId && !group(groupId)?.archived && !reading() // a private group too (28572, §7)
   const [ann, setAnn] = useState(announcing)
   useEffect(() => setAnn(announcing), [announcing])
   const [menu, setMenu] = useState(false)
@@ -1613,7 +1616,6 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
   }, [plain])
   return (
     <>
-    {tplace && <TypingLine place={tplace} />}
     <div ref={box} data-files={plain ? undefined : ''} className={'composer' + (compact ? ' compact' : '') + (className ? ' ' + className : '')}>
       {above}
       {link && dropped !== link && <ComposerPreview url={link} onDrop={() => setDropped(link)} />}

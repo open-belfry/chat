@@ -37,7 +37,7 @@ import { placesOn } from './Places'
 import { MarkButton, dayOf, receiptsPart, sendPart, timeOf, type MarkInfo, type StepRow } from './Sending'
 import { privEverWrote, privReceiptsIn, privWhenReached } from '../core/privreceipts'
 import { manualTries } from '../core/sync'
-import { TypingDots, TypingLine } from './Typing'
+import { useTyping, WritingBubble, writingListWords, writingWords } from './Typing'
 import { cleared, messageSent, onTyping, typed, typingIn, type Place } from '../core/typing'
 
 // Direct messages and e-mail in one place (#/dm, #/dm/<conv>): members by NIP-17, anyone else
@@ -50,11 +50,17 @@ function Who({ conv, size = 40 }: { conv: Conv; size?: number }) {
   return <span className="mail-avatar" style={{ width: size, height: size }} aria-hidden="true"><MailIcon /></span>
 }
 
-/** Someone else types in CONV now (the list's "typing…", canvas messages/typing-list). */
-function typingNow(conv: Conv): boolean {
-  if (isMail(conv) || isSealed(conv)) return false // none in a sealed conversation for now (docs/typing.md)
+/** Where typing applies in CONV: a Nostr conversation with someone else, not e-mail; an encrypted
+ *  one too (28572, docs/typing.md §7), not one sealed the older way (none there). */
+function typingPlace(conv: Conv): Place | null {
+  if (isMail(conv) || (isSealed(conv) && !encConvHere(conv))) return null
   const p = peers(conv).filter((k) => k !== me())
-  return p.length > 0 && typingIn({ peers: p }, (pk) => thread(conv).reduce((m, d) => (d.from === pk && d.at > m ? d.at : m), 0)).length > 0
+  return p.length ? { peers: p } : null
+}
+/** Who else writes in CONV now (the list's "writing…", canvas messages/writing-list). */
+function typingNow(conv: Conv): string[] {
+  const place = typingPlace(conv)
+  return place ? typingIn(place, (pk) => thread(conv).reduce((m, d) => (d.from === pk && d.at > m ? d.at : m), 0)) : []
 }
 
 export function MessagesList() {
@@ -94,7 +100,7 @@ export function MessagesList() {
             <span className="t">
               <b>{isMail(t.conv) ? threadName(t.conv) : convName(t.conv)}</b>
               {lockedHere(t.conv) ? <small><LockedHereText /></small>
-                : typingNow(t.conv) ? <small className="typing-row"><TypingDots />typing…</small>
+                : typingNow(t.conv).length ? <small className="typing-row writing-text">{writingListWords(typingNow(t.conv), peers(t.conv).length > 1)}</small>
                 : <small>{isMail(t.conv) ? `${convName(t.conv)} · ` : ''}{t.last.mine ? 'You: ' : ''}{plainRefs(previewOf(t.last)).split('\n')[0]}</small>}
             </span>
             <span className="dm-meta">
@@ -201,6 +207,9 @@ export function MessageThread({ conv }: { conv: Conv }) {
   // Messages v35 (Xavier, 7 Dec: "That's the problem of the other person. Not yours."): a one-to-one
   // conversation shows nothing about the other person's devices (only my own lines)
   const oneToOne = !mail && !notes && peers(conv).length === 1
+  // messages/writing-dm: "writing…" under the name, a bubble with dots where the message will appear
+  const wplace = useMemo(() => typingPlace(conv), [conv])
+  const writers = useTyping(wplace)
   const lines = sealed && !locked ? deviceLines(conv).filter((l) => !oneToOne || l.who === me()) : []
   // pictures sent together and their caption are one bubble (dmfiles.ts bubbles)
   const bs = bubbles(list.map((d) => ({ id: d.rid, kind: d.kind, pubkey: d.from, created_at: d.at, group: d.group, d })))
@@ -218,8 +227,8 @@ export function MessageThread({ conv }: { conv: Conv }) {
           ? <><span className="notes-face"><Avatar pubkey={me()} size={30} /></span>{sealed ? <button type="button" className="notes-head" aria-label={`Notes to myself, encrypted for your ${notesDevices === 1 ? 'device' : `${notesDevices} devices`}. See who can read this`} onClick={() => go('dm/' + enc(conv) + '/lock')}><h1><span className="seal-title">{NOTES}<span className="seal-lock" aria-hidden="true"><SealIcon size={13} /></span></span>{notesDevices > 0 && <small>Encrypted for your {notesDevices === 1 ? 'device' : `${notesDevices} devices`}</small>}</h1></button>
             : <h1><span className="seal-title">{NOTES}</span></h1>}</>
           : !mail && peers(conv).length === 1
-          ? <PersonHead pubkey={peers(conv)[0]} sealed={sealed ? conv : undefined} />
-          : <><Who conv={conv} size={30} /><h1><span className="seal-title">{title}{sealed && <LockButton conv={conv} />}</span>{sub && <small>{sub}</small>}</h1></>}
+          ? <PersonHead pubkey={peers(conv)[0]} sealed={sealed ? conv : undefined} writing={writers.length > 0} />
+          : <><Who conv={conv} size={30} /><h1><span className="seal-title">{title}{sealed && <LockButton conv={conv} />}</span>{writers.length ? <small className="writing-text">{writingWords(writers)}</small> : sub && <small>{sub}</small>}</h1></>}
         {mail && !isNewMail(conv) && <button className="icon-btn" aria-label={`New e-mail to ${who}`} title="New e-mail (a new thread)" onClick={() => go('dm/' + enc('m:' + addr))}>＋</button>}
       </div>
       <div className="scroll" ref={scroller}>
@@ -247,6 +256,7 @@ export function MessageThread({ conv }: { conv: Conv }) {
             return opens ? <Fragment key={d.rid}><div className="dm-item seal-item"><SharedByLine who={by} /></div>{item}</Fragment> : item
           })}
           {locked && <LockedBlock since={sealedAt(conv) || Date.now()} />}
+          {!locked && <WritingBubble place={wplace} faces={!oneToOne} />}
         </div>
       </div>
       {locked || outOfHead(conv) ? <div className="seal-nocompose">{LOCKED_LINE}</div>
@@ -263,12 +273,12 @@ const sameSubject = (a?: string, b?: string) => baseSubject(a).toLowerCase().rep
 
 /** Board home/conversation (2026-11-19): the other person's face and name at the top, a tap
  *  pushes their profile. */
-function PersonHead({ pubkey, sealed }: { pubkey: string; sealed?: Conv }) {
+function PersonHead({ pubkey, sealed, writing = false }: { pubkey: string; sealed?: Conv; writing?: boolean }) {
   const name = displayName(pubkey)
   const head = (
     <button className="dm-person" aria-label={`Open ${name}’s profile`} onClick={() => openProfile(pubkey)}>
       <Avatar pubkey={pubkey} size={34} />
-      <span className="n"><PersonName pubkey={pubkey} /> <span className="chev" aria-hidden="true">›</span></span>
+      <span className="n"><PersonName pubkey={pubkey} /> <span className="chev" aria-hidden="true">›</span>{writing && <small className="writing-text">writing…</small>}</span>
     </button>
   )
   // board messages/encryption-thread: the small lock by the name opens the Encryption screen
@@ -540,7 +550,7 @@ function DmComposer({ conv, needsSubject }: { conv: Conv; needsSubject: boolean 
   // typing indicators (docs/typing.md): Nostr conversations with someone else, not e-mail
   // none in a sealed conversation for now (docs/typing.md): nothing sent, nothing shown
   const tpeers = useMemo<Place | null>(() => { const p = peers(conv).filter((k) => k !== me()); return p.length ? { peers: p } : null }, [conv])
-  const tplace = isSealed(conv) ? null : tpeers
+  const tplace = isSealed(conv) && !encConvHere(conv) ? null : tpeers // an encrypted conversation: 28572 (§7)
   const previews = useMemo(() => files.map((f) => (f.type.startsWith('image/') ? URL.createObjectURL(f) : '')), [files])
   useEffect(() => () => previews.forEach((u) => u && URL.revokeObjectURL(u)), [previews])
   useLayoutEffect(() => {
@@ -584,7 +594,6 @@ function DmComposer({ conv, needsSubject }: { conv: Conv; needsSubject: boolean 
   }
   return (
     <>
-    {tplace && <TypingLine place={tplace} />}
     <div className="composer" onDragOver={(e) => { if (canFiles && e.dataTransfer.types.includes('Files')) e.preventDefault() }}
       onDrop={(e) => { if (!canFiles || !e.dataTransfer.files.length) return; e.preventDefault(); add([...e.dataTransfer.files]) }}>
       {error && <div className="error" style={{ margin: '0 4px 6px' }}>{error}</div>}

@@ -461,4 +461,27 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
     console.log('encrypted.json sha256 ' + createHash('sha256').update(readFileSync(ef)).digest('hex'))
   }
 }
+// typing-encrypted.json (docs/typing.md §7, kind 28572): written by tools/vectors/gen-typing-encrypted.mjs, checked here from the file alone
+{
+  const tf = path.join(root, 'vectors/typing-encrypted.json')
+  let tv = null
+  try { tv = JSON.parse(readFileSync(tf, 'utf8')) } catch { /* not there */ }
+  if (tv) {
+    const eout = path.join(root, 'tools/vectors/.enccheck.mjs')
+    await build({ entryPoints: [path.join(root, 'src/core/enc/core.ts')], bundle: true, platform: 'node', format: 'esm', outfile: eout, logLevel: 'error' })
+    const E = await import(eout + '?' + Date.now())
+    const chains = (a) => (a === tv.belfry ? E.SERVICE : E.chainOf(tv.lists, tv.belfry, a) ?? undefined)
+    check('typing-encrypted: the skew is 10 s', E.TYPING_SKEW === tv.skew && tv.skew === 10)
+    const p = tv.people, s = p.send
+    check('typing-encrypted send: one per other person, none to the sender', s.events.length === s.expect_count && s.expect_count === p.people.length - 1 && !s.events.some((e) => e.tags[0][1] === s.rumor.pubkey))
+    check('typing-encrypted send: kind 28572, tags p then d = alias(K, p)', s.events.every((e, i) => e.kind === E.TYPING && eq(e.tags, s.expect_tags[i]) && e.tags[1][1] === E.alias(p.K, e.tags[0][1])))
+    check('typing-encrypted send: each copy opens with k to the same 20100 rumor', s.events.every((e) => { try { const o = E.openPeopleMessage(p.k, e, E.TYPING); return o.rumor.id === s.rumor.id && o.rumor.kind === E.TYPING_RUMOR } catch { return false } }))
+    check('typing-encrypted send: never the sender\'s key outside', s.events.every((e) => e.pubkey !== s.rumor.pubkey))
+    for (const c of p.read) { const got = E.readPeopleTyping(c.message, c.k, p.key_people, chains, c.me, c.now); check(`typing-encrypted people: ${c.name}`, eq(got, c.expect), got) }
+    const g = tv.group
+    check('typing-encrypted group send: kind 28572 by the account, tags h then d = K', g.send.event.kind === E.TYPING && eq(g.send.event.tags, [['h', g.group], ['d', g.K]]) && eq(g.send.event.tags, g.send.expect_tags))
+    for (const c of g.read) { const got = E.readGroupTyping(c.message, c.k, g.group, chains, c.me, c.now); check(`typing-encrypted group: ${c.name}`, eq(got, c.expect), got) }
+    console.log('typing-encrypted.json sha256 ' + createHash('sha256').update(readFileSync(tf)).digest('hex'))
+  }
+}
 process.exit(bad ? 1 : 0)

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Avatar } from './common'
 import { all } from '../core/store'
 import { me } from '../core/sync'
 import { thread, type Conv } from '../core/dm'
@@ -54,6 +55,48 @@ export function TypingLine({ place }: { place: Place | null }) {
   return (
     <div className="typing-line" role="status" aria-live="polite">
       {who.length > 0 && <><TypingDots /><TypingText who={who} /></>}
+    </div>
+  )
+}
+
+// ---- "Writing, like WhatsApp" (Messages canvas v55 messages/writing-dm, -channel, -channel-several,
+// -list; note n-msgf-1, READY 8 Dec, DMs, private groups and agents too): replaces the grey line.
+
+const first = (pk: string) => displayName(pk).split(' ')[0]
+/** The header's words: one: "Lina Moreau is writing…"; two: "Lina and Ben are writing…"; three or
+ *  more: "3 people are writing…". */
+export function writingWords(who: string[]): string {
+  if (who.length === 0) return ''
+  if (who.length === 1) return `${displayName(who[0])} is writing…`
+  if (who.length === 2) return `${first(who[0])} and ${first(who[1])} are writing…`
+  return `${who.length} people are writing…`
+}
+/** The Messages list's words: a person: "writing…"; a group conversation: "Ben is writing…". */
+export function writingListWords(who: string[], group: boolean): string {
+  if (!who.length) return ''
+  if (!group) return 'writing…'
+  return who.length === 1 ? `${first(who[0])} is writing…` : who.length === 2 ? `${first(who[0])} and ${first(who[1])} are writing…` : `${who.length} people are writing…`
+}
+
+/** At the end of a feed: a bubble with three moving dots where the message will appear; in a
+ *  channel (or a group conversation) the writers' pictures (overlapping) and names before it. Gone
+ *  when their message arrives or after 6 s of silence (typing.ts). */
+export function WritingBubble({ place, faces = true }: { place: Place | null; faces?: boolean }) {
+  const who = useTyping(place)
+  const el = useRef<HTMLDivElement>(null)
+  const on = who.length > 0
+  useEffect(() => { // at the newest message: keep it in view (the feed grows by the bubble)
+    const sc = el.current?.closest('.scroll')
+    if (on && sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 160) sc.scrollTop = sc.scrollHeight
+  }, [on])
+  if (!on) return null
+  return (
+    <div ref={el} className={'writing-row' + (faces ? '' : ' plain')} role="status" aria-label={who.length === 1 ? `${displayName(who[0])} is writing` : writingWords(who)}>
+      {faces && <span className="writing-faces" aria-hidden="true">{who.slice(0, 3).map((pk) => <Avatar key={pk} pubkey={pk} size={28} />)}</span>}
+      <span className="writing-body">
+        {faces && <span className="writing-names" aria-hidden="true">{who.map((pk) => displayName(pk)).join(', ')}</span>}
+        <span className="writing-bubble" aria-hidden="true"><TypingDots /></span>
+      </span>
     </div>
   )
 }

@@ -38,7 +38,7 @@ const demoDomains = {
 import { applyRole, refreshMyRole } from '../core/myrole'
 import { loadRelaySelf, relaySelf } from '../core/relayself'
 import { startNames } from '../core/names'
-import { demoTyping, demoTypingSent, setShowMyTyping, showMyTyping, watchDms } from '../core/typing'
+import { demoTyping, demoTypingSent, setShowMyTyping, showMyTyping, typingStats, watchDms } from '../core/typing'
 import { replaceHash } from '../core/nav'
 import { demoButtons } from '../core/buttons'
 import { generateSecretKey, getPublicKey } from 'nostr-tools'
@@ -104,7 +104,7 @@ import { CardScreen } from './Card'
 import { GroupWho } from './WhoCanRead'
 import { cardNow, hashtagSlug, setDemoMake, takeCardFromUrl } from '../core/cards'
 import { setEncryptedHere } from '../core/model'
-import { encProbe, encTest, encWhy, messageIdFor, onRemoved, removedNow, startEnc } from '../core/enc/runtime'
+import { encProbe, encTest, encWhy, typingWhy, messageIdFor, onRemoved, removedNow, startEnc } from '../core/enc/runtime'
 import { testFormat3 } from '../core/access'
 import { CharterScreen, WelcomeFlow, demoCharter, welcomeDue } from './Charter'
 
@@ -299,7 +299,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         // (never for a guest's session: guests aren't on the community relay's whitelist; the lead, 2026-11-23)
         if ((session.backend === 'belfry' || TEST_RELAYS) && session.clientSecret && !guestInfo()) {
           void startEnc(session.clientSecret)
-          if (TEST_RELAYS) Object.assign(window, { __enc: { state: encTest, format3: testFormat3, why: encWhy, probe: encProbe, relaySelf } })
+          if (TEST_RELAYS) Object.assign(window, { __enc: { state: encTest, format3: testFormat3, why: encWhy, probe: encProbe, relaySelf, typing: typingWhy, typingStats } })
         } else setEncryptedHere(() => false) // no runtime here (a guest, no device key): no key ever seen, nothing waits for it
         if (sealedOn) expectSealed()
         startDms()

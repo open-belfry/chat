@@ -805,6 +805,84 @@ async function wrapForGroup(tpl: { kind: number; content: string; tags: string[]
   return { before, beforeOut: () => { if (rec.unconfirmedGroup) { delete rec.unconfirmedGroup; void saveKeys() } }, event: receiptCopy(E.groupMessage(device.secret, rumor, K, h, undefined, [...new Set(mentions)]), receipt) }
 }
 
+// ---- typing (docs/typing.md §7) ----------------------------------------------------------------
+// Only with the key this device would use for a message now: never a new key, never an envelope,
+// never a read of lists or members. The lists and members are what this device knows already (a
+// message reads them fresh first, §18; typing can't wait): the key must still be made for exactly
+// those, so a key whose entries differ from what is known here is never used.
+
+/** A people conversation with PEERS: one 28572 per other person (signed by one-time keys: no signer
+ *  call), or null (no key held for exactly these lists, a guest, Notes, not listed here…). */
+export function typingForPeople(peers: string[], stop: boolean): NostrEvent[] | null {
+  const m = me()
+  if (!device || !writesFormat3() || !m) return null
+  const all = [...new Set([m, ...peers])].sort()
+  if (all.length < 2 || guestIn(all) || listedHere() !== 'yes') return null
+  const per: { account: string; list?: string; devices: string[] }[] = []
+  for (const a of all) {
+    const c = chainFor(a)
+    if (c === undefined) return null
+    if (c !== E.SERVICE && (c.fork || c.invalidAbove)) return null
+    per.push(c === E.SERVICE ? { account: a, devices: [a] } : { account: a, list: E.current(c).id, devices: E.receivers(E.current(c)) })
+  }
+  const conv = E.peopleId(all)
+  const lists = E.peopleLists(per.filter((p) => p.list).map((p) => ({ account: p.account, id: p.list! })))
+  const key = E.pickKey([...keys.values()], conv, lists) as KeyRec | undefined
+  if (!key || key.unconfirmed?.length) return null // its envelopes not out yet: a message would send them, typing never does
+  const to = per.filter((p) => p.account !== m && p.devices.length).map((p) => p.account)
+  if (!to.length) return null
+  const rumor = E.typingRumor(m, all.filter((a) => a !== m).map((a) => ['p', a]), undefined, stop)
+  return E.peopleTyping(device.secret, rumor, key.K, to, m)
+}
+
+/** A private group H (thread ROOT): the 28572 to sign with my account, or null. */
+export function typingForGroup(h: string, root: string | undefined, stop: boolean): { kind: number; created_at: number; tags: string[][]; content: string } | null {
+  const m = me()
+  if (!device || !m || !groupEncrypts(h) || listedHere() !== 'yes') return null
+  const g = groupOf(h)
+  if (!g || !g.members.has(m)) return null
+  const devices: string[] = []
+  for (const a of [...new Set([...g.members, m])].sort()) {
+    const c = chainFor(a)
+    if (c === E.SERVICE) { devices.push(a); continue }
+    if (c === undefined || guestTest(a)) continue // as a message: no entry for them
+    if (c.fork || c.invalidAbove) return null
+    devices.push(...E.receivers(E.current(c)))
+  }
+  const set = E.deviceSet(devices)
+  const key = E.pickKey([...keys.values()], 'g:' + h, set) as KeyRec | undefined
+  if (!key || key.unconfirmedGroup?.length || (key.claimed && !key.mine && key.lists !== set)) return null
+  const rumor = E.typingRumor(m, [['h', h], ...(root ? [['e', root]] : [])], undefined, stop)
+  return E.groupTyping(device.secret, rumor, key.K, h)
+}
+
+/** Test builds (__enc.typing): why typing would or wouldn't go in group H now. */
+export function typingWhy(h: string) {
+  const g = groupOf(h), m = me()
+  const devices: string[] = []
+  for (const a of [...new Set([...(g?.members ?? []), m])].sort()) { const c = chainFor(a); if (c === E.SERVICE) devices.push(a); else if (c && !guestTest(a)) devices.push(...E.receivers(E.current(c))) }
+  const set = E.deviceSet(devices)
+  const held = [...keys.values()].filter((k) => k.conv === 'g:' + h).map((k) => ({ K: k.K.slice(0, 8), mine: k.mine, lists: k.lists === set ? 'same' : k.lists ? 'other' : '', claimed: k.claimed === set, at: k.at, unconfirmed: !!k.unconfirmedGroup?.length }))
+  return { device: !!device, encrypts: groupEncrypts(h), listed: listedHere(), member: !!g?.members.has(m), members: g?.members.size, devices: devices.length, held, made: !!typingForGroup(h, undefined, false) }
+}
+
+/** A 28572 that came in: what it says, or null (no key held for its d: dropped, never fetched). */
+export function readTyping(e: NostrEvent): E.TypingSeen | null {
+  if (!device || e.kind !== E.TYPING) return null
+  const d = E.named(e)
+  if (!d) return null
+  const h = hOf(e)
+  if (h !== undefined) {
+    const key = keys.get(d)
+    if (!key || key.conv !== 'g:' + h) return null
+    return E.readGroupTyping(e, key.k, h, chainFor, me())
+  }
+  const K = byAlias.get(d)
+  const key = K ? keys.get(K) : undefined
+  if (!key || key.group) return null
+  return E.readPeopleTyping(e, key.k, key.conv, chainFor, me())
+}
+
 // ---- for the screens (Who can read this, Me › Devices) --------------------------------------
 
 /** ACCOUNT's current list as the screens show it: its devices and readers (undefined: no list known;

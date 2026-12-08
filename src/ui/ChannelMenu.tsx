@@ -11,7 +11,8 @@
 import { openApplications } from '../core/requests'
 import { replaceHash } from '../core/nav'
 import { isVisual } from '../core/pictures'
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { useTyping, writingWords } from './Typing'
 import { canAdmin } from '../core/access'
 import { groupRole } from '../core/checkin'
 import { reading } from '../core/guestmode'
@@ -61,13 +62,17 @@ export function ChannelSubtitle({ g }: { g: Group }) {
   const vis = g.isPod || g.isProposal ? null : pub ? <span className="sub-vis" aria-label="Public"><GlobeIcon /></span> : <span className="sub-vis" aria-label="Members only"><LockIcon /></span>
   // public (Xavier, 2026-12-08): first after the globe, where it is public, short and tappable
   const page = pub ? `${PRIMARY}/${webPage(g)!.slug}` : ''
+  // messages/writing-channel: who is writing, in place of "12 active" (and the counts)
+  const place = useMemo(() => ({ h: g.id }), [g.id])
+  const writers = useTyping(place)
   return (
     <small className="chan-sub">
       {vis}
       {page && <a className="sub-url" href={`https://${page}`} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>{page}</a>}
+      {writers.length > 0 ? <span className="sub-writing writing-text">{writingWords(writers)}</span> : <>
       <span className="sub-active">{c.active} active</span>
       {c.photos > 0 && <span className="sub-count" aria-label={`${c.photos} photos`}><ImageIcon />{c.photos}</span>}
-      {c.f.pods.length > 0 && <span className="sub-count" aria-label={`${c.f.pods.length} groups`}><PodShape members={6} size={13} />{c.f.pods.length}</span>}
+      {c.f.pods.length > 0 && <span className="sub-count" aria-label={`${c.f.pods.length} groups`}><PodShape members={6} size={13} />{c.f.pods.length}</span>}</>}
     </small>
   )
 }
