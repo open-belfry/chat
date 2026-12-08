@@ -50,7 +50,7 @@ export async function loadAll() {
       if (!prev || newer(e, prev)) replaceableBest.set(addr, e)
     }
   }
-  for (const o of await d.getAll('outbox')) outbox.set(o.localId, o)
+  for (const o of await d.getAll('outbox')) { outbox.set(o.localId, o); lastSeq = Math.max(lastSeq, o.seq ?? 0) }
   eventsVer++
   bump()
 }
@@ -120,6 +120,11 @@ export function addEvents(list: NostrEvent[]) {
   writeTimer ??= setTimeout(flushWritesNow, 150)
 }
 
+// Outbox order never depends on the second (the lead, 2026-12-08): each item gets a per-device
+// increasing sequence when it is made, kept with it (a retry keeps it).
+let lastSeq = 0
+export function nextOutboxSeq() { lastSeq = Math.max(Date.now(), lastSeq + 1); return lastSeq }
+
 export async function putOutbox(o: OutboxItem) {
   outbox.set(o.localId, o)
   await (await db()).put('outbox', o)
@@ -132,7 +137,12 @@ export async function dropOutbox(localId: string) {
   bump()
 }
 
-export const outboxItems = () => [...outbox.values()].sort((a, b) => a.created_at - b.created_at)
+export const outboxItems = () => [...outbox.values()].sort((a, b) => a.created_at - b.created_at || (a.seq ?? 0) - (b.seq ?? 0))
+/** Tests only: rebuild the outbox in this insertion order (what a reload from IndexedDB does: its
+ *  own key order), to check the order never depends on it. */
+export function demoReorderOutbox(ids: string[]) { const m = new Map(outbox); outbox.clear(); for (const id of ids) { const o = m.get(id); if (o) outbox.set(id, o) } for (const [k, o] of m) if (!outbox.has(k)) outbox.set(k, o); bump() }
+/** The item as the store has it now (undefined: dropped, replaced or cancelled). */
+export const outboxItem = (localId: string) => outbox.get(localId)
 
 export function setStatus(patch: Partial<typeof status>) {
   Object.assign(status, patch)

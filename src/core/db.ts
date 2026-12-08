@@ -29,6 +29,9 @@ export interface OutboxItem {
   status: 'queued' | 'failed'
   error?: string
   tries: number
+  /** Per-device order of creation (never the second): outboxItems sorts by created_at, then this;
+   *  a retry keeps it. Older items may not have one. */
+  seq?: number
   /** An event signed already (a gift wrap, by its one-time key): published as is. */
   signed?: NostrEvent
   /** A plain event signed on an earlier try: reused on retries (same id, no duplicate signing). */

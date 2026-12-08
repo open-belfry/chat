@@ -9,7 +9,7 @@ import { guestInfo, type Signer } from './auth'
 import { myRole } from './myrole'
 import { GUEST_MODE, askToJoin, reading, guestTopicPost } from './guestmode'
 import { db, type Attachment, type OutboxItem, type Target } from './db'
-import { heldEvent, addEvents, all, dropOutbox, hasEvent, latestCreatedAt, outboxItems, putOutbox, setRelay, setStatus, status } from './store'
+import { demoReorderOutbox, heldEvent, addEvents, all, dropOutbox, hasEvent, latestCreatedAt, nextOutboxSeq, outboxItem, outboxItems, putOutbox, setRelay, setStatus, status } from './store'
 
 // Offline first: every write lands in the outbox (IndexedDB) and shows in the UI
 // at once. A flush loop signs, uploads attachments and publishes when it can.
@@ -98,6 +98,7 @@ async function put(
     attachments,
     status: 'queued',
     tries: 0,
+    seq: nextOutboxSeq(),
     queuedAt: Date.now(),
     ...(http ? { http } : {}),
   }
@@ -221,12 +222,19 @@ const STATE_KEEP_MS = 24 * 3600_000
 const LATE_EVERY_MS = 60_000
 const lateItem = (o: OutboxItem) => Date.now() - (o.triedAt ?? o.queuedAt ?? o.created_at * 1000) > TRY_MS
 
-/** One queue, in order: true when something in it waits for a later try. */
+/** One queue, in order: true when something in it waits for a later try.
+ *  The shared rule (the lead, 2026-12-08, all three apps): an item gone from the store at its turn
+ *  is skipped, not attempted; an item changed since the pass began is sent as its current copy
+ *  (its stored client_id with it); nothing is ever written back for an item that is no longer in
+ *  the store (sendOne). */
 async function runQueue(k: string, items: OutboxItem[]) {
   let waits = false
-  for (const item of items) {
+  for (const snap of items) {
     if (!localOnly && !navigator.onLine) return true
+    const item = outboxItem(snap.localId)
+    if (!item || item.status === 'failed') continue // replaced, cancelled or refused meanwhile
     const r = await sendOne(item)
+    if (r === 'gone') continue
     if (r === 'retry') {
       waits = true
       const tries = (outboxItems().find((o) => o.localId === item.localId)?.tries ?? item.tries + 1)
@@ -244,7 +252,7 @@ async function runQueue(k: string, items: OutboxItem[]) {
 }
 
 /** One try of one item: sent, refused for good, or to retry later; each try is traced. */
-async function sendOne(item: OutboxItem): Promise<'sent' | 'failed' | 'retry'> {
+async function sendOne(item: OutboxItem): Promise<'sent' | 'failed' | 'retry' | 'gone'> {
   const t0 = Date.now()
   const marks: [string, number][] = []
   const step = (name: string) => {
@@ -288,6 +296,9 @@ async function sendOne(item: OutboxItem): Promise<'sent' | 'failed' | 'retry'> {
       sentListeners.forEach((f) => f(item, item.signed ?? ({} as NostrEvent)))
       return 'sent'
     }
+    // replaced or cancelled during the try (and it didn't go): nothing written back, no fail
+    // listeners, no refused line; the trace above says what happened to the call
+    if (!outboxItem(item.localId)) return 'gone'
     const log = [...(outboxItems().find((o) => o.localId === item.localId)?.log ?? item.log ?? []), { at: t0, ms: Date.now() - t0, steps: marks.slice(0, 12), result: msg.slice(0, 300) }].slice(-6)
     const cur = outboxItems().find((o) => o.localId === item.localId)
     const next = { ...item, ...(cur?.triedAt ? { triedAt: cur.triedAt } : {}), tries: item.tries + 1, status: permanent ? 'failed' as const : 'queued' as const, error: msg, log }
@@ -341,7 +352,7 @@ export async function enqueueSigned(target: Target, ev: NostrEvent, dm?: string,
   if (upload) { const blobKey = newId(); await (await db()).put('blobs', upload, blobKey); up = { blobKey, size: upload.size } }
   const item: OutboxItem = {
     localId: 'local-' + newId(), target, kind: ev.kind, content: ev.content, tags: ev.tags, created_at: ev.created_at,
-    attachments: [], status: 'queued', tries: 0, signed: ev, dm, conv, queuedAt: Date.now(), ...(up ? { upload: up } : {}),
+    attachments: [], status: 'queued', tries: 0, seq: nextOutboxSeq(), signed: ev, dm, conv, queuedAt: Date.now(), ...(up ? { upload: up } : {}),
   }
   await putOutbox(item)
   void flush()
@@ -383,14 +394,44 @@ export const apiAnswer = (localId: string) => { const a = apiAnswers.get(localId
 /** demo tests: extra fields in the belfry's answer (a bunker_url that must never be kept or shown) */
 let demoAnswerExtra: Record<string, unknown> = {}
 if (typeof window !== 'undefined') (window as unknown as { __demoAnswerExtra: (x: Record<string, unknown>) => void }).__demoAnswerExtra = (x) => { if (localOnly) demoAnswerExtra = x }
+// demo only (tests): hold each outbox call in flight until the test releases it with a code
+// ('' = it passes), to replace or cancel an item while its call is on its way
+let demoGate = false
+// demo only (tests, vectors/outbox.json): called where a relay event would go out, with the item as
+// sent; it may change the store meanwhile and throw the relay's answer
+let demoSendHook: ((item: OutboxItem) => Promise<void>) | undefined
+const demoGated: ((code: string) => void)[] = []
+const demoCalls: unknown[] = []
+if (typeof window !== 'undefined' && getBackend() === 'demo') Object.assign(window, {
+  __demoApiGate: (on: boolean) => { demoGate = on },
+  __demoApiRelease: (code = '') => { const r = demoGated.shift(); r?.(code); return !!r },
+  __demoApiWaiting: () => demoGated.length,
+  __demoApiCalls: () => demoCalls.slice(),
+  __demoEnqueueApi: (path: string, body: unknown, more: Omit<NonNullable<OutboxItem['http']>, 'path' | 'body'>) => enqueueApi('main', { kind: -1, tags: [] }, path, body, more),
+  __outboxDrop: (localId: string) => dropOutbox(localId),
+  __outboxReorder: (ids: string[]) => demoReorderOutbox(ids),
+  __demoSendHook: (f: typeof demoSendHook) => { demoSendHook = f },
+  __outboxPut: (o: OutboxItem) => putOutbox(o),
+  __outboxRetry: (localId: string) => retry(localId),
+  __outboxFull: (localId: string) => outboxItem(localId),
+  __outboxIds: () => outboxItems().map((o) => o.localId),
+  __outboxList: () => outboxItems().map((o) => ({ content: o.content, key: o.http?.key, body: o.http?.body, localId: o.localId, error: o.error, status: o.status, tries: o.tries, seq: o.seq, clientId: o.http?.clientId })),
+})
 async function sendApi(item: OutboxItem): Promise<NostrEvent> {
   const http = item.http!
+  if (localOnly && demoGate) {
+    const code = await new Promise<string>((r) => demoGated.push(r))
+    if (code === 'timeout') throw new Error('timeout: the belfry answered 503')
+    if (code && http.said?.[code]) throw new Error('error: ' + http.said[code])
+    if (code) throw new Error('error: ' + code)
+  }
   if (localOnly) {
     if (demoApiFail === 'timeout') throw new Error('timeout: the belfry answered 503')
     if (demoApiFail && http.done?.includes(demoApiFail)) return {} as NostrEvent
     if (demoApiFail && http.retry?.includes(demoApiFail)) throw new Error('timeout: the belfry said ' + demoApiFail)
     if (demoApiFail && http.said?.[demoApiFail]) throw new Error('error: ' + http.said[demoApiFail])
     if (demoApiFail) throw new Error('error: ' + (apiErrors[demoApiFail] ?? apiErrors.failed ?? 'That did not work.'))
+    demoCalls.push(http.body)
     if (item.kind < 0) { // a call with no event (requests.ts, localcalls.ts): the belfry's answer
       const u = (http.body as { username?: string } | undefined)?.username
       if (http.path === '/username' && u) { apiAnswers.set(item.localId, { nip05: `${u}@${BELFRY.domain}`, ...demoAnswerExtra }); (window as unknown as { __demoAnswered: number }).__demoAnswered = Object.keys(demoAnswerExtra).length }
@@ -423,7 +464,7 @@ async function sendApi(item: OutboxItem): Promise<NostrEvent> {
 async function send(item: OutboxItem, step: (name: string) => void): Promise<NostrEvent> {
   if (item.http) { step('calling the belfry'); return sendApi(item) }
   if (item.signed) {
-    if (localOnly) return item.signed
+    if (localOnly) { await demoSendHook?.(item); return item.signed }
     if (item.upload && !item.upload.done) await uploadFirst(item, step)
     await publish(item.target, item.signed, step)
     return item.signed
@@ -443,7 +484,7 @@ async function send(item: OutboxItem, step: (name: string) => void): Promise<Nos
   // Plain event already signed on an earlier try: reuse it (same id, no duplicate signing) once
   // privateVerdict above still permits clear sending.
   if (verdict !== 'enc' && item.signedOnce) {
-    if (localOnly) return item.signedOnce
+    if (localOnly) { await demoSendHook?.(item); return item.signedOnce }
     await publish(item.target, item.signedOnce, step)
     return item.signedOnce
   }
@@ -484,11 +525,13 @@ async function send(item: OutboxItem, step: (name: string) => void): Promise<Nos
   step('signing')
   const ev = await signer!.sign(tpl)
   if (localOnly) {
+    await demoSendHook?.(item)
     synthesizeRelayEvents(ev)
     return ev
   }
   // Persist signedOnce immediately before publish so a timeout/reload never re-signs the same item
-  const cur = outboxItems().find((o) => o.localId === item.localId) ?? item
+  const cur = outboxItem(item.localId)
+  if (!cur) throw new Error('gone: discarded before it was published') // never published, never written back
   if (!cur.signed && !cur.signedOnce) {
     item.signedOnce = ev
     await putOutbox({ ...cur, signedOnce: ev })
@@ -508,7 +551,11 @@ async function uploadFirst(item: OutboxItem, step: (name: string) => void) {
   const mb = (n: number) => (n / 1e6).toFixed(1)
   step(`uploading 0.0 of ${mb(blob.size)} MB`)
   await upload(blob, { blobKey: up.blobKey, name: 'file', mime: 'application/octet-stream', size: blob.size }, (done) => step(`uploading ${mb(done)} of ${mb(blob.size)} MB`))
-  const now = outboxItems().find((o) => o.localId === item.localId) ?? item
+  const now = outboxItem(item.localId)
+  if (!now) { // discarded during the upload: no half state (the wrap is never published, nothing written back)
+    await d.delete('blobs', up.blobKey).catch(() => {})
+    throw new Error('gone: discarded during the upload')
+  }
   await putOutbox({ ...now, upload: { ...up, done: true } })
   item.upload = { ...up, done: true }
   await d.delete('blobs', up.blobKey).catch(() => {})
