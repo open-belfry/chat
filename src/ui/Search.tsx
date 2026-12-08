@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { allGroups, channelIcon, displayName, messages, type Message, nameOf, plainRefs , hiddenFromMe } from '../core/model'
 import { useVersion } from '../core/store'
+import { unverifiedMail } from '../core/unread'
 import { Avatar, back, fmtTime, go } from './common'
 import { CloseIcon, SearchIcon } from './icons'
 
@@ -26,11 +27,14 @@ export function SearchView({ channel }: { channel?: string }) {
     if (!words.length) return []
     const scope = everywhere || !channel ? all.map((g) => g.id) : [channel]
     const out: { m: Message; gid: string }[] = []
-    for (const gid of scope)
+    for (const gid of scope) {
+      const hide = unverifiedMail(gid) // CH-96: e-mails from unverified senders are only under their menu row
       for (const m of messages(gid)) {
+        if (hide.has(m.ev.id)) continue
         const hay = fold(`${m.text} ${displayName(m.ev.pubkey)} ${m.media.map((x) => x.name ?? '').join(' ')}`)
         if (words.every((w) => hay.includes(w))) out.push({ m, gid })
       }
+    }
     return out.sort((a, b) => b.m.ev.created_at - a.m.ev.created_at).slice(0, 200)
   }, [q, everywhere, channel, all.length]) // eslint-disable-line react-hooks/exhaustive-deps
   return (

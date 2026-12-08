@@ -1161,7 +1161,7 @@ audio.audio { width: 100%; max-width: 420px; display: block; margin-top: 6px; }
 .pick-row .t small { font-size: 13px; color: var(--muted); line-height: 1.35; }
 .pick-row .k { width: 70px; flex: none; font-size: 13px; color: var(--muted); }
 .pick-row .ico { color: var(--muted); flex: none; }
-.pick-row .radio { flex: none; width: 20px; height: 20px; box-sizing: border-box; border-radius: 99px; border: 2px solid var(--faint, #a1a1aa); background: var(--bg, #fff); }
+.pick-row .radio { flex: none; width: 20px; height: 20px; box-sizing: border-box; border-radius: 99px; border: 2px solid var(--faint, #a1a1aa); background: var(--bg); }
 .pick-row.on .radio, .pick-row [aria-checked='true'] .radio { border: 6px solid var(--text); }
 div.pick-row { padding: 0 6px 0 0; gap: 4px; }
 div.pick-row .pick-main { flex: 1; display: flex; align-items: center; gap: 12px; padding: 9px 0 9px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 48px; }
@@ -2603,3 +2603,22 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .belfry-split > .screen { border-right: 1px solid var(--line); min-width: 0; }
 .belfry-side { overflow: auto; padding: 16px; min-width: 0; }
 .belfry-side .empty { margin-top: 30vh; }
+
+/* CH-96: e-mails from unverified senders (boards email/unverified-list, -thread) */
+.unv-note { margin: 10px 16px 8px; }
+.unv-row .unv-mi { width: 36px; height: 36px; border-radius: 18px; background: var(--surface); display: flex; align-items: center; justify-content: center; flex: none; }
+.unv-pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 6px; background: #FFF4E5; color: #8A5300; }
+.unv-box { margin: 10px 16px 6px; padding: 10px 12px; border-radius: 14px; background: #FFF4E5; color: #5C3B00; font-size: 14px; line-height: 19px; display: flex; gap: 10px; }
+.unv-box .ico { flex: none; color: #8A5300; margin-top: 1px; }
+.unv-box b { display: block; color: #3D2700; }
+.unv-mail { margin: 6px 16px; border-radius: 14px; background: var(--surface); }
+.unv-mh { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; font-size: 14px; }
+.unv-mh span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unv-mh time { font-size: 12px; color: var(--muted); }
+.unv-mb { margin: 0 8px 8px; padding: 10px 12px; border-radius: 12px; background: var(--bg); }
+.unv-subj { display: block; font-size: 15px; }
+.unv-text { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 21px; }
+.unv-acts { padding: 8px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
+.unv-acts .btn.unv-del { background: var(--bg); color: var(--danger); box-shadow: inset 0 0 0 1px var(--line); }
+.unv-ask { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.unv-ask span { flex-basis: 100%; font-size: 14px; }

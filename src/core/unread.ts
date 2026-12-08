@@ -7,10 +7,12 @@ import { deleted, rootOf } from './model'
 import { ownMark, readUpTo } from './readstate'
 import { all, type Ev } from './store'
 import { me } from './sync'
+import { mailThreads } from './mailthreads'
+import { knownGroupsKey } from './dm'
 
 const tag = (e: Ev, k: string) => e.tags.find((t) => t[0] === k)?.[1]
 
-interface Feed { others: number[]; newest: number }
+interface Feed { others: number[]; ids: string[]; newest: number }
 interface Thread { others: number[]; newest: number; mine: boolean }
 let cache: { list: Ev[] | null; chans: Map<string, Feed>; threads: Map<string, Thread> } = { list: null, chans: new Map(), threads: new Map() }
 
@@ -28,9 +30,9 @@ function index() {
       const h = tag(e, 'h')
       if (!h || NOT_CHANNELS.has(h)) continue // the charter, the requests to join: never unread
       authors.set(e.id, e.pubkey)
-      const f = chans.get(h) ?? chans.set(h, { others: [], newest: 0 }).get(h)!
+      const f = chans.get(h) ?? chans.set(h, { others: [], ids: [], newest: 0 }).get(h)!
       f.newest = Math.max(f.newest, e.created_at)
-      if (e.pubkey !== mine) f.others.push(e.created_at)
+      if (e.pubkey !== mine) { f.others.push(e.created_at); f.ids.push(e.id) }
     } else if (e.kind === 1111) {
       const root = rootOf(e)
       if (!root || !tag(e, 'h') || NOT_CHANNELS.has(tag(e, 'h')!)) continue
@@ -50,7 +52,20 @@ export function channelUnread(groupId: string): number {
   const f = index().chans.get(groupId)
   if (!f) return 0
   const at = readUpTo('c', groupId)
-  return f.others.reduce((n, x) => n + (x > at ? 1 : 0), 0)
+  const after = f.others.flatMap((x, i) => (x > at ? [f.ids[i]] : []))
+  if (!after.length) return 0
+  const hide = unverifiedMail(groupId)
+  return after.reduce((n, id) => n + (hide.has(id) ? 0 : 1), 0)
+}
+
+// CH-96: e-mails from unverified senders (mailthreads.ts) are never unread in their channel
+let hidden: { list: Ev[] | null; by: Map<string, Set<string>> } = { list: null, by: new Map() }
+export function unverifiedMail(groupId: string): Set<string> {
+  const list = all(me())
+  if (hidden.list !== list) hidden = { list, by: new Map() }
+  let s = hidden.by.get(groupId)
+  if (!s) hidden.by.set(groupId, (s = new Set(mailThreads(groupId, knownGroupsKey()).list.filter((t) => t.unverified).flatMap((t) => [...t.ids]))))
+  return s
 }
 
 /** The time of the channel's newest message (what "read" goes up to when it is on screen). */

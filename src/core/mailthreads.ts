@@ -57,6 +57,9 @@ export interface MailThread {
   refs: string[]
   /** CH-92: each assignment, oldest first (the label's id, when, by whom, to whom; none: unassigned): lines in the thread */
   assigns: { id: string; at: number; by: string; to?: string }[]
+  /** CH-96: no e-mail in it carries ["belfry-auth","pass"] and the channel never answered it by
+   *  e-mail: out of the feed and the unread counts, only under the menu's "Unverified senders" */
+  unverified: boolean
 }
 
 /** An e-mail from outside, if KEY (the groups key) posted it. */
@@ -96,7 +99,7 @@ export function mailThreads(groupId: string, key?: string): { list: MailThread[]
     t.last = Math.max(t.last, it.m.ev.created_at)
   }
   const start = (it: MailItem): MailThread => {
-    const t: MailThread = { id: it.m.ev.id, mails: [], ids: new Set(), address: it.address, name: it.name, subject: baseSubject(it.subject) || it.subject, last: 0, replies: 0, who: [], state: { status: 'open', answered: 0 }, refs: [], assigns: [] }
+    const t: MailThread = { id: it.m.ev.id, mails: [], ids: new Set(), address: it.address, name: it.name, subject: baseSubject(it.subject) || it.subject, last: 0, replies: 0, who: [], state: { status: 'open', answered: 0 }, refs: [], assigns: [], unverified: false }
     list.push(t)
     return t
   }
@@ -115,6 +118,7 @@ export function mailThreads(groupId: string, key?: string): { list: MailThread[]
     add(t ?? start(got), got)
   }
   if (!list.length) return { list, of }
+  for (const t of list) t.unverified = !t.mails.some((x) => x.dir === 'out' || x.verified)
   // the team's replies, under any of the thread's e-mails
   const th = threadsOf(groupId)
   for (const t of list) for (const id of t.ids) {

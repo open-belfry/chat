@@ -28,8 +28,9 @@ import { NotifyOptions, NotifySheet, useNotifyRow } from './Follow'
 import { InviteSheet } from './Invite'
 import { Markdown } from './markdown'
 import { RichText, TopicsBar } from './Topics'
-import { BellIcon, CalendarIcon, ChevronRightIcon, DocIcon, GearIcon, GlobeIcon, ImageIcon, LinkIcon, PeopleIcon, PersonPlusIcon, PlusIcon, PodShape, PushPinIcon, TodoIcon, ClockIcon } from './icons'
+import { BellIcon, CalendarIcon, ChevronRightIcon, DocIcon, GearIcon, GlobeIcon, ImageIcon, LinkIcon, PeopleIcon, PersonPlusIcon, PlusIcon, PodShape, PushPinIcon, TodoIcon, ClockIcon, MailIcon } from './icons'
 import { stateLabel } from './Calendar'
+import { UnverifiedList, unverifiedThreads } from './Unverified'
 
 const LockIcon = () => <svg className="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
 const HashIcon = () => <svg className="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true"><path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18" /></svg>
@@ -38,7 +39,7 @@ const HashIcon = () => <svg className="ico" width="22" height="22" viewBox="0 0 
 export const mayEdit = (g?: Group) => !!g && (canAdmin(g) || groupRole(g.id, me()) === 'admin')
 
 /** The pages a channel's menu opens (c/<id>/<page>). */
-export const CHANNEL_PAGES = new Set(['pinned', 'proposals', 'todos', 'photos', 'files', 'groups', 'topics', 'members', 'notifications', 'settings', 'log'])
+export const CHANNEL_PAGES = new Set(['pinned', 'proposals', 'todos', 'photos', 'files', 'groups', 'topics', 'members', 'notifications', 'settings', 'log', 'unverified'])
 
 /** What each row counts. */
 export function menuCounts(id: string) {
@@ -93,6 +94,9 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
     { page: 'groups', icon: <PodShape members={6} size={20} />, title: 'Groups', n: f.pods.length },
     { page: 'topics', icon: <HashIcon />, title: 'Topics', n: c.topics },
   ].filter((r) => (r.n as number) > 0 || (r.page === 'todos' && f.allTasks.length > 0))
+  // CH-96: e-mails from unverified senders: a row with a count (not for guests, not at zero)
+  const unv = !guestish ? unverifiedThreads(id).length : 0
+  if (unv > 0) rows.push({ page: 'unverified', icon: <MailIcon />, title: 'Unverified senders', n: unv })
   const asking = g.isPod && canAdmin(g) ? openApplications(g).length : 0
   // a channel's people are its followers (Xavier, 23 Nov); a group keeps its members
   rows.push({ page: 'members', icon: <PeopleIcon />, title: followsIt(g) ? 'Followers' : 'Members', n: g.members.size, hint: asking ? `${asking} asking to join` : undefined })
@@ -149,7 +153,7 @@ function LeaveLink({ g }: { g: Group }) {
   )
 }
 
-const TITLES: Record<string, string> = { pinned: 'Pinned', proposals: 'To decide', todos: 'To-dos', photos: 'Photos', files: 'Files', groups: 'Groups', topics: 'Topics', members: 'Members', notifications: 'Notifications', settings: 'Settings', log: 'Activity log' }
+const TITLES: Record<string, string> = { pinned: 'Pinned', proposals: 'To decide', todos: 'To-dos', photos: 'Photos', files: 'Files', groups: 'Groups', topics: 'Topics', members: 'Members', notifications: 'Notifications', settings: 'Settings', log: 'Activity log', unverified: 'Unverified senders' }
 
 /** c/<id>/<page>: one of the menu's screens. */
 export function ChannelPage({ id, page }: { id: string; page: string }) {
@@ -197,6 +201,7 @@ export function ChannelPage({ id, page }: { id: string; page: string }) {
   else if (page === 'notifications') body = <div className="pad"><NotifyOptions channel={id} /></div>
   else if (page === 'settings') body = mayEdit(g) && !g.archived ? <div className="pad"><ChannelSettingsForm key={id} id={id} onDone={() => up(parent)} /></div> : <div className="empty">Only the channel’s admins change its settings.</div>
   else if (page === 'log') body = <Log groupId={id} />
+  else if (page === 'unverified') body = <UnverifiedList groupId={id} />
   return (
     <div className={'screen chan-page' + (wide ? '' : ' slide-in')}>
       <div className="topbar">

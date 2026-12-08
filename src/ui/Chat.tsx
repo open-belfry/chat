@@ -36,6 +36,7 @@ import { newMentions, preview } from './Mentions'
 import { NewProposalSheet, ProposalCard, ProposalView, SiteBar } from './Proposals'
 import { cardOf, FullMail, GuestAvatar, GuestMailTag, MailRow, MailThreadHead, mailOf, mailText, SentAsTag, sentOf, TeamOnlyTag, UNDONE, useMailReply, ViaMail } from './MailPost'
 import { mailThreads, type MailItem, type MailThread } from '../core/mailthreads'
+import { UnverifiedMail } from './Unverified'
 import { knownGroupsKey } from '../core/dm'
 import { markRead } from '../core/readstate'
 import { everWrote, receiptsGroup, receiptsIn, watchReceipts, whenReached } from '../core/receipts'
@@ -860,7 +861,8 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   const items: Item[] = []
   // the groups key's "started this group from a printed card" line (core/cards.ts): a system line, never a person's message
   for (const m of list) if (!mt.of.has(m.ev.id)) items.push(isCardLine(m) ? { t: 'card', m, at: m.ev.created_at } : { t: 'msg', m, at: m.ev.created_at })
-  if (!topic) for (const x of mt.list) items.push({ t: 'mail', th: x, at: x.last })
+  // CH-96: a thread from an unverified sender is not in the feed (only under the menu's Unverified senders)
+  if (!topic) for (const x of mt.list) if (!x.unverified) items.push({ t: 'mail', th: x, at: x.last })
   for (const j of joins) items.push({ t: 'join', j, at: j.at })
   // a private group in format 3 (encrypted/group-joined, -joined-others, -removed, -removed-self):
   // who joined or was removed, and what that means for reading
@@ -1068,7 +1070,17 @@ function flashIt(m: HTMLElement) {
   setTimeout(() => m.classList.remove('flash'), 2400)
 }
 
-export function ThreadView({ groupId, rootId: asked, pane = false, replying = false, focus }: { groupId: string; rootId: string; /** shown as the third column beside its channel */ pane?: boolean; /** opened from Reply: the reply box gets the focus */ replying?: boolean; /** a link to one reply: centred and flashed */ focus?: string }) {
+type ThreadProps = { groupId: string; rootId: string; /** shown as the third column beside its channel */ pane?: boolean; /** opened from Reply: the reply box gets the focus */ replying?: boolean; /** a link to one reply: centred and flashed */ focus?: string }
+
+export function ThreadView(p: ThreadProps) {
+  useVersion()
+  // CH-96: an e-mail thread from an unverified sender opens as that e-mail alone (no conversation, no reply)
+  const t = mailThreads(p.groupId, knownGroupsKey()).of.get(messageIdFor(p.rootId))
+  if (t?.unverified) return <UnverifiedMail key={t.id} groupId={p.groupId} t={t} pane={p.pane} />
+  return <ThreadBody {...p} />
+}
+
+function ThreadBody({ groupId, rootId: asked, pane = false, replying = false, focus }: ThreadProps) {
   useVersion()
   const g = group(groupId)
   const ps = profiles()

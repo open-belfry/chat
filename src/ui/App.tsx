@@ -89,6 +89,7 @@ import { Connections } from './Connections'
 import { ChannelList, ChannelView, ThreadView } from './Chat'
 import { orderContent } from '../core/order'
 import { ChannelPage, CHANNEL_PAGES } from './ChannelMenu'
+import { UnverifiedRoute } from './Unverified'
 import { MessagesList, MessageThread } from './Messages'
 import { privReceiptsAll } from '../core/privreceipts'
 import { demoDmAt, demoMail, demoPersonKey, demoReceipt, groupsKey, lastChannelMail, setMyAddress, startDms } from '../core/dm'
@@ -502,6 +503,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
       : b === 'who' ? <GroupWho id={id} />
       : b === 'info' ? <ChannelPage key="members" id={id} page="members" />
       : b && OLD_PAGES[b] ? <ChannelPage key={OLD_PAGES[b]} id={id} page={OLD_PAGES[b]} />
+      : b === 'unverified' && c ? <UnverifiedRoute key={c} groupId={id} id={c} />
       : b && CHANNEL_PAGES.has(b) ? <ChannelPage key={b} id={id} page={b} />
       : b === 'events' ? <EventsScreen channel={id} /> : b === 'thread' && c ? <ThreadView groupId={id} rootId={messageIdFor(c)} replying={d === 'reply'} />
       // a link to a thread reply: the thread, that reply centred and flashed (board channels/message-link)

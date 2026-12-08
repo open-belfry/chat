@@ -327,13 +327,13 @@ export function useMailReply({ t, g, groupId, local, canMail }: { t: MailThread;
 
 /** Demo mode only (tests): an e-mail from outside lands in the shared inbox CHANNEL. IN_REPLY_TO:
  *  the Message-ID it answers (a follow-up). Resolves with its own Message-ID. */
-export function demoInboxMail(channel: string, from: string, name: string, subject: string, text: string, inReplyTo?: string): string | undefined {
+export function demoInboxMail(channel: string, from: string, name: string, subject: string, text: string, inReplyTo?: string, verified = true): string | undefined {
   if (!isLocalOnly()) return
   const mid = `<${crypto.randomUUID()}@example.org>`
   addEvents([finalizeEvent({
     kind: 9, created_at: Math.floor(Date.now() / 1000), content: `**${subject}**\n\n${text}`,
     tags: [['h', channel], ['subject', subject], ['mail-original', 'https://blossom.invalid/demo', 'AAAA', 'AAAA'], ['mail-from', from], ['mail-name', name],
-      ['message-id', mid], ...(inReplyTo ? [['in-reply-to', inReplyTo], ['references', inReplyTo]] : []), ['belfry-auth', 'pass'], ['client', 'belfry-mail']],
+      ['message-id', mid], ...(inReplyTo ? [['in-reply-to', inReplyTo], ['references', inReplyTo]] : []), ['belfry-auth', verified ? 'pass' : 'none'], ['client', 'belfry-mail']],
   }, hexToBytes(DEMO_GROUPS))])
   return mid
 }

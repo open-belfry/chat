@@ -31,7 +31,7 @@ import { CHARTER_ID, MEMBERS, NOT_CHANNELS } from '../core/places'
 import { agentRequests, belfryRequests, groupRequests, requestCount, startRequests } from '../core/requests'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
-import { channelNewest, channelUnread } from '../core/unread'
+import { channelNewest, channelUnread, unverifiedMail } from '../core/unread'
 import { joinGroup, taskAction } from '../core/actions'
 import { isBelfryAdmin } from '../core/people'
 import { inOrder } from '../core/order'
@@ -242,7 +242,8 @@ function shortWhen(ts: number): string {
   return d.toLocaleDateString([], { day: 'numeric', month: 'short' })
 }
 const lastLine = (id: string) => {
-  const m = messages(id).at(-1)
+  const hide = unverifiedMail(id) // CH-96: never an unverified sender's words
+  const m = messages(id).filter((x) => !hide.has(x.ev.id)).at(-1)
   return m ? { text: `${m.ev.pubkey === me() ? 'You' : displayName(m.ev.pubkey)}: ${preview(m.text) || (m.media.length ? 'Photo' : '')}`, at: m.ev.created_at } : undefined
 }
 
