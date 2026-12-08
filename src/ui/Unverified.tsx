@@ -1,22 +1,24 @@
 // CH-96 (Xavier via the lead, 2026-12-08; Inbound e-mail canvas email/unverified-menu, -list,
 // -thread): an e-mail thread from a sender who is not verified (no e-mail in it carries
 // ["belfry-auth","pass"] and the channel never answered it by e-mail; mailthreads.ts) never shows
-// in the channel. The channel's menu has a row "Unverified senders" with a count (not for guests,
-// not at zero); its list; one opened: the e-mail, why it is here, Delete for the channel's
-// stewards and the belfry's admins. No reply, no composer, no "move to the channel" (not decided).
+// in the channel. Only the channel's stewards and the belfry's admins see any of it (Xavier,
+// 2026-12-08): the menu row "Unverified senders" with a count (not at zero), its list, one opened
+// (the e-mail, why it is here, Not spam and Delete; no reply, no composer). In the list: swipe
+// right = Not spam, left = Delete on touch, the same two as row actions on a laptop. Delete never
+// asks (CH-98, the lead). Not spam = a belfry/mail-sender label (actions.acceptMailSender).
 import { useState } from 'react'
-import { isAdmin } from '../core/access'
+import { acceptMailSender } from '../core/actions'
+import { Swipe } from './Requests'
 import { isGuest } from '../core/invite'
 import { reading } from '../core/guestmode'
 import { knownGroupsKey } from '../core/dm'
-import { mailThreads, type MailThread } from '../core/mailthreads'
+import { mailThreads, mayAcceptMail, type MailThread } from '../core/mailthreads'
 import { channelIcon, group } from '../core/model'
 import { deleteInChannel, DeleteFailed } from '../core/moderation'
 import { me } from '../core/sync'
 import { useVersion } from '../core/store'
 import { replaceHash } from '../core/nav'
-import { fmtDay, fmtTime, go, up } from './common'
-import { mayEdit } from './ChannelMenu'
+import { fmtDay, fmtTime, go, up, useWide } from './common'
 import { mailText } from './MailPost'
 import { ChevronRightIcon, CloseIcon } from './icons'
 
@@ -24,11 +26,12 @@ import { ChevronRightIcon, CloseIcon } from './icons'
 export const unverifiedThreads = (groupId: string): MailThread[] =>
   mailThreads(groupId, knownGroupsKey()).list.filter((t) => t.unverified).sort((a, b) => b.last - a.last)
 
-/** Who sees the row and the list: not guests, not someone only reading. */
-export const seesUnverified = () => !reading() && !isGuest(me())
+/** Who sees the row, the list and such an e-mail, and may act on them: the channel's stewards
+ *  and the belfry's admins (never a guest or someone only reading). */
+export const seesUnverified = (groupId: string) => !reading() && !isGuest(me()) && !!group(groupId) && mayAcceptMail(groupId, me())
 
-/** Who may delete one: the channel's stewards and the belfry's admins. */
-const mayDelete = (groupId: string) => { const g = group(groupId); return !!g && (mayEdit(g) || isAdmin()) }
+const NOT_HERE = 'This message is not here (yet, or any more).'
+const fail = (e: unknown) => (e instanceof DeleteFailed ? e.message : 'That didn’t work. Try again in a moment.')
 
 const when = (at: number) => { const d = new Date(at * 1000); return d.toDateString() === new Date().toDateString() ? fmtTime(at) : fmtDay(d) }
 const where = (groupId: string) => { const g = group(groupId); return g ? (g.isPod || g.isEvent || g.isProposal ? g.name : '#' + g.name) : 'the channel' }
@@ -36,22 +39,39 @@ const where = (groupId: string) => { const g = group(groupId); return g ? (g.isP
 const Envelope = () => <svg className="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3.5 7l8.5 6 8.5-6" /></svg>
 const Shield = () => <svg className="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l7.5 2.8v5.7c0 4.6-3 7.8-7.5 9.5-4.5-1.7-7.5-4.9-7.5-9.5V5.8z" /><path d="M12 8v4.5M12 16h.01" /></svg>
 
-/** c/<id>/unverified: the list (board email/unverified-list). */
+/** c/<id>/unverified: the list (boards email/unverified-list, -swipe-right, -swipe-left). */
 export function UnverifiedList({ groupId }: { groupId: string }) {
   useVersion()
-  if (!seesUnverified()) return <div className="empty">Only the channel’s members see this.</div>
-  const list = unverifiedThreads(groupId)
+  const wide = useWide()
+  const [err, setErr] = useState('')
+  const [gone, setGone] = useState<Set<string>>(new Set()) // deleted here: out of the list at once
+  if (!seesUnverified(groupId)) return <div className="empty">{NOT_HERE}</div>
+  const list = unverifiedThreads(groupId).filter((t) => !gone.has(t.id))
+  const notSpam = (t: MailThread) => { setErr(''); void acceptMailSender(groupId, t.id) }
+  const del = (t: MailThread) => {
+    setErr(''); setGone((s) => new Set(s).add(t.id))
+    deleteInChannel(groupId, t.id, [...t.ids].filter((x) => x !== t.id)).catch((e) => { setErr(fail(e)); setGone((s) => { const n = new Set(s); n.delete(t.id); return n }) })
+  }
   return (
     <>
-      <p className="hint unv-note">The sender’s address couldn’t be checked, so these aren’t in {where(groupId)}. Open one to read it{mayDelete(groupId) ? ' or delete it' : ''}.</p>
+      <p className="hint unv-note">The sender’s address couldn’t be checked, so these aren’t in {where(groupId)}. Only stewards see them.</p>
+      {err && <p className="err unv-err" role="alert">{err}</p>}
       {list.length === 0 && <div className="empty">Nothing here.</div>}
       {list.length > 0 && <div className="act-group page-rows unv-rows">
         {list.map((t) => (
-          <button key={t.id} type="button" className="act page-row unv-row" onClick={() => go(`c/${encodeURIComponent(groupId)}/unverified/${t.id}`)}>
-            <span className="unv-mi"><Envelope /></span>
-            <span className="t"><b>{t.subject || '(no subject)'}</b><small>{t.address} · {when(t.last)}</small></span>
-            <ChevronRightIcon />
-          </button>
+          <Swipe key={t.id} enabled={!wide} labels={['Not spam', 'Delete']} onAccept={() => notSpam(t)} onDecline={() => del(t)}>
+            <div className="unv-line">
+              <button type="button" className="act page-row unv-row" onClick={() => go(`c/${encodeURIComponent(groupId)}/unverified/${t.id}`)}>
+                <span className="unv-mi"><Envelope /></span>
+                <span className="t"><b>{t.subject || '(no subject)'}</b><small>{t.address} · {when(t.last)}</small></span>
+                {!wide && <ChevronRightIcon />}
+              </button>
+              {wide && <span className="unv-row-acts">
+                <button type="button" className="btn small unv-ok" onClick={() => notSpam(t)}>Not spam</button>
+                <button type="button" className="btn small ghost unv-del" onClick={() => del(t)}>Delete</button>
+              </span>}
+            </div>
+          </Swipe>
         ))}
       </div>}
     </>
@@ -62,27 +82,27 @@ export function UnverifiedList({ groupId }: { groupId: string }) {
 export function UnverifiedRoute({ groupId, id }: { groupId: string; id: string }) {
   useVersion()
   const t = mailThreads(groupId, knownGroupsKey()).of.get(id)
-  if (!t || !t.unverified) return <div className="screen"><div className="topbar"><button className="icon-btn" aria-label="Back" onClick={() => up(`c/${encodeURIComponent(groupId)}/unverified`)}>‹</button><h1>Unverified senders</h1></div><div className="empty">{t ? 'This e-mail is in the channel now.' : 'This e-mail isn’t here any more.'}</div></div>
+  if (!t || !t.unverified || !seesUnverified(groupId)) return <div className="screen"><div className="topbar"><button className="icon-btn" aria-label="Back" onClick={() => up(`c/${encodeURIComponent(groupId)}`)}>‹</button><h1>Thread</h1></div><div className="empty">{NOT_HERE}</div></div>
   return <UnverifiedMail key={t.id} groupId={groupId} t={t} />
 }
 
 /** One opened (board email/unverified-thread): the e-mail, the box saying why it is here, Delete. */
 export function UnverifiedMail({ groupId, t, pane = false }: { groupId: string; t: MailThread; pane?: boolean }) {
-  const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const g = group(groupId)
-  const list = `c/${encodeURIComponent(groupId)}/unverified`
+  const chan = `c/${encodeURIComponent(groupId)}`
+  const list = chan + '/unverified'
   const back = () => up(list)
-  const canDelete = mayDelete(groupId) && !!knownGroupsKey()
+  const notSpam = () => { void acceptMailSender(groupId, t.id); replaceHash(`#/${chan}/thread/${t.id}`) } // now an e-mail thread like any other
   const del = async () => {
     setBusy(true); setErr('')
     try {
       await deleteInChannel(groupId, t.id, [...t.ids].filter((x) => x !== t.id))
-      replaceHash('#/' + (unverifiedThreads(groupId).some((x) => x.id !== t.id) ? list : `c/${encodeURIComponent(groupId)}`))
-    } catch (e) { setErr(e instanceof DeleteFailed ? e.message : 'That didn’t work. Try again in a moment.'); setBusy(false) }
+      replaceHash('#/' + (unverifiedThreads(groupId).some((x) => x.id !== t.id) ? list : chan))
+    } catch (e) { setErr(fail(e)); setBusy(false) }
   }
-  if (!seesUnverified()) return <div className="screen"><div className="empty">Only the channel’s members see this.</div></div>
+  if (!seesUnverified(groupId)) return <div className="screen"><div className="topbar">{!pane && <button className="icon-btn" aria-label="Back" onClick={() => up(chan)}>‹</button>}<h1>Thread</h1></div><div className="empty">{NOT_HERE}</div></div>
   return (
     <div className="screen unv-screen">
       <div className="topbar">
@@ -103,16 +123,11 @@ export function UnverifiedMail({ groupId, t, pane = false }: { groupId: string; 
           </div>
         ))}
       </div>
-      {canDelete && <div className="unv-acts">
+      <div className="unv-acts">
         {err && <p className="err" role="alert">{err}</p>}
-        {!asking
-          ? <button type="button" className="btn unv-del" onClick={() => setAsking(true)}>Delete</button>
-          : <div className="unv-ask" role="group" aria-label="Delete this e-mail?">
-            <span>Delete this e-mail for everyone in {where(groupId)}?</span>
-            <button type="button" className="btn unv-del" disabled={busy} onClick={() => void del()}>{busy ? 'Deleting…' : 'Delete'}</button>
-            <button type="button" className="btn ghost" disabled={busy} onClick={() => setAsking(false)}>Cancel</button>
-          </div>}
-      </div>}
+        <button type="button" className="btn unv-ok" disabled={busy} onClick={notSpam}>Not spam</button>
+        {knownGroupsKey() && <button type="button" className="btn unv-del" disabled={busy} onClick={() => void del()}>{busy ? 'Deleting…' : 'Delete'}</button>}
+      </div>
     </div>
   )
 }

@@ -14,8 +14,9 @@
 
 import { all, type Ev } from './store'
 import { me } from './sync'
-import { deleted, INBOX_NS, messages, threadsOf, type CardState, type Message } from './model'
-import { baseSubject, msgIds } from './dm'
+import { deleted, group, INBOX_NS, messages, threadsOf, type CardState, type Message } from './model'
+import { belfryAdminKeys } from './access'
+import { baseSubject, knownGroupsKey, msgIds } from './dm'
 
 const tag = (e: Ev, k: string) => e.tags.find((t) => t[0] === k)?.[1]
 
@@ -60,6 +61,17 @@ export interface MailThread {
   /** CH-96: no e-mail in it carries ["belfry-auth","pass"] and the channel never answered it by
    *  e-mail: out of the feed and the unread counts, only under the menu's "Unverified senders" */
   unverified: boolean
+}
+
+/** CH-96 Not spam (docs/mail.md "Unverified senders"): kind 1985 L belfry/mail-sender, l accepted |
+ *  unverified, e = a card of the thread; only a steward's, a belfry admin's or the groups key's count. */
+export const MAIL_SENDER_NS = 'belfry/mail-sender'
+
+/** CH-96: who sees unverified senders and whose belfry/mail-sender label counts: one set (the lead):
+ *  the channel's admins (its creator, the relay's 39001, admins by role: Group.admins, what
+ *  mayEdit checks), the belfry's admins (belfry.json) and the groups key. */
+export function mayAcceptMail(groupId: string, pk: string, key = knownGroupsKey()): boolean {
+  return (!!key && pk === key) || !!group(groupId)?.admins.has(pk) || belfryAdminKeys().includes(pk)
 }
 
 /** An e-mail from outside, if KEY (the groups key) posted it. */
@@ -118,7 +130,6 @@ export function mailThreads(groupId: string, key?: string): { list: MailThread[]
     add(t ?? start(got), got)
   }
   if (!list.length) return { list, of }
-  for (const t of list) t.unverified = !t.mails.some((x) => x.dir === 'out' || x.verified)
   // the team's replies, under any of the thread's e-mails
   const th = threadsOf(groupId)
   for (const t of list) for (const id of t.ids) {
@@ -156,6 +167,21 @@ export function mailThreads(groupId: string, key?: string): { list: MailThread[]
       } else if (x.mail!.m.ev.id !== t.id) s.status = 'open' // they wrote back
     }
     t.state = s
+  }
+  // CH-96: unverified = no e-mail with belfry-auth pass, nothing sent by e-mail, and not accepted
+  // (latest trusted belfry/mail-sender label on any of its e-mails; the lower id wins a tie)
+  const trusted = (pk: string) => mayAcceptMail(groupId, pk, key)
+  const sender = evs.filter((e) => e.kind === 1985 && tag(e, 'h') === groupId && !del.has(e.id) && e.tags.some((x) => x[0] === 'L' && x[1] === MAIL_SENDER_NS) && trusted(e.pubkey))
+    .sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? 1 : -1))
+  for (const t of list) {
+    let accepted = false
+    for (const l of sender) {
+      if (!l.tags.some((x) => x[0] === 'e' && t.ids.has(x[1]))) continue
+      const v = l.tags.find((y) => y[0] === 'l' && y[2] === MAIL_SENDER_NS)?.[1]
+      if (v === 'accepted') accepted = true
+      else if (v === 'unverified') accepted = false
+    }
+    t.unverified = !accepted && !t.mails.some((x) => x.dir === 'out' || x.verified)
   }
   return { list, of }
 }

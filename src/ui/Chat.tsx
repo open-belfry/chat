@@ -1074,7 +1074,8 @@ type ThreadProps = { groupId: string; rootId: string; /** shown as the third col
 
 export function ThreadView(p: ThreadProps) {
   useVersion()
-  // CH-96: an e-mail thread from an unverified sender opens as that e-mail alone (no conversation, no reply)
+  // CH-96: an e-mail thread from an unverified sender opens as that e-mail alone (no conversation,
+  // no reply), for its stewards; anyone else gets "not here" (UnverifiedMail)
   const t = mailThreads(p.groupId, knownGroupsKey()).of.get(messageIdFor(p.rootId))
   if (t?.unverified) return <UnverifiedMail key={t.id} groupId={p.groupId} t={t} pane={p.pane} />
   return <ThreadBody {...p} />

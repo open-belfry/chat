@@ -181,7 +181,7 @@ function Face({ r, size }: { r: Req; size: number }) {
 
 /** Swipe right = Accept, left = Decline (touch only, board home/members-request-swipe); a vertical
  *  move scrolls as usual; a short move does nothing. */
-function Swipe({ enabled, onAccept, onDecline, children }: { enabled: boolean; onAccept: () => void; onDecline: () => void; children: ReactNode }) {
+export function Swipe({ enabled, onAccept, onDecline, children, labels = ['Accept', 'Decline'] }: { enabled: boolean; onAccept: () => void; onDecline: () => void; children: ReactNode; /** right, left (CH-96: Not spam, Delete) */ labels?: [string, string] }) {
   const [dx, setDx] = useState(0)
   const st = useRef<{ x: number; y: number; id: number; locked: boolean } | null>(null)
   const moved = useRef(false)
@@ -205,7 +205,7 @@ function Swipe({ enabled, onAccept, onDecline, children }: { enabled: boolean; o
       onPointerUp={() => { if (dx >= FAR) onAccept(); else if (dx <= -FAR) onDecline(); st.current = null; setDx(0) }}
       onPointerCancel={() => { st.current = null; setDx(0) }}
       onClickCapture={(e) => { if (moved.current) { e.stopPropagation(); e.preventDefault(); moved.current = false } }}>
-      {dx !== 0 && <div className={'sw-under' + (dx < 0 ? ' l' : '')} aria-hidden="true"><div className={'sw-act ' + (dx > 0 ? 'ok' : 'no')} style={{ width: Math.abs(dx) }}>{dx > 0 ? 'Accept' : 'Decline'}</div></div>}
+      {dx !== 0 && <div className={'sw-under' + (dx < 0 ? ' l' : '')} aria-hidden="true"><div className={'sw-act ' + (dx > 0 ? 'ok' : 'no')} style={{ width: Math.abs(dx) }}>{dx > 0 ? labels[0] : labels[1]}</div></div>}
       <div className="sw-top" style={dx ? { transform: `translateX(${dx}px)` } : undefined}>{children}</div>
     </div>
   )

@@ -2622,3 +2622,10 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .unv-acts .btn.unv-del { background: var(--bg); color: var(--danger); box-shadow: inset 0 0 0 1px var(--line); }
 .unv-ask { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .unv-ask span { flex-basis: 100%; font-size: 14px; }
+.unv-line { display: flex; align-items: center; gap: 8px; background: var(--bg); }
+.unv-line .unv-row { flex: 1; min-width: 0; }
+.unv-row-acts { display: flex; gap: 6px; padding-right: 12px; flex: none; }
+.unv-row-acts .btn { white-space: nowrap; }
+.unv-row-acts .unv-del { color: var(--danger); }
+.unv-acts .btn.unv-ok { background: #1B7F3B; color: #fff; }
+.unv-err { margin: 0 16px 8px; }

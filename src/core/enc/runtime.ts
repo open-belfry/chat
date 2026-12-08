@@ -698,8 +698,9 @@ function privileged(r: E.Rumor): boolean {
   const L = r.tags.filter((t) => t[0] === 'L').map((t) => t[1])
   if (!L.some((x) => x?.startsWith('belfry/'))) return false
   if (L.every((x) => x === 'belfry/action')) return false
-  // the ruling: pins, inbox, event and proposal status come through (the model's own admin / author checks apply)
-  if (L.every((x) => ['belfry/pin', 'belfry/inbox', 'belfry/event-status', 'belfry/proposal-status'].includes(x))) return false
+  // the ruling: pins, inbox, event and proposal status come through (the model's own admin / author checks apply);
+  // CH-96 Not spam (belfry/mail-sender) too: mailthreads.ts counts it only from a steward, a belfry admin or the groups key
+  if (L.every((x) => ['belfry/pin', 'belfry/inbox', 'belfry/event-status', 'belfry/proposal-status', 'belfry/mail-sender'].includes(x))) return false
   if (L.every((x) => x === 'belfry/action-result') && (r.pubkey === belfryGroupsKey() || r.pubkey === belfry())) return false
   return true
 }

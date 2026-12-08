@@ -177,6 +177,10 @@ export const setCardStatus = (groupId: string, card: string, status: 'open' | 'c
 export const assignCard = (groupId: string, card: string, assignee: string) =>
   enqueue('groups', { kind: 1985, tags: [['h', groupId], ['L', INBOX_NS], ['l', 'assigned', INBOX_NS], ['e', card], ...(assignee ? [['p', assignee]] : [])] })
 
+/** CH-96 Not spam: an unverified e-mail thread goes among the channel's e-mails (CARD: its first e-mail). */
+export const acceptMailSender = (groupId: string, card: string) =>
+  enqueue('groups', { kind: 1985, tags: [['h', groupId], ['L', 'belfry/mail-sender'], ['l', 'accepted', 'belfry/mail-sender'], ['e', card]] })
+
 /** Pin / unpin a channel's topics: one NIP-32 label event with the whole list (latest wins). */
 export const setTopics = (groupId: string, list: string[]) =>
   enqueue('groups', { kind: 1985, tags: [['h', groupId], ['L', TOPIC_NS], ...[...new Set(list.map(normTopic))].map((t) => ['l', t, TOPIC_NS])] })
