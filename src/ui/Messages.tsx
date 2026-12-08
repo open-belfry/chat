@@ -19,6 +19,7 @@ import { RefPreview } from './Refs'
 import { endRef } from '../core/refs'
 import { cancelHeld, heldFailure, heldFor, heldSince, heldWhy, isHeld, retryHeldNow, address, dmSendFacts, discardDm, retryMail, MAIL_CONFIRM_MS, attachmentsOf, dmReactions, reactDm, baseSubject, checkReports, convFor, LookupFailed, convName, isMail, isNewMail, mailAddress, markRead, peers, queueState, report, retryDm, sendDm, thread, threadName, threads, isNotes, notesConv, type Conv, type Dm } from '../core/dm'
 import { previewOf, sendDmFiles } from '../core/dm'
+import { anyVerified, MailFace } from './MailFace'
 import { MAX_FILE, MAX_FILE_GUEST, bubbles, tooLarge } from '../core/dmfiles'
 import { isGuest } from '../core/invite'
 import { AttachSheet, DmRecordSheet, FilesBody } from './DmFiles'
@@ -47,7 +48,7 @@ const enc = (c: Conv) => encodeURIComponent(c)
 
 function Who({ conv, size = 40 }: { conv: Conv; size?: number }) {
   if (!isMail(conv)) return <Avatar pubkey={peers(conv)[0]} size={size} />
-  return <span className="mail-avatar" style={{ width: size, height: size }} aria-hidden="true"><MailIcon /></span>
+  return <MailFace address={mailAddress(conv)} name={convName(conv)} verified={anyVerified(thread(conv))} size={size} />
 }
 
 /** Where typing applies in CONV: a Nostr conversation with someone else, not e-mail; an encrypted

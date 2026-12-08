@@ -33,6 +33,7 @@ import { eventByLink as eventByLinkAny, isPastEvent } from '../core/events'
 import { RichText } from './Topics'
 import { newMentions, preview } from './Mentions'
 import { NewProposalSheet, ProposalCard, ProposalView, SiteBar } from './Proposals'
+import { MailFace } from './MailFace'
 import { cardOf, FullMail, GuestAvatar, GuestMailTag, MailRow, MailThreadHead, mailOf, mailText, SentAsTag, sentOf, TeamOnlyTag, UNDONE, useMailReply, ViaMail } from './MailPost'
 import { mailThreads, type MailItem, type MailThread } from '../core/mailthreads'
 import { UnverifiedMail } from './Unverified'
@@ -1200,7 +1201,7 @@ function MailMsg({ it, groupId, reactions: rx, onAct }: { it: MailItem; groupId:
     <div id={'m-' + m.ev.id} className={'msg first mail-msg ' + it.dir} {...hold}>
       {out && it.by ? <button className="face" onClick={() => openProfile(it.by!)} aria-label={`${name}: profile`}><Avatar pubkey={it.by} /></button>
         : out ? <div className="face"><GuestAvatar name="" address="?" /></div>
-        : <div className="face" title={it.address}><GuestAvatar name={it.name} address={it.address} /></div>}
+        : <div className="face" title={it.address}><MailFace name={it.name} address={it.address} verified={it.verified} /></div>}
       <div className="body">
         <div className="who">
           {out && it.by ? <button className="who-name" onClick={() => openProfile(it.by!)}>{name}</button> : <span className="who-name" title={out ? undefined : it.address}>{name}</span>}

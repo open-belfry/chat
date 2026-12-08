@@ -2654,3 +2654,12 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .writing-bubble { display: inline-flex; align-items: center; align-self: flex-start; height: 34px; padding: 0 14px; border-radius: 18px; background: var(--surface); color: var(--muted); }
 .writing-bubble .typing-dots i { width: 7px; height: 7px; border-radius: 4px; }
 .dm-list .writing-row { align-self: flex-start; justify-content: flex-start; margin-right: auto; padding-left: 12px; }
+/* CH-99: a sender's face on e-mail (MailFace.tsx; Inbound e-mail note nAv) */
+.mail-face { position: relative; flex: none; display: inline-grid; place-items: center; border-radius: 50%; overflow: hidden; color: #fff; font-weight: 600; line-height: 1; letter-spacing: .02em; }
+.mail-face.member { background: none; overflow: visible; }
+.avatar.mail-face > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.avatar.mail-face.generic { background: #E5E5EA; color: #8E8E93; }
+.avatar.mail-face.generic svg { width: 60%; height: 60%; fill: currentColor; }
+@media (prefers-color-scheme: dark) { .avatar.mail-face.generic { background: #3A3A3C; color: #98989F; } }
+.mh-from .mail-face { vertical-align: middle; margin-right: 6px; }
+.unv-mh .mail-face { margin-right: 8px; }

@@ -21,6 +21,7 @@ import { replaceHash } from '../core/nav'
 import { fmtDay, fmtTime, go, up, useWide } from './common'
 import { mailText } from './MailPost'
 import { ChevronRightIcon, CloseIcon } from './icons'
+import { MailFace } from './MailFace'
 
 /** GROUP's threads from unverified senders, newest first. */
 export const unverifiedThreads = (groupId: string): MailThread[] =>
@@ -62,7 +63,7 @@ export function UnverifiedList({ groupId }: { groupId: string }) {
           <Swipe key={t.id} enabled={!wide} labels={['Not spam', 'Delete']} onAccept={() => notSpam(t)} onDecline={() => del(t)}>
             <div className="unv-line">
               <button type="button" className="act page-row unv-row" onClick={() => go(`c/${encodeURIComponent(groupId)}/unverified/${t.id}`)}>
-                <span className="unv-mi"><Envelope /></span>
+                <span className="unv-mi"><MailFace address={t.address} name={t.name} verified={false} /></span>
                 <span className="t"><b>{t.subject || '(no subject)'}</b><small>{t.address} · {when(t.last)}</small></span>
                 {!wide && <ChevronRightIcon />}
               </button>
@@ -114,7 +115,7 @@ export function UnverifiedMail({ groupId, t, pane = false }: { groupId: string; 
         <div className="unv-box" role="note"><Shield /><span><b>Unverified sender</b>The address {t.address} couldn’t be checked. It may not be who it says.</span></div>
         {t.mails.filter((x) => x.dir === 'in').map((x) => (
           <div key={x.m.ev.id} className="unv-mail" id={'m-' + x.m.ev.id}>
-            <div className="unv-mh"><Envelope /><span><b>{x.address}</b> e-mailed</span><time>{when(x.m.ev.created_at)}</time></div>
+            <div className="unv-mh"><MailFace address={x.address} name={x.name} verified={false} size={24} /><span><b>{x.address}</b> e-mailed</span><time>{when(x.m.ev.created_at)}</time></div>
             <div className="unv-mb">
               <b className="unv-subj">{x.subject || '(no subject)'}</b>
               {/* plain text only: no links, no pictures from a sender nobody could check */}

@@ -13,6 +13,7 @@ import { BELFRY, PRIMARY } from '../config'
 import { parseMail, type Mail } from '../core/mime'
 import { mailIn, mailOut, mailThreads, type MailItem, type MailThread } from '../core/mailthreads'
 import { Avatar, fmtTime, MediaGrid, Sheet, Btn, useNow } from './common'
+import { anyVerified, MailFace } from './MailFace'
 
 // A channel message a member sent by e-mail (posted by the belfry's mail bridge as them):
 // it shows as their message, with a "via e-mail" tag; the whole e-mail stays one tap away.
@@ -148,7 +149,7 @@ export function MailRow({ t, open, unread, onOpen, groupId, canAct = false }: { 
   return (
     <div className="mail-row-wrap">
     <button className={'mail-row' + (open ? ' open' : '')} id={'m-' + t.id} onClick={onOpen} aria-label={`E-mail from ${who(t)}: ${t.subject || '(no subject)'}`}>
-      <GuestAvatar name={t.name} address={t.address} />
+      <MailFace name={t.name} address={t.address} verified={anyVerified(t.mails)} />
       <span className="mr-main">
         <span className="mr-top">
           <b className="mr-from">{who(t)}</b>
@@ -175,7 +176,7 @@ export function MailThreadHead({ t, groupId, canAct }: { t: MailThread; groupId:
   const s = t.state
   return (
     <div className="mail-head">
-      <div className="mh-from"><Envelope /> {t.name ? <>{t.name} <span className="muted">&lt;{t.address}&gt;</span></> : t.address}
+      <div className="mh-from"><MailFace name={t.name} address={t.address} verified={anyVerified(t.mails)} size={24} /> {t.name ? <>{t.name} <span className="muted">&lt;{t.address}&gt;</span></> : t.address}
         {t.lastIn && !t.lastIn.verified && <span className="dm-warn">unverified sender</span>}</div>
       <div className="mh-acts">
         <span className={'mc-pill ' + s.status}>{STATUS[s.status]}</span>
