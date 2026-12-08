@@ -204,7 +204,7 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
   // the hosts line (canvas events/chat-*, 26 Nov): "Hosted by you and Ana Silva", you first; three names at most
   // ("you, Ana Silva and Ben Okafor"), else the first and "N others" ("you and 3 others"); no "You're hosting" line
   const hostOrder = hostKeys.includes(me()) ? [me(), ...hostKeys.filter((k) => k !== me())] : hostKeys
-  const nameOfHost = (k: string) => (k === me() ? 'you' : api?.hosts.find((x) => x.pubkey === k)?.name || displayName(k))
+  const nameOfHost = (k: string) => (k === me() ? 'you' : api?.hosts?.find((x) => x.pubkey === k)?.name || displayName(k))
   const hostLine = hostOrder.length <= 3
     ? hostOrder.map((k, i) => <Fragment key={k}>{i === 0 ? '' : i === hostOrder.length - 1 ? ' and ' : ', '}<b>{nameOfHost(k)}</b></Fragment>)
     : <><b>{nameOfHost(hostOrder[0])}</b> and <b>{hostOrder.length - 1} others</b></>
@@ -223,7 +223,7 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
   const joinWord = !holds ? 'For people going: answer Going to get the link' : nowMs >= endMs ? 'The event has ended' : !joinNow ? 'The link appears here 1 hour before'
     : nowMs < startMs ? `Starts in ${mins} min` : `Started ${mins < 60 ? `${mins} min` : `${Math.round(mins / 60)} h`} ago`
   const PersonRow = ({ k, sub }: { k: string; sub?: string }) => (
-    <button className="ev-person" onClick={() => openProfile(k, e.groupId)}><Avatar pubkey={k} size={32} /><span className="t"><b>{api?.hosts.find((x) => x.pubkey === k)?.name || displayName(k)}</b>{sub && <small>{sub}</small>}</span></button>
+    <button className="ev-person" onClick={() => openProfile(k, e.groupId)}><Avatar pubkey={k} size={32} /><span className="t"><b>{api?.hosts?.find((x) => x.pubkey === k)?.name || displayName(k)}</b>{sub && <small>{sub}</small>}</span></button>
   )
 
   const header = (

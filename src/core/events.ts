@@ -115,7 +115,7 @@ export function fromApi(a: ApiEvent): CalEvent {
     coord: a.coord, d: a.d, ev: fake, versions: [fake], title: a.title, description: a.description, location: a.location || undefined,
     allDay, start: parse(a.start) ?? new Date(), end: parse(a.end), tz: a.tz || undefined, groupId: a.group, links: a.links, website: typeof a.website === 'string' && /^https:\/\//.test(a.website) ? a.website : undefined,
     channels: [], rsvps: new Map(a.me?.rsvp ? [[me(), a.me.rsvp]] : []), rsvpEvents: new Map(), isNew: true, creator, meeting: false, invited: [],
-    hosts: new Set(a.hosts.map((h) => h.pubkey)), cover: a.cover ?? undefined, visibility: a.visibility, slug: a.link !== a.d ? a.link : undefined,
+    hosts: new Set((a.hosts ?? []).map((h) => h.pubkey)), cover: a.cover ?? undefined, visibility: a.visibility, slug: a.link !== a.d ? a.link : undefined,
     status: a.status, statusReason: a.status_reason || undefined, remote: true,
   }
 }
