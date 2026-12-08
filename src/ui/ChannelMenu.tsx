@@ -16,7 +16,8 @@ import { canAdmin } from '../core/access'
 import { groupRole } from '../core/checkin'
 import { reading } from '../core/guestmode'
 import { isGuest } from '../core/invite'
-import { todoParts, todoPartsText, channelIcon, displayName, dropLinks, group, isPublicChannel, messages, recentlyActive, topics, ANNOUNCE, isAnnouncement, type Group, followsIt } from '../core/model'
+import { PRIMARY } from '../config'
+import { todoParts, todoPartsText, channelIcon, displayName, dropLinks, group, isPublicChannel, webPage, messages, recentlyActive, topics, ANNOUNCE, isAnnouncement, type Group, followsIt } from '../core/model'
 import { leaveGroup } from '../core/actions'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
@@ -56,10 +57,14 @@ export function menuCounts(id: string) {
 export function ChannelSubtitle({ g }: { g: Group }) {
   useVersion()
   const c = menuCounts(g.id)
-  const vis = g.isPod || g.isProposal ? null : isPublicChannel(g) ? <span className="sub-vis" aria-label="Public"><GlobeIcon /></span> : <span className="sub-vis" aria-label="Members only"><LockIcon /></span>
+  const pub = isPublicChannel(g)
+  const vis = g.isPod || g.isProposal ? null : pub ? <span className="sub-vis" aria-label="Public"><GlobeIcon /></span> : <span className="sub-vis" aria-label="Members only"><LockIcon /></span>
+  // public (Xavier, 2026-12-08): first after the globe, where it is public, short and tappable
+  const page = pub ? `${PRIMARY}/${webPage(g)!.slug}` : ''
   return (
     <small className="chan-sub">
       {vis}
+      {page && <a className="sub-url" href={`https://${page}`} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>{page}</a>}
       <span className="sub-active">{c.active} active</span>
       {c.photos > 0 && <span className="sub-count" aria-label={`${c.photos} photos`}><ImageIcon />{c.photos}</span>}
       {c.f.pods.length > 0 && <span className="sub-count" aria-label={`${c.f.pods.length} groups`}><PodShape members={6} size={13} />{c.f.pods.length}</span>}
