@@ -325,12 +325,16 @@ export const openApplications = (g: Group): Application[] => g.applications.filt
 /** Only members of the belfry count when vouching (Belfry leaves out guests and agents). */
 export const counts = (pk: string) => !isGuest(pk) && !isAgent(pk)
 
-/** Requests to group G I can act on: all of them when I'm one of its admins; while it accepts
- *  by vouches, its members (of the belfry) see them to vouch. */
+/** Whether I decide group G's requests to join: its own stewards (MOD-9, ONB-89; Group.stewards). */
+export const stewardOf = (g: Group) => g.stewards.has(me())
+
+/** Requests to group G I see (ONB-89, the info bubble: "Everyone sees requests for groups they are
+ *  in"): all of them for its stewards; its members (of the belfry) see the others' to react, reply
+ *  and vouch; only the stewards decide. */
 export function groupRequestsFor(g: Group): Application[] {
   if (!g.closed || g.applications.length === 0) return []
-  if (g.admins.has(me())) return openApplications(g)
-  if (g.vouches > 0 && g.members.has(me()) && counts(me())) return openApplications(g).filter((a) => a.pubkey !== me())
+  if (stewardOf(g)) return openApplications(g)
+  if (g.members.has(me()) && counts(me())) return openApplications(g).filter((a) => a.pubkey !== me())
   return []
 }
 export const groupRequests = (): { g: Group; list: Application[] }[] =>
@@ -351,11 +355,11 @@ export function requestCount(): number {
   let n = 0
   if (admin) n += agentRequests().length
   n += belfryRequests().filter((p) => admin || !p.vouched).length
-  for (const { g, list } of groupRequests()) n += g.admins.has(me()) ? list.length : list.filter((a) => !groupVouches(g, a).includes(me())).length
+  for (const { g, list } of groupRequests()) n += stewardOf(g) ? list.length : list.filter((a) => !groupVouches(g, a).includes(me())).length // (Members' line counts the list itself)
   return n
 }
 /** Whether to show Requests at all: something waits, or I'm someone who decides things. */
-export const showRequests = () => requestCount() > 0 || isBelfryAdmin(me()) || groups().some((g) => g.closed && g.admins.has(me()))
+export const showRequests = () => requestCount() > 0 || isBelfryAdmin(me()) || groups().some((g) => g.closed && stewardOf(g))
 
 // ---- demo ----------------------------------------------------------------------------------
 

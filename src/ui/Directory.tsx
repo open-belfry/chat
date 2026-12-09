@@ -1,7 +1,8 @@
 // #/members: everyone in the belfry (Xavier, #issues 2026-11-15: "a directory of all members of the
 // belfry (group agents under their owner)"), opened from Members at the top of the channel list.
-// First, whatever waits for me (RequestSections: agents and people asking to join the belfry,
-// requests to join my groups). #/requests opens this screen too.
+// Whatever waits for me is ONE line, "N pending requests" (ONB-89, PendingLine: agents and people asking
+// to join the belfry, requests to join my groups); it opens Pending requests (#/requests, PENDING): on a
+// phone a screen of its own, on a laptop the left column, the selected request on the right.
 import { useEffect, useMemo, useState } from 'react'
 import { NAME } from '../config'
 import { displayName, profiles } from '../core/model'
@@ -18,10 +19,10 @@ import { me } from '../core/sync'
 import { openProfile, ProfileView } from './Profile'
 import { nip19 } from 'nostr-tools'
 import { DecisionMark } from './Pending'
-import { RequestSections, RequestView, findReq, type Req } from './Requests'
+import { PendingLine, PendingList, RequestView, findReq, type Req } from './Requests'
 import { membersName, placesOn } from './Places'
 
-export function MembersDirectory() {
+export function MembersDirectory({ pending = false }: { pending?: boolean }) {
   useVersion()
   const community = useCommunityName(NAME)
   const [q, setQ] = useState('')
@@ -53,6 +54,13 @@ export function MembersDirectory() {
   return (
     <div className={'screen members-dir' + (wide ? ' dir-split' : '')}>
     <div className="dir-main">
+      {pending ? <>
+        <div className="topbar">
+          <button className="icon-btn" aria-label="Back" onClick={() => back('members')}>‹</button>
+          <h1>Pending requests<small>{community}</small></h1>
+        </div>
+        <div className="scroll"><PendingList onOpen={openReq} selected={sel?.req} /></div>
+      </> : <>
       <div className="topbar">
         <button className="icon-btn" aria-label="Back" onClick={() => back(placesOn() ? 'home' : 'c')}>‹</button>
         <h1>{membersName()}<small>{directory() ? `${directory()!.length} in ${community}` : community}</small></h1>
@@ -60,8 +68,8 @@ export function MembersDirectory() {
       </div>
       {inviting && inviteIn && <InviteSheet id={inviteIn} preset="member" onClose={() => setInviting(false)} />}
       <div className="scroll">
-        <RequestSections onOpen={openReq} selected={sel?.req} />
         <div className="pad-x dir-search"><input className="input" type="search" placeholder="Search members" aria-label="Search members" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <PendingLine />
         {!directory() && <div className="empty">{busy ? 'Loading…' : 'No connection to the belfry: the members show as soon as it is back.'}</div>}
         {/* board home/members (v93, Xavier): a member's agents have no row of their own; the
             member's row says "+ N agents", or, when the search found an agent, "+ <its name>" */}
@@ -93,11 +101,12 @@ export function MembersDirectory() {
           )
         })}
       </div>
+      </>}
     </div>
     {wide && <div className="dir-side" aria-live="polite">
       {selReq ? <><div className="topbar"><h1>Request<small>{selReq.to}</small></h1></div><div className="scroll"><RequestView key={selReq.key} r={selReq} onDone={() => setSel(null)} /></div></>
         : sel?.pk ? <ProfileView key={sel.pk} id={nip19.npubEncode(sel.pk)} />
-        : <div className="empty">Pick a request or a person.</div>}
+        : <div className="empty">{pending ? 'Pick a request.' : 'Pick a request or a person.'}</div>}
     </div>}
     </div>
   )

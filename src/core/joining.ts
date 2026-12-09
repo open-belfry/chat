@@ -11,7 +11,7 @@ import { all, type Ev } from './store'
 import { me } from './sync'
 
 const tag = (e: { tags: string[][] }, k: string) => e.tags.find((t) => t[0] === k)?.[1]
-const inJoining = (e: Ev) => tag(e, 'h') === JOINING_ID
+const inGroup = (e: Ev, groupId: string) => tag(e, 'h') === groupId
 
 /** "+" and an empty reaction are 👍; a skin tone is left out (§3). */
 export function emojiOf(content: string): string {
@@ -22,11 +22,11 @@ export function emojiOf(content: string): string {
 export const isVouchEmoji = (content: string) => emojiOf(content) === '👍'
 
 /** Kind 5 / 9005 deletions in `joining`: the ids each one takes away (a 5 counts only for its author's events). */
-function deletions(list: Ev[]): { byAuthor: Map<string, string>; byAdmin: Set<string> } {
+function deletions(list: Ev[], groupId: string): { byAuthor: Map<string, string>; byAdmin: Set<string> } {
   const byAuthor = new Map<string, string>() // event id → who deleted it (their own)
   const byAdmin = new Set<string>()
   for (const e of list) {
-    if (!inJoining(e)) continue
+    if (!inGroup(e, groupId)) continue
     if (e.kind === 5) for (const t of e.tags) if (t[0] === 'e' && t[1]) byAuthor.set(t[1], e.pubkey)
     if (e.kind === 9005) for (const t of e.tags) if (t[0] === 'e' && t[1]) byAdmin.add(t[1])
   }
@@ -44,27 +44,28 @@ export interface RequestThread {
 }
 
 /** The request message ID and what was said and done on it, from this device's store; undefined when
- *  the message isn't here (yet). */
-export function requestThread(id: string): RequestThread | undefined {
+ *  the message isn't here (yet). A group's request (ONB-89, docs/join-requests.md §7): the person's own
+ *  9021 in GROUPID is the message, its reactions and replies are in that group (k / K "9021"). */
+export function requestThread(id: string, groupId = JOINING_ID, kind = 9): RequestThread | undefined {
   const mine = me()
   const list = all(mine)
-  const msg = list.find((e) => e.id === id && e.kind === 9 && inJoining(e))
+  const msg = list.find((e) => e.id === id && e.kind === kind && inGroup(e, groupId))
   if (!msg) return undefined
-  const del = deletions(list)
+  const del = deletions(list, groupId)
   const gone = (e: Ev) => (del.byAuthor.get(e.id) === e.pubkey) || del.byAdmin.has(e.id)
   const per = new Map<string, Map<string, { at: number; ev: Ev }>>() // emoji → person → their newest reaction with it
   const replies: Ev[] = []
   let outcome: RequestThread['outcome']
   let outcomeAt = 0
   for (const e of list) {
-    if (!inJoining(e)) continue
+    if (!inGroup(e, groupId)) continue
     if (e.kind === 7 && tag(e, 'e') === id && !gone(e)) {
       const em = emojiOf(e.content)
       const m = per.get(em) ?? per.set(em, new Map()).get(em)!
       const had = m.get(e.pubkey)
       if (!had || had.at < e.created_at) m.set(e.pubkey, { at: e.created_at, ev: e })
     } else if (e.kind === 1111 && (tag(e, 'E') === id || tag(e, 'e') === id) && !gone(e)) replies.push(e)
-    else if (e.kind === 1985 && tag(e, 'L') === 'belfry/request' && tag(e, 'e') === id && e.created_at >= outcomeAt) {
+    else if (e.kind === 1985 && groupId === JOINING_ID && tag(e, 'L') === 'belfry/request' && tag(e, 'e') === id && e.created_at >= outcomeAt) {
       const l = e.tags.find((t) => t[0] === 'l')?.[1]
       if (l === 'accepted' || l === 'declined') { outcome = l; outcomeAt = e.created_at }
     }

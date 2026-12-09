@@ -334,7 +334,7 @@ export function HomeScreen() {
         </div>
         {asks > 0 && (
           <div className="home-card">
-            <button className="home-row" onClick={() => go('members')}>
+            <button className="home-row" onClick={() => go('requests')}>
               <span className="row-ico"><PeopleIcon /></span>
               <span className="t"><b>{asks} asking to join</b><small>{askNames.slice(0, 3).join(' · ') || 'Requests waiting for you'}</small></span>
               <span className="badge lime">{asks}</span><ChevronRightIcon />

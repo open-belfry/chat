@@ -1,3 +1,5 @@
+// ONB-89 (9 Dec): Members shows one line "N pending requests" (PendingLine) that opens Pending requests
+// (PendingList, #/requests); a group's request is a message too (groupThread).
 // What waits for someone to decide, at the top of the members directory (Xavier 2026-11-14/15), as the
 // Local first canvas's section D draws it (v21, the lead's go 2026-12-05; UI-71, UI-74, UI-77, UI-78,
 // UI-80, ONB-84): "Waiting for you · N", one row per request like a message (who, "Asks to join …",
@@ -24,13 +26,13 @@ import { displayName, group, groups as allGroupsNow, type Application, type Grou
 import { isBelfryAdmin } from '../core/people'
 import {
   UNDO_MS, agentRequests, belfryRequests, clearRefusal, decideAgent, decideError, decideInGroup, decidePerson, groupRequests, groupVouches,
-  heldDecisions, membership, refusedApprove, RequestFailed, undoDecision, vouchInGroup, vouchPerson, type AgentRequest, type BelfryRequest, type Voucher,
+  heldDecisions, membership, refusedApprove, RequestFailed, stewardOf, undoDecision, vouchInGroup, vouchPerson, type AgentRequest, type BelfryRequest, type Voucher,
 } from '../core/requests'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
 import { Avatar, fmtTime, go, SheetOrPopover, type Anchor } from './common'
 import { useCommunityName } from './community'
-import { BotIcon, ChevronRightIcon } from './icons'
+import { BotIcon, ChevronRightIcon, CloseIcon, PersonPlusIcon } from './icons'
 import { MarkButton, type MarkInfo } from './Sending'
 
 const secondsOf = (s: string) => {
@@ -58,7 +60,7 @@ export interface Req {
   vouch?: { count: number; mine: boolean; needs?: number; who: Voucher[]; can: boolean; toggle: (on: boolean) => Promise<unknown> }
   /** stage 2 (docs/join-requests.md): the request is a message in `joining`: its other reactions, its
    *  replies, the outcome; absent for older requests (list only) */
-  thread?: { msg: { id: string; pubkey: string }; others: RequestReaction[]; replies: Ev[]; outcome?: 'accepted' | 'declined'; react: (emoji: string) => Promise<unknown>; reply: (text: string) => Promise<unknown> }
+  thread?: { msg: { id: string; pubkey: string }; others: RequestReaction[]; replies: Ev[]; outcome?: 'accepted' | 'declined'; react: (emoji: string) => Promise<unknown>; reply: (text: string) => Promise<unknown>; /** false: read only (not a member of the group) */ canWrite?: boolean }
   canDecide: boolean
   decide: (approve: boolean, now?: boolean) => Promise<unknown>
 }
@@ -103,7 +105,8 @@ function agentReq(a: AgentRequest): Req {
   }
 }
 export function groupReq(g: Group, a: Application): Req {
-  const admin = canAdmin(g) && (!g.isEvent || relayAdmin(g.id))
+  // who decides: an event's hosts on its relay; any other closed group, its own stewards (MOD-9)
+  const admin = g.isEvent ? canAdmin(g) && relayAdmin(g.id) : stewardOf(g)
   const name = displayName(a.pubkey)
   const label = g.isPod ? g.name : '#' + g.name
   const verb = g.isPod || g.isEvent ? 'join' : 'follow'
@@ -116,12 +119,29 @@ export function groupReq(g: Group, a: Application): Req {
       who: vouchers.map((pk) => ({ pubkey: pk, name: displayName(pk), at: 0 })), can: g.members.has(me()) && a.pubkey !== me(),
       toggle: (on) => vouchInGroup(g, a, on),
     } : undefined,
+    ...groupThread(g, a),
     canDecide: admin,
     // an event's requests are answered from the event (at once); the others through the belfry's queue
     decide: (approve, now) => g.isEvent ? (approve ? admit(g.id, a.pubkey) : declineInGroup(g.id, a.pubkey)) : decideInGroup(g, a, approve, now, name),
   }
 }
 
+/** ONB-89 (docs/join-requests.md §7): a group's request is a message too: the person's own 9021 in
+ *  that group, its members' reactions (kind 7, k "9021") and replies (1111, K/k "9021") in the group,
+ *  through the outbox. While the group asks for vouches, the 👍 chip is the vouch (the 1985 label) and
+ *  a 👍 reaction isn't shown beside it; otherwise 👍 is a reaction like any other. The person asking
+ *  sees none of it (not built on the server): nothing here promises them anything. */
+function groupThread(g: Group, a: Application): Partial<Req> {
+  const t = requestThread(a.ev.id, g.id, 9021) ?? { msg: a.ev, reactions: [], replies: [] as Ev[], outcome: undefined }
+  const root = { id: a.ev.id, pubkey: a.pubkey, kind: 9021 }
+  const react = (emoji: string) => react7(g.id, root, emoji, t.reactions.find((r) => r.emoji === emoji)?.mine)
+  return {
+    thread: {
+      msg: root, others: g.vouches > 0 ? t.reactions.filter((r) => r.emoji !== '👍') : t.reactions, replies: t.replies, react,
+      reply: (text) => postThreadReply(g.id, root, text, []), canWrite: g.members.has(me()) || stewardOf(g),
+    },
+  }
+}
 /** Everything waiting for me, newest first (the members directory's "Waiting for you"). */
 export function waitingReqs(community: string): Req[] {
   const admin = isBelfryAdmin(me())
@@ -146,16 +166,40 @@ export function findReq(route: string, community: string): Req | undefined {
 
 // ---- the list --------------------------------------------------------------------------------
 
-/** "Waiting for you · N" and its rows; nothing when nothing waits. ONOPEN: the laptop's right column. */
-export function RequestSections({ onOpen, selected }: { onOpen?: (r: Req) => void; selected?: string }) {
+/** ONB-89 (board home/members-pending-line): Members shows ONE line, "2 pending requests" (1: "1
+ *  pending request"), with a red count and ›; nothing when nothing waits. It opens Pending requests. */
+export function PendingLine({ on }: { on?: boolean }) {
+  useVersion()
+  const community = useCommunityName(NAME)
+  const n = waitingReqs(community).length
+  if (!n) return null
+  return (
+    <button type="button" className={'pending-line' + (on ? ' on' : '')} onClick={() => go('requests')}>
+      <span className="row-ico"><PersonPlusIcon /></span>
+      <span className="t"><b>{n} pending {n === 1 ? 'request' : 'requests'}</b></span>
+      <span className="count-red" aria-hidden="true">{n}</span><ChevronRightIcon />
+    </button>
+  )
+}
+
+const INFO_GONE = 'belfry-pending-info-gone'
+const infoGone = () => { try { return localStorage.getItem(INFO_GONE) === '1' } catch { return false } }
+
+/** Pending requests (board home/members-request-post): the info bubble until dismissed for good on
+ *  this device, then one row per request like a message. ONOPEN: the laptop's right column. */
+export function PendingList({ onOpen, selected }: { onOpen?: (r: Req) => void; selected?: string }) {
   useVersion()
   const community = useCommunityName(NAME)
   const list = waitingReqs(community)
-  if (!list.length) return null
+  const [gone, setGone] = useState(infoGone)
   return (
     <div className="requests">
-      <div className="section-title"><span className="lbl">Waiting for you · {list.length}</span></div>
-      <div className="rq-list">{list.map((r) => <RequestRow key={r.key} r={r} onOpen={onOpen} selected={selected === r.route} />)}</div>
+      {!gone && <div className="info-bubble" role="note">
+        <span>Stewards see every request to join the belfry. Everyone sees requests for groups they are in, and vouches when the group asks for vouches.</span>
+        <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => { try { localStorage.setItem(INFO_GONE, '1') } catch { /* private mode: for now only */ } setGone(true) }}><CloseIcon /></button>
+      </div>}
+      {list.length ? <div className="rq-list">{list.map((r) => <RequestRow key={r.key} r={r} onOpen={onOpen} selected={selected === r.route} />)}</div>
+        : <div className="empty">Nothing waits for you.</div>}
     </div>
   )
 }
@@ -168,6 +212,9 @@ export function GroupRequest({ g, a }: { g: Group; a: Application }) {
 
 /** "Asks to join Riverside Commons" → "asks to join Riverside Commons": names keep their own capitals. */
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
+const firstName = (name: string) => name.split(/\s+/)[0] || name
+/** The request whose Reply chip was tapped: its composer opens focused. */
+let replyNext = ''
 
 /** UI-77 line for a refused decision: "! Could not be accepted", its mark opens why, with Try again. */
 function refusalInfo(r: Req): MarkInfo | undefined {
@@ -197,8 +244,10 @@ function RequestRow({ r, onOpen, selected }: { r: Req; onOpen?: (r: Req) => void
           <ChevronRightIcon />
         </button>
         {r.say && <div className="say"><Linkify text={r.say} /></div>}
-        {r.vouch && <div className="acts"><VouchChip r={r} />{r.thread && <OtherChips r={r} />}{r.vouch.needs ? <span className="t2">Needs {r.vouch.needs} to join</span> : null}</div>}
+        {(r.vouch || (r.thread && r.thread.others.length > 0)) && <div className="acts">{r.vouch && <VouchChip r={r} />}{r.thread && <OtherChips r={r} />}{r.vouch?.needs ? <span className="t2">Needs {r.vouch.needs} to join</span> : null}</div>}
         {r.thread && r.thread.replies.length > 0 && <button type="button" className="tchip" onClick={open} aria-label={`${r.thread.replies.length} ${r.thread.replies.length === 1 ? 'reply' : 'replies'}. Open the request`}>{r.thread.replies.length} {r.thread.replies.length === 1 ? 'reply' : 'replies'}</button>}
+        {/* nothing said yet (board groups/request-empty): the chip reads Reply and opens the request with the composer ready */}
+        {r.thread && r.thread.canWrite !== false && !r.thread.replies.length && !r.thread.others.length && !r.vouch?.count && <button type="button" className="tchip" onClick={() => { replyNext = r.key; open() }} aria-label={`Reply to ${firstName(r.name)}. Open the request`}>Reply</button>}
         <RefusedLine r={r} />
       </div>
     </Swipe>
@@ -294,7 +343,7 @@ export function RequestView({ r, onDone }: { r: Req; onDone?: () => void }) {
           {r.extra?.map((x) => <div key={x} className="hint req-extra">{x}</div>)}
           {r.prompt && <div className="hint req-q">{r.prompt}</div>}
           {r.say ? <div className="say"><Linkify text={r.say} /></div> : <div className="say hint">{r.prompt ? '(no answer)' : ''}</div>}
-          {r.vouch && <div className="acts"><VouchChip r={r} />{r.thread && <OtherChips r={r} />}{r.vouch.needs ? <span className="t2">Needs {r.vouch.needs} to join</span> : null}</div>}
+          {(r.vouch || r.thread) && <div className="acts">{r.vouch && <VouchChip r={r} />}{r.thread && <OtherChips r={r} />}{r.vouch?.needs ? <span className="t2">Needs {r.vouch.needs} to join</span> : null}</div>}
           {r.thread?.outcome && <div className={'req-outcome ' + r.thread.outcome}>{r.thread.outcome === 'accepted' ? 'Accepted' : 'Declined'}</div>}
           {r.canDecide && !r.thread?.outcome && <div className="acts dec">
             <button type="button" className="btn small" onClick={() => { void r.decide(true); onDone?.() }}>{r.agent && r.asks.includes('your agent') ? 'Let it in as my agent' : 'Accept'}</button>
@@ -313,20 +362,23 @@ function OtherChips({ r }: { r: Req }) {
   const t = r.thread!
   const [adding, setAdding] = useState(false)
   const chips = t.others.map((x) => ({ emoji: x.emoji, who: x.who, mine: !!x.mine }))
+  const can = t.canWrite !== false
   return <>
-    <ReactionChips chips={chips} onToggle={(e) => void t.react(e)} onAdd={() => setAdding(true)} />
-    {adding && <EmojiSheet onPick={(e) => { setAdding(false); void t.react(e) }} onClose={() => setAdding(false)} isOn={(e) => (e === '👍' ? !!r.vouch?.mine : t.others.some((x) => x.emoji === e && !!x.mine))} />}
+    <ReactionChips chips={chips} disabled={!can} onToggle={(e) => { if (can) void t.react(e) }} onAdd={() => setAdding(true)} />
+    {adding && <EmojiSheet onPick={(e) => { setAdding(false); void (e === '👍' && r.vouch ? r.vouch.toggle(!r.vouch.mine) : t.react(e)) }} onClose={() => setAdding(false)} isOn={(e) => (e === '👍' && r.vouch ? !!r.vouch.mine : t.others.some((x) => x.emoji === e && !!x.mine))} />}
   </>
 }
 
-/** Stage 2 (board home/members-request-open): the replies under the request, then "Reply to ‹name›";
- *  the person asking takes part from their waiting screen (the belfry posts for them). */
+/** Stage 2 (board home/members-request-open): the replies under the request, then "Reply to ‹name›".
+ *  A request to the belfry: the person asking takes part from their waiting screen (the belfry posts
+ *  for them). A group's: they see nothing of it (ONB-89; not built on the server). */
 function Replies({ r }: { r: Req }) {
   const t = r.thread!
   const [text, setText] = useState('')
   const [err, setErr] = useState('')
-  const first = r.name.split(/\s+/)[0] || r.name
+  const first = firstName(r.name)
   const n = t.replies.length
+  const [focus] = useState(() => { const f = replyNext === r.key; replyNext = ''; return f })
   return (
     <div className="rq-replies">
       {n > 0 && <div className="rsep">{n} {n === 1 ? 'reply' : 'replies'}</div>}
@@ -336,8 +388,8 @@ function Replies({ r }: { r: Req }) {
           <div className="body"><span className="who">{e.pubkey === t.msg.pubkey ? r.name : displayName(e.pubkey)}</span><span className="tm">{fmtTime(e.created_at)}</span><div className="say"><Linkify text={e.content} /></div></div>
         </div>
       ))}
-      {!t.outcome || t.outcome === 'declined' ? <form className="composer rq-composer" onSubmit={(ev) => { ev.preventDefault(); const v = text.trim(); if (!v) return; setErr(''); setText(''); void t.reply(v).catch((e) => { setText(v); setErr(e instanceof Error ? e.message : 'Not sent. Try again.') }) }}>
-        <input className="input" value={text} maxLength={2000} placeholder={`Reply to ${first}`} aria-label={`Reply to ${first}`} onChange={(e) => setText(e.target.value)} />
+      {t.canWrite !== false && (!t.outcome || t.outcome === 'declined') ? <form className="composer rq-composer" onSubmit={(ev) => { ev.preventDefault(); const v = text.trim(); if (!v) return; setErr(''); setText(''); void t.reply(v).catch((e) => { setText(v); setErr(e instanceof Error ? e.message : 'Not sent. Try again.') }) }}>
+        <input className="input" autoFocus={focus} value={text} maxLength={2000} placeholder={`Reply to ${first}`} aria-label={`Reply to ${first}`} onChange={(e) => setText(e.target.value)} />
         <button className="btn small" disabled={!text.trim()} aria-label="Send">Send</button>
       </form> : null}
       {err && <div className="fl" role="alert">{err}</div>}
@@ -350,7 +402,7 @@ export function RequestScreen({ route }: { route: string }) {
   useVersion()
   const community = useCommunityName(NAME)
   const r = findReq(route, community)
-  const back = () => go(allGroupsNow().length && route.startsWith('g:') ? `c/${encodeURIComponent(route.slice(2).split(':').slice(0, -1).join(':'))}/group` : 'members')
+  const back = () => go(allGroupsNow().length && route.startsWith('g:') ? `c/${encodeURIComponent(route.slice(2).split(':').slice(0, -1).join(':'))}/group` : 'requests')
   return (
     <div className="screen">
       <div className="topbar">

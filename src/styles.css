@@ -2687,3 +2687,15 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .ev-join .apply-count { margin: 4px 0 10px; font-size: 12px; text-align: right; }
 .ev-join .field-help { margin: -4px 0 12px; font-size: 13px; }
 .welcome-back { background: var(--surface); border-radius: 12px; padding: 10px 12px; color: var(--text) !important; font-size: 14px; }
+
+/* ONB-89: Members' one line "N pending requests" (board home/members-pending-line) and the info bubble
+   at the top of Pending requests (home/members-request-post) */
+.pending-line { display: flex; align-items: center; gap: 12px; width: calc(100% - 24px); margin: 6px 12px 4px; padding: 10px 12px; text-align: left; min-height: 52px; border: 1px solid var(--line, var(--border)); border-radius: 12px; background: var(--surface); }
+.pending-line:hover, .pending-line.on { background: var(--surface-2, var(--surface)); }
+.pending-line .t { flex: 1; min-width: 0; }
+.pending-line .t b { font-weight: 600; }
+.pending-line > svg:last-child { color: var(--faint); flex: none; }
+.pending-line .count-red { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--danger); color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+.info-bubble { display: flex; align-items: flex-start; gap: 8px; margin: 10px 12px 6px; padding: 10px 6px 10px 12px; border-radius: 12px; background: var(--surface); color: var(--muted); font-size: 14px; line-height: 1.4; }
+.info-bubble > span { flex: 1; }
+.info-bubble .icon-btn { flex: none; width: 28px; height: 28px; margin-top: -4px; }

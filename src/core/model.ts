@@ -144,6 +144,10 @@ export interface Group {
    *  only these. */
   adminList?: string[]
   roleAdmins: Set<string>
+  /** Who decides its requests to join (MOD-9, ONB-89): its creator (the first 9007's author, or its
+   *  `by` when the groups key made it) and its admins by role (latest 9000/9001). Never the 39001
+   *  nor the belfry's admins as such: the server answers 403 not_allowed to them. */
+  stewards: Set<string>
   /** Open applications to a closed group: the latest 9021 of someone not admitted nor declined. */
   applications: Application[]
   pending: boolean
@@ -248,7 +252,7 @@ const groupSets: () => GroupSets = perLog((list) => {
   const get = (id: string, at: number) => {
     let g = map.get(id)
     if (!g) {
-      g = { id, name: id, rawName: id, about: '', createdAt: at, lastActivity: at, members: new Set(), reading: new Set(), isEvent: id.startsWith('ws-') || id.startsWith('ev-'), isPod: isPodId(id), isProposal: isProposalId(id), closed: false, vouches: 0, inviteOnly: false, admins: new Set(), roleAdmins: new Set(), applications: [], pending: false, archived: false, known: false, metaAt: {} }
+      g = { id, name: id, rawName: id, about: '', createdAt: at, lastActivity: at, members: new Set(), reading: new Set(), isEvent: id.startsWith('ws-') || id.startsWith('ev-'), isPod: isPodId(id), isProposal: isProposalId(id), closed: false, vouches: 0, inviteOnly: false, admins: new Set(), roleAdmins: new Set(), stewards: new Set(), applications: [], pending: false, archived: false, known: false, metaAt: {} }
       map.set(id, g)
     }
     return g
@@ -353,11 +357,11 @@ const groupSets: () => GroupSets = perLog((list) => {
   for (const g of map.values()) if ((g.isPod || g.isProposal) && !g.parent) g.parent = 'general'
   for (const g of map.values()) {
     const c = made.get(g.id)
-    if (c) g.admins.add(c)
+    if (c) { g.admins.add(c); g.stewards.add(c) }
     if (!g.isEvent) for (const k of listed.get(g.id) ?? []) g.admins.add(k) // (an event: its hosts only, EV-14)
     if (listed.has(g.id)) g.adminList = listed.get(g.id)
   }
-  for (const [k, on] of byRole) if (on) { const g = map.get(k.slice(0, -64)); g?.admins.add(k.slice(-64)); g?.roleAdmins.add(k.slice(-64)) }
+  for (const [k, on] of byRole) if (on) { const g = map.get(k.slice(0, -64)); g?.admins.add(k.slice(-64)); g?.roleAdmins.add(k.slice(-64)); g?.stewards.add(k.slice(-64)) }
   for (const [k, e] of applied) {
     const g = map.get(k.slice(0, -64))
     if (!g || g.inviteOnly || g.members.has(e.pubkey) || (decided.get(k) ?? 0) >= e.created_at) continue
