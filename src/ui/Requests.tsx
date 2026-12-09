@@ -108,7 +108,7 @@ export function groupReq(g: Group, a: Application): Req {
   // who decides: an event's hosts on its relay; any other closed group, its own stewards (MOD-9)
   const admin = g.isEvent ? canAdmin(g) && relayAdmin(g.id) : stewardOf(g)
   const name = displayName(a.pubkey)
-  const label = g.isPod ? g.name : '#' + g.name
+  const label = g.isPod || g.isEvent ? g.name : '#' + g.name
   const verb = g.isPod || g.isEvent ? 'join' : 'follow'
   const vouchers = groupVouches(g, a)
   return {
