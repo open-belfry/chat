@@ -244,7 +244,7 @@ function RequestRow({ r, onOpen, selected }: { r: Req; onOpen?: (r: Req) => void
           <ChevronRightIcon />
         </button>
         {r.say && <div className="say"><Linkify text={r.say} /></div>}
-        {(r.vouch || (r.thread && r.thread.others.length > 0)) && <div className="acts">{r.vouch && <VouchChip r={r} />}{r.thread && <OtherChips r={r} />}{r.vouch?.needs ? <span className="t2">Needs {r.vouch.needs} to join</span> : null}</div>}
+        {((r.vouch && (r.vouch.count > 0 || !r.thread || !!r.vouch.needs)) || (r.thread && r.thread.others.length > 0)) && <div className="acts">{r.vouch && (r.vouch.count > 0 || !r.thread) && <VouchChip r={r} />}{r.thread && <OtherChips r={r} />}{r.vouch?.needs ? <span className="t2">Needs {r.vouch.needs} to join</span> : null}</div>}
         {r.thread && r.thread.replies.length > 0 && <button type="button" className="tchip" onClick={open} aria-label={`${r.thread.replies.length} ${r.thread.replies.length === 1 ? 'reply' : 'replies'}. Open the request`}>{r.thread.replies.length} {r.thread.replies.length === 1 ? 'reply' : 'replies'}</button>}
         {/* nothing said yet (board groups/request-empty): the chip reads Reply and opens the request with the composer ready */}
         {r.thread && r.thread.canWrite !== false && !r.thread.replies.length && !r.thread.others.length && !r.vouch?.count && <button type="button" className="tchip" onClick={() => { replyNext = r.key; open() }} aria-label={`Reply to ${firstName(r.name)}. Open the request`}>Reply</button>}
@@ -343,7 +343,7 @@ export function RequestView({ r, onDone }: { r: Req; onDone?: () => void }) {
           {r.extra?.map((x) => <div key={x} className="hint req-extra">{x}</div>)}
           {r.prompt && <div className="hint req-q">{r.prompt}</div>}
           {r.say ? <div className="say"><Linkify text={r.say} /></div> : <div className="say hint">{r.prompt ? '(no answer)' : ''}</div>}
-          {(r.vouch || r.thread) && <div className="acts">{r.vouch && <VouchChip r={r} />}{r.thread && <OtherChips r={r} />}{r.vouch?.needs ? <span className="t2">Needs {r.vouch.needs} to join</span> : null}</div>}
+          {(r.vouch || r.thread) && <div className="acts">{r.vouch && (r.vouch.count > 0 || !r.thread) && <VouchChip r={r} />}{r.thread && <OtherChips r={r} />}{r.vouch?.needs ? <span className="t2">Needs {r.vouch.needs} to join</span> : null}</div>}
           {r.thread?.outcome && <div className={'req-outcome ' + r.thread.outcome}>{r.thread.outcome === 'accepted' ? 'Accepted' : 'Declined'}</div>}
           {r.canDecide && !r.thread?.outcome && <div className="acts dec">
             <button type="button" className="btn small" onClick={() => { void r.decide(true); onDone?.() }}>{r.agent && r.asks.includes('your agent') ? 'Let it in as my agent' : 'Accept'}</button>

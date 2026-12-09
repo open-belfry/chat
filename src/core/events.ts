@@ -52,6 +52,8 @@ export interface ApiViewer {
   /** check-in (docs/checkin.md): my ticket's code and the URL its QR holds, when I hold one */
   ticket_code?: string | null; ticket_url?: string | null; checked_in?: number | null
   roles?: ('host' | 'cohost' | 'steward')[]; may_check_in?: boolean
+  /** a pending co-host invitation for me (docs/checkin.md "Co-host invitations"), else null */
+  cohost_invite?: { id: string; by?: { name?: string; slug?: string; picture?: string } | null; at?: string | number } | null
 }
 export interface ApiEvent {
   d: string; coord: string; kind: number; group: string; link: string; url: string; title: string; description: string
@@ -583,6 +585,23 @@ export async function applyFor(e: CalEvent, t: Ticket, answer: string, waitlist:
   if (!r.ok) throw new Error('Your application did not go through. Try again.')
   addEvents([request])
   remote.delete(e.d); touch()
+}
+/** The invitee answers a co-host invitation (POST /events/<d>/cohost-invites/answer). Throws an Error
+ *  whose message is the server's error code (no_invite, event_over, cancelled, archived, not_member,
+ *  relay), or 'failed' / 'offline'; the screen shows fixed words for each, never the server's text. */
+export async function answerCohost(e: CalEvent, accept: boolean): Promise<'accepted' | 'declined'> {
+  if (isLocalOnly()) {
+    const code = (window as unknown as { __demoCohostError?: string }).__demoCohostError
+    await new Promise((r) => setTimeout(r, 300))
+    if (code) throw new Error(code)
+    return accept ? 'accepted' : 'declined'
+  }
+  let r: Response
+  try { r = await signedFetch(`${BELFRY.api}/events/${e.d}/cohost-invites/answer`, 'POST', { accept }) } catch { throw new Error('offline') }
+  const j = (await r.json().catch(() => ({}))) as { state?: string; error?: string }
+  if (!r.ok) throw new Error(typeof j.error === 'string' && /^[a-z_]{1,40}$/.test(j.error) ? j.error : 'failed')
+  remote.delete(e.d); remote.delete(eventLinkOf(e)); touch()
+  return j.state === 'accepted' ? 'accepted' : 'declined'
 }
 export const withdraw = (e: CalEvent) => enqueue('groups', { kind: 9022, tags: [['h', e.groupId]] })
 

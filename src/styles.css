@@ -2699,3 +2699,12 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .info-bubble { display: flex; align-items: flex-start; gap: 8px; margin: 10px 12px 6px; padding: 10px 6px 10px 12px; border-radius: 12px; background: var(--surface); color: var(--muted); font-size: 14px; line-height: 1.4; }
 .info-bubble > span { flex: 1; }
 .info-bubble .icon-btn { flex: none; width: 28px; height: 28px; margin-top: -4px; }
+
+/* a co-host invitation, the invitee's side (Events canvas events/cohost-banner, -accepted) */
+.cohost-banner { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.cohost-banner b { font-weight: 600; }
+.cohost-banner small { color: var(--muted); font-size: 13px; }
+.cohost-banner .cb-acts { display: flex; gap: 8px; margin-top: 4px; }
+.cohost-banner .cb-acts .btn { flex: 1; min-height: 44px; }
+.cohost-banner.done { flex-direction: row; align-items: center; gap: 8px; }
+.cohost-banner.done svg { color: var(--accent); flex: none; }

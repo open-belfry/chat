@@ -15,7 +15,7 @@ import { reading } from '../core/guestmode'
 import { CHECK_ERRORS, CheckFailed, checkedLive, demoCode, eventRoles, mayCheckIn, onTheDay, roleWord, setGroupRole } from '../core/checkin'
 import { postMessage } from '../core/actions'
 import { CheckInScreen, TicketCard, TicketScreen } from './CheckIn'
-import { addCoHost, askVersions, eventEnd, eventStart, isPastEvent, apiTicket, refreshEvent, withSales, applyFor, asks, dayInput, formPriceTags, pricesOf, isMoney, priceLabel, priceLine, type FormPrice, type Price, coHostLink, decide, eventByLink, eventLinkOf, goingList, isHost, localTz, myState, people, placesLeft, remoteEvent, rsvp, saveTicket, deleteTicket, setStatus, stillGoing, takeTicket, tickets, withdraw, fetchEvent, setPendingApplication, setUnsentApplication, setWelcomeBack, APPLY_REFUSED, unsentApplication, sendUnsentApplication, type ApiEvent, type People, type Ticket, type TicketForm } from '../core/events'
+import { addCoHost, answerCohost, askVersions, eventEnd, eventStart, isPastEvent, apiTicket, refreshEvent, withSales, applyFor, asks, dayInput, formPriceTags, pricesOf, isMoney, priceLabel, priceLine, type FormPrice, type Price, coHostLink, decide, eventByLink, eventLinkOf, goingList, isHost, localTz, myState, people, placesLeft, remoteEvent, rsvp, saveTicket, deleteTicket, setStatus, stillGoing, takeTicket, tickets, withdraw, fetchEvent, setPendingApplication, setUnsentApplication, setWelcomeBack, APPLY_REFUSED, unsentApplication, sendUnsentApplication, type ApiEvent, type People, type Ticket, type TicketForm } from '../core/events'
 import { deleteEvent } from '../core/actions'
 import { isGuest } from '../core/invite'
 import { finalizeEvent, generateSecretKey } from 'nostr-tools'
@@ -28,7 +28,7 @@ import { Conversation, useCommunityName } from './Chat'
 import { FollowButton } from './Follow'
 import { Markdown } from './markdown'
 import { openProfile } from './Profile'
-import { CalendarIcon, ExternalIcon, CloseIcon, CopyIcon, QrIcon, DocIcon, GlobeIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, TrashIcon, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, ImageIcon, MessageIcon, PersonPlusIcon, PinIcon, ScanIcon, ShareIcon, TicketIcon } from './icons'
+import { CalendarIcon, CheckCircleIcon, ExternalIcon, CloseIcon, CopyIcon, QrIcon, DocIcon, GlobeIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, TrashIcon, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, ImageIcon, MessageIcon, PersonPlusIcon, PinIcon, ScanIcon, ShareIcon, TicketIcon } from './icons'
 import { EventFormSheet, DateChip, when, LABEL } from './Calendar'
 import { addByName, attendance, checkIn, handOver, mayRemove, removeFromMeeting, removedFromMeeting } from '../core/meetings'
 import { isAdmin } from '../core/access'
@@ -242,6 +242,7 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
             <p className="evh-when"><b>{fmtDay(e.start)}</b>{e.allDay ? '' : ' · ' + when(e)}{tz}{e.end && e.end.toDateString() !== e.start.toDateString() ? ` → ${fmtDay(e.end)}` : ''}</p>
             {e.location && <a className="evh-where" href={mapsUrl} target="_blank" rel="noreferrer"><PinIcon /> {e.location}{online ? ' · and online' : ''}</a>}
             {!e.location && online && <p className="evh-where"><LinkIcon /> Online</p>}
+            <CohostBanner e={e} invite={v?.cohost_invite ?? null} />
             {/* Event form canvas (evview-*): hosts and people going in one line under the place; fully open, › → People */}
             <button className="evh-going" onClick={() => (level === 2 ? setSheet('people') : setLevel(2))} aria-label={level === 2 ? 'See everyone going' : undefined}>
               {faces([...hostOrder, ...going.filter((k) => !hostKeys.includes(k))])}
@@ -1014,6 +1015,57 @@ export function EventJoinScreen({ link, backend, onJoined, onSignIn, onApply, on
 /** An application sent before having any channel: no "no access" screen, the state instead
  *  (events/apply-newcomer-wait; -existing: "Welcome back" when the code found an account). The account
  *  is saved by its code, so Sign out asks nothing. A request not handed in yet says so, and goes (App). */
+// ---- a co-host invitation, the invitee's side (Events canvas events/cohost-banner, -accepted; docs/checkin.md
+// "Co-host invitations"): "<name> invited you to co-host this event", Accept · Decline · Ignore (this device
+// only: nothing is sent); all three lock while working; after Accept, "You're a co-host". Fixed words per
+// error code, never the server's text. Not here: the box in the direct message, the inviter's sheet (drafts).
+
+const COHOST_IGNORED = 'belfry-cohost-ignored'
+const ignoredInvites = (): string[] => { try { const v = JSON.parse(localStorage.getItem(COHOST_IGNORED) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [] } catch { return [] } }
+const COHOST_ERRORS: Record<string, string> = {
+  no_invite: 'This invitation is no longer open.',
+  event_over: 'This event is over.',
+  cancelled: 'This event was cancelled.',
+  archived: 'This event is archived.',
+  not_member: 'Only members of the community can co-host.',
+  relay: 'The belfry could not make you a co-host just now. Try again.',
+  offline: 'No connection to the belfry. Try again when you are back online.',
+}
+/** the invitations answered on this device this session (the belfry's next answer has none) */
+const answeredInvites = new Map<string, 'accepted' | 'declined'>()
+
+function CohostBanner({ e, invite }: { e: CalEvent; invite: NonNullable<ApiEvent['me']>['cohost_invite'] }) {
+  const [busy, setBusy] = useState<'' | 'accept' | 'decline'>('')
+  const [err, setErr] = useState('')
+  const [, redraw] = useState(0)
+  const key = e.d
+  const done = answeredInvites.get(key)
+  if (done === 'accepted') return <div className="cohost-banner done" role="status"><CheckCircleIcon /><b>You’re a co-host</b></div>
+  if (!invite || done || ignoredInvites().includes(invite.id)) return null
+  const name = (invite.by?.name || '').trim() || 'A host'
+  const answer = async (accept: boolean) => {
+    setBusy(accept ? 'accept' : 'decline'); setErr('')
+    try { answeredInvites.set(key, await answerCohost(e, accept)); redraw((n) => n + 1) } catch (x) {
+      const code = x instanceof Error ? x.message : 'failed'
+      if (code === 'no_invite' && !accept) { answeredInvites.set(key, 'declined'); redraw((n) => n + 1); return }
+      setErr(COHOST_ERRORS[code] ?? 'That did not work. Try again.')
+    } finally { setBusy('') }
+  }
+  const ignore = () => { try { localStorage.setItem(COHOST_IGNORED, JSON.stringify([...ignoredInvites(), invite.id].slice(-50))) } catch { /* private mode */ } redraw((n) => n + 1) }
+  return (
+    <div className="cohost-banner" role="region" aria-label="Co-host invitation">
+      <b>{name} invited you to co-host this event</b>
+      <small>Co-hosts can edit the event, check people in and invite.</small>
+      <div className="cb-acts">
+        <button type="button" className="btn small" disabled={!!busy} onClick={() => void answer(true)}>{busy === 'accept' ? 'Accepting…' : 'Accept'}</button>
+        <button type="button" className="btn small ghost" disabled={!!busy} onClick={() => void answer(false)}>{busy === 'decline' ? 'Declining…' : 'Decline'}</button>
+        <button type="button" className="btn small ghost" disabled={!!busy} onClick={ignore}>Ignore</button>
+      </div>
+      {err && <div className="fl" role="alert">{err}</div>}
+    </div>
+  )
+}
+
 export function EventWaitScreen({ title, welcome, onSignOut }: { title: string; welcome?: { name: string; email: string }; onSignOut: () => void }) {
   useVersion()
   const u = unsentApplication()
