@@ -556,8 +556,8 @@ function JoinBar({ g }: { g: Group }) {
   return (
     <>
       <div className="join-bar">
-        <span>{applied ? (g.vouches > 0 ? 'Request sent. Its members vouch, or its stewards answer.' : `Request sent. The ${what}’s stewards will answer.`) : g.isPod ? `Members apply to join this ${what}.` : 'People ask to follow this channel.'}</span>
-        {!applied && <button className="btn small" onClick={() => setAsking(true)}>{g.isPod ? 'Apply to join' : 'Ask to follow'}</button>}
+        <span>{applied ? (g.vouches > 0 ? 'Request sent. Its members vouch, or its stewards answer.' : `Request sent. The ${what}’s stewards will answer.`) : g.isPod ? `People ask to join this ${what}.` : 'People ask to follow this channel.'}</span>
+        {!applied && <button className="btn small" onClick={() => setAsking(true)}>{g.isPod ? 'Ask to join' : 'Ask to follow'}</button>}
       </div>
       {asking && (
         <Sheet title={g.isPod ? `Apply to ${g.name}` : `Ask to follow #${g.name}`} onClose={() => setAsking(false)}>

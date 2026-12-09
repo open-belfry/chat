@@ -1,6 +1,6 @@
 // #/c/<id>/group: a group's page (Xavier, 2026-11-14). The card a new group leaves in its parent
 // channel opens it: what the group is, who is in it and who runs it, Follow (its announcements by
-// e-mail, the bell), and Join (open) / Apply to join (closed) / Pending / You're in. A group is
+// e-mail, the bell), and Join (open) / Ask to join (closed) / Pending / You're in. A group is
 // not membership of the belfry: whoever created it is its admin and lets people in.
 import { GroupName } from './GroupName'
 import { useState } from 'react'
@@ -119,7 +119,7 @@ export function GroupPage({ id }: { id: string }) {
           </> : g.inviteOnly ? <>
             <span className="hint">Private: its stewards add the people in it.</span>
           </> : g.closed ? <>
-            <button className="btn" onClick={() => setAsking(true)}>Apply to join</button>
+            <button className="btn" onClick={() => setAsking(true)}>Ask to join</button>
             <button className="btn ghost" onClick={open}>Have a look</button>
           </> : <>
             <Btn className="btn" onClick={async () => { await joinGroup(id); open() }}>Join</Btn>
