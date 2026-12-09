@@ -82,7 +82,7 @@ import { demoCheckedIn, demoCode, demoSteward } from '../core/checkin'
 import { isBelfryAdmin } from '../core/people'
 import { EventsScreen, eventPath } from './Calendar'
 import { EventJoinScreen, EventScreen, EventWaitScreen } from './Events'
-import { demoApply, demoGuest, eventLinkFromUrl, pendingApplication, setPendingApplication, ticketLinkFromUrl } from '../core/events'
+import { demoApply, demoGuest, eventLinkFromUrl, pendingApplication, setPendingApplication, ticketLinkFromUrl, sendUnsentApplication, takeWelcomeBack, unsentApplication } from '../core/events'
 import { eventByCoord, eventOfGroup } from '../core/model'
 import { ChannelInfo, TodoScreen } from './ChannelInfo'
 import { Connections } from './Connections'
@@ -412,6 +412,19 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
     if (ch) { setOpenAfterSignIn(''); go('c/' + encodeURIComponent(ch)) }
   }, [ready])
   useEffect(() => { if (status.access === 'ok' && pendingApplication()) setPendingApplication(null) }, [status.access])
+  // EV-70: the request of someone new (after their code) goes at once and is tried again until the
+  // belfry has it (core/events.ts sendUnsentApplication); "Welcome back" when the code found an account
+  useEffect(() => {
+    if (!ready) return
+    const w = takeWelcomeBack()
+    if (w) setJoined(`Welcome back${w.name ? `, ${w.name}` : ''}. You are signed in with ${w.email}.`)
+    let gone = false
+    const tryNow = async () => { if (!gone && unsentApplication() && !unsentApplication()?.refused) await sendUnsentApplication() }
+    void tryNow()
+    const iv = setInterval(() => void tryNow(), 30_000)
+    window.addEventListener('online', tryNow)
+    return () => { gone = true; clearInterval(iv); window.removeEventListener('online', tryNow) }
+  }, [ready])
   const toast = <>{joined ? <div className="toast" role="status"><span>{joined}</span><button onClick={() => setJoined('')}>OK</button></div> : null}{notices().slice(-1).map((t) => <div key={t} className="toast" role="alert"><span>{t}</span><button onClick={() => dismissNotice(t)}>OK</button></div>)}{signedAs ? <div className="toast signed-as" role="status"><CheckIcon /><span>Signed in as {signedAs}</span></div> : null}<GuestJoinHost onSignIn={onSignIn} /><UndoBar /></>
   if (opening) return null // under the guest link's loading screen: nothing else is drawn
   if (error)
@@ -427,7 +440,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   if (!ready) return <div className="screen login"><p>Opening {PLACE}…</p></div>
   // someone who applied to an event before having anything here: the relay doesn't know them yet
   if (status.access === 'denied' && pendingApplication())
-    return <EventWaitScreen title={pendingApplication()!.title} onSignOut={onSignOut} />
+    return <EventWaitScreen title={pendingApplication()!.title} welcome={pendingApplication()!.welcome} onSignOut={onSignOut} />
   if (status.access === 'denied')
     return <MembershipScreen session={session} reason={status.accessReason} onSignOut={onSignOut} />
 

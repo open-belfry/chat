@@ -623,8 +623,55 @@ export const uploadCover = (f: File) => uploadBlob(f)
 
 const PENDING = 'belfry-event-applied'
 /** An application sent before having any channel: the app says so instead of "no access". */
-export const pendingApplication = (): { link: string; title: string } | null => { try { return JSON.parse(localStorage.getItem(PENDING) ?? 'null') } catch { return null } }
-export const setPendingApplication = (v: { link: string; title: string } | null) => { try { if (v) localStorage.setItem(PENDING, JSON.stringify(v)); else localStorage.removeItem(PENDING) } catch { /* private mode */ } }
+export const pendingApplication = (): { link: string; title: string; welcome?: { name: string; email: string } } | null => { try { return JSON.parse(localStorage.getItem(PENDING) ?? 'null') } catch { return null } }
+export const setPendingApplication = (v: { link: string; title: string; welcome?: { name: string; email: string } } | null) => { try { if (v) localStorage.setItem(PENDING, JSON.stringify(v)); else localStorage.removeItem(PENDING) } catch { /* private mode */ } }
+
+// ---- the application of someone new, after their code (docs/checkin.md "Applying to an event",
+// EV-70, 2026-12-09): the code made (or found) the account; its request goes at once, without another
+// tap, and is tried again until the belfry has it: if it were lost, the hosts would see nothing. Kept
+// on this device (a reload keeps it); each try signs a fresh 9021 (the belfry takes one at most 10
+// minutes old) with the same client_id (docs/retries.md: a repeat is answered, the hosts mailed once).
+// A member's request is their own 9021 to the event's group (the outbox, as from the event's page).
+export interface UnsentApplication { d: string; group: string; ticket: string; answer: string; waitlist: boolean; member: boolean; clientId: string; refused?: string }
+const UNSENT = 'belfry-event-unsent'
+export const unsentApplication = (): UnsentApplication | null => { try { return JSON.parse(localStorage.getItem(UNSENT) ?? 'null') } catch { return null } }
+export const setUnsentApplication = (v: UnsentApplication | null) => { try { if (v) localStorage.setItem(UNSENT, JSON.stringify(v)); else localStorage.removeItem(UNSENT) } catch { /* private mode */ } touch() }
+/** Why the belfry won't take it, in fixed words by code (never the server's text). */
+export const APPLY_REFUSED: Record<string, string> = {
+  ended: 'The event has ended.',
+  cancelled: 'The event is cancelled.',
+  no_ticket: 'This ticket is no longer offered.',
+  not_on_sale: 'This ticket is not on sale now.',
+  members_only: 'This ticket is for members.',
+  requires: 'This ticket needs another ticket first.',
+  not_found: 'This event is no longer here.',
+}
+/** "Welcome back": the code found an account of that address, which went straight to the event. */
+const WELCOME = 'belfry-welcome-back'
+export const setWelcomeBack = (v: { name: string; email: string }) => { try { sessionStorage.setItem(WELCOME, JSON.stringify(v)) } catch { /* private mode */ } }
+export const takeWelcomeBack = (): { name: string; email: string } | null => { try { const v = JSON.parse(sessionStorage.getItem(WELCOME) ?? 'null'); sessionStorage.removeItem(WELCOME); return v } catch { return null } }
+let sendingUnsent = false
+/** Hand the kept application in: 'sent', 'none' (nothing kept), 'later' (no answer, tried again),
+ *  or 'refused' (the belfry won't take it: kept with why, for the waiting screen). */
+export async function sendUnsentApplication(): Promise<'sent' | 'none' | 'later' | 'refused'> {
+  const u = unsentApplication()
+  if (!u) return 'none'
+  if (u.refused) return 'refused'
+  if (sendingUnsent) return 'later'
+  sendingUnsent = true
+  try {
+    const tags = [['h', u.group], ['ticket', u.ticket], ...(u.waitlist ? [['waitlist']] : [])]
+    const content = u.answer.slice(0, 2000)
+    if (u.member) { await enqueue('groups', { kind: 9021, content, tags }); setUnsentApplication(null); return 'sent' }
+    if (isLocalOnly()) { setUnsentApplication(null); return 'sent' }
+    const request = await currentSigner().sign({ kind: 9021, content, tags, created_at: Math.floor(Date.now() / 1000) })
+    const r = await signedFetch(`${BELFRY.api}/events/${u.d}/apply`, 'POST', { ticket: u.ticket, request, client_id: u.clientId })
+    const j = (await r.json().catch(() => ({}))) as { error?: string }
+    if (r.ok) { addEvents([request]); setUnsentApplication(null); return 'sent' }
+    if (j.error && APPLY_REFUSED[j.error]) { setUnsentApplication({ ...u, refused: j.error }); return 'refused' }
+    return 'later' // 503 relay, in_progress, 429, a bad clock…: tried again
+  } catch { return 'later' } finally { sendingUnsent = false }
+}
 
 /** The event's link from the address (#/events/<link>), when the chat opens on one. */
 export function eventLinkFromUrl(): string {

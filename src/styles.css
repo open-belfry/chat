@@ -2682,3 +2682,8 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .apply-thread { text-align: left; margin-top: 12px; }
 .apply-rx { display: flex; gap: 6px; margin: 4px 0 10px; }
 .apply-c { padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; overflow-wrap: anywhere; }
+/* EV-70 events/apply-newcomer: help under the question and the fields, the answer's count; -existing */
+.ev-join .apply-help { margin: -4px 0 8px; font-size: 13px; }
+.ev-join .apply-count { margin: 4px 0 10px; font-size: 12px; text-align: right; }
+.ev-join .field-help { margin: -4px 0 12px; font-size: 13px; }
+.welcome-back { background: var(--surface); border-radius: 12px; padding: 10px 12px; color: var(--text) !important; font-size: 14px; }

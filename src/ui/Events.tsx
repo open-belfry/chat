@@ -15,13 +15,13 @@ import { reading } from '../core/guestmode'
 import { CHECK_ERRORS, CheckFailed, checkedLive, demoCode, eventRoles, mayCheckIn, onTheDay, roleWord, setGroupRole } from '../core/checkin'
 import { postMessage } from '../core/actions'
 import { CheckInScreen, TicketCard, TicketScreen } from './CheckIn'
-import { addCoHost, askVersions, eventEnd, eventStart, isPastEvent, apiTicket, refreshEvent, withSales, applyFor, asks, dayInput, formPriceTags, pricesOf, isMoney, priceLabel, priceLine, type FormPrice, type Price, coHostLink, decide, eventByLink, eventLinkOf, goingList, isHost, localTz, myState, people, placesLeft, remoteEvent, rsvp, saveTicket, deleteTicket, setStatus, stillGoing, takeTicket, tickets, withdraw, fetchEvent, setPendingApplication, type ApiEvent, type People, type Ticket, type TicketForm } from '../core/events'
+import { addCoHost, askVersions, eventEnd, eventStart, isPastEvent, apiTicket, refreshEvent, withSales, applyFor, asks, dayInput, formPriceTags, pricesOf, isMoney, priceLabel, priceLine, type FormPrice, type Price, coHostLink, decide, eventByLink, eventLinkOf, goingList, isHost, localTz, myState, people, placesLeft, remoteEvent, rsvp, saveTicket, deleteTicket, setStatus, stillGoing, takeTicket, tickets, withdraw, fetchEvent, setPendingApplication, setUnsentApplication, setWelcomeBack, APPLY_REFUSED, unsentApplication, sendUnsentApplication, type ApiEvent, type People, type Ticket, type TicketForm } from '../core/events'
 import { deleteEvent } from '../core/actions'
 import { isGuest } from '../core/invite'
 import { finalizeEvent, generateSecretKey } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils'
-import { makeSigner, type Session } from '../core/auth'
+import { type Session } from '../core/auth'
 import { kvDel } from '../core/db'
 import { Avatar, back, fmtDay, go, Lightbox, Sheet, Btn, Form, useMediaUrl, useNow } from './common'
 import { Conversation, useCommunityName } from './Chat'
@@ -34,6 +34,7 @@ import { addByName, attendance, checkIn, handOver, mayRemove, removeFromMeeting,
 import { isAdmin } from '../core/access'
 import { guestJoins } from '../core/model'
 import { Logo } from './Login'
+import { CodeBoxes } from './GuestJoin'
 
 const day = (d: Date) => (d.toDateString() === new Date().toDateString() ? 'Today' : fmtDay(d))
 const at = (e: CalEvent) => (e.allDay ? '' : ' ' + when(e).split(' – ')[0])
@@ -790,14 +791,6 @@ function keyFor(link: string): Uint8Array {
   try { localStorage.setItem(VISIT_KEY, JSON.stringify({ link, sk: bytesToHex(sk) })) } catch { /* private mode */ }
   return sk
 }
-async function signedWith(sign: (t: { kind: number; content: string; created_at: number; tags: string[][] }) => Promise<unknown>, url: string, body: unknown) {
-  const text = JSON.stringify(body)
-  const auth = await sign({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000), tags: [['u', url], ['method', 'POST'], ['payload', bytesToHex(sha256(new TextEncoder().encode(text)))]] })
-  const r = await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text })
-  const j = await r.json().catch(() => ({}))
-  if (!r.ok) throw new Error('That did not work just now. Try again.')
-  return j
-}
 
 const DEMO: ApiEvent = {
   d: '2026-demo01', coord: '31923:' + 'a'.repeat(64) + ':2026-demo01', kind: 31923, group: 'ev-2026-demo01', link: 'garden-day', url: '', title: 'Garden day',
@@ -812,6 +805,29 @@ const DEMO: ApiEvent = {
   ],
 }
 
+/** A call signed by the visitor's own key: the answer and its HTTP status (codes, never the server's text). */
+async function callWith(sk: Uint8Array, url: string, body: unknown): Promise<{ status: number; j: Record<string, unknown> }> {
+  const text = JSON.stringify(body)
+  const auth = finalizeEvent({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000), tags: [['u', url], ['method', 'POST'], ['payload', bytesToHex(sha256(new TextEncoder().encode(text)))]] }, sk)
+  const r = await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text })
+  return { status: r.status, j: (await r.json().catch(() => ({}))) as Record<string, unknown> }
+}
+const newClientId = () => 'a' + bytesToHex(generateSecretKey()).slice(0, 24)
+/** Fixed words by code for the application's first step and its code (docs/checkin.md "Applying to an event"). */
+const APPLY_WORDS: Record<string, string> = {
+  ...APPLY_REFUSED,
+  name_needed: 'Add your name.',
+  email_needed: 'Add your e-mail address.',
+  invalid: 'That e-mail address doesn’t look right.',
+  too_many: 'Too many codes asked for. Try again in a while.',
+  use_join: 'This ticket takes no application now: pick it again.',
+  unsupported: 'This belfry can’t take applications here yet.',
+  expired: 'This code has expired. Send a new code.',
+  signer: 'Your account can’t be made just now. Try the same code again in a moment.',
+  key_taken: 'This device’s key is in use. Send a new code.',
+  already: 'You have a place already. Sign in to see it.',
+}
+
 export function EventJoinScreen({ link, backend, onJoined, onSignIn, onApply, onDemo }: { link: string; backend: Backend; onJoined: (s: Session) => void; onSignIn: () => void; /** members only: the start screen's application */ onApply?: () => void; onDemo: (name: string) => void }) {
   const community = useCommunityName(NAME)
   const [ev, setEv] = useState<ApiEvent | null>(null)
@@ -820,20 +836,20 @@ export function EventJoinScreen({ link, backend, onJoined, onSignIn, onApply, on
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [answer, setAnswer] = useState('')
-  const [sent, setSent] = useState<Session | null>(null)
+  // EV-70 (2026-12-09): someone new confirms their e-mail with a 6-digit code before anything is sent
+  const [step, setStep] = useState<'form' | 'code'>('form')
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [ownKey, setOwnKey] = useState('')
+  const sentTo = useRef('')
+  const [sentAt, setSentAt] = useState(0)
+  const [, tick] = useState(0)
+  const wait = Math.max(0, 30 - Math.floor((Date.now() - sentAt) / 1000))
+  useEffect(() => { if (!wait) return; const x = setTimeout(() => tick((n) => n + 1), 1000); return () => clearTimeout(x) })
   useEffect(() => {
     if (backend === 'demo') return setEv(DEMO)
     fetchEvent(link, false).then(setEv, (x) => setError(isUnreachable(x) ? 'offline' : x instanceof Error && x.message === 'members_only' ? 'members' : 'missing'))
   }, [link])
-  if (sent)
-    return (
-      <div className="screen login">
-        <Logo />
-        <h2>Application sent</h2>
-        <p>The hosts of {ev?.title} will answer. You’ll get an e-mail at {email}.</p>
-        <button className="btn" onClick={() => onJoined(sent)}>OK</button>
-      </div>
-    )
   if (!ev)
     return (
       <div className="screen login">
@@ -845,42 +861,112 @@ export function EventJoinScreen({ link, backend, onJoined, onSignIn, onApply, on
   const open = ev.status !== 'cancelled' && !(ev.end && new Date(ev.end) < new Date())
   const left = (x: { left: number | null }) => x.left
   const needs = !!t && (asks(t) || left(t) === 0)
-  const submit = async (x: React.FormEvent) => {
-    x.preventDefault()
+  const offline = (m: string) => (/fetch|network|load/i.test(m) ? 'No connection to the belfry. Try again.' : m)
+  // the application: a code to the address first (nothing is stored until it's right)
+  const askCode = async () => {
+    if (!t) return false
+    const n = name.trim().replace(/\s+/g, ' ')
+    const to = email.trim()
+    setError('')
+    if (backend === 'demo') { sentTo.current = to; setSentAt(Date.now()); return true }
+    try {
+      const { status, j } = await callWith(keyFor(link), `${BELFRY.api}/events/${ev.d}/apply`, { ticket: t.d, name: n, email: to, client_id: newClientId() })
+      if (status === 202 || j.state === 'code_sent') { sentTo.current = to; setSentAt(Date.now()); return true }
+      if (j.already) { setError(APPLY_WORDS.already); return false }
+      const c = String(j.error ?? '')
+      if (c === 'use_join') setT(null)
+      setError(APPLY_WORDS[c] ?? 'That did not work just now. Try again.')
+    } catch (err) { setError(offline(plainError(err))) }
+    return false
+  }
+  // the code: the account is made (or found), the session starts, the request goes at once (App)
+  const verify = async (c: string) => {
+    if (!t || busy) return
+    setBusy(true); setError('')
+    try {
+      if (backend === 'demo') {
+        if (c === '000000') { setError('That code isn’t right. 4 tries left.'); setCode(''); return }
+        return onDemo(name.trim().replace(/\s+/g, ' ') || 'Guest')
+      }
+      const sk = keyFor(link)
+      const { status, j } = await callWith(sk, `${BELFRY.api}/events/${ev.d}/apply/verify`, { email: sentTo.current, code: c, client: 'belfry-web' })
+      if (status !== 200 || typeof j.bunker_url !== 'string') {
+        const e = String(j.error ?? '')
+        if (e === 'wrong_code') { const n = Number(j.tries_left ?? 0); setError(n > 0 ? `That code isn’t right. ${n} ${n === 1 ? 'try' : 'tries'} left.` : 'That code isn’t right, and no tries are left. Send a new code.'); setCode(''); return }
+        if (e === 'own_key') { setOwnKey(String(j.nip05 ?? sentTo.current)); return }
+        if (e === 'key_taken') { try { localStorage.removeItem(VISIT_KEY) } catch { /* private mode */ } setCode('') }
+        if (e === 'expired') setCode('')
+        setError(APPLY_WORDS[e] ?? 'That did not work just now. Try again.')
+        return
+      }
+      await kvDel('pubkey')
+      const session: Session = { backend: 'belfry', bunkerUrl: j.bunker_url, clientSecret: bytesToHex(sk), membership: { status: 'unknown' } }
+      try { localStorage.removeItem(VISIT_KEY) } catch { /* private mode */ }
+      replaceHash(`#/events/${encodeURIComponent(link)}`)
+      const welcome = j.signed_in ? { name: name.trim().split(/\s+/)[0] ?? '', email: sentTo.current } : undefined
+      if (j.needs_request) setUnsentApplication({ d: ev.d, group: ev.group, ticket: String(j.ticket ?? t.d), answer: answer.trim(), waitlist: !!j.waitlist, member: !!j.member, clientId: newClientId() })
+      // waiting (a new account, or an account whose request goes or went to the hosts); a member or
+      // someone who holds a ticket already: straight to the event
+      if (!j.member && !j.already) setPendingApplication({ link, title: ev.title, ...(welcome ? { welcome } : {}) })
+      else if (welcome) setWelcomeBack(welcome)
+      onJoined(session)
+    } catch (err) { setError(offline(plainError(err))) } finally { setBusy(false) }
+  }
+  // an open ticket: a name, in at once (unchanged)
+  const join = async () => {
     if (!t) return
     const n = name.trim().replace(/\s+/g, ' ')
     if (backend === 'demo') return onDemo(n || 'Guest')
     setError('')
     const sk = keyFor(link)
-    const local = (tpl: Parameters<typeof finalizeEvent>[0]) => Promise.resolve(finalizeEvent(tpl, sk))
     try {
-      const url = `${BELFRY.api}/events/${ev.d}/${needs ? 'apply' : 'join'}`
-      const j = (await signedWith(local, url, { ticket: t.d, name: n, ...(email.trim() ? { email: email.trim() } : {}) })) as { bunker_url?: string; needs_request?: boolean; waitlist?: boolean }
-      if (!j.bunker_url) throw new Error('Joining did not work just now. Try again.')
+      const { status, j } = await callWith(sk, `${BELFRY.api}/events/${ev.d}/join`, { ticket: t.d, name: n, ...(email.trim() ? { email: email.trim() } : {}) })
+      if (status !== 200 || typeof j.bunker_url !== 'string') throw new Error('Joining did not work just now. Try again.')
       await kvDel('pubkey')
       const session: Session = { backend: 'belfry', bunkerUrl: j.bunker_url, clientSecret: bytesToHex(sk), membership: { status: 'unknown' } }
       try { localStorage.removeItem(VISIT_KEY) } catch { /* private mode */ }
       replaceHash(`#/events/${encodeURIComponent(link)}`)
-      if (!needs) return onJoined(session)
-      // the identity is made: it signs its own join request, which the belfry hands in
-      const signer = await makeSigner(session)
-      const waitlist = left(t) === 0
-      const request = await signer.sign({ kind: 9021, content: answer.trim().slice(0, 2000), created_at: Math.floor(Date.now() / 1000), tags: [['h', ev.group], ['ticket', t.d], ...(waitlist ? [['waitlist']] : [])] })
-      await signedWith((tpl) => signer.sign(tpl), url, { ticket: t.d, request, email: email.trim() })
-      setPendingApplication({ link, title: ev.title })
-      setSent(session)
-    } catch (err) {
-      const m = plainError(err)
-      setError(/fetch|network|load/i.test(m) ? 'No connection to the belfry. Try again.' : m)
-    }
+      onJoined(session)
+    } catch (err) { setError(offline(plainError(err))) }
   }
+  const submit = async (x: React.FormEvent) => {
+    x.preventDefault()
+    if (!t) return
+    if (!needs) return join()
+    if (await askCode()) { setCode(''); setStep('code') }
+  }
+  if (ownKey)
+    return (
+      <div className="screen login">
+        <Logo />
+        <h2>Sign in with your own key</h2>
+        <p><b className="addr">{ownKey}</b> has an account here that signs with its own key. Sign in with it, then apply from the event’s page.</p>
+        <button className="btn" onClick={onSignIn}>Sign in</button>
+      </div>
+    )
+  if (t && step === 'code')
+    return (
+      <div className="screen login ev-join ev-code">
+        <Logo />
+        <h2>Enter the code</h2>
+        <p>One last step: confirm your e-mail to send your application. We sent a 6-digit code to <b className="addr">{sentTo.current}</b>.</p>
+        <CodeBoxes value={code} disabled={busy} invalid={!!error} onChange={(v) => { setCode(v); setError(''); if (v.length === 6) void verify(v) }} />
+        <div className="join-state" role="status" aria-live="polite">
+          {busy ? <span className="hint">Checking the code…</span> : error ? <span className="error" role="alert">{error}</span> : <span className="hint">Not there? Look in your spam folder.</span>}
+        </div>
+        <div className="join-links">
+          <Btn className="link" disabled={busy || wait > 0} onClick={async () => { setCode(''); await askCode() }}>{wait > 0 ? `Send a new code (in ${wait} s)` : 'Send a new code'}</Btn>
+          <button type="button" className="link" disabled={busy} onClick={() => { setCode(''); setError(''); setStep('form') }}>Wrong address? Change it</button>
+        </div>
+      </div>
+    )
   return (
     <div className="screen login ev-join">
       <Logo />
       {ev.cover && <img className="ev-cover" src={ev.cover} alt="" />}
       <h2>{ev.title}</h2>
       {start && <p className="ev-when"><b>{fmtDay(start)}</b>{ev.all_day ? '' : ' · ' + start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{ev.location ? ' · ' + ev.location : ev.online ? ' · online' : ''}</p>}
-      <p className="hint">Hosted by {ev.hosts.map((h) => h.name || 'a member').join(', ')} · {ev.going} going</p>
+      <p className="hint">Hosted by {(ev.hosts ?? []).map((h) => h.name || 'a member').join(', ')} · {ev.going} going</p>
       {ev.status === 'cancelled' && <p className="error">This event is cancelled.</p>}
       {open && !t && (
         <div className="ev-tickets">
@@ -902,13 +988,20 @@ export function EventJoinScreen({ link, backend, onJoined, onSignIn, onApply, on
           <h3 style={{ margin: '8px 0' }}>{t.implicit ? 'RSVP' : t.title}</h3>
           {t.closed && left(t) !== 0 && <p className="apply-q">{t.prompt || 'Why would you like to come?'}</p>}
           {t.price && left(t) !== 0 && <p className="ticket-price"><b>{priceLine(t)}</b> · you pay the hosts; once they confirm your payment, the place is yours.</p>}
-          {needs && <textarea className="input" rows={3} value={answer} maxLength={2000} placeholder={left(t) === 0 || !t.closed ? 'A word for the hosts (optional)' : 'Your answer'} onChange={(x) => setAnswer(x.target.value)} />}
+          {needs && <>
+            {/* events/apply-newcomer: who reads the answer and how long it is */}
+            <p className="hint apply-help">Only the hosts read your answer. A few sentences is enough.</p>
+            <textarea className="input" rows={3} value={answer} maxLength={2000} aria-label={t.closed && left(t) !== 0 ? 'Your answer' : 'A word for the hosts'} placeholder={left(t) === 0 || !t.closed ? 'A word for the hosts (optional)' : 'Your answer'} onChange={(x) => setAnswer(x.target.value)} />
+            <p className="hint apply-count" aria-live="off">{answer.length} / 2000</p>
+          </>}
           <label className="field"><span>Your name</span><input className="input" value={name} maxLength={100} autoComplete="name" autoFocus onChange={(x) => setName(x.target.value)} /></label>
+          {needs && <p className="hint field-help">Shown to the hosts and, once you have a place, in the event’s chat.</p>}
           <label className="field"><span>E-mail{needs ? '' : ' (optional)'}</span><input className="input" type="email" inputMode="email" autoComplete="email" value={email} onChange={(x) => setEmail(x.target.value)} /></label>
+          {needs && <p className="hint field-help">The hosts answer here. You also use it to come back to your account. Never shown to others.</p>}
           {error && <div className="error" role="alert">{error}</div>}
           <button className="btn" disabled={!name.trim() || (needs && !email.includes('@')) || (t.closed && left(t) !== 0 && !answer.trim())}>{left(t) === 0 ? 'Join the waitlist' : t.price ? `Ask for a ticket · ${priceLabel(t.price)}` : t.closed ? 'Send my application' : 'RSVP'}</button>
-          <p className="hint" style={{ fontSize: 13, margin: '10px 0 0' }}>{needs ? 'The hosts answer by e-mail.' : 'You join the event’s chat as a guest, until 30 days after it.'}</p>
-          <button type="button" className="link" onClick={() => setT(null)}>Other tickets</button>
+          {!needs && <p className="hint" style={{ fontSize: 13, margin: '10px 0 0' }}>You join the event’s chat as a guest, until 30 days after it.</p>}
+          <button type="button" className="link" onClick={() => { setT(null); setError('') }}>Other tickets</button>
         </Form>
       )}
       {ev.description && !t && <Markdown className="ev-about" text={ev.description} />}
@@ -918,14 +1011,27 @@ export function EventJoinScreen({ link, backend, onJoined, onSignIn, onApply, on
   )
 }
 
-/** An application sent before having any channel: no "no access" screen, the state instead. */
-export function EventWaitScreen({ title, onSignOut }: { title: string; onSignOut: () => void }) {
+/** An application sent before having any channel: no "no access" screen, the state instead
+ *  (events/apply-newcomer-wait; -existing: "Welcome back" when the code found an account). The account
+ *  is saved by its code, so Sign out asks nothing. A request not handed in yet says so, and goes (App). */
+export function EventWaitScreen({ title, welcome, onSignOut }: { title: string; welcome?: { name: string; email: string }; onSignOut: () => void }) {
+  useVersion()
+  const u = unsentApplication()
   return (
     <div className="screen login">
       <Logo />
-      <h2>Your application is with the hosts</h2>
-      <p>The hosts of {title} will answer by e-mail. Once they give you a place, the event’s chat opens here.</p>
-      <button className="btn" onClick={() => location.reload()}>Check again</button>
+      {welcome && <p className="welcome-back" role="status">Welcome back{welcome.name ? `, ${welcome.name}` : ''}. <b className="addr">{welcome.email}</b> already has an account here: you are signed in with it, and the application is yours.</p>}
+      {u?.refused ? <>
+        <h2>Your application could not be handed in</h2>
+        <p>{APPLY_REFUSED[u.refused] ?? 'The belfry did not take it.'}</p>
+      </> : u ? <>
+        <h2>Sending your application…</h2>
+        <p>It goes to the hosts of {title} as soon as the belfry can be reached. You can close this page: it goes when you open it again.</p>
+      </> : <>
+        <h2>Your application is with the hosts</h2>
+        <p>The hosts of {title} will answer by e-mail. Once they give you a place, the event’s chat opens here.</p>
+      </>}
+      <Btn className="btn" onClick={async () => { const r = await sendUnsentApplication(); if (r === 'none' || r === 'sent') location.reload() }}>{u && !u.refused ? 'Try now' : 'Check again'}</Btn>
       <div style={{ height: 12 }} />
       <button className="link" onClick={onSignOut}>Sign out</button>
     </div>
