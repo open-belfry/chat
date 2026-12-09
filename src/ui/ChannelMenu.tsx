@@ -13,16 +13,17 @@ import { replaceHash } from '../core/nav'
 import { isVisual } from '../core/pictures'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTyping, writingWords } from './Typing'
-import { canAdmin } from '../core/access'
-import { groupRole } from '../core/checkin'
+import { outsideSteward, runsGroup } from '../core/access'
+import { CHECK_ERRORS, CheckFailed, channelIsEmpty, deleteChannel, forgetPowers, groupPowers, groupRole, setGroupRole } from '../core/checkin'
 import { reading } from '../core/guestmode'
 import { isGuest } from '../core/invite'
-import { PRIMARY } from '../config'
+import { NAME, PRIMARY } from '../config'
 import { todoParts, todoPartsText, channelIcon, displayName, dropLinks, group, isPublicChannel, webPage, messages, recentlyActive, topics, ANNOUNCE, isAnnouncement, type Group, followsIt } from '../core/model'
-import { leaveGroup } from '../core/actions'
+import { leaveGroup, setArchived } from '../core/actions'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
-import { Avatar, Btn, fmtDay, go, MediaGrid, up, useWide } from './common'
+import { Avatar, Btn, fmtDay, go, MediaGrid, Sheet, up, useWide } from './common'
+import { useCommunityName } from './community'
 import { channelFacts, hiddenPins, hidePin, mayPin } from './ChannelLine'
 import { visibilityText } from './ChannelHeader'
 import { ChannelSettingsForm, Files, Log, Members, Tasks } from './ChannelInfo'
@@ -30,7 +31,7 @@ import { NotifyOptions, NotifySheet, useNotifyRow } from './Follow'
 import { InviteSheet } from './Invite'
 import { Markdown } from './markdown'
 import { RichText, TopicsBar } from './Topics'
-import { BellIcon, CalendarIcon, ChevronRightIcon, DocIcon, GearIcon, GlobeIcon, ImageIcon, LinkIcon, PeopleIcon, PersonPlusIcon, PlusIcon, PodShape, PushPinIcon, TodoIcon, ClockIcon, MailIcon } from './icons'
+import { ArchiveIcon, PersonMinusIcon, TrashIcon, BellIcon, CalendarIcon, ChevronRightIcon, DocIcon, GearIcon, GlobeIcon, ImageIcon, LinkIcon, PeopleIcon, PersonPlusIcon, PlusIcon, PodShape, PushPinIcon, TodoIcon, ClockIcon, MailIcon } from './icons'
 import { stateLabel } from './Calendar'
 import { seesUnverified, UnverifiedList, unverifiedThreads } from './Unverified'
 
@@ -38,7 +39,7 @@ const LockIcon = () => <svg className="ico" width="14" height="14" viewBox="0 0 
 const HashIcon = () => <svg className="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true"><path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18" /></svg>
 
 /** May edit the channel: its admins, admins by role, the belfry's admins. */
-export const mayEdit = (g?: Group) => !!g && (canAdmin(g) || groupRole(g.id, me()) === 'admin')
+export const mayEdit = (g?: Group) => !!g && (runsGroup(g) || (!(g.closed && !g.isEvent) && groupRole(g.id, me()) === 'admin'))
 
 /** The pages a channel's menu opens (c/<id>/<page>). */
 export const CHANNEL_PAGES = new Set(['pinned', 'proposals', 'todos', 'photos', 'files', 'groups', 'topics', 'members', 'notifications', 'settings', 'log', 'unverified'])
@@ -107,10 +108,11 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
   // CH-96: e-mails from unverified senders: a row with a count (stewards only, not at zero)
   const unv = seesUnverified(id) ? unverifiedThreads(id).length : 0 // stewards and belfry admins only
   if (unv > 0) rows.push({ page: 'unverified', icon: <MailIcon />, title: 'Unverified senders', n: unv })
-  const asking = g.isPod && canAdmin(g) ? openApplications(g).length : 0
+  const asking = g.isPod && runsGroup(g) ? openApplications(g).length : 0
   // a channel's people are its followers (Xavier, 23 Nov); a group keeps its members
   rows.push({ page: 'members', icon: <PeopleIcon />, title: followsIt(g) ? 'Followers' : 'Members', n: g.members.size, hint: asking ? `${asking} asking to join` : undefined })
-  if (!guestish) rows.push({ page: 'notifications', icon: <BellIcon on={notifyRow.on} />, title: 'Notifications', n: notifyRow.value })
+  const outside = outsideSteward(g) && !g.members.has(me()) // groups/steward-outside: no Notifications, no Settings
+  if (!guestish && !outside) rows.push({ page: 'notifications', icon: <BellIcon on={notifyRow.on} />, title: 'Notifications', n: notifyRow.value })
   // the activity log: a row like the others (Xavier, 23 Nov: "in its own menu as 'Activity log'")
   if (f.allTasks.length + messages(id).length > 0) rows.push({ page: 'log', icon: <ClockIcon />, title: 'Activity log' })
   if (mayEdit(g) && !g.archived) rows.push({ page: 'settings', icon: <GearIcon />, title: 'Settings' })
@@ -146,12 +148,85 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
           </button>
         ))}
       </nav>
+      {outsideSteward(g) && !g.archived && <StewardOutside g={g} onPick={onPick} />}
       <div className="cmenu-foot">
         {g.isPod && g.members.has(me()) && <LeaveLink g={g} />}
       </div>
       {notify && <NotifySheet channel={id} onClose={() => setNotify(false)} />}
     </div>
   )
+}
+
+/** Boards groups/steward-outside, groups/steward-none (MOD-9…11): a belfry steward in a closed group they
+ *  don't run gets only the safety rows, under "As a steward of <community>": Remove someone ›, Archive
+ *  this group, Delete this group (red; only while nobody wrote in it, else archive). A quiet line names
+ *  the group's own stewards. With no steward left (the belfry's /group-powers says `appoint`): the card
+ *  "No steward left" and Appoint a steward (one of its members, POST /group-roles admin). */
+function StewardOutside({ g, onPick }: { g: Group; onPick: () => void }) {
+  const community = useCommunityName(NAME)
+  const powers = groupPowers(g.id)
+  const [ask, setAsk] = useState<'' | 'archive' | 'delete'>('')
+  const [err, setErr] = useState('')
+  const [appointing, setAppointing] = useState(false)
+  // who runs it: the belfry's list when it answered (it knows who still has a pass), else the group's own
+  const names = (powers?.stewards.length ? powers.stewards : [...g.stewards]).map((k) => displayName(k))
+  const fail = (x: unknown) => setErr(x instanceof CheckFailed ? x.message : CHECK_ERRORS.failed)
+  return <>
+    {powers?.appoint && <div className="card steward-none" role="region" aria-label="No steward left">
+      <b>No steward left</b>
+      <p className="hint">{g.name} has nobody to run it. Pick one of its members.</p>
+      <button type="button" className="btn small" onClick={() => setAppointing(true)}>Appoint a steward</button>
+    </div>}
+    <div className="section-title steward-outside-title"><span className="lbl">As a steward of {community}</span></div>
+    <nav className="act-group cmenu-rows steward-outside" aria-label={`As a steward of ${community}`}>
+      <button type="button" className="act cmenu-row row-remove" onClick={() => { onPick(); go(`c/${encodeURIComponent(g.id)}/members`) }}>
+        <span className="cmenu-ico"><PersonMinusIcon /></span><span className="t"><b>Remove someone</b></span><ChevronRightIcon />
+      </button>
+      <button type="button" className="act cmenu-row row-archive" onClick={() => { setErr(''); setAsk('archive') }}>
+        <span className="cmenu-ico"><ArchiveIcon /></span><span className="t"><b>Archive this group</b></span>
+      </button>
+      <button type="button" className="act cmenu-row row-delete danger" onClick={() => { setErr(''); setAsk('delete') }}>
+        <span className="cmenu-ico"><TrashIcon /></span><span className="t"><b>Delete this group</b></span>
+      </button>
+    </nav>
+    {ask === 'archive' && <div className="confirm-box" role="alertdialog" aria-label={`Archive ${g.name}?`}>
+      <b>Archive {g.name}?</b>
+      <p>It leaves the lists and nobody can post in it. Its stewards can unarchive it.</p>
+      {err && <div className="error" role="alert">{err}</div>}
+      <div className="row-btns two">
+        <button type="button" className="btn ghost" onClick={() => setAsk('')}>Keep it</button>
+        <Btn className="btn danger" onClick={async () => { setErr(''); try { await setArchived(g.id, true); setAsk('') } catch (x) { setErr(x instanceof Error ? x.message : CHECK_ERRORS.failed) } }}>Archive</Btn>
+      </div>
+    </div>}
+    {ask === 'delete' && <div className="confirm-box" role="alertdialog" aria-label={`Delete ${g.name}?`}>
+      <b>Delete {g.name}?</b>
+      <p>Only a group nobody wrote in can be deleted; otherwise archive it.</p>
+      {err && <div className="error" role="alert">{err}</div>}
+      <div className="row-btns two">
+        <button type="button" className="btn ghost" onClick={() => setAsk('')}>Keep it</button>
+        <Btn className="btn danger" onClick={async () => {
+          setErr('')
+          const empty = await channelIsEmpty(g.id)
+          if (empty === false) { setErr('People wrote in this group: archive it instead.'); return }
+          try { await deleteChannel(g.id); onPick(); go('groups') } catch (x) { fail(x) }
+        }}>Delete</Btn>
+      </div>
+    </div>}
+    <p className="hint steward-outside-foot">{powers?.appoint ? 'Once appointed, the new steward runs the group: settings, requests to join and invites.'
+      : names.length ? `Settings, requests to join and invites are up to the group’s ${names.length === 1 ? 'steward' : 'stewards'}: ${names.join(', ')}.` : 'Settings, requests to join and invites are up to the group’s stewards.'}</p>
+    {appointing && <Sheet title="Appoint a steward" onClose={() => setAppointing(false)}>
+      <p className="hint">{g.name}’s new steward runs it: settings, requests to join and invites.</p>
+      {g.members.size === 0 && <div className="empty">Nobody is in {g.name}.</div>}
+      <div className="act-group appoint-list">
+        {[...g.members].map((k) => (
+          <Btn key={k} className="act appoint-row" onClick={async () => { setErr(''); try { await setGroupRole(g.id, k, 'admin'); forgetPowers(g.id); setAppointing(false) } catch (x) { fail(x) } }}>
+            <Avatar pubkey={k} size={32} /><span className="t"><b>{displayName(k)}</b></span>
+          </Btn>
+        ))}
+      </div>
+      {err && <div className="error" role="alert">{err}</div>}
+    </Sheet>}
+  </>
 }
 
 /** Leave a group: asked in the app. */
@@ -173,7 +248,7 @@ export function ChannelPage({ id, page }: { id: string; page: string }) {
   const [inviting, setInviting] = useState(false)
   const parent = 'c/' + encodeURIComponent(id)
   const name = g ? `${channelIcon(g)}${g.isPod || g.isProposal ? ' ' : ''}${g.name}` : id
-  const mayInvite = !!g && !g.archived && !reading()
+  const mayInvite = !!g && !g.archived && !reading() && !(outsideSteward(g) && !g.members.has(me()))
   const f = channelFacts(id)
   let body: ReactNode = null
   if (!g) body = <div className="empty">This channel isn’t on this device.</div>

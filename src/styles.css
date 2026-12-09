@@ -2708,3 +2708,11 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .cohost-banner .cb-acts .btn { flex: 1; min-height: 44px; }
 .cohost-banner.done { flex-direction: row; align-items: center; gap: 8px; }
 .cohost-banner.done svg { color: var(--accent); flex: none; }
+
+/* two-part stewards (boards groups/steward-outside, groups/steward-none) */
+.steward-outside-title { margin-top: 6px; }
+.cmenu-row.danger, .cmenu-row.danger .cmenu-ico { color: var(--danger); }
+.steward-outside-foot { padding: 4px 16px 10px; font-size: 13px; }
+.card.steward-none { margin: 10px 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.card.steward-none .hint { margin: 0; }
+.appoint-list .appoint-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; }

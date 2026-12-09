@@ -148,6 +148,8 @@ export interface Group {
    *  `by` when the groups key made it) and its admins by role (latest 9000/9001). Never the 39001
    *  nor the belfry's admins as such: the server answers 403 not_allowed to them. */
   stewards: Set<string>
+  /** its creator (first 9007's author, or its `by`), when known */
+  creator?: string
   /** Open applications to a closed group: the latest 9021 of someone not admitted nor declined. */
   applications: Application[]
   pending: boolean
@@ -357,7 +359,7 @@ const groupSets: () => GroupSets = perLog((list) => {
   for (const g of map.values()) if ((g.isPod || g.isProposal) && !g.parent) g.parent = 'general'
   for (const g of map.values()) {
     const c = made.get(g.id)
-    if (c) { g.admins.add(c); g.stewards.add(c) }
+    if (c) { g.admins.add(c); g.stewards.add(c); g.creator = c }
     if (!g.isEvent) for (const k of listed.get(g.id) ?? []) g.admins.add(k) // (an event: its hosts only, EV-14)
     if (listed.has(g.id)) g.adminList = listed.get(g.id)
   }

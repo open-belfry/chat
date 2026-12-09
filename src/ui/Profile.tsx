@@ -16,7 +16,7 @@ import { encOn } from '../core/enc/runtime'
 import { BELFRY, NAME, THEME, isOwnDomain, PRIMARY } from '../config'
 import { useCommunityName } from './community'
 import { CHECK_ERRORS, CheckFailed, eventRoles, groupRole, removeFromGroup, setGroupRole, type GroupRole } from '../core/checkin'
-import { canAdmin } from '../core/access'
+import { keepsSafe, runsGroup } from '../core/access'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { nip19 } from 'nostr-tools'
 import { allGroups, channelIcon, displayName, realName, eventOfGroup, group, groups, guestJoins, profiles } from '../core/model'
@@ -240,9 +240,11 @@ function GroupRoleCard({ groupId, pk }: { groupId: string; pk: string }) {
   const [removing, setRemoving] = useState(false)
   if (!g.members.has(pk) && !g.admins.has(pk) && !(ev && (ev.rsvps.has(pk) || ev.hosts.has(pk)))) return null
   const now: GroupRole = groupRole(groupId, pk)
-  const creator = ev ? ev.creator : undefined
+  const creator = ev ? ev.creator : g.closed ? g.creator : undefined
   const er = ev ? eventRoles(ev, pk)[0] : undefined
-  const may = canAdmin(g) && pk !== creator
+  // a closed group: its roles are its own stewards' (MOD-9); a belfry steward may still remove someone
+  const may = runsGroup(g) && pk !== creator
+  const mayRemove = (may || keepsSafe(g)) && pk !== creator
   const options: [GroupRole, string, string][] = isEvent
     ? [['member', 'Attendee', 'Comes to the event'], ['admin', 'Co-host', 'Edits the event, answers applications, checks people in'], ['steward', DOOR, 'Checks people in at the door']]
     : [['member', 'Member', 'Reads and writes here'], ['admin', STEWARD, 'Lets people in, changes the group, names other stewards']]
@@ -263,7 +265,7 @@ function GroupRoleCard({ groupId, pk }: { groupId: string; pk: string }) {
         </div>
       ) : <div className="pick-row role-row ro"><span className="t"><b>{word}</b></span></div>}
       {error && <div className="error" role="alert" style={{ marginTop: 8 }}>{error}</div>}
-      {may && pk !== me() && (removing
+      {mayRemove && pk !== me() && (removing
         ? <div className="row" style={{ gap: 8, marginTop: 10 }}>
             <Btn className="btn small danger" onClick={async () => { setError(''); try { await removeFromGroup(groupId, pk); setRemoving(false) } catch (x) { setError(x instanceof CheckFailed ? x.message : CHECK_ERRORS.failed); setRemoving(false) } }}>Remove {displayName(pk)}</Btn>
             <button className="btn small ghost" onClick={() => setRemoving(false)}>Keep</button>

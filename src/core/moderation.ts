@@ -24,12 +24,13 @@ export class DeleteFailed extends Error { constructor(public code: string) { sup
 /** Delete ID in CHANNEL for everyone, with its thread (replies, answers sent by e-mail) and ALSO
  *  (oldest first). `also` takes at most 100 ids: a longer list goes in calls before, newest first,
  *  ID itself in the last call. */
-export async function deleteInChannel(channel: string, id: string, also: string[] = []): Promise<void> {
+export async function deleteInChannel(channel: string, id: string, also: string[] = [], thread = true): Promise<void> {
   if (isLocalOnly()) {
     addEvents([finalizeEvent({ kind: 9005, created_at: Math.floor(Date.now() / 1000), content: '',
-      tags: [['h', channel], ...[...also, id].map((x) => ['e', x]), ['by', me()], ['thread', '1']] }, hexToBytes(DEMO_GROUPS))])
+      tags: [['h', channel], ...[...also, id].map((x) => ['e', x]), ['by', me()], ...(thread ? [['thread', '1']] : [])] }, hexToBytes(DEMO_GROUPS))])
     return
   }
+  if (!thread && !also.length) { await call({ channel, id, thread: false }); return } // one message (a steward's Delete on it)
   const rest = [...also].reverse()
   while (rest.length > 100) { const part = rest.splice(0, 101); await call({ channel, id: part[0], thread: true, also: part.slice(1) }) }
   await call({ channel, id, thread: true, ...(rest.length ? { also: rest } : {}) })

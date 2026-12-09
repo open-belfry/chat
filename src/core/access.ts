@@ -149,6 +149,20 @@ export const isAdmin = () => !!info?.admins.includes(me()) || belfryAdmins.inclu
 /** May I administer this channel: its own admins, and the community's; an event: its hosts only (EV-14). */
 export const canAdmin = (g?: { admins: Set<string>; isEvent?: boolean }) => !!g && (g.admins.has(me()) || (!g.isEvent && isAdmin()))
 
+// Who runs a closed group (docs/checkin.md "Who runs a closed group", MOD-9…11; boards groups/steward-*):
+// a closed group (not an event's) is RUN (settings, requests, roles, inviting as steward, mail, card) only by
+// its own stewards: its creator and its stewards by role (Group.stewards); never the 39001, never a belfry
+// steward as such. KEEPING IT SAFE (delete a message, remove a person, archive, delete the group) stays with
+// the belfry's stewards too. Open channels, open groups and events: as before (canAdmin).
+type Runnable = { admins: Set<string>; stewards: Set<string>; isEvent?: boolean; closed?: boolean }
+const closedGroup = (g: Runnable) => !!g.closed && !g.isEvent
+/** May I run G (its settings, requests, roles, invites as steward, mail, card)? */
+export const runsGroup = (g?: Runnable) => !!g && (closedGroup(g) ? g.stewards.has(me()) : canAdmin(g))
+/** May I take G's safety actions (delete a message, remove a person, archive, delete it)? */
+export const keepsSafe = (g?: Runnable) => !!g && (runsGroup(g) || (closedGroup(g) && isAdmin()))
+/** A belfry steward in a closed group they don't run: the safety actions only, "As a steward of …". */
+export const outsideSteward = (g?: Runnable) => !!g && closedGroup(g) && !runsGroup(g) && isAdmin()
+
 // ---- asking to get in -----------------------------------------------------------------
 
 const TWO_DAYS = 2 * 24 * 3600

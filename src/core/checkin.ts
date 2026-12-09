@@ -109,13 +109,14 @@ export function roleWord(groupId: string, pk: string, e?: Pick<CalEvent, 'creato
 
 // ---- errors ----------------------------------------------------------------------------------
 
-export type CheckError = 'archived' | 'always_open' | 'not_empty' | 'not_allowed' | 'not_in_group' | 'last_admin' | 'guest_not_saved' | 'agent' | 'events_only' | 'always_admin' | 'no_ticket' | 'not_found' | 'invalid' | 'relay' | 'offline' | 'failed'
+export type CheckError = 'archived' | 'always_open' | 'not_empty' | 'not_allowed' | 'not_in_group' | 'not_member' | 'last_admin' | 'guest_not_saved' | 'agent' | 'events_only' | 'always_admin' | 'no_ticket' | 'not_found' | 'invalid' | 'relay' | 'offline' | 'failed'
 export const CHECK_ERRORS: Record<CheckError, string> = {
   archived: 'This group is archived. Unarchive it first.',
   always_open: 'This channel can’t be archived.',
   not_empty: 'People wrote in this channel: archive it instead.',
   not_allowed: 'Only the admins can change this.',
   not_in_group: 'This person isn’t in the group.',
+  not_member: 'This person isn’t a member of the community any more.',
   last_admin: 'A group keeps at least one admin.',
   guest_not_saved: 'This guest has no e-mail yet. Once they save their account, they can be an admin.',
   agent: 'An agent can’t be an admin.',
@@ -142,7 +143,11 @@ async function call(path: string, body: unknown): Promise<Record<string, unknown
 // ---- changing a role -------------------------------------------------------------------------
 
 export async function setGroupRole(groupId: string, pubkey: string, role: GroupRole): Promise<GroupRole> {
-  if (isLocalOnly()) return demoSetRole(groupId, pubkey, role)
+  if (isLocalOnly()) {
+    const w = window as unknown as { __demoNoSteward?: string[] } // demo: an appointed steward ends "No steward left"
+    if (role === 'admin' && w.__demoNoSteward) w.__demoNoSteward = w.__demoNoSteward.filter((x) => x !== groupId)
+    return demoSetRole(groupId, pubkey, role)
+  }
   const d = await call('/group-roles', { channel: groupId, pubkey, role })
   return (d.role as GroupRole) ?? role
 }
@@ -318,6 +323,37 @@ export async function editGroupMeta(groupId: string, tags: string[][], fields: {
 // demo only (tests): edits go the belfry's way (POST /group-meta through the outbox)
 let demoViaBelfry = false
 if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __demoViaBelfry: (on: boolean) => void }).__demoViaBelfry = (on) => { demoViaBelfry = on }
+
+// ---- who runs a closed group (docs/checkin.md "Who runs a closed group", MOD-9…11) -------------
+// POST /group-powers {"channel"} → {closed, runs, safety, appoint, stewards}: the one thing a device can't
+// know is whether a steward still has a pass; `appoint` says a belfry steward may appoint one now.
+
+export interface GroupPowers { closed: boolean; runs: boolean; safety: boolean; appoint: boolean; stewards: string[] }
+const powersCache = new Map<string, { at: number; p: GroupPowers | null }>()
+/** The belfry's answer for CHANNEL (cached a minute); null when it can't say (offline, older belfry). */
+export function groupPowers(channel: string): GroupPowers | null | undefined {
+  if (isLocalOnly()) { // demo: what the belfry would say, now (__demoNoSteward: groups whose stewards have no pass)
+    const g = group(channel)
+    const none = ((window as unknown as { __demoNoSteward?: string[] }).__demoNoSteward ?? []).includes(channel)
+    return g ? { closed: g.closed, runs: g.stewards.has(me()), safety: g.stewards.has(me()) || isAdmin(), appoint: isAdmin() && none, stewards: none ? [] : [...g.stewards] } : null
+  }
+  const got = powersCache.get(channel)
+  if (got && Date.now() - got.at < 60_000) return got.p
+  if (!got || Date.now() - got.at >= 60_000) {
+    powersCache.set(channel, { at: Date.now(), p: got?.p ?? null })
+    void (async () => {
+      let p: GroupPowers | null = null
+      try {
+        const r = await signedFetch(`${BELFRY.api}/group-powers`, 'POST', { channel })
+        const d = (await r.json().catch(() => ({}))) as Partial<GroupPowers>
+        if (r.ok) p = { closed: !!d.closed, runs: !!d.runs, safety: !!d.safety, appoint: d.appoint === true, stewards: Array.isArray(d.stewards) ? d.stewards.filter((k) => typeof k === 'string' && /^[0-9a-f]{64}$/.test(k)) : [] }
+      } catch { /* offline: nothing to offer */ }
+      powersCache.set(channel, { at: Date.now(), p }); touch()
+    })()
+  }
+  return got?.p
+}
+export const forgetPowers = (channel: string) => { powersCache.delete(channel); touch() }
 
 // ---- deleting an empty channel ---------------------------------------------------------------
 // Settings → Channels (Xavier, 2026-11-17): a channel nobody wrote in can be deleted; one with

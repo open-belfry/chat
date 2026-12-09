@@ -5,7 +5,7 @@ import { TodoField, todoOver } from './TodoField'
 import { isPictureMedia } from '../core/pictures'
 import { useState, type ReactNode } from 'react'
 import { addTask, taskAction } from '../core/actions'
-import { canAdmin, belfryAdminKeys, accessInfo } from '../core/access'
+import { canAdmin, runsGroup, belfryAdminKeys, accessInfo } from '../core/access'
 import { todoParts, todoPartsText, todoTotalText, ANNOUNCE, displayName, plainRefs, group, groups, pinned, proposalFor, tasklist, isWorking, workingSince, taskTally, messages, type Task, type Group, type Media, type Message, type Proposal, type ProposalStatus , hiddenFromMe } from '../core/model'
 import { all, touch, useVersion } from '../core/store'
 import { me } from '../core/sync'
@@ -74,7 +74,7 @@ export function SummaryLine({ id, open, onToggle, topic, onTopic, pull }: { id: 
     say(<span className="line-hash">#</span>, <>Showing <b>{topic === ANNOUNCE ? 'announcements' : '#' + topic}</b> only</>, ask('Show all', () => onTopic(undefined)))
   } else if (g?.isProposal && f.own && f.needsVote(f.own)) {
     say(<DocIcon />, <><b>Voting</b> · version {f.own.version}</>, ask('Vote', onToggle))
-  } else if (g?.isPod && canAdmin(g) && openApplications(g).length > 0) {
+  } else if (g?.isPod && runsGroup(g) && openApplications(g).length > 0) {
     const k = openApplications(g).length
     say(<PodShape members={g.members.size} size={18} />, <b>{k} {k === 1 ? 'person asks' : 'people ask'} to join</b>, ask('Review', () => go(`c/${encodeURIComponent(id)}/members`)))
   } else if (toVote) {

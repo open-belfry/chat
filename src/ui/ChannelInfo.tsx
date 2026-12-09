@@ -21,7 +21,7 @@ import { isGuest } from '../core/invite'
 import { useVersion } from '../core/store'
 import { DropBox } from './Drop'
 import { InviteSheet } from './Invite'
-import { canAdmin } from '../core/access'
+import { canAdmin, runsGroup } from '../core/access'
 import { me } from '../core/sync'
 import { Avatar, back, devMode, fmtDay, fmtTime, go, Guard, MediaGrid, Sheet, SheetOrPopover, Btn, Form, useNow, WorkRing, type Anchor } from './common'
 import { all, type Ev } from '../core/store'
@@ -44,7 +44,7 @@ export function ChannelInfo({ id, initial = 'about' }: { id: string; initial?: T
       <div className="topbar">
         <button className="icon-btn" aria-label="Back" onClick={() => back('c/' + id)}>‹</button>
         <h1>{channelIcon(g)} {nameOf(id)}</h1>
-        {g && canAdmin(g) && !g.archived && <button className="icon-btn" aria-label="Settings" onClick={() => setSettings(true)}><GearIcon /></button>}
+        {g && runsGroup(g) && !g.archived && <button className="icon-btn" aria-label="Settings" onClick={() => setSettings(true)}><GearIcon /></button>}
       </div>
       {g?.archived && <ArchivedBar g={g} />}
       {/* archived: what there is to read (no to-dos to tick) */}
@@ -121,7 +121,7 @@ export function About({ id, compact = false }: { id: string; compact?: boolean }
           <button className="link" onClick={() => setInviting(true)}>Invite</button>
         </div>
       )}
-      {compact && <p className="about-line"><button className="link" onClick={() => setInviting(true)}>Invite people</button>{canAdmin(g) && <> · <button className="link" onClick={() => setSettings(true)}>Settings</button></>}</p>}
+      {compact && <p className="about-line"><button className="link" onClick={() => setInviting(true)}>Invite people</button>{runsGroup(g) && <> · <button className="link" onClick={() => setSettings(true)}>Settings</button></>}</p>}
       {g.isPod && !compact && parent && (
         <p className="about-line">Group in <button className="link" onClick={() => go('c/' + encodeURIComponent(parent.id))}>{channelIcon(parent)} {parent.name}</button> · {g.inviteOnly ? 'private: its stewards add people' : g.closed ? (g.vouches > 0 ? `by request: ${g.vouches === 1 ? 'one vouch' : `${g.vouches} vouches`} or an admin lets people in` : 'by request: its admins let people in') : 'open: any member joins'} · <button className="link" onClick={() => go(`c/${encodeURIComponent(id)}/group`)}>Group page</button></p>
       )}
@@ -654,7 +654,7 @@ export function Members({ groupId }: { groupId: string }) {
   const g = group(groupId)
   const members = [...new Set([...(g?.members ?? []), ...(g?.isPod ? [] : [me()])])].filter(Boolean)
   // requests to join: its admins answer; while it accepts by vouches, its members vouch
-  const reviewing = g && (g.isPod || g.closed) && !g.archived ? (canAdmin(g) ? openApplications(g) : groupRequestsFor(g)) : []
+  const reviewing = g && (g.isPod || g.closed) && !g.archived ? (runsGroup(g) ? openApplications(g) : groupRequestsFor(g)) : []
   // guest mode: people who opened an invite link and have not joined are a number, not members
   const readingN = g ? [...g.reading].filter((p) => p !== me()).length : 0
   // guests (people or agents) and who brought them in: whose agent it is

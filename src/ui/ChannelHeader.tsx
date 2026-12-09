@@ -4,6 +4,7 @@
 // handle, tap the name or the handle, Esc to close): the description and a menu whose rows open
 // their own screens (ChannelMenu). Opening a channel records that you saw it (markSeen), so the
 // count says how many people a message will actually reach.
+import { runsGroup } from '../core/access'
 import { GroupName } from './GroupName'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { markSeen } from '../core/actions'
@@ -153,7 +154,7 @@ function GroupMid({ g, welcome, onFold, onMore }: { g: Group; welcome?: 'started
   // the card it was created from (its stewards can ask: GET /groups/<id>/card), for the line under the facts
   const [cardId, setCardId] = useState('')
   useEffect(() => {
-    if (!g.admins.has(me())) return
+    if (!runsGroup(g)) return // its own stewards (a closed group: never a belfry steward as such, MOD-9)
     let live = true
     groupCard(g.id, signedFetch).then((c) => { if (live && c) setCardId(c.id) }, () => {})
     return () => { live = false }

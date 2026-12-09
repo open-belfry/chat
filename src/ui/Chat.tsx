@@ -50,7 +50,7 @@ import { closeDrawer, toggleDrawer } from './drawer'
 import { ChannelHeader } from './ChannelHeader'
 import { encOn, isPrivateGroup, messageIdFor } from '../core/enc/runtime'
 import { takeMid } from '../core/cards'
-import { agentOwner, belfryGroupsKey, canAdmin, isAdmin, encryptedFormat } from '../core/access'
+import { agentOwner, belfryGroupsKey, canAdmin, isAdmin, keepsSafe, outsideSteward, runsGroup, encryptedFormat } from '../core/access'
 import { coHostToken, guestInfo } from '../core/auth'
 import { askToJoin, guestTopic, reading, useGuestMode } from '../core/guestmode'
 import { switchToLogin } from '../core/signedin'
@@ -93,6 +93,7 @@ function eventTags(text: string): string[][] {
 
 /** The community's name from the belfry (/.well-known/belfry.json), else the domain. */
 import { useCommunityName } from './community'
+import { deleteInChannel } from '../core/moderation'
 import { MarkButton, dayOf, factsOf, receiptsPart, sendPart, type MarkInfo, type ReceiptsSource, type StepRow } from './Sending'
 import { privEverWrote, privReceiptsIn, privWhenReached } from '../core/privreceipts'
 import { manualTries } from '../core/sync'
@@ -531,8 +532,8 @@ export function ChannelView({ id, topic, focus, activeThread, menu = false, mid 
         left={<LeftButton id={id} />}
         right={<button className="icon-btn" aria-label={`Search ${groupName(id)}`} onClick={() => go(`search/${encodeURIComponent(id)}`)}><SearchIcon /></button>} />
       {g?.isProposal && <SiteBar groupId={id} />}
-      <Conversation id={id} events topic={topic} onTopic={openTopic} focus={focus} activeThread={activeThread} readOnly={!!g && g.closed && (g.isPod || !canAdmin(g)) && !g.members.has(me())} />
-      {g && !g.members.has(me()) && (g.isPod || (g.closed && !g.isEvent && !g.isProposal && !canAdmin(g))) && <JoinBar g={g} />}
+      <Conversation id={id} events topic={topic} onTopic={openTopic} focus={focus} activeThread={activeThread} readOnly={!!g && g.closed && (g.isPod || !runsGroup(g)) && !g.members.has(me())} />
+      {g && !g.members.has(me()) && (g.isPod || (g.closed && !g.isEvent && !g.isProposal && !runsGroup(g))) && <JoinBar g={g} />}
     </div>
   )
 }
@@ -835,7 +836,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   const mayInviteHere = !amGuest() && !guestReading && !g?.archived
   const frozen = !!g?.archived // archived: nothing is written, reacted to, edited or pinned
   if (frozen) readOnly = true
-  const admin = canAdmin(g) && !frozen
+  const admin = runsGroup(g) && !frozen
   const list = messages(id).filter((m) => !topic || (topic === ANNOUNCE ? isAnnouncement(m, g) : m.topics.includes(topic)))
   const ps = profiles()
   const rx = reactions(id)
@@ -1052,7 +1053,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
       {newProp && <NewProposalSheet parent={id} onClose={() => setNewProp(false)} />}
       {newPod && <NewPod parent={id} onClose={() => setNewPod(false)} />}
       {acting && <MessageActions onPropose={page?.posts === 'request' && !guestInfo() && acting.ev.kind === 9 ? () => setProposeFrom(acting) : undefined} onProposeSite={!reading() && nsiteRef(acting.text) ? () => setProposeSite(acting) : undefined} emojiOnly={picking} m={acting} groupId={id} mine={rx.get(acting.ev.id) ?? []} onClose={() => setActing(null)}
-        thread={th.get(acting.ev.id)} onReply={() => openThread(acting, true)}
+        thread={th.get(acting.ev.id)} onReply={readOnly ? undefined : () => openThread(acting, true)} noReact={readOnly}
         onThread={th.get(acting.ev.id)?.count ? () => openThread(acting) : undefined} onEdit={() => setEditing(acting)} />}
       {actingReply && <MessageActions m={actingReply} groupId={id} mine={rx.get(actingReply.ev.id) ?? []} onClose={() => setActingReply(null)} onEdit={() => setEditing(actingReply)} />}
       {editing && <EditSheet m={editing} groupId={id} onClose={() => setEditing(null)} />}
@@ -1174,7 +1175,7 @@ function ThreadBody({ groupId, rootId: asked, pane = false, replying = false, fo
  *  each e-mail. */
 function MailThreadComposer({ t, groupId, root, autoFocus }: { t: MailThread; groupId: string; root: Message; autoFocus: boolean }) {
   const g = group(groupId)
-  const canMail = !!g && canAdmin(g) && !g.archived && isInbox(g) && !guestInfo()
+  const canMail = !!g && runsGroup(g) && !g.archived && isInbox(g) && !guestInfo()
   const r = useMailReply({ t, g, groupId, local: g ? mailLocal(g) : groupId, canMail })
   return (
     <>
@@ -1359,7 +1360,7 @@ function lastEditable(list: Message[]): Message | undefined {
   return undefined
 }
 
-function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, onEdit, onPropose, onProposeSite, emojiOnly = false }: { m: Message; groupId: string; mine: Reaction[]; onClose: () => void; thread?: ThreadInfo; onThread?: () => void; onReply?: () => void; onEdit?: () => void; /** #requests: a member turns it into a proposal */ onPropose?: () => void; /** a version of the website: propose it (#issues 2026-11-13) */ onProposeSite?: () => void; emojiOnly?: boolean }) {
+function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, onEdit, onPropose, onProposeSite, emojiOnly = false, noReact = false }: { /** read only here (not in this closed group): no emojis, nothing written (groups/steward-outside-hold) */ noReact?: boolean; m: Message; groupId: string; mine: Reaction[]; onClose: () => void; thread?: ThreadInfo; onThread?: () => void; onReply?: () => void; onEdit?: () => void; /** #requests: a member turns it into a proposal */ onPropose?: () => void; /** a version of the website: propose it (#issues 2026-11-13) */ onProposeSite?: () => void; emojiOnly?: boolean }) {
   // your own plain message or reply can be edited (not a card, an event, a pod, a proposal or an e-mail)
   const canEdit = !!onEdit && canEditMsg(m)
   // long press / right-click / "More": one line of emojis, then what you can do (Discord's menu).
@@ -1367,8 +1368,13 @@ function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, 
   const [more, setMore] = useState(emojiOnly)
   const [anchor] = useState(takeAnchor) // laptops: next to the button (or right-click) that opened it
   const [confirming, setConfirming] = useState(false) // "Delete message" asks first, in the same sheet
+  const [removing, setRemoving] = useState(false) // a steward deletes someone else's message (groups/steward-outside-hold)
+  const [removeErr, setRemoveErr] = useState('')
   const g = group(groupId)
-  const isPinned = canAdmin(g) && pinned(groupId, mayPin(g)).some((x) => x.ev.id === m.ev.id)
+  // MOD-9…11: in a closed group (not an event's) its stewards and the belfry's stewards delete anyone's message
+  const mayRemove = !!g && g.closed && !g.isEvent && !g.archived && keepsSafe(g) && m.ev.pubkey !== me() && !m.ev.pending && m.ev.kind === 9
+  const community = useCommunityName(NAME)
+  const isPinned = runsGroup(g) && pinned(groupId, mayPin(g)).some((x) => x.ev.id === m.ev.id)
   const isTodo = tasklist(groupId).tasks.some((t) => t.source === m.ev.id)
   const todoTitle = plainRefs(m.text, '').replace(/\s+/g, ' ').trim()
   const [copied, setCopied] = useState('')
@@ -1389,6 +1395,24 @@ function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, 
     <button className={'act' + (danger ? ' danger' : '')} onClick={onClick}>{icon}<span>{label}</span></button>
   )
   if (fullMail && mail) return <FullMail mail={mail} onClose={onClose} />
+  if (removing && g) {
+    const who = displayName(m.ev.pubkey)
+    const first = who.split(/\s+/)[0] || who
+    return (
+      <Sheet title={`Delete ${who}’s message for everyone?`} onClose={onClose}>
+        <blockquote className="delete-preview">
+          <b>{who}</b>
+          <span>{plainRefs(m.text || (m.media.length ? (m.media.length === 1 ? 'A photo or file' : `${m.media.length} photos or files`) : '')).slice(0, 240)}</span>
+        </blockquote>
+        <p className="hint">{outsideSteward(g) ? `You’re a steward of ${community}.` : `You’re a steward of ${g.name}.`} {first} is not told; {g.name}’s Activity log shows that you deleted it.</p>
+        {removeErr && <div className="error" role="alert">{removeErr}</div>}
+        <div className="row-btns">
+          <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
+          <Btn className="btn danger" onClick={async () => { setRemoveErr(''); try { await deleteInChannel(groupId, m.ev.id, [], false); onClose() } catch (x) { setRemoveErr(x instanceof Error ? x.message : 'That didn’t work. Try again in a moment.') } }}>Delete</Btn>
+        </div>
+      </Sheet>
+    )
+  }
   if (confirming) return (
     <Sheet title="Delete this message?" onClose={onClose}>
       <blockquote className="delete-preview">
@@ -1404,11 +1428,11 @@ function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, 
   )
   return (
     <SheetOrPopover title={emojiOnly ? 'Add a reaction' : 'Message'} hideTitle={!emojiOnly} onClose={onClose} anchor={anchor}>
-      <div className="emoji-row">
+      {!noReact && <div className="emoji-row">
         {topEmojis(5).map((e) => <button key={e} className={isOn(e) ? 'on' : ''} aria-label={`React with ${e}`} onClick={() => pick(e)}>{e}</button>)}
         <button aria-label="More emojis" aria-expanded={more} className={'more' + (more ? ' on' : '')} onClick={() => setMore(!more)}><SmilePlusIcon /></button>
-      </div>
-      {more && (
+      </div>}
+      {more && !noReact && (
         <div className="emoji-grid">
           {MORE_EMOJIS.map((e) => <button key={e} className={isOn(e) ? 'on' : ''} aria-label={`React with ${e}`} onClick={() => pick(e)}>{e}</button>)}
         </div>
@@ -1425,14 +1449,19 @@ function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, 
             {mail?.original && <Item icon={<MailIcon />} label="Full e-mail" onClick={() => setFullMail(true)} />}
             {m.text && <Item icon={<CopyIcon />} label={copied === 'text' ? 'Copied' : 'Copy text'} onClick={() => void copy('text', m.text)} />}
             <Item icon={<LinkIcon />} label={copied === 'link' ? 'Copied' : 'Copy link'} onClick={() => void copy('link', link)} />
-            {onPropose && !m.ev.pending && <Item icon={<DocIcon />} label="Turn into a proposal" onClick={() => { onClose(); onPropose() }} />}
-            {todoTitle && !isTodo && !m.ev.pending && <Item icon={<TodoIcon />} label={copied === 'todo' ? 'Added to the to-dos' : 'Turn into a to-do'} onClick={() => { if (copied === 'todo') return; if (todoOver(todoTitle)) { onClose(); openNewTodo(todoTitle, m.ev.id); return } setCopied('todo'); void addTask(groupId, todoTitle, m.ev.id); setTimeout(onClose, 700) }} />}
-            {canAdmin(g) && !m.ev.pending && m.ev.kind === 9 && <Item icon={<PushPinIcon />} label={isPinned ? 'Unpin from the channel' : 'Pin to the channel'} onClick={() => { onClose(); void pinMessage(groupId, m.ev.id, !isPinned) }} />}
+            {onPropose && !noReact && !m.ev.pending && <Item icon={<DocIcon />} label="Turn into a proposal" onClick={() => { onClose(); onPropose() }} />}
+            {todoTitle && !noReact && !isTodo && !m.ev.pending && <Item icon={<TodoIcon />} label={copied === 'todo' ? 'Added to the to-dos' : 'Turn into a to-do'} onClick={() => { if (copied === 'todo') return; if (todoOver(todoTitle)) { onClose(); openNewTodo(todoTitle, m.ev.id); return } setCopied('todo'); void addTask(groupId, todoTitle, m.ev.id); setTimeout(onClose, 700) }} />}
+            {runsGroup(g) && !m.ev.pending && m.ev.kind === 9 && <Item icon={<PushPinIcon />} label={isPinned ? 'Unpin from the channel' : 'Pin to the channel'} onClick={() => { onClose(); void pinMessage(groupId, m.ev.id, !isPinned) }} />}
             {onProposeSite && nsiteRef(m.text) && !m.ev.pending && <Item icon={<GlobeIcon />} label="Propose as the website" onClick={() => { onClose(); onProposeSite() }} />}
           </div>
           {m.ev.pubkey === me() && (
             <div className="act-group">
               <Item danger icon={<TrashIcon />} label="Delete message" onClick={() => setConfirming(true)} />
+            </div>
+          )}
+          {mayRemove && (
+            <div className="act-group">
+              <Item danger icon={<TrashIcon />} label="Delete" onClick={() => setRemoving(true)} />
             </div>
           )}
         </>
