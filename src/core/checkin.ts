@@ -300,13 +300,14 @@ export async function removeFromGroup(groupId: string, pk: string): Promise<void
 /** Archive (ON) or unarchive a group: TAGS (all of its settings, with ["archived", "1" | "0"]) as
  *  a 9002 when I can publish one, else through the belfry (POST /group-meta {"archived"}), which
  *  keeps the rest itself. A belfry from before archiving answers without the field: say so. */
-export async function archiveGroupMeta(groupId: string, tags: string[][], on: boolean): Promise<void> {
+export async function archiveGroupMeta(groupId: string, tags: string[][], on: boolean, viaBelfryOnly = false): Promise<void> {
   const direct = () => enqueue('groups', { kind: 9002, tags: [['h', groupId], ...tags] })
-  if (isLocalOnly() || relayAdmin(groupId)) { await direct(); return }
+  // a belfry steward outside a closed group: always the belfry's safety path, never a 9002 of their own (the lead, 9 Dec)
+  if (isLocalOnly() || (!viaBelfryOnly && relayAdmin(groupId))) { await direct(); return }
   let r: Response
   try { r = await signedFetch(`${BELFRY.api}/group-meta`, 'POST', { channel: groupId, archived: on }) } catch { throw new CheckFailed('offline') }
   const d = (await r.json().catch(() => ({}))) as Record<string, unknown>
-  if (r.status === 404 && !d.error) { await direct(); return }
+  if (r.status === 404 && !d.error && !viaBelfryOnly) { await direct(); return }
   if (!r.ok) throw new CheckFailed((String(d.error) in CHECK_ERRORS ? d.error : 'failed') as CheckError)
   if (d.archived !== on) throw new CheckFailed('failed')
 }

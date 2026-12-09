@@ -195,7 +195,7 @@ function StewardOutside({ g, onPick }: { g: Group; onPick: () => void }) {
       {err && <div className="error" role="alert">{err}</div>}
       <div className="row-btns two">
         <button type="button" className="btn ghost" onClick={() => setAsk('')}>Keep it</button>
-        <Btn className="btn danger" onClick={async () => { setErr(''); try { await setArchived(g.id, true); setAsk('') } catch (x) { setErr(x instanceof Error ? x.message : CHECK_ERRORS.failed) } }}>Archive</Btn>
+        <Btn className="btn danger" onClick={async () => { setErr(''); try { await setArchived(g.id, true, true); setAsk('') } catch (x) { setErr(x instanceof Error ? x.message : CHECK_ERRORS.failed) } }}>Archive</Btn>
       </div>
     </div>}
     {ask === 'delete' && <div className="confirm-box" role="alertdialog" aria-label={`Delete ${g.name}?`}>

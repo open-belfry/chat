@@ -93,9 +93,9 @@ export function metaTags(id: string, change: string[][]): string[][] {
 
 /** Archive a group (or bring it back): out of every list and read only, by its admins. A softer
  *  way to delete: nothing is lost, and unarchiving undoes it. Not for #general, events, proposals. */
-export async function setArchived(id: string, on: boolean) {
+export async function setArchived(id: string, on: boolean, viaBelfryOnly = false) {
   if (on && !archivable(id)) throw new Error('This one can’t be archived.')
-  await archiveGroupMeta(id, metaTags(id, [['archived', on ? '1' : '0']]), on)
+  await archiveGroupMeta(id, metaTags(id, [['archived', on ? '1' : '0']]), on, viaBelfryOnly)
 }
 
 export const editPod = (id: string, typed: string, about: string, access: PodAccess, name = wireName(id, typed)) => {

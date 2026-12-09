@@ -5,7 +5,7 @@
 import { GroupName } from './GroupName'
 import { useState } from 'react'
 import { DEFAULT_PROMPT, joinGroup, setArchived } from '../core/actions'
-import { keepsSafe } from '../core/access'
+import { keepsSafe, outsideSteward } from '../core/access'
 import { useGroupState } from '../core/groupstate'
 import { archivedGroups, channelIcon, displayName, group, messages, type Group } from '../core/model'
 import { groupRequestsFor, groupVouches } from '../core/requests'
@@ -38,7 +38,7 @@ export function ArchivedBar({ g }: { g: Group }) {
   return (
     <div className="archived-bar" role="status">
       <span><b>Archived</b> · read only</span>
-      {keepsSafe(g) && <Btn className="btn small" onClick={async () => { setError(''); try { await setArchived(g.id, false) } catch (e) { setError(e instanceof Error ? e.message : 'That did not work. Try again.') } }}>Unarchive</Btn>}
+      {keepsSafe(g) && <Btn className="btn small" onClick={async () => { setError(''); try { await setArchived(g.id, false, outsideSteward(g)) } catch (e) { setError(e instanceof Error ? e.message : 'That did not work. Try again.') } }}>Unarchive</Btn>}
       {error && <span className="error" role="alert">{error}</span>}
     </div>
   )
