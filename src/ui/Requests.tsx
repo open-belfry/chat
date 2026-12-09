@@ -166,13 +166,16 @@ export function GroupRequest({ g, a }: { g: Group; a: Application }) {
   return <RequestRow r={groupReq(g, a)} />
 }
 
+/** "Asks to join Riverside Commons" → "asks to join Riverside Commons": names keep their own capitals. */
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
+
 /** UI-77 line for a refused decision: "! Could not be accepted", its mark opens why, with Try again. */
 function refusalInfo(r: Req): MarkInfo | undefined {
   const why = decideError(r.key)
   if (!why) return undefined
   const approve = refusedApprove(r.key)
   return {
-    mark: 'failed', title: approve === false ? 'Could not be declined' : 'Could not be accepted', what: `${r.name} · ${r.asks.toLowerCase()}`, actions: true,
+    mark: 'failed', title: approve === false ? 'Could not be declined' : 'Could not be accepted', what: `${r.name} · ${lowerFirst(r.asks)}`, actions: true,
     steps: [{ label: 'Saved on this device', done: true }, { label: 'Refused by the belfry', sub: why, bad: true }],
     onRetry: approve === undefined ? undefined : () => void r.decide(approve, true), onDiscard: () => clearRefusal(r.key),
   }
@@ -267,7 +270,7 @@ function VouchChip({ r }: { r: Req }) {
     {err && <span className="fl inline" role="alert">{err}</span>}
     {anchor !== undefined && <SheetOrPopover title={`👍 ${n} ${n === 1 ? 'vouch' : 'vouches'}`} popoverTitle anchor={anchor} onClose={() => setAnchor(undefined)}>
       <div className="vouch-who">
-        <div className="sub2">{r.name} {r.asks.toLowerCase()}{v.needs ? ` · needs ${v.needs}` : ''}</div>
+        <div className="sub2">{r.name} {lowerFirst(r.asks)}{v.needs ? ` · needs ${v.needs}` : ''}</div>
         {v.who.length ? v.who.map((w) => (
           <div key={w.pubkey} className="who2"><Avatar pubkey={w.pubkey} size={32} /><span className="n">{w.pubkey === me() ? 'You' : w.name || displayName(w.pubkey)}</span><span className="t">{whenVouched(w.at)}</span></div>
         )) : <div className="hint who-none">{n ? 'Who vouched shows once the belfry tells.' : 'Nobody has vouched yet.'}</div>}
