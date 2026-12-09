@@ -11,6 +11,7 @@ import { groups, isPublicChannel, type Group } from '../core/model'
 import { useVersion } from '../core/store'
 import { Btn, Form, Sheet } from './common'
 import { setArchived } from '../core/actions'
+import { outsideSteward } from '../core/access'
 import { channelIsEmpty, deleteChannel } from '../core/checkin'
 import { isTownChannel } from './Places'
 import { ArchiveIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, GlobeIcon, GripIcon, MoreIcon, PencilIcon, PlusIcon, TrashIcon } from './icons'
@@ -295,7 +296,7 @@ function EndChannelSheet({ g, onClose, onBack }: { g: Group; onClose: () => void
     setError('')
     try {
       if (del) await deleteChannel(g.id)
-      else await setArchived(g.id, true)
+      else await setArchived(g.id, true, outsideSteward(g)) // a closed channel run by others: through the belfry
       onClose()
     } catch (e) {
       const m = e instanceof Error ? e.message : ''
