@@ -109,7 +109,9 @@ export function AddedBanner() {
       <DeviceIcon kind={list[0].kind} size={20} />
       <span className="t"><b>{n === 1 ? 'A session has been recently opened' : `${n} sessions have been recently opened`}</b>
         <ul className="seal-added-list">{list.map((x) => <li key={x.id}><DeviceIcon kind={x.kind} size={14} /> {x.name} · {openedAt(x.at)}</li>)}</ul>
-        <button className="seal-how" onClick={() => go('me/devices')}>Manage your sessions ›</button></span>
+        <button className="seal-how" onClick={() => go('me/devices')}>Manage your sessions ›</button>
+        {/* said in words: × isn't "close", it answers for every device listed, on all my devices (the lead, 10 Dec) */}
+        <small className="seal-added-all">× It was me: clears this on all your devices</small></span>
       <button className="icon-btn seal-x" disabled={busy} aria-label="It was me: clears this on all your devices" title="It was me: clears this on all your devices"
         onClick={async () => { setBusy(true); try { for (const x of list) await itWasMe(x.id) } finally { setBusy(false) } }}>×</button>
     </div>

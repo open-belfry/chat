@@ -24,8 +24,10 @@ export interface BelfryEvent {
   /** encrypted: 'encrypted' (mine to read) or 'not for you' (between other members) */
   sealed?: 'encrypted' | 'not for you'
   state: State
-  /** why it was refused (failed) */
+  /** why it was refused (failed): fixed words (refusalWords), never the relay's own text */
   why?: string
+  /** the relay's own answer, kept for the payload view only (Copy details) */
+  answer?: string
   at: number // ms
   /** the outbox items behind it (Send now / Cancel) */
   items?: string[]
@@ -126,6 +128,24 @@ export function eventWords(e: Ev, mine: boolean): string {
 
 // ---- the rows ---------------------------------------------------------------------------------
 
+/** Fixed words for a relay's refusal, by its standard prefix (NIP-01 OK messages), never its free
+ *  text (the lead, 10 Dec). A 9007 refused because the group exists says so. Our own sentence about
+ *  waiting more than a day stays as it is. */
+export function refusalWords(raw: string | undefined, kind?: number): string {
+  const m = (raw ?? '').trim()
+  const own = /^error: (It waited more than a day.*)$/.exec(m)
+  if (own) return own[1]
+  if (kind === 9007 && /already exists|duplicate/i.test(m)) return 'A group with this name already exists'
+  switch (/^([a-z-]+):/.exec(m)?.[1]) {
+    case 'duplicate': return 'Already there'
+    case 'restricted': case 'auth-required': return 'The belfry did not allow this'
+    case 'invalid': return 'The belfry could not accept this'
+    case 'rate-limited': return 'Too many at once, try again later'
+    case 'blocked': return 'Not allowed'
+    default: return 'Refused by the belfry'
+  }
+}
+
 const ENCRYPTED = new Set([4, 1059, 8571, 8572, 8573, 8574])
 const toMe = (e: Ev, mine: string) => e.tags.some((t) => t[0] === 'p' && t[1] === mine)
 
@@ -137,7 +157,9 @@ function outboxRows(mine: string): BelfryEvent[] {
     if (o.dm) { (byDm.get(o.dm) ?? byDm.set(o.dm, []).get(o.dm)!).push(o); continue }
     const at = o.queuedAt ?? o.created_at * 1000
     const state: State = o.status === 'failed' ? 'failed' : 'waiting'
-    const why = state === 'failed' ? (o.error ?? '').replace(/^(error|blocked|invalid|restricted):\s*/, '') : undefined
+    // a call: our own words by error code ("error: <sentence>", sync.ts); an event: fixed words by the relay's prefix
+    const why = state === 'failed' ? (o.http ? (o.error ?? '').replace(/^error:\s*/, '') : refusalWords(o.error, o.kind)) : undefined
+    const answer = state === 'failed' && !o.http ? o.error : undefined
     if (o.http) {
       const h = o.http
       out.push({ id: 'outbox:' + o.localId, dir: 'out', what: callWords(h.path, h.body), how: 'call to the belfry, not an event yet', call: true, state, why, at, items: [o.localId], key: h.key, mine: true,
@@ -147,7 +169,7 @@ function outboxRows(mine: string): BelfryEvent[] {
     const h = tag(o, 'h')
     const priv = o.target === 'groups' && !!h && !!group(h) && group(h)!.closed && group(h)!.isPod && group(h)!.inviteOnly // a private group: encrypted when it goes
     const e = { ...(o.signed ?? { kind: o.kind, tags: o.tags, content: o.content, created_at: o.created_at, pubkey: mine }) } as Ev
-    out.push({ id: 'outbox:' + o.localId, dir: 'out', what: priv ? `Message in ${where(h)}` : eventWords(e, true), how: `kind ${o.kind}`, sealed: priv || ENCRYPTED.has(o.kind) ? 'encrypted' : undefined, state, why, at, items: [o.localId], mine: true,
+    out.push({ id: 'outbox:' + o.localId, dir: 'out', what: priv ? `Message in ${where(h)}` : eventWords(e, true), how: `kind ${o.kind}`, sealed: priv || ENCRYPTED.has(o.kind) ? 'encrypted' : undefined, state, why, answer, at, items: [o.localId], mine: true,
       payload: () => ({ event: priv && !o.signed ? { kind: o.kind, tags: o.tags, created_at: o.created_at, content: '(encrypted when it goes: not shown)' } : o.signed ?? { kind: o.kind, tags: o.tags, content: o.content, created_at: o.created_at } }) })
   }
   for (const [rid, items] of byDm) {
@@ -155,7 +177,7 @@ function outboxRows(mine: string): BelfryEvent[] {
     const at = Math.min(...items.map((o) => o.queuedAt ?? o.created_at * 1000))
     const failed = items.find((o) => o.status === 'failed')
     const k = items[0].signed?.kind ?? items[0].kind
-    out.push({ id: 'dm:' + rid, dir: 'out', what: d ? `${d.kind === 1301 ? 'E-mail' : 'Message'} to ${convName(d.conv)}` : 'Direct message', how: `kind ${k}`, sealed: 'encrypted', state: failed ? 'failed' : 'waiting', why: failed?.error, at, items: items.map((o) => o.localId), mine: true,
+    out.push({ id: 'dm:' + rid, dir: 'out', what: d ? `${d.kind === 1301 ? 'E-mail' : 'Message'} to ${convName(d.conv)}` : 'Direct message', how: `kind ${k}`, sealed: 'encrypted', state: failed ? 'failed' : 'waiting', why: failed ? refusalWords(failed.error, k) : undefined, answer: failed?.error, at, items: items.map((o) => o.localId), mine: true,
       payload: () => ({ event: items.map((o) => o.signed ?? { kind: o.kind, tags: o.tags }) }) })
   }
   return out
@@ -204,7 +226,7 @@ export function belfrySummary(): { waiting: BelfryEvent[]; failed: BelfryEvent[]
   // outbox dropped (their screens keep them: the username, a decision) while newer than any success
   const failedLog = logged.filter((l) => l.state === 'failed' && !logged.some((x) => x.state === 'done' && x.key && x.key === l.key && x.at > l.at) && !dismissed.has(l.id))
   const last = [...out, ...logged].sort((a, b) => b.at - a.at)[0]
-  return { waiting: out.filter((r) => r.state === 'waiting'), failed: [...out.filter((r) => r.state === 'failed'), ...failedLog], last }
+  return { waiting: out.filter((r) => r.state === 'waiting'), failed: [...out.filter((r) => r.state === 'failed'), ...failedLog].sort((a, b) => b.at - a.at), last } // newest first: the row says the latest refusal
 }
 /** A refusal seen and set aside (Cancel on a logged call): no longer counted. */
 const dismissed = new Set<string>()

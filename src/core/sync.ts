@@ -269,6 +269,7 @@ async function sendOne(item: OutboxItem): Promise<'sent' | 'failed' | 'retry' | 
     // still running has its own limits, and a call to the belfry has its own (belfryFetch, UI-76;
     // a repeat is answered the same way, so a cut call is simply sent again)
     const uploading = !!item.upload && !item.upload.done
+    if (demoRelayFail && localOnly && !item.http && !item.dm) { const m = demoRelayFail; demoRelayFail = ''; throw new Error(m) } // tests: the relay refuses the next event
     const ev = item.http || uploading ? await send(item, step) : await within(send(item, step), TRY_MS, `no answer within ${TRY_MS / 1000} seconds`)
     sending.delete(item.localId)
     trace('sent')
@@ -384,6 +385,9 @@ let apiErrors: Record<string, string> = {}
 export function setApiErrors(m: Record<string, string>) { apiErrors = m }
 // demo only (tests): the next API calls from the outbox fail with this code ('' = they pass)
 let demoApiFail = ''
+/** demo only (tests): the next event sent to a relay is refused with this OK message ("invalid: …") */
+let demoRelayFail = ''
+if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __demoRelayFail: (msg: string) => void }).__demoRelayFail = (msg) => { demoRelayFail = msg }
 if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __demoApiFail: (code: string) => void }).__demoApiFail = (code) => { demoApiFail = code }
 
 /** What the belfry answered an outbox call (its JSON), for whoever listens for it going out. */

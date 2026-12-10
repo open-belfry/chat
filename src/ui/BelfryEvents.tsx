@@ -193,6 +193,7 @@ export function EventDetail({ r, onDone }: { r: BelfryEvent; onDone?: () => void
   const m = markOf(r) ?? 'one'
   const p = r.payload()
   const text = p.call ? `${p.call.method} ${p.call.path}\n${JSON.stringify(p.call.body, null, 2)}` : JSON.stringify(p.event, null, 2)
+    + (r.answer ? `\n\nThe belfry answered: ${r.answer}` : '') // its own words: here only, never on the row (the lead, 10 Dec)
   const steps: { label: string; at?: number; done?: boolean; bad?: boolean; sub?: string }[] = r.dir === 'in'
     ? [{ label: 'Received from the belfry', at: r.at, done: true }]
     : [{ label: `Recorded on this ${matchMedia('(min-width: 900px)').matches ? 'computer' : 'phone'}`, at: r.at, done: true },
