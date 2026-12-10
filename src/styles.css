@@ -2205,6 +2205,9 @@ form .create-where { margin-bottom: 14px; }
 /* §5.2 2a, board messages/encryption-device-added: a device added without this one asking */
 .seal-banner.seal-added { position: relative; padding-right: 44px; }
 .seal-banner.seal-added .seal-x { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; font-size: 20px; color: var(--muted); }
+.seal-banner.seal-added .seal-added-list { list-style: none; margin: 6px 0 2px; padding: 0; display: grid; gap: 3px; }
+.seal-banner.seal-added .seal-added-list li { display: flex; align-items: center; gap: 6px; }
+.seal-banner.seal-added .seal-added-list svg { flex: none; }
 .seal-banner.seal-added .seal-added-all { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
 .seal-notyou { font-size: inherit; padding: 0; }
 
@@ -2599,6 +2602,15 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .lg .t2.r { color: var(--danger); font-weight: 600; }
 .lg .tm { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); flex: none; }
 .lg .tm .mk { margin: 0; cursor: default; }
+.lg .tm { font-variant-numeric: tabular-nums; }
+/* the tick sits in a fixed slot, so every time lines up, ticked or not (Xavier, 10 Dec) */
+.lg .tm .mk { width: 18px; justify-content: center; padding: 0; }
+.lg .di { display: inline-flex; align-items: center; justify-content: center; }
+.lg .di svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.belfry-events .kind-chips { margin-top: 4px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.belfry-events .kind-chips::-webkit-scrollbar { display: none; }
+.belfry-events .kind-chips .chip { flex: none; white-space: nowrap; }
+.belfry-row .bang { margin-right: 2px; }
 .belfry-raw .what { overflow-wrap: anywhere; }
 .belfry-why { color: var(--danger); font-weight: 600; margin: 8px 0; }
 .belfry-raw .raw-link { display: inline-flex; align-items: center; gap: 4px; margin: 12px 0 4px; }

@@ -12,7 +12,7 @@ import { discardRefused } from '../core/localcalls'
 import { dropOutbox, outboxItems, useVersion } from '../core/store'
 import { retry, sendStep } from '../core/sync'
 import { useCommunityName } from './community'
-import { BellIcon, ChevronRightIcon } from './icons'
+import { BellIcon, CalendarIcon, CheckIcon, ChevronRightIcon, GearIcon, LockIcon, MessageIcon, PencilIcon, PeopleIcon, AtIcon, PersonMinusIcon, PersonPlusIcon, ReplyIcon, SmilePlusIcon, TodoIcon, TrashIcon, VouchIcon, GlobeIcon } from './icons'
 import { back, fmtTime, go, Sheet, useWide } from './common'
 import { MarkIcon, type Mark } from './Sending'
 
@@ -32,6 +32,29 @@ function markOf(r: BelfryEvent): Mark | undefined {
 }
 const howLine = (r: BelfryEvent) => [r.dir === 'out' ? '↑ Sent' : '↓ Received', r.how, r.sealed, r.state === 'waiting' ? 'not sent yet' : ''].filter(Boolean).join(' · ')
 
+// ---- kinds: an icon and a label each (Xavier, 10 Dec: an icon per kind, and a filter per kind) ----
+
+type Ico = () => React.JSX.Element
+const KINDS: Record<number, [string, Ico]> = {
+  0: ['Profiles', AtIcon], 9: ['Messages', MessageIcon], 1111: ['Replies', ReplyIcon], 7: ['Reactions', SmilePlusIcon],
+  5: ['Deletions', TrashIcon], 9000: ['People added', PersonPlusIcon], 9001: ['People taken out', PersonMinusIcon],
+  9021: ['Requests to join', PersonPlusIcon], 9022: ['Leaving', PersonMinusIcon], 9002: ['Group settings', GearIcon], 9007: ['New groups', PeopleIcon],
+  1985: ['Vouches and labels', VouchIcon], 2100: ['To-dos', TodoIcon], 2101: ['To-do changes', TodoIcon],
+  31922: ['Calendar', CalendarIcon], 31923: ['Calendar', CalendarIcon], 30078: ['Settings and read marks', GearIcon],
+  39000: ['Group records', PeopleIcon], 39001: ['Group records', PeopleIcon], 39002: ['Group records', PeopleIcon],
+  38576: ['Read receipts', CheckIcon],
+}
+const ENC = new Set([4, 14, 1059, 1301, 8571, 8572, 8573, 8574])
+/** A row's kind group: 'call', 'enc' (encrypted), the label for known kinds, or "kind N". */
+function kindOf(r: BelfryEvent): { key: string; label: string; Icon: Ico } {
+  if (r.call) return { key: 'call', label: 'Calls to the belfry', Icon: GlobeIcon }
+  const k = Number(/kind (\d+)/.exec(r.how)?.[1] ?? NaN)
+  if (r.sealed || ENC.has(k)) return { key: 'enc', label: 'Encrypted messages', Icon: LockIcon }
+  const known = KINDS[k]
+  if (known) return { key: known[0], label: known[0], Icon: known[1] }
+  return { key: 'k' + k, label: Number.isNaN(k) ? 'Other' : `Kind ${k}`, Icon: PencilIcon }
+}
+
 // ---- the row in Messages -------------------------------------------------------------------------
 
 /** "‹belfry›" in Messages: pinned while something waits or was refused, else shown when REVEALED (the
@@ -41,15 +64,16 @@ export function BelfryRow({ revealed }: { revealed: boolean }) {
   const community = useCommunityName(NAME)
   const wide = useWide()
   const s = belfrySummary()
-  const pinned = s.waiting.length > 0 || s.failed.length > 0
-  if (!pinned && !revealed && !wide) return null
-  const line = s.failed.length ? <><span className="bang" aria-hidden="true">!</span>{s.failed[0].why || s.failed[0].what}</>
+  // hidden until pulled down on a phone, even when something waits or was refused: the Messages tab's
+  // marks say so (Xavier, 10 Dec); a laptop has no pull: always there
+  if (!revealed && !wide) return null
+  const line = s.failed.length ? <><span className="bang" aria-hidden="true">!</span> {s.failed[0].why || s.failed[0].what}</>
     : s.waiting.length ? <><MarkIcon mark="clock" />{s.waiting.length} waiting · {s.waiting[0].what}</>
     : s.last ? <>{s.last.what}{s.last.call && s.last.state === 'done' ? ' · confirmed' : ''}</> : 'Everything this device sends to the belfry'
   return (
-    <button className={'chan dm-row belfry-row' + (s.failed.length ? ' bad' : '')} onClick={() => go('belfry')} aria-label={`${community}: your belfry's events${s.waiting.length ? `, ${s.waiting.length} waiting` : ''}${s.failed.length ? ', something was refused' : ''}`}>
+    <button className={'chan dm-row belfry-row' + (s.failed.length ? ' bad' : '')} onClick={() => go('belfry')} aria-label={`All messages sent to the Belfry (${community})${s.waiting.length ? `, ${s.waiting.length} waiting` : ''}${s.failed.length ? ', something was refused' : ''}`}>
       <span className="belfry-face" aria-hidden="true"><BellIcon /></span>
-      <span className="t"><b>{community}</b><small className="belfry-line">{line}</small></span>
+      <span className="t"><b>All messages sent to the Belfry</b><small className="belfry-line">{line}</small></span>
       <span className="dm-meta"><time>{s.last ? fmtTime(Math.floor(s.last.at / 1000)) : ''}</time></span>
     </button>
   )
@@ -91,8 +115,14 @@ export function BelfryEventsScreen({ id }: { id?: string }) {
   const community = useCommunityName(NAME)
   const wide = useWide()
   const [which, setWhich] = useState<'mine' | 'all' | 'waiting' | 'failed'>('mine')
+  const [kind, setKind] = useState('')
   const s = belfrySummary()
-  const rows = which === 'waiting' ? s.waiting : which === 'failed' ? s.failed : belfryEvents(which)
+  const base = which === 'waiting' ? s.waiting : which === 'failed' ? s.failed : belfryEvents(which)
+  // the kinds in what is shown, with how many each (most first)
+  const kinds = new Map<string, { label: string; n: number }>()
+  for (const r of base) { const k = kindOf(r); const x = kinds.get(k.key); if (x) x.n++; else kinds.set(k.key, { label: k.label, n: 1 }) }
+  const kindList = [...kinds.entries()].sort((a, b) => b[1].n - a[1].n)
+  const rows = kind && kinds.has(kind) ? base.filter((r) => kindOf(r).key === kind) : base
   const sel = id ? belfryEvent(decodeURIComponent(id)) ?? s.failed.find((r) => r.id === decodeURIComponent(id)) : undefined
   const open = (r: BelfryEvent) => go('belfry/' + encodeURIComponent(r.id))
   const days: [string, BelfryEvent[]][] = []
@@ -101,7 +131,7 @@ export function BelfryEventsScreen({ id }: { id?: string }) {
     <div className="screen belfry-events">
       <div className="topbar">
         <button className="icon-btn" aria-label="Back" onClick={() => back('dm')}>‹</button>
-        <h1>{community}<small>Belfry events</small></h1>
+        <h1>All messages sent to the Belfry<small>{community}</small></h1>
       </div>
       <div className="scroll">
         <p className="hint pad-x belfry-intro">Every event this {wide ? 'computer' : 'phone'} sent to your belfry or received from it, in plain words. Tap one for its steps and payload.</p>
@@ -111,17 +141,21 @@ export function BelfryEventsScreen({ id }: { id?: string }) {
           {s.failed.length > 0 ? <button type="button" role="tab" className={'chip bad' + (which === 'failed' ? ' on' : '')} aria-selected={which === 'failed'} onClick={() => setWhich('failed')}>Failed <u>{s.failed.length}</u></button>
             : s.waiting.length > 0 && <button type="button" role="tab" className={'chip' + (which === 'waiting' ? ' on' : '')} aria-selected={which === 'waiting'} onClick={() => setWhich('waiting')}>Waiting <u>{s.waiting.length}</u></button>}
         </div>
+        {kindList.length > 1 && <div className="chips pad-x kind-chips" role="tablist" aria-label="Kinds">
+          {kindList.map(([k, x]) => <button key={k} type="button" role="tab" className={'chip' + (kind === k ? ' on' : '')} aria-selected={kind === k} onClick={() => setKind(kind === k ? '' : k)}>{x.label} <u>{x.n}</u></button>)}
+        </div>}
         {!rows.length && <div className="empty">{which === 'failed' ? 'Nothing was refused.' : which === 'waiting' ? 'Nothing waits to go.' : 'Nothing yet.'}</div>}
         {days.map(([d, list]) => (
           <div key={d}>
             <div className="section-title"><span className="lbl">{d}</span></div>
             <div className="lg-list">{list.map((r) => {
               const m = markOf(r)
+              const k = kindOf(r)
               return (
                 <button key={r.id} type="button" className={'lg' + (sel?.id === r.id ? ' on' : '')} onClick={() => open(r)}>
-                  <span className="di" aria-hidden="true">{r.dir === 'out' ? '↑' : '↓'}</span>
+                  <span className="di" title={k.label} aria-hidden="true"><k.Icon /></span>
                   <span className="rt"><span className="t1">{r.what}</span><span className={'t2' + (r.state === 'failed' ? ' r' : '')}>{r.state === 'failed' ? `Refused: ${r.why || 'the belfry said no'}` : howLine(r)}</span></span>
-                  <span className="tm">{hm(r.at)}{m && <span className={'mk ' + m}><MarkIcon mark={m} /></span>}</span>
+                  <span className="tm">{hm(r.at)}<span className={'mk ' + (m ?? 'none')}>{m && <MarkIcon mark={m} />}</span></span>
                 </button>
               )
             })}</div>
