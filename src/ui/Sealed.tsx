@@ -94,24 +94,33 @@ function RemoveAddedSheet({ n, onClose }: { n: AddedNotice; onClose: () => void 
  *  ask about it (§5.2 2a), until "It was me" (×) or Remove, or the device left my devices. */
 export function AddedBanner() {
   useVersion()
-  const [asked, setAsked] = useState<AddedNotice | null>(null)
+  const [busy, setBusy] = useState(false)
   const list = addedNotices()
   // the names come from the sessions list: read it when there is a notice to name
   const any = list.length > 0
   useEffect(() => { if (any && sealedOn()) void mySessions(60e3).then(() => touch()) }, [any])
   if (!list.length) return null
-  return <>
-    {list.map((n) => (
-      <div key={n.id} className="seal-banner seal-added" role="status">
-        <DeviceIcon kind={n.kind} size={20} />
-        <span className="t"><b>{n.name} was added {addedWhen(n.at)}</b>It can read your conversations.<br />
-          <button className="seal-how" onClick={() => setAsked(n)}>Not you? Remove it</button>
-          <small className="seal-added-all">× It was me: clears this on all your devices</small></span>
-        <button className="icon-btn seal-x" aria-label="It was me" title="It was me" onClick={() => void itWasMe(n.id)}>×</button>
-      </div>
-    ))}
-    {asked && <RemoveAddedSheet n={asked} onClose={() => setAsked(null)} />}
-  </>
+  // one bubble for all of them (Xavier, 10 Dec): "3 sessions have been recently opened", one line per
+  // device with its date and time, "Manage your sessions ›" (Devices: Remove is there, per device);
+  // × = "It was me" for all of them, on all my devices
+  const n = list.length
+  return (
+    <div className="seal-banner seal-added" role="status">
+      <DeviceIcon kind={list[0].kind} size={20} />
+      <span className="t"><b>{n === 1 ? 'A session has been recently opened' : `${n} sessions have been recently opened`}</b>
+        <ul className="seal-added-list">{list.map((x) => <li key={x.id}><DeviceIcon kind={x.kind} size={14} /> {x.name} · {openedAt(x.at)}</li>)}</ul>
+        <button className="seal-how" onClick={() => go('me/devices')}>Manage your sessions ›</button></span>
+      <button className="icon-btn seal-x" disabled={busy} aria-label="It was me: clears this on all your devices" title="It was me: clears this on all your devices"
+        onClick={async () => { setBusy(true); try { for (const x of list) await itWasMe(x.id) } finally { setBusy(false) } }}>×</button>
+    </div>
+  )
+}
+/** "Today, 14:05" · "2 Dec, 14:05" · "2 Dec 2025, 14:05" */
+function openedAt(at: number): string {
+  const d = new Date(at), now = new Date()
+  const t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  if (d.toDateString() === now.toDateString()) return `Today, ${t}`
+  return `${d.toLocaleDateString('en-GB', d.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })}, ${t}`
 }
 
 /** A format-1 device's session (by its key); demo mode has no sessions: its own name and last seen. */
