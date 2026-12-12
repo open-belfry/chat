@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { watchBuilds } from './core/freshbuild'
+import './core/install' // keeps the browser's install prompt: it fires once, before Accounts opens
 import { App } from './ui/App'
 import './styles.css'
 import { NAME, THEME } from './config'

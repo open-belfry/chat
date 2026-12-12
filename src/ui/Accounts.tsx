@@ -16,10 +16,11 @@ import { useVersion } from '../core/store'
 import { signerCalls, signerCallsIn } from '../core/auth'
 import { lastCatchUp, me } from '../core/sync'
 import { allSocks, sendTraces } from '../core/conn'
-import { Avatar, back, Btn, Form, go, Sheet } from './common'
+import { Avatar, back, Btn, Form, go, Sheet, useWide } from './common'
 import { useCommunityName } from './community'
 import { CheckIcon, ChevronRightIcon, CloseIcon, GlobeIcon, PeopleIcon } from './icons'
 import { Arms } from './Login'
+import { browserKind, canPrompt, onInstallChange, promptInstall, runsInstalled } from '../core/install'
 
 /** A face from what the account row kept (its picture, else its first letter): the other
  *  accounts' profiles are in their own databases, not in this one. */
@@ -87,6 +88,7 @@ export function AccountsScreen({ link = false }: { link?: boolean } = {}) {
         </div>
         <div className="home-card" style={{ marginTop: 18 }}>
           <button className="home-row" onClick={() => go('me')}><Avatar pubkey={me()} size={28} /><span className="t"><b>Me</b><small>Profile, sign-in, connections, sign out</small></span><ChevronRightIcon /></button>
+          <InstallRow />
           <button className="home-row" onClick={() => go('about')}><span className="row-ico about-mark"><Arms /></span><span className="t"><b>About Belfry</b><small>Version {__CHAT_VERSION__.split(' · ')[0]}</small></span><ChevronRightIcon /></button>
         </div>
       </div>
@@ -96,6 +98,52 @@ export function AccountsScreen({ link = false }: { link?: boolean } = {}) {
     </div>
   )
 }
+
+// ---- Install the app (Xavier, 2026-12-12: install the chat as an app, in the dock on a laptop) ----
+/** Accounts › Install: the browser's own prompt where it has one (Chrome, Edge); otherwise a sheet
+ *  that says where its menu has it (Safari: File › Add to Dock). Hidden once opened as the app. */
+function InstallRow() {
+  const [, setTick] = useState(0)
+  const [sheet, setSheet] = useState<'how' | 'done' | null>(null)
+  const wide = useWide()
+  const community = useCommunityName(NAME)
+  useEffect(() => onInstallChange(() => setTick((t) => t + 1)), [])
+  const shown = !runsInstalled()
+  if (!shown && sheet !== 'done') return null
+  return (
+    <>
+      {shown && <Btn className="home-row install-row" onClick={async () => {
+        if (!canPrompt()) { setSheet('how'); return }
+        if (await promptInstall()) setSheet('done')
+      }}>
+        <span className="row-ico"><InstallIcon /></span>
+        <span className="t"><b>Install the app</b><small>{wide ? 'In its own window, in your dock' : 'On your home screen'}</small></span>
+        <ChevronRightIcon />
+      </Btn>}
+      {sheet && <InstallSheet done={sheet === 'done'} community={community} wide={wide} onClose={() => setSheet(null)} />}
+    </>
+  )
+}
+
+function InstallSheet({ done, community, wide, onClose }: { done: boolean; community: string; wide: boolean; onClose: () => void }) {
+  const where = browserKind()
+  const keep = wide && where !== 'ios' && where !== 'firefox'
+  return (
+    <Sheet title={done ? 'Installed' : 'Install the app'} onClose={onClose}>
+      <div className="install-how">
+        {done ? <p>{community} now opens in its own window.</p>
+          : where === 'safari-mac' ? <p>In Safari’s menu bar, choose <b>File › Add to Dock</b>. {community} then opens from the Dock, in its own window.</p>
+          : where === 'ios' ? <p>Tap <b>Share</b>, then <b>Add to Home Screen</b>.</p>
+          : where === 'firefox' ? <p>Firefox can’t install web apps. Open <b>chat.{PRIMARY}</b> in Chrome, Edge or Safari to install it.</p>
+          : <p>Click the install icon at the right end of the address bar, or in the browser’s menu choose <b>Cast, save and share › Install page as app</b> (Chrome) or <b>Apps › Install this site as an app</b> (Edge). Already installed? Open it from your dock or your apps.</p>}
+        {keep && <p className="hint">To keep it in your dock: right-click its icon, then <b>Options › Keep in Dock</b> on a Mac, or <b>Pin to taskbar</b> on Windows.</p>}
+        <button type="button" className="btn" onClick={onClose}>{done ? 'Done' : 'OK'}</button>
+      </div>
+    </Sheet>
+  )
+}
+
+const InstallIcon = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M12 7v5M9.5 9.5 12 12l2.5-2.5M8 20h8M12 16v4" /></svg>
 
 const PhoneIcon = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2.5" /><path d="M11 18h2" /></svg>
 

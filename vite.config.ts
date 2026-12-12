@@ -28,11 +28,19 @@ function belfryNames(): Plugin {
         type: 'asset',
         fileName: 'manifest.webmanifest',
         source: JSON.stringify({
-          name: 'Chat', short_name: 'Chat', start_url: './', scope: './', display: 'standalone',
+          // the box puts its community's name in place of this one (`belfry apply`, app_brand: it
+          // renames "Open Source Village"), as it does for the home-screen title: an installed chat
+          // is "Belfry Brussels" in the dock, not one more "Chat"
+          name: 'Open Source Village', short_name: 'Village',
+          id: '/', start_url: '/', scope: '/', display: 'standalone',
+          // a click on the dock icon brings back the open window instead of a second one
+          launch_handler: { client_mode: 'focus-existing' },
           background_color: '#ffffff', theme_color: '#ffffff',
           icons: [
-            { src: 'icons/belfry/icon-192.png', sizes: '192x192', type: 'image/png' },
-            { src: 'icons/belfry/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+            { src: 'icons/belfry/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+            { src: 'icons/belfry/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+            // the mark sits inside the maskable safe circle (radius 0.4): masks can't clip it
+            { src: 'icons/belfry/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
         }, null, 2),
       })

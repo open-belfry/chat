@@ -2728,3 +2728,6 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .card.steward-none { margin: 10px 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .card.steward-none .hint { margin: 0; }
 .appoint-list .appoint-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; }
+/* Accounts › Install the app */
+.install-how p { margin: 0 0 12px; line-height: 1.45 }
+.install-how .btn { margin-top: 6px; width: 100% }
