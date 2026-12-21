@@ -56,6 +56,8 @@ export const descOf = (r: { tags: string[][] }) => { const t = r.tags.find((x) =
 let webUrl = /^url https:\/\/\S+$/
 /** Tests against a local relay only (VITE_TEST_RELAYS; its file server is http://127.0.0.1): http counts too. */
 export const testAllowHttpFiles = () => { webUrl = /^url https?:\/\/\S+$/ }
+/** the demo build only: its files live on this device (idb:<key>, sync.ts), never on the wire */
+export const demoAllowLocalFiles = () => { webUrl = /^url (https:\/\/|idb:)\S+$/ }
 export const imetaOf = (r: { tags: string[][] }) => r.tags.filter((t) => t[0] === 'imeta' && t.slice(1).some((x) => webUrl.test(x))).slice(0, 20)
 const fieldOf = (m: string[], k: string) => { const x = m.slice(1).find((y) => y.startsWith(k + ' ')); return x ? x.slice(k.length + 1) : '' }
 /** CH-111, the ONE reader rule (vectors/todo-files.json; channel, group, conversation, each 1010, a comment): the

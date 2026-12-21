@@ -3054,7 +3054,7 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .tc-ppl { display: flex; gap: 14px; padding: 8px 14px 10px; overflow-x: auto; border-bottom: 1px solid var(--line); flex: none; scrollbar-width: none; }
 .tc-p { display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; flex: none; transition: opacity .15s; }
 .tc-p.fade { opacity: .35; }
-.tc-p.nobody { position: sticky; right: 0; background: var(--bg); padding-left: 6px; }
+.tc-p.nobody { position: sticky; left: 0; z-index: 1; background: var(--bg); padding-right: 6px; }
 .tc-p .rg, .tc-hd .rg { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; }
 .tc-p .rg > .avatar, .tc-p .rg > span:not(.av), .tc-hd .rg > span { position: absolute; }
 .tc-p .rg .av.none, .mav.none { display: inline-block; width: 32px; height: 32px; border-radius: 50%; border: 1.5px dashed var(--faint); }
@@ -3442,3 +3442,35 @@ html:not(:has(.screen.login)), html:not(:has(.screen.login)) body { overflow: hi
 .wg .wd-pick { font: inherit; font-size: 13px; font-weight: 600; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px 26px 3px 10px; max-width: 100%;
   appearance: none; cursor: pointer; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
   background-position: right 12px center, right 7px center; background-size: 5px 5px; background-repeat: no-repeat; }
+
+/* CH-113 (todo-column/todo, -todo-who): who is on it is the top bar; a tap offers the choices; the
+   title is smaller; one quiet line Due · in; the feed by day. */
+.tc-whobar .tc-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px 8px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; }
+button.tc-who { cursor: pointer; }
+button.tc-who:hover { background: var(--surface-2); }
+.tc-who .t { min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.tc-who .t b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-who .t small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-who > svg { width: 16px; height: 16px; color: var(--faint); flex: none; }
+.tc-who .mav.none { width: 30px; height: 30px; }
+.tc-whomenu .act { display: flex; align-items: center; gap: 12px; }
+.tc-whomenu .act svg { width: 20px; height: 20px; flex: none; }
+.tc-whomenu .mav.none { width: 22px; height: 22px; }
+.tc-give { margin-top: 10px; max-height: 50vh; overflow-y: auto; }
+.tc-sum.tq { border: 0; background: none; padding: 2px 10px; color: var(--muted); font-size: 13px; }
+.tc-sum.tq b { color: var(--text); font-weight: 600; }
+.tc-sum.tq > span { flex: 1; min-width: 0; }
+.tc-day { display: flex; align-items: center; gap: 10px; margin: 10px 2px 4px; font-size: 12px; color: var(--muted); }
+.tc-day::before, .tc-day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.tc-todo .tc-t1 h2, .tc-todo .todo-head h2 { font-size: 17px; line-height: 1.35; font-weight: 600; }
+.tc-todo .todo-head { margin: 12px 14px 4px; align-items: center; }
+.tc-todo .todo-head .check { margin-top: 0; width: 24px; height: 24px; }
+.tc-todo .tc-feed .todo-comment { margin: 6px 0; }
+.todo-comment .b b small { margin-left: 6px; color: var(--faint); font-size: 12px; font-weight: 400; }
+.tc-todo.todo-screen .tc-feed { margin: 10px 14px 0; padding: 8px 0 12px; }
+.tc-todo.todo-screen .tc-extras { margin: 6px 0 0; }
+/* CH-112 on the web: a row's ⋯ (Me, recent people, Other…, Delete); with a mouse it shows on hover */
+.tc-r .tc-rmore { flex: none; width: 32px; height: 32px; color: var(--faint); }
+.tc-r .tc-rmore svg { width: 18px; height: 18px; }
+@media (hover: hover) { .tc-r .tc-rmore { opacity: 0; } .tc-r:hover .tc-rmore, .tc-r .tc-rmore:focus-visible { opacity: 1; } }
+.tc-rowmenu .act.danger, .tc-rowmenu .act.danger svg { color: var(--danger, #d92d20); }

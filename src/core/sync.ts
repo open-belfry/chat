@@ -7,6 +7,7 @@ import type { EventTemplate, Filter, NostrEvent, VerifiedEvent } from 'nostr-too
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
 import { ACCESS_KINDS, BELFRY, CLIENT_TAG, PLACE, getBackend } from '../config'
+import { demoAllowLocalFiles } from './convtodos'
 import { guestInfo, type Signer } from './auth'
 import { myRole } from './myrole'
 import { GUEST_MODE, askToJoin, reading, guestTopicPost } from './guestmode'
@@ -357,6 +358,7 @@ export function retryNow() {
 // browser tests only (?backend=demo, nothing leaves the device): publish raw events, e.g. a to-do heartbeat
 if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __demoEnqueue: typeof enqueue; __demoAt: (secs: number) => void }).__demoEnqueue = (...a) => enqueue(...a)
 // and pretend the clock is earlier for the next events (to test what a long stretch looks like)
+if (typeof window !== 'undefined' && getBackend() === 'demo') demoAllowLocalFiles()
 if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __demoAt: (secs: number) => void }).__demoAt = (secs) => { demoShift = secs }
 let demoShift = 0
 // and hold the outbox (a slow relay: what is queued stays queued until released)

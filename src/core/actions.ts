@@ -243,14 +243,15 @@ export const setMemberLabels = (groupId: string, pubkey: string, labels: string[
 const taskTags = (groupId: string) => [['t', listIdFor(groupId)], ['h', groupId]]
 
 /** A to-do in the channel's list; FROM = the message it was made from (shown under it). */
-export const addTask = (groupId: string, title: string, from?: string) =>
-  enqueue('groups', { kind: 2100, content: title, tags: [...taskTags(groupId), ...(from ? [['q', from]] : [])] })
+/** CH-111: FILES ride as a kind 9's: one imeta each, each address on its own line after the title (sealed in a private group). */
+export const addTask = (groupId: string, title: string, from?: string, files: File[] = []) =>
+  enqueue('groups', { kind: 2100, content: title, tags: [...taskTags(groupId), ...(from ? [['q', from]] : [])] }, files)
 
 /** Pin a message as the channel's notice, or unpin it (channel admins; model.pinned). */
 export const pinMessage = (groupId: string, id: string, on: boolean) =>
   enqueue('groups', { kind: 1985, tags: [['h', groupId], ['L', PIN_NS], ['l', on ? 'pinned' : 'unpinned', PIN_NS], ['e', id]] })
 
-export const taskAction = (groupId: string, taskId: string, action: 'claim' | 'unclaim' | 'working' | 'done' | 'undone' | 'delete') =>
+export const taskAction = (groupId: string, taskId: string, action: 'claim' | 'unclaim' | 'working' | 'idle' | 'done' | 'undone' | 'delete') =>
   enqueue('groups', { kind: 2101, tags: [['e', taskId], ['action', action], ...taskTags(groupId)] })
 
 /** Give a to-do to someone ("assign") or take them off it ("unassign"), SPEC 19.40. */
