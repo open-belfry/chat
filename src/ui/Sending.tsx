@@ -41,6 +41,9 @@ const timesWord = (n: number) => (n <= 1 ? '' : n === 2 ? ', twice' : `, ${n} ti
 /** What failed, in plain words, from the last answer (never a technical word on its own). */
 export function failureOf(f: SendFacts): { what: string; sentence: string } {
   const e = (f.error ?? '').toLowerCase(), n = Math.max(1, f.tries)
+  // the file server refused the file itself (its preflight or its answer): fixed words, never its text
+  if (/^upload failed \(415\b/.test(e)) return { what: 'This kind of file can’t be shared here', sentence: 'This kind of file can’t be shared here. Nothing went out.' }
+  if (/^upload failed \(413\b/.test(e)) return { what: 'This file is too big', sentence: 'This file is too big (25 MB at most). Nothing went out.' }
   if (f.final || /^(blocked|invalid|restricted|pow|error|rate-limited|auth-required|duplicate):/.test(e) || /not allowed|denied|unauthori[sz]ed/.test(e))
     return { what: 'The relay refused it', sentence: `The relay refused your message${timesWord(n)}. Nothing went out.` }
   const again = f.final ? '' : ' It keeps trying in the background.'
@@ -157,9 +160,10 @@ export function sendPart(f: SendFacts, now = Date.now()): { mark: 'clock' | 'fai
   const phase = phaseOf(f, now)
   const last = f.log.at(-1)?.at
   if (phase === 'failed') {
-    const { what } = failureOf(f)
+    const { what, sentence } = failureOf(f)
     const label = /relay refused/i.test(what) ? 'Refused by the belfry' : /did not answer in time/i.test(what) ? 'No answer from the belfry' : what
-    const words = (f.error ?? '').replace(/^timeout: /, '').trim()
+    // a file refused by the file server: our sentence, never its own words (X-Reason)
+    const words = /^upload failed \((413|415)\b/i.test(f.error ?? '') ? sentence : (f.error ?? '').replace(/^timeout: /, '').trim()
     return { mark: 'failed', step: { label, sub: words ? words[0].toUpperCase() + words.slice(1) : undefined, value: last ? hm(last) : undefined, bad: true } }
   }
   if (phase === 'waiting') return { mark: 'clock', step: { label: 'Arrived at the belfry', sub: `No connection since ${hm(last ?? f.since)}`, value: 'waiting' } }

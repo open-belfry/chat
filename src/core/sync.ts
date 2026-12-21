@@ -683,12 +683,22 @@ async function upload(blob: Blob, a: Attachment, progress?: (sent: number) => vo
     created_at: Math.floor(Date.now() / 1000),
     tags: [['t', 'upload'], ['x', x], ['expiration', String(Math.floor(Date.now() / 1000) + 600)]],
   })
+  const mime = a.mime || 'application/octet-stream'
+  // BUD-06 (belfry, 21 Dec: a 3.2 MB zip on votc "failed" 11 times as "no connection"): the file server
+  // refuses a type or a size before reading the body, and a browser still sending it never sees that
+  // answer (the upload just stalls). So ask first, with the same authorization: 415 / 413 are a refusal
+  // for good (the outbox fails this message, failureOf says which); any other answer, or none, goes on.
+  let pre: Response | null = null
+  try {
+    pre = await fetch(BELFRY.blossom + '/upload', { method: 'HEAD', headers: { Authorization: 'Nostr ' + b64json(auth), 'X-SHA-256': x, 'X-Content-Type': mime, 'X-Content-Length': String(blob.size) }, signal: AbortSignal.timeout(15_000) })
+  } catch { /* no answer to the question: the upload itself says whether there is a connection */ }
+  if (pre && (pre.status === 415 || pre.status === 413)) throw new Error(`upload failed (${pre.status} ${(pre.headers.get('x-reason') ?? '').slice(0, 120)})`)
   // XMLHttpRequest, not fetch: it says how much is sent ("uploading 2.2 of 4.8 MB")
   return new Promise<string>((resolve, reject) => {
     const q = new XMLHttpRequest()
     q.open('PUT', BELFRY.blossom + '/upload')
     q.setRequestHeader('Authorization', 'Nostr ' + b64json(auth))
-    q.setRequestHeader('Content-Type', a.mime)
+    q.setRequestHeader('Content-Type', mime)
     // UI-76: an upload that makes no progress for UPLOAD_STALL_MS counts as no answer (tried again);
     // a slow one that keeps moving is never cut
     let stall: ReturnType<typeof setTimeout> | undefined
