@@ -10,7 +10,7 @@ import { BELFRY, LABEL_NS, getBackend, OWN, PRIMARY } from '../config'
 import { addEvents, all, heldEvent, tag, type Ev } from './store'
 import { isLocalOnly, me, queryComplete, setWriteGuard, groupWrapReady, setPrivateVerdict } from './sync'
 import { plainName, plainOf } from './refs'
-import { agentOwner, belfryAdminKeys, belfryGroupsKey, isAdmin as isAdminNow, encryptedFormat, encSeen, agentGivenName } from './access'
+import { agentOwner, belfryAdminKeys, belfryGroupsKey, isAdmin as isAdminNow, isBelfryAdmin, accessInfo as accessInfoNow, encryptedFormat, encSeen, agentGivenName } from './access'
 import { NOT_CHANNELS, placeName } from './places'
 import { isKeyedGroup } from './enc/threadengine'
 
@@ -1330,7 +1330,12 @@ export interface Proposal {
   poll?: { ev: Ev; version: number; votes: Map<string, string> }
 }
 
-const proposalIndex = perLog(() => {
+// (also keyed on the belfry's admins: a steward's decision counts once belfry.json says who they are, CHG-12)
+const proposalIndex = (() => {
+  let k1: unknown, k2: unknown, k3: unknown, v: ReturnType<typeof proposalIndexOf>
+  return () => { const l = all(me()), a = belfryAdminKeys(), i = accessInfoNow(); if (l !== k1 || a !== k2 || i !== k3) { v = proposalIndexOf(); k1 = l; k2 = a; k3 = i } return v }
+})()
+function proposalIndexOf() {
   const idx = logIndex()
   const del = idx.deleted
   const latest = new Map<string, Ev>()
@@ -1347,7 +1352,8 @@ const proposalIndex = perLog(() => {
     const groupId = tag(e, 'h') ?? ''
     const g = gs.get(groupId)
     const parent = g?.parent ? gs.get(g.parent) : undefined
-    const may = (pk: string) => pk === e.pubkey || !!g?.admins.has(pk) || !!parent?.admins.has(pk)
+    // CHG-12: a belfry steward decides any proposal, whether its parent is known or not (EV-97)
+    const may = (pk: string) => pk === e.pubkey || !!g?.admins.has(pk) || !!parent?.admins.has(pk) || isBelfryAdmin(pk)
     let status = (tag(e, 'status') as ProposalStatus) || 'draft'
     let statusAt = 0
     for (const x of idx.propStatusByGroup.get(groupId) ?? []) {
@@ -1378,16 +1384,17 @@ const proposalIndex = perLog(() => {
     if (!byGroup.has(groupId)) byGroup.set(groupId, p)
   }
   return { list: out, byGroup }
-})
+}
 export const proposals = (): Proposal[] => proposalIndex().list
 export const proposalFor = (groupId: string) => proposalIndex().byGroup.get(groupId)
 
-/** Who may change a proposal's status: its author and the admins of its chat or its parent. */
+/** Who may change a proposal's status: its author, the admins of its chat or its parent, and any of the belfry's
+ *  stewards (CHG-12: one steward decides by default; a proposal with no known parent too). */
 export function canDecide(p: Proposal) {
   const g = group(p.groupId)
   const parent = g?.parent ? group(g.parent) : undefined
   const k = me()
-  return k === p.author || !!g?.admins.has(k) || !!parent?.admins.has(k)
+  return k === p.author || !!g?.admins.has(k) || !!parent?.admins.has(k) || isAdminNow()
 }
 
 // ---- who sees a channel (NIP-78 kind 30078, `d` seen:<channel>, in the group) ----------------

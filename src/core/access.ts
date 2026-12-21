@@ -206,6 +206,8 @@ export function demoSetAdmins(keys: string[]) { belfryAdmins = keys; listeners.f
 /** Demo only: the members' own agents (agent key → member key), as belfry.json would say. */
 export function demoSetAgents(map: Record<string, string>) { belfryAgents = map; listeners.forEach((l) => l()) }
 export const isAdmin = () => !!info?.admins.includes(me()) || belfryAdmins.includes(me())
+/** Is PK one of the belfry's stewards (its admins: belfry.json `admins`, or the access info's): CHG-12, one of them decides any proposal. */
+export const isBelfryAdmin = (pk: string) => !!pk && (!!info?.admins.includes(pk) || belfryAdmins.includes(pk))
 /** May I administer this channel: its own admins, and the community's; an event: its hosts only (EV-14). */
 export const canAdmin = (g?: { admins: Set<string>; isEvent?: boolean }) => !!g && (g.admins.has(me()) || (!g.isEvent && isAdmin()))
 
