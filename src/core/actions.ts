@@ -2,7 +2,7 @@ import { nip19 } from 'nostr-tools'
 import { archiveGroupMeta, editGroupMeta } from './checkin'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
-import { BELFRY, LABEL_NS, TZ, PRIMARY } from '../config'
+import { BELFRY, LABEL_NS, TZ, PRIMARY, getBackend } from '../config'
 import { EDIT_KIND, PIN_NS, hashtags, WEB_D, type WebPage, type ChannelVisibility, type Period, group, webPage, publicPeriods, slugify, inboxD, INBOX_NS, listIdFor, normTopic, PROPOSAL_NS, TOPIC_NS, VOTE_OPTIONS, type CalEvent, type Proposal, type ProposalStatus, type Rsvp, ANNOUNCE, mySeen, seenD, VOUCH_NS, allGroups, deletedGroup, archivable, nameOf, NO_EXTRAS, noExtrasHere } from './model'
 import { enqueue, me, newId } from './sync'
 import { all, dropOutbox, outboxItems } from './store'
@@ -267,6 +267,31 @@ export const taskAction = (groupId: string, taskId: string, action: 'claim' | 'u
 /** Give a to-do to someone ("assign") or take them off it ("unassign"), SPEC 19.40. */
 export const assignTask = (groupId: string, taskId: string, pubkey: string, on: boolean) =>
   enqueue('groups', { kind: 2101, tags: [['e', taskId], ['action', on ? 'assign' : 'unassign'], ['p', pubkey], ...taskTags(groupId)] })
+
+/** CH-117/118: who a channel's to-do goes to, as the assign sheet offers it: 'nobody', 'everybody' or a key. */
+export type TodoChoice = 'nobody' | 'everybody' | string
+/** The 2101 tags (after e) for CHOICE on a to-do in STATE, by ME (vectors/todo-everybody.json "wire"): everybody →
+ *  assign with each (no p); nobody → off everybody (unassign with each) or off its person (unassign with p); me →
+ *  claim; someone → assign with p. Null: nothing to send. */
+export function todoChoiceTags(state: { everybody?: boolean; assignee?: string }, choice: TodoChoice, me: string): string[][] | null {
+  if (choice === 'everybody') return state.everybody ? null : [['action', 'assign'], ['each', '1']]
+  if (choice === 'nobody') return state.everybody ? [['action', 'unassign'], ['each', '1']] : state.assignee ? [['action', 'unassign'], ['p', state.assignee]] : null
+  if (!state.everybody && state.assignee === choice) return null
+  return choice === me ? [['action', 'claim']] : [['action', 'assign'], ['p', choice]]
+}
+/** Give a channel's to-do to CHOICE (CH-117 / CH-118). */
+export async function giveTodo(groupId: string, t: { id: string; everybody?: boolean; assignee?: string }, choice: TodoChoice) {
+  const tags = todoChoiceTags(t, choice, me())
+  if (tags) await enqueue('groups', { kind: 2101, tags: [['e', t.id], ...tags, ...taskTags(groupId)] })
+}
+if (typeof window !== 'undefined' && getBackend() === 'demo') Object.assign(window, {
+  // todoeverybodyvec.cjs: what the web sends for a choice by ME on a to-do in STATE ('nobody' | 'everybody' | someone's)
+  __demoWire: (state: string, choice: TodoChoice, by: string) => {
+    const st = state === 'everybody' ? { everybody: true } : state === 'nobody' ? {} : { assignee: state }
+    const tags = todoChoiceTags(st, choice, by)
+    return tags && [['e', '<task>'], ...tags]
+  },
+})
 
 /** A to-do comment (CH-101): files and mentions exactly as a kind 9 (imeta per file, URL in the
  *  text; nostr:npub in the text + one p per person); in a private group sealed like a 9. */

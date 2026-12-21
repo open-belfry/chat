@@ -20,9 +20,9 @@ import { shownFor } from '../core/linkpreview'
 
 const MembersMap = lazy(() => import('./MembersMap'))
 import { GROUP_TAGS_MAX, groupTagWord, setArchived, mayPickAddress, setInbox, setVisibility, setWebPage } from '../core/actions'
-import { inboxKnown, isInbox, isPublicChannel, mailLocal, publicPeriods, slugify, webPage, WEB_RESERVED, type ChannelVisibility, type Group, type WebPage, nameOf, isAppGroupId } from '../core/model'
+import { inboxKnown, isInbox, isPublicChannel, mailLocal, publicPeriods, slugify, webPage, WEB_RESERVED, type ChannelVisibility, EVERYBODY, type Group, type WebPage, nameOf, isAppGroupId } from '../core/model'
 import { NAME, PRIMARY } from '../config'
-import { addTask, admit, assignTask, commentTask, decline, DEFAULT_PROMPT, editChannel, editPod, joinGroup, leaveGroup, setMemberLabels, taskAction } from '../core/actions'
+import { addTask, admit, assignTask, giveTodo, commentTask, decline, DEFAULT_PROMPT, editChannel, editPod, joinGroup, leaveGroup, setMemberLabels, taskAction } from '../core/actions'
 import { parseMedia, allGroups, archivable, authorOf, viaAirtable, followsIt, channelIcon, displayName, group, groups, guestJoins, memberLabels, messages, doneBy, doneToday, recentlyActive, tasklist, isWorking, workingSince, type Task } from '../core/model'
 import { isGuest } from '../core/invite'
 import { useVersion } from '../core/store'
@@ -452,12 +452,12 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   const step = (a: 'claim' | 'unclaim' | 'working' | 'idle' | 'done' | 'undone') => taskAction(groupId, t.id, a)
   const acts: WhoActs = {
     take: () => step('claim'),
-    give: (p) => (p === me() ? step('claim') : assignTask(groupId, t.id, p, true)),
+    give: (p) => giveTodo(groupId, t, p), // CH-117/118: someone, Unassigned or Everybody
     start: async () => { if (!mine) await step('claim'); await step('working') },
     stop: () => step('idle'),
     done: () => step('done'),
     undone: () => step('undone'),
-    nobody: () => (mine ? step('unclaim') : t.assignee ? assignTask(groupId, t.id, t.assignee, false) : Promise.resolve()),
+    nobody: () => (t.everybody ? giveTodo(groupId, t, 'nobody') : mine ? step('unclaim') : t.assignee ? assignTask(groupId, t.id, t.assignee, false) : Promise.resolve()),
   }
   const people = [me(), ...[...(g?.members ?? []), ...(g?.admins ?? [])].filter((k) => k !== me() && !isGuest(k))]
   const name = (k: string) => (k === me() ? 'You' : displayName(k))
@@ -465,11 +465,17 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   const line = (at: number, key: string, state: 'open' | 'on' | 'done', words: JSX.Element) =>
     feed.push({ at, key, node: <div className="tc-ev"><TodoStateIcon state={state} /><span><b>{words}</b><small>{fmtTime(at)}</small></span></div> })
   const prev = new Map<string, string>() // a working stretch is one line: its heartbeats are not steps
+  let all = false // CH-118: while it is everybody's, a done is that person's own ("did it")
   for (const h of t.history) {
     const k = `h${h.at}${h.what}${h.who}${h.text ?? ''}`
     const beat = h.what === 'working' && prev.get(h.who) === 'working'
     prev.set(h.who, h.what)
     if (beat) continue
+    if (h.what === 'assign' && h.text === EVERYBODY) { all = true; line(h.at, k, 'open', <>{name(h.who)} gave it to everybody</>); continue }
+    if (h.what === 'unassign' && h.text === EVERYBODY) { if (all) line(h.at, k, 'open', <>{name(h.who)} took it off everybody</>); all = false; continue }
+    if (h.what === 'claim' || (h.what === 'assign' && h.text)) all = false
+    if (all && h.what === 'done') { line(h.at, k, 'done', <>{name(h.who)} did it</>); continue }
+    if (all && h.what === 'undone') { line(h.at, k, 'open', <>{name(h.who)} took back their done</>); continue }
     if (h.what === 'created') line(h.at, k, 'open', <>{name(h.who)} made it</>)
     else if (h.what === 'edited') line(h.at, k, 'open', <>{name(h.who)} changed it</>)
     else if (h.what === 'claim' || (h.what === 'assign' && h.text === h.who)) line(h.at, k, 'open', <>{name(h.who)} took it</>)
@@ -486,7 +492,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   const more = ro ? <span className="icon-btn" aria-hidden="true" /> : <button className="icon-btn" aria-label="More" aria-haspopup="menu" onClick={(e) => { const el = e.currentTarget; setMenu({ rect: () => el.getBoundingClientRect(), el }) }}><MoreIcon /></button>
   return (
     <div className={'screen todo-screen tc-todo' + (t.done ? ' todo-done' : '')}>
-      <TodoWho t={t} on={on} place={where} people={people} acts={acts} ro={ro} onBack={back1} right={more} />
+      <TodoWho t={t} on={on} place={where} people={people} acts={acts} ro={ro} onBack={back1} right={more} groupId={groupId} />
       <div className="scroll tc-sc">
         <div className={'todo-head' + (gone ? ' tm-ring-ro' : '')}><TaskRing t={t} groupId={groupId} now={now} /><h2 className={t.done ? 'done' : ''}><Linkify text={t.title} /></h2></div>
         <MovedBar t={t} />

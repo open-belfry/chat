@@ -211,6 +211,12 @@ function myTodos(nowMs = Date.now()): { mine: MyTodo[]; unclaimed: MyTodo[]; ope
     if (!g.members.has(me()) && !isTownChannel(g.id)) continue
     for (const t of tasklist(g.id).tasks) {
       // CH-104: done today (viewer's midnight), when it was on me or I did it
+      // CH-118: everybody's is mine until I mark it (then done today by me, when I did it today)
+      if (t.everybody && !t.done) {
+        const m = t.marks?.get(me())
+        if (m === undefined) { open++; mine.push({ g, title: t.title, id: t.id, t }) } else if (m * 1000 >= new Date(nowMs).setHours(0, 0, 0, 0)) today.push({ g, title: t.title, id: t.id, t })
+        continue
+      }
       if (t.done) { if (doneToday(t, nowMs) && (t.assignee === me() || doneBy(t)?.who === me())) today.push({ g, title: t.title, id: t.id, t }); continue }
       open++
       if (t.assignee === me()) mine.push({ g, title: t.title, id: t.id, t })

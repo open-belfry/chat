@@ -939,15 +939,31 @@ export interface Task {
   moved?: Moved
   /** CH-109: it came from another place. */
   movedFrom?: MovedFrom
+  /** CH-118: given to everybody of its place (a 2101 assign with ["each","1"] and no p): no assignee; each person's
+   *  own done / undone marks them only (marks: who → when). Ends with an assign to someone, a claim, or an unassign
+   *  with each (every mark dropped). `done` is then the place's: every person of a closed group has a mark. */
+  everybody?: boolean
+  marks?: Map<string, number>
+  /** Who gave it (its latest assign: to someone, or to everybody); a claim or the end of everybody clears it. */
+  assignedBy?: string
 }
 
+/** CH-118: the `text` of an assign / unassign step that was to everybody (no key is ever this). */
+export const EVERYBODY = '*'
 export interface TaskStep { at: number; who: string; what: 'created' | 'edited' | 'claim' | 'unclaim' | 'assign' | 'unassign' | 'working' | 'idle' | 'done' | 'undone' | 'comment' | 'moved'; text?: string }
 
 /** A to-do is being worked on right now: its assignee's heartbeat is under 5 minutes old (agents
  *  send one every 2 minutes while busy, `idle` when they stop). One to-do per person at a time. */
 export const BEAT_FRESH = 300
 // browser tests only (?backend=demo): read a channel's to-dos
-if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __demoTasks: typeof tasklist }).__demoTasks = (g) => tasklist(g)
+if (typeof window !== 'undefined' && getBackend() === 'demo') Object.assign(window, {
+  __demoTasks: (g: string) => tasklist(g),
+  // CH-118 (todoeverybodyvec.cjs): a to-do's everybody state, as plain data, and the reader's rules
+  __demoEverybody: (g: string, id: string, people: string[]) => {
+    const t = tasklist(g).tasks.find((x) => x.id === id)
+    return t && { everybody: !!t.everybody, assignee: t.assignee ?? null, assigned_by: t.assignedBy ?? null, done_by: [...(t.marks?.keys() ?? [])].sort(), open_for: people.filter((p) => openFor(t, p)), done_for_place: everybodyDone(t, people), done: t.everybody ? null : t.done }
+  },
+})
 export const isWorking = (t: Task, now = Date.now() / 1000) => !t.done && !!t.beat && now - t.beat < BEAT_FRESH
 /** When the current working stretch began (its first heartbeat), for the ring that fills with the minutes. */
 export const workingSince = (t: Task) => [...t.history].reverse().find((h) => h.what === 'working' && h.who === t.assignee)?.at ?? t.beat
@@ -981,17 +997,28 @@ function reduceTasks(raw: Ev[]): { name?: string; tasks: Map<string, Task> } {
         if (!(lastBeat?.what === 'working' && prevAt && e.created_at - prevAt < BEAT_FRESH)) t.history.push({ at: e.created_at, who: e.pubkey, what: 'working' });
         (t as Task & { _beat?: number })._beat = e.created_at
       } else if (a === 'claim' || a === 'unclaim' || a === 'idle' || a === 'done' || a === 'undone') t.history.push({ at: e.created_at, who: e.pubkey, what: a })
-      if (a === 'claim') t.assignee = e.pubkey
+      // CH-118 (vectors/todo-everybody.json): everybody's ends with an assign to someone, a claim, or an unassign with each
+      const endEverybody = () => { if (t.everybody) { t.everybody = false; delete t.marks; t.done = false } }
+      if (a === 'claim') { endEverybody(); t.assignee = e.pubkey; delete t.assignedBy }
       if (a === 'unclaim' && t.assignee === e.pubkey) t.assignee = undefined
       // giving it to someone, taking someone off it (SPEC 19.40, Android 2026-11-18): ["p", <key>]
       const p = tag(e, 'p')
-      if ((a === 'assign' || a === 'unassign') && p && /^[0-9a-f]{64}$/.test(p)) {
+      const key = !!p && /^[0-9a-f]{64}$/.test(p)
+      const each = tag(e, 'each') === '1'
+      if ((a === 'assign' || a === 'unassign') && key) {
         t.history.push({ at: e.created_at, who: e.pubkey, what: a, text: p })
-        if (a === 'assign') t.assignee = p
+        if (a === 'assign') { endEverybody(); t.assignee = p; t.assignedBy = e.pubkey }
         else if (t.assignee === p) t.assignee = undefined
+      } else if (a === 'assign' && each) { // to everybody: open for each, no marks (a done one opens again)
+        t.history.push({ at: e.created_at, who: e.pubkey, what: 'assign', text: EVERYBODY })
+        t.everybody = true; t.marks = new Map(); t.assignee = undefined; t.done = false; t.assignedBy = e.pubkey
+      } else if (a === 'unassign' && each) {
+        t.history.push({ at: e.created_at, who: e.pubkey, what: 'unassign', text: EVERYBODY })
+        if (t.everybody) { endEverybody(); t.assignee = undefined; delete t.assignedBy }
       }
-      if (a === 'done') t.done = true
-      if (a === 'undone') t.done = false
+      if (t.everybody && (a === 'done' || a === 'undone')) { if (a === 'done') t.marks!.set(e.pubkey, e.created_at); else t.marks!.delete(e.pubkey) }
+      else if (a === 'done') t.done = true
+      else if (a === 'undone') t.done = false
       if (a === 'delete' && e.pubkey === t.author) tasks.delete(t.id)
       if (a === 'working') beats.set(e.pubkey, { task: t.id, at: e.created_at })
       if (a === 'idle' && beats.get(e.pubkey)?.task === t.id) beats.delete(e.pubkey)
@@ -1030,9 +1057,23 @@ export const tasklist: (groupId: string) => { name?: string; tasks: Task[]; move
     for (const t of tasks.values()) t.history.sort((a, b) => a.at - b.at)
   }
   for (const t of tasks.values()) delete (t as Task & { _beat?: number })._beat
+  // CH-118: an everybody's to-do of a closed or private group is done for the place once each of its people has a mark
+  const ppl = everybodyPeople(groupId)
+  if (ppl) for (const t of tasks.values()) if (t.everybody) t.done = everybodyDone(t, ppl)
   const list = [...tasks.values()]
   return { name, tasks: list.filter((t) => !t.moved), moved: list.filter((t) => t.moved) }
 })
+
+/** CH-118: the people an everybody's to-do counts in GROUPID: a closed or private group's members; undefined in an
+ *  open channel (anyone may read it: "Everybody · 2 done", never done for the place). */
+export function everybodyPeople(groupId: string): string[] | undefined {
+  const g = group(groupId)
+  return g && (g.closed || g.inviteOnly) ? [...g.members] : undefined
+}
+/** Done for the place: every one of PEOPLE has a mark (vectors/todo-everybody.json done_for_place). */
+export const everybodyDone = (t: Pick<Task, 'everybody' | 'marks'>, people: string[]) => !!t.everybody && people.length > 0 && people.every((p) => t.marks?.has(p))
+/** CH-118: is T open for PK (in their list): theirs, or everybody's without their mark. */
+export const openFor = (t: Task, pk: string) => !t.done && (t.everybody ? !t.marks?.has(pk) : t.assignee === pk)
 
 /** The badge: done / total among the latest 20 to-dos (by when they were made). */
 export function taskTally(tasks: Task[]): { done: number; total: number } {

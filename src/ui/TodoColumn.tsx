@@ -9,9 +9,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { nip19 } from 'nostr-tools'
 import { convName, dmTodoRumors, imetaFields, peers, sealTodoFiles, sendConvTodo, sendConvTodoWithFiles, todoConvs, todoFileUrl, type Conv } from '../core/dm'
-import { BEAT_FRESH, displayName, doneBy, doneToday, group, groups, tasklist, type Task } from '../core/model'
+import { BEAT_FRESH, displayName, doneBy, doneToday, everybodyPeople, group, groups, openFor, tasklist, type Task } from '../core/model'
 import { isAgent } from '../core/invite'
-import { addTask, assignTask, taskAction } from '../core/actions'
+import { addTask, assignTask, giveTodo, taskAction, type TodoChoice } from '../core/actions'
 import { me } from '../core/sync'
 import { all, useVersion } from '../core/store'
 import { plainError } from '../core/net'
@@ -38,6 +38,16 @@ export function working(t: T, now = Date.now() / 1000): boolean {
   const last = [...t.history].reverse().find((h) => ['working', 'idle', 'claim', 'unclaim', 'assign', 'unassign', 'done', 'undone'].includes(h.what))
   return last?.what === 'working' && last.who === t.assignee
 }
+/** CH-118: everybody's to-do, as one person sees it: their own mark (when they did it), or none */
+const markOf = (t: T, pk: string) => (t.everybody ? t.marks?.get(pk) : undefined)
+/** done as far as PK goes: the place's done, or (everybody's) their own mark */
+export const doneFor = (t: T, pk: string) => t.done || markOf(t, pk) !== undefined
+/** "Everybody · 2 of 4 done" in a closed or private group, "Everybody · 2 done" in an open channel (CH-118) */
+export function everybodyWords(t: T, groupId?: string): string {
+  const ppl = groupId ? everybodyPeople(groupId) : undefined
+  const n = ppl ? ppl.filter((p) => t.marks?.has(p)).length : t.marks?.size ?? 0
+  return ppl ? `Everybody · ${n} of ${ppl.length} done` : `Everybody · ${n} done`
+}
 const since = (t: T) => [...t.history].reverse().find((h) => h.what === 'working' && h.who === t.assignee)?.at ?? t.beat ?? t.at
 /** "10:12", "yesterday", "Mon 15 Dec" */
 function when(at: number): string {
@@ -59,8 +69,8 @@ function sections(tasks: T[]): Sections {
   const live = tasks.filter((t) => !t.done)
   return {
     now: live.filter((t) => working(t)).sort((a, b) => since(a) - since(b)),
-    next: live.filter((t) => t.assignee && !working(t)).sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || a.at - b.at),
-    open: live.filter((t) => !t.assignee).sort((a, b) => a.at - b.at),
+    next: live.filter((t) => (t.assignee || t.everybody) && !working(t)).sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || a.at - b.at),
+    open: live.filter((t) => !t.assignee && !t.everybody).sort((a, b) => a.at - b.at),
     today: tasks.filter((t) => t.done && doneToday(t)).sort((a, b) => (doneBy(b)?.at ?? 0) - (doneBy(a)?.at ?? 0)),
   }
 }
@@ -71,8 +81,10 @@ export function summary(tasks: T[]): string {
 }
 /** a person's day: done today of (done today + open on them) */
 function dayOf(tasks: T[], pk: string) {
-  const done = tasks.filter((t) => t.done && doneToday(t) && (doneBy(t)?.who ?? t.assignee) === pk).length
-  const open = tasks.filter((t) => !t.done && t.assignee === pk).length
+  // CH-118: everybody's counts for each person: open until their own mark, done today by it
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const done = tasks.filter((t) => (t.everybody ? (markOf(t, pk) ?? 0) * 1000 >= today.getTime() : t.done && doneToday(t) && (doneBy(t)?.who ?? t.assignee) === pk)).length
+  const open = tasks.filter((t) => openFor(t, pk)).length
   return { done, total: done + open }
 }
 
@@ -101,6 +113,8 @@ const isImage = (m: string[]) => (imetaFields(m).m ?? '').startsWith('image/')
 /** todo-column/taps (Xavier 17 Dec): the circle's next step: on me (unless it is), then start, then done;
  *  a done one opens again. */
 export function nextTap(t: T): { action: 'claim' | 'working' | 'done' | 'undone'; label: string } {
+  // CH-118: everybody's: the circle is my own mark (no "done for everyone")
+  if (t.everybody) return markOf(t, me()) !== undefined ? { action: 'undone', label: `Mark “${t.title}” as not done for you` } : { action: 'done', label: `Mark “${t.title}” as done for you` }
   if (t.done) return { action: 'undone', label: `Mark “${t.title}” as not done` }
   if (t.assignee !== me()) return { action: 'claim', label: `Put “${t.title}” on you` }
   if (!working(t)) return { action: 'working', label: `Start “${t.title}”` }
@@ -108,7 +122,7 @@ export function nextTap(t: T): { action: 'claim' | 'working' | 'done' | 'undone'
 }
 /** CH-112 on the web (the phones swipe): a row's ⋯ (or a right click) offers Me, the people to-dos here
  *  went to recently (up to 4, most recent first), Other… (everyone), and Delete for its author. */
-type RowMenu = { recent: string[]; people: string[]; give: (pk: string) => Promise<unknown>; del?: () => Promise<unknown> }
+type RowMenu = { recent: string[]; people: string[]; give: (pk: TodoChoice) => Promise<unknown>; del?: () => Promise<unknown>; /** a channel's: Unassigned and Everybody in Give to…, with counts (CH-117) */ place?: T[] }
 /** The people to-dos in TASKS were given to, most recent first (worked out from the 2101 assignments held here). */
 const recentGiven = (tasks: T[]): string[] => [...new Set(tasks.flatMap((t) => t.history.filter((h) => h.what === 'assign' && h.text && h.text !== me()).map((h) => ({ at: h.at, p: h.text! })))
   .sort((a, b) => b.at - a.at).map((x) => x.p))].slice(0, 4)
@@ -116,12 +130,12 @@ function RowMenuOf({ t, m, anchor, onClose }: { t: T; m: RowMenu; anchor: Anchor
   const [giving, setGiving] = useState(false)
   const [asking, setAsking] = useState(false)
   const pick = (p: string) => async () => { await m.give(p); onClose() }
-  if (giving) return <GiveSheet people={m.people.filter((p) => p !== t.assignee)} onClose={onClose} onPick={async (p) => { await m.give(p); onClose() }} />
+  if (giving) return <GiveSheet people={m.people.filter((p) => p !== t.assignee)} place={m.place} t={t} onClose={onClose} onPick={async (p) => { await m.give(p); onClose() }} />
   if (asking && m.del) return <ConfirmSheet title="Delete this to-do?" danger confirmLabel="Delete" onClose={onClose} onConfirm={async () => { await m.del!(); onClose() }}><p>It goes for everyone here, with its comments.</p></ConfirmSheet>
   return (
     <SheetOrPopover title={t.title.slice(0, 60)} anchor={anchor} onClose={onClose}>
       <div className="act-group tc-whomenu tc-rowmenu" role="menu">
-        {t.assignee !== me() && <Btn className="act" role="menuitem" onClick={pick(me())}><Avatar pubkey={me()} size={22} /><span>Me</span></Btn>}
+        {(t.assignee !== me() || t.everybody) && <Btn className="act" role="menuitem" onClick={pick(me())}><Avatar pubkey={me()} size={22} /><span>Me</span></Btn>}
         {m.recent.filter((p) => p !== t.assignee).map((p) => <Btn key={p} className="act" role="menuitem" onClick={pick(p)}><Avatar pubkey={p} size={22} /><span>{displayName(p)}</span></Btn>)}
         <button type="button" className="act" role="menuitem" onClick={() => setGiving(true)}><PeopleIcon /><span>Other…</span></button>
         {m.del && <button type="button" className="act danger" role="menuitem" onClick={() => setAsking(true)}><TrashIcon /><span>Delete</span></button>}
@@ -132,7 +146,7 @@ function RowMenuOf({ t, m, anchor, onClose }: { t: T; m: RowMenu; anchor: Anchor
 function Row({ t, sub, face, onOpen, onTap, menu }: { t: T; sub: string; face?: string | null; onOpen: () => void; /** the circle (taps): sends the next step */ onTap?: (action: 'claim' | 'working' | 'done' | 'undone') => Promise<unknown>; menu?: RowMenu }) {
   const pic = (t.files ?? []).find(isImage)
   const tap = nextTap(t)
-  const icon = <TodoStateIcon state={t.done ? 'done' : working(t) ? 'on' : 'open'} />
+  const icon = <TodoStateIcon state={doneFor(t, me()) ? 'done' : working(t) ? 'on' : 'open'} />
   const [at, setAt] = useState<Anchor | null | undefined>(undefined)
   return (
     <div className={'tc-r' + (t.done ? ' fin' : '') + (t.pending ? ' pending' : '')}
@@ -142,7 +156,7 @@ function Row({ t, sub, face, onOpen, onTap, menu }: { t: T; sub: string; face?: 
         <span className="tx"><b>{t.title}</b><small>{sub}</small></span>
         {pic && <Pic imeta={pic} size={36} />}
         {!pic && (t.files ?? []).length > 0 && <span className="tc-clip" role="img" aria-label={t.files!.length === 1 ? '1 file' : `${t.files!.length} files`} title={t.files!.length === 1 ? '1 file' : `${t.files!.length} files`}>📎</span>}
-        {face !== undefined && (face ? <Avatar pubkey={face} size={24} /> : <span className="mav none" title="Nobody yet" />)}
+        {face !== undefined && (t.everybody && !t.done ? <span className="mav all" title="Everybody" aria-hidden="true"><PeopleIcon /></span> : face ? <Avatar pubkey={face} size={24} /> : <span className="mav none" title="Nobody yet" />)}
         <span className="chev" aria-hidden="true"><ChevronRightIcon /></span>
       </button>
       {menu && !t.pending && <button type="button" className="icon-btn tc-rmore" aria-label={`More for “${t.title}”`} aria-haspopup="menu" onClick={(e) => { const el = e.currentTarget; setAt({ rect: () => el.getBoundingClientRect(), el }) }}><MoreIcon /></button>}
@@ -181,17 +195,20 @@ function Bar({ title, sub, onClose, label = 'Close the to-dos', right }: { title
 }
 
 // ---- an open to-do's top bar (CH-113, todo-column/todo, -todo-who, -todo-who-mine, -todo-nobody) -----
-export type WhoActs = { take: () => Promise<unknown>; give: (pk: string) => Promise<unknown>; start: () => Promise<unknown>; stop: () => Promise<unknown>; done: () => Promise<unknown>; undone: () => Promise<unknown>; nobody: () => Promise<unknown> }
+export type WhoActs = { take: () => Promise<unknown>; give: (pk: TodoChoice) => Promise<unknown>; start: () => Promise<unknown>; stop: () => Promise<unknown>; done: () => Promise<unknown>; undone: () => Promise<unknown>; nobody: () => Promise<unknown> }
 /** ‹, who is on it (a face, or Nobody yet dashed) over "<state> · <place>", ⋯. A tap on who offers the
  *  choices: someone else's or nobody's: Assign to me · Give to someone…; mine: Start (Stop) working on it ·
  *  Mark as done · Give to someone… · Put it back to Nobody. RO (moved away, archived): no choices. */
-export function TodoWho({ t, on, place, people, acts, ro, onBack, right }: { t: Task; on: boolean; place: string; people: string[]; acts: WhoActs; ro?: boolean; onBack: () => void; right?: JSX.Element }) {
+export function TodoWho({ t, on, place, people, acts, ro, onBack, right, groupId, tasks }: { t: Task; on: boolean; place: string; people: string[]; acts: WhoActs; ro?: boolean; onBack: () => void; right?: JSX.Element; /** a channel's (CH-117/118: Unassigned, Everybody, the counts) */ groupId?: string; tasks?: T[] }) {
   const [menu, setMenu] = useState<Anchor | null | undefined>(undefined)
   const [giving, setGiving] = useState(false)
+  const all = !!t.everybody
   const mine = t.assignee === me()
-  const state = t.done ? 'Done' : on ? 'Working on it' : t.assignee ? 'Up next' : 'Open'
-  const who = t.assignee ? (mine ? 'You' : displayName(t.assignee)) : 'Nobody yet'
-  const face = t.assignee ? <Avatar pubkey={t.assignee} size={30} /> : <span className="mav none" aria-hidden="true" />
+  // CH-118: everybody's: "Everybody" over "2 of 4 done · <place>"; done for me is my own mark
+  const state = all ? (t.done ? 'Done' : everybodyWords(t, groupId).replace(/^Everybody · /, '')) : t.done ? 'Done' : on ? 'Working on it' : t.assignee ? 'Up next' : 'Open'
+  const who = all ? 'Everybody' : t.assignee ? (mine ? 'You' : displayName(t.assignee)) : 'Nobody yet'
+  const face = all ? <span className="mav all" aria-hidden="true"><PeopleIcon /></span> : t.assignee ? <Avatar pubkey={t.assignee} size={30} /> : <span className="mav none" aria-hidden="true" />
+  const markedMe = doneFor(t, me())
   const close = () => setMenu(undefined)
   const pick = (f: () => Promise<unknown>) => async () => { await f(); close() }
   return (
@@ -204,7 +221,12 @@ export function TodoWho({ t, on, place, people, acts, ro, onBack, right }: { t: 
       {right}
       {menu !== undefined && <SheetOrPopover title="Who is on it" anchor={menu} onClose={close}>
         <div className="act-group tc-whomenu" role="menu">
-          {mine ? <>
+          {all ? <>
+            {!t.done && <Btn className="act" role="menuitem" onClick={pick(markedMe ? acts.undone : acts.done)}><TodoStateIcon state={markedMe ? 'open' : 'done'} /><span>{markedMe ? 'Open it again for you' : 'Mark as done for you'}</span></Btn>}
+            <Btn className="act" role="menuitem" onClick={pick(acts.take)}><Avatar pubkey={me()} size={22} /><span>Assign to me</span></Btn>
+            <button type="button" className="act" role="menuitem" onClick={() => { close(); setGiving(true) }}><PeopleIcon /><span>Give to someone…</span></button>
+            <Btn className="act" role="menuitem" onClick={pick(acts.nobody)}><span className="mav none" aria-hidden="true" /><span>Put it back to Nobody</span></Btn>
+          </> : mine ? <>
             {!t.done && <Btn className="act" role="menuitem" onClick={pick(on ? acts.stop : acts.start)}><TodoStateIcon state="on" /><span>{on ? 'Stop working on it' : 'Start working on it'}</span></Btn>}
             <Btn className="act" role="menuitem" onClick={pick(t.done ? acts.undone : acts.done)}><TodoStateIcon state={t.done ? 'open' : 'done'} /><span>{t.done ? 'Open it again' : 'Mark as done'}</span></Btn>
             <button type="button" className="act" role="menuitem" onClick={() => { close(); setGiving(true) }}><PeopleIcon /><span>Give to someone…</span></button>
@@ -215,21 +237,29 @@ export function TodoWho({ t, on, place, people, acts, ro, onBack, right }: { t: 
           </>}
         </div>
       </SheetOrPopover>}
-      {giving && <GiveSheet people={people.filter((p) => p !== t.assignee)} onClose={() => setGiving(false)} onPick={async (p) => { await acts.give(p); setGiving(false) }} />}
+      {giving && <GiveSheet people={people.filter((p) => p !== t.assignee)} place={groupId ? tasks ?? (tasklist(groupId).tasks as T[]) : undefined} t={t as T} onClose={() => setGiving(false)} onPick={async (p) => { await acts.give(p); setGiving(false) }} />}
     </div>
   )
 }
-/** Give to someone…: everyone who can take it, searchable; a tap gives it (todo-column/swipe-other, web). */
-function GiveSheet({ people, onPick, onClose }: { people: string[]; onPick: (pk: string) => Promise<void>; onClose: () => void }) {
+/** Give to someone…: everyone who can take it, searchable; a tap gives it (todo-column/swipe-other, web). A channel's
+ *  (PLACE: its to-dos; CH-117, CH-118): Unassigned and Everybody first, then me, then everyone else, each with
+ *  "<done> of <assigned> done": the to-dos here given to them and how many of those they finished (everybody's not counted). */
+function GiveSheet({ people, onPick, onClose, place, t }: { people: string[]; onPick: (pk: TodoChoice) => Promise<void>; onClose: () => void; place?: T[]; t?: T }) {
   const [q, setQ] = useState('')
   const list = [...new Set(people)].map((p) => ({ p, n: p === me() ? `Me · ${displayName(p)}` : displayName(p) }))
     .filter((x) => !q.trim() || x.n.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => (a.p === me() ? -1 : b.p === me() ? 1 : a.n.localeCompare(b.n)))
+  const tally = (p: string) => { const given = (place ?? []).filter((x) => !x.everybody && x.assignee === p); return `${given.filter((x) => x.done).length} of ${given.length} done` }
+  const searching = !!q.trim()
   return (
     <Sheet title="Give to…" onClose={onClose}>
       <input className="input" type="search" aria-label="Search people" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="dmt-pick tc-give">
-        {list.slice(0, 80).map(({ p, n }) => <Btn key={p} className="dmt-pick-row" onClick={() => onPick(p)}><Avatar pubkey={p} size={28} /><span className="t"><b>{n}</b></span></Btn>)}
+        {place && !searching && <>
+          {(t?.assignee || t?.everybody) && <Btn className="dmt-pick-row tc-give-nobody" onClick={() => onPick('nobody')}><span className="mav none" aria-hidden="true" /><span className="t"><b>Unassigned</b></span></Btn>}
+          {!t?.everybody && <Btn className="dmt-pick-row tc-give-all" onClick={() => onPick('everybody')}><span className="mav all" aria-hidden="true"><PeopleIcon /></span><span className="t"><b>Everybody</b><small>Each person does it for themselves</small></span></Btn>}
+        </>}
+        {list.slice(0, 80).map(({ p, n }) => <Btn key={p} className="dmt-pick-row" onClick={() => onPick(p)}><Avatar pubkey={p} size={28} /><span className="t"><b>{n}</b>{place && <small>{tally(p)}</small>}</span></Btn>)}
         {list.length === 0 && <p className="hint">Nobody by that name here.</p>}
       </div>
     </Sheet>
@@ -257,18 +287,19 @@ function usePick(key: string, listing = true): [string | null, (v: string | null
 }
 /** What a tapped face (or Nobody yet) leaves in the list. */
 const shownFor = (tasks: T[], sel: string | null): T[] =>
-  sel === 'nobody' ? tasks.filter((t) => !t.done && !t.assignee) : sel ? tasks.filter((t) => (t.done ? (doneBy(t)?.who ?? t.assignee) === sel : t.assignee === sel)) : tasks
+  sel === 'nobody' ? tasks.filter((t) => !t.done && !t.assignee && !t.everybody)
+    : sel ? tasks.filter((t) => (t.everybody && !t.done ? openFor(t, sel) || markOf(t, sel) !== undefined : t.done ? (doneBy(t)?.who ?? t.assignee) === sel : t.assignee === sel)) : tasks
 /** CH-110 (Xavier, 20 Dec): Nobody (dashed) first and pinned, then you, then the others, most open first;
  *  with many people only those with to-dos. Nobody is picked when the list opens; tapping the picked face
  *  again unpicks it (everything). No "Showing … · Show all" bar. */
 function Faces({ tasks, people, sel, onPick }: { tasks: T[]; people: string[]; sel: string | null; onPick: (sel: string | null) => void }) {
   if (tasks.length === 0) return null
   const many = people.length > 5
-  const mine = (p: string) => tasks.some((t) => (t.done ? doneToday(t) && (doneBy(t)?.who ?? t.assignee) === p : t.assignee === p))
+  const mine = (p: string) => tasks.some((t) => (t.everybody ? false : t.done ? doneToday(t) && (doneBy(t)?.who ?? t.assignee) === p : t.assignee === p))
   const open = (p: string) => { const d = dayOf(tasks, p); return d.total - d.done }
   const faces = [...new Set(people)].filter((p) => !many || p === me() || mine(p))
     .sort((a, b) => (a === me() ? -1 : b === me() ? 1 : open(b) - open(a) || dayOf(tasks, b).total - dayOf(tasks, a).total))
-  const nobody = tasks.filter((t) => !t.done && !t.assignee).length
+  const nobody = tasks.filter((t) => !t.done && !t.assignee && !t.everybody).length
   const pick = (k: string) => onPick(sel === k ? null : k)
   return (
     <div className="tc-ppl" role="group" aria-label="Who is on them">
@@ -311,10 +342,12 @@ export function GroupTodos({ groupId }: { groupId: string }) {
   const forWho = on && on !== 'nobody' ? on : ''
   const path = (t: T) => `c/${enc(groupId)}/todo/${t.id}`
   const recent = recentGiven(tasks)
-  const menu = (t: T): RowMenu => ({ recent, people: [me(), ...[...(g?.members ?? []), ...(g?.admins ?? [])].filter((k) => k !== me())],
-    give: (p) => (p === me() ? taskAction(groupId, t.id, 'claim') : assignTask(groupId, t.id, p, true)),
+  // who can be given one: its members and admins, and anyone who has to-dos here already (an open channel's people)
+  const givable = [me(), ...new Set([...(g?.members ?? []), ...(g?.admins ?? []), ...tasks.flatMap((x) => (x.assignee ? [x.assignee] : []))].filter((k) => k !== me()))]
+  const menu = (t: T): RowMenu => ({ recent, people: givable, place: tasks,
+    give: (p) => giveTodo(groupId, t, p),
     ...(t.author === me() ? { del: () => taskAction(groupId, t.id, 'delete') } : {}) })
-  const row = (t: T) => <Row key={t.id} t={t} menu={menu(t)} sub={convSub(t) + (t.comments.length ? ` · ${t.comments.length} ${t.comments.length === 1 ? 'comment' : 'comments'}` : '')} face={on ? undefined : t.done ? (doneBy(t)?.who ?? t.assignee ?? null) : (t.assignee ?? null)}
+  const row = (t: T) => <Row key={t.id} t={t} menu={menu(t)} sub={(t.everybody && !t.done ? everybodyWords(t, groupId) : convSub(t)) + (t.comments.length ? ` · ${t.comments.length} ${t.comments.length === 1 ? 'comment' : 'comments'}` : '')} face={on ? undefined : t.done ? (doneBy(t)?.who ?? t.assignee ?? null) : (t.assignee ?? null)}
     onOpen={() => { keep(); go(path(t)) }} onTap={(a) => taskAction(groupId, t.id, a)} />
   return (
     <div className="tc-in">

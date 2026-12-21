@@ -3483,3 +3483,10 @@ a.ln.bare { display: inline-block; max-width: 100%; white-space: nowrap; overflo
 .group-tags .chip.tag { display: inline-flex; align-items: center; gap: 4px; }
 .group-tags .chip.tag button { border: 0; background: none; color: inherit; font-size: 11px; padding: 0 2px; cursor: pointer; opacity: .7; }
 .group-tags .tag-add { flex: 1; min-width: 110px; border: 0; outline: 0; background: none; font: inherit; color: var(--text); padding: 4px 2px; }
+
+/* CH-118: everybody's mark (a ring of people in place of a face) */
+.mav.all { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft, #e8eefc); color: var(--accent, #3a5bd9); flex: none; }
+.mav.all svg { width: 15px; height: 15px; }
+.tc-whobar .mav.all { width: 30px; height: 30px; }
+.tc-give .dmt-pick-row .mav { width: 28px; height: 28px; }
+.tc-give .dmt-pick-row small { display: block; color: var(--muted); font-size: 12px; }
