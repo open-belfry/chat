@@ -8,7 +8,7 @@
 // of its lines added up, read-only; opened, each line in place with its own chips.
 import { useState } from 'react'
 import { react, topEmojis } from '../core/actions'
-import { personActs, type Activity, type PersonAct } from '../core/activity'
+import { personActRows, rowRoute, type Activity, type PersonAct } from '../core/activity'
 import { lineParts, runParts } from '../core/activitycore'
 import { calendar, displayName, eventLink, group, proposals, reactions, tasklist, type Reaction } from '../core/model'
 import { me } from '../core/sync'
@@ -136,9 +136,9 @@ function whenWords(at: number) {
 }
 // ---- Latest activity (Xavier 21 Dec): a person's last actions, each opening its place ------------
 const placeName = (id: string) => { const g = group(id); return g ? (g.isPod || g.closed ? g.name || id : '#' + (g.name || id)) : id }
-export function openPersonAct(a: PersonAct) {
-  if (a.route.startsWith('ev:')) { const c = a.route.slice(3); const ev = calendar().find((e) => e.coord === c); if (ev) go('events/' + encodeURIComponent(eventLink(ev))); return }
-  go(a.route)
+export function openPersonAct(a: PersonAct, route = a.route) {
+  if (route.startsWith('ev:')) { const c = route.slice(3); const ev = calendar().find((e) => e.coord === c); if (ev) go('events/' + encodeURIComponent(eventLink(ev))); return }
+  go(route)
 }
 /** One action as a pointer (Xavier 21 Dec, "like a notification center"): "<name> replied" over "thread in #x";
  *  what it says stays out (a hover shows it); the kind of thing and its place go underneath. */
@@ -155,6 +155,20 @@ const pointer = (a: PersonAct): string => {
     case 'voted': return 'voted'
   }
 }
+/** A row of N (more than one) actions: "replied 5 times", "added 7 to-dos", "sent 4 messages". */
+const many = (a: PersonAct, n: number): string => {
+  switch (a.verb) {
+    case 'posted': return `sent ${n} messages`
+    case 'replied': return `replied ${n} times`
+    case 'made': return `added ${n} to-dos`
+    case 'took': return `took ${n} to-dos`
+    case 'gave': return `assigned ${n} to-dos`
+    case 'done': return `completed ${n} to-dos`
+    case 'going': return `is going to ${n} events`
+    case 'maybe': return `might go to ${n} events`
+    case 'voted': return `voted on ${n} proposals`
+  }
+}
 const kindWord = (a: PersonAct) => (a.verb === 'posted' ? 'message' : a.verb === 'replied' ? 'thread' : a.verb === 'going' || a.verb === 'maybe' ? 'event' : a.verb === 'voted' ? 'proposal' : 'to-do')
 const actIcon = (a: PersonAct) => a.verb === 'posted' ? <MessageIcon /> : a.verb === 'replied' ? <ReplyIcon />
   : a.verb === 'going' || a.verb === 'maybe' ? <CalendarIcon /> : a.verb === 'voted' ? <CheckCircleIcon />
@@ -163,19 +177,22 @@ const actIcon = (a: PersonAct) => a.verb === 'posted' ? <MessageIcon /> : a.verb
 /** Latest actions as rows: the face of who did it, "<name> <what>", then the kind's icon, "<kind> in
  *  <place> · <when>". PK: one person's (a profile), null: everyone's (the Home widget). */
 export function LatestActRows({ pk, n = 5, empty }: { pk: string | null; n?: number; empty?: string }) {
-  const list = personActs(pk, n)
-  if (!list.length) return empty ? <div className="sm2 la-empty">{empty}</div> : null
-  return <>{list.map((a) => (
-    <button key={a.id} type="button" className="la-row" onClick={() => openPersonAct(a)} title={a.title}>
-      <Avatar pubkey={a.who} size={28} />
-      <span className="t"><span className="la-w"><b>{a.who === me() ? 'You' : first(a.who)}</b> {pointer(a)}</span>
-        <small><span className="la-k" aria-hidden="true">{actIcon(a)}</span>{kindWord(a)} in {placeName(a.groupId)} · {whenWords(a.at)}</small></span>
-    </button>))}</>
+  const rows = personActRows(pk, n)
+  if (!rows.length) return empty ? <div className="sm2 la-empty">{empty}</div> : null
+  return <>{rows.map((r) => {
+    const a = r.items[0], one = r.items.length === 1
+    return (
+      <button key={a.id} type="button" className="la-row" onClick={() => openPersonAct(a, rowRoute(r))} title={r.items.map((x) => x.title).join('\n')}>
+        <Avatar pubkey={a.who} size={28} />
+        <span className="t"><span className="la-w"><b>{a.who === me() ? 'You' : first(a.who)}</b> {one ? pointer(a) : many(a, r.items.length)}</span>
+          <small><span className="la-k" aria-hidden="true">{actIcon(a)}</span>{one ? `${kindWord(a)} in` : 'in'} {placeName(a.groupId)} · {whenWords(a.at)}</small></span>
+      </button>)
+  })}</>
 }
 
 /** "Latest activity" on a profile: its last 5 actions; none = no section (an agent: an empty line). */
 export function ProfileActivity({ pk, always = false }: { pk: string; always?: boolean }) {
-  const has = personActs(pk, 5).length > 0
+  const has = personActRows(pk, 5).length > 0
   if (!has && !always) return null
   return (
     <section className="card profile-acts-sec" aria-labelledby="profile-la-h">

@@ -88,6 +88,8 @@ export interface PersonAct {
   to?: string
   /** the route a tap opens */
   route: string
+  /** what it is about: a reply's thread root, a to-do, an event or a proposal (a message: itself) */
+  about: string
 }
 
 const excerpt = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 120)
@@ -113,7 +115,7 @@ export function personActs(pk: string | null, n = 5): PersonAct[] {
     if (!h || !seen.has(h) || e.tags.some((t) => t[0] === 'pod')) continue
     const text = excerpt(e.content)
     if (!text) continue
-    out.push({ id: e.id, at: e.created_at, groupId: h, who: e.pubkey, verb: e.kind === 9 ? 'posted' : 'replied', title: text, route: `c/${enc(h)}/m/${e.id}` })
+    out.push({ id: e.id, at: e.created_at, groupId: h, who: e.pubkey, verb: e.kind === 9 ? 'posted' : 'replied', title: text, route: `c/${enc(h)}/m/${e.id}`, about: (e.kind === 1111 && tag(e, 'E')) || e.id })
   }
   // the activity lines: only in groups where they did something of that kind
   const busy = new Set<string>()
@@ -123,7 +125,8 @@ export function personActs(pk: string | null, n = 5): PersonAct[] {
     for (const a of activities(g)) {
       if (pk !== null && a.who !== pk) continue
       const route = 'todo' in a.item ? `c/${enc(g)}/todo/${a.item.todo}` : 'event' in a.item ? `ev:${a.item.event}` : `c/${enc(g)}`
-      out.push({ id: a.id, at: a.at, groupId: g, who: a.who, verb: a.verb, title: a.title, to: a.to, route })
+      const about = 'todo' in a.item ? a.item.todo : 'event' in a.item ? a.item.event : a.item.proposal
+      out.push({ id: a.id, at: a.at, groupId: g, who: a.who, verb: a.verb, title: a.title, to: a.to, route, about })
     }
   }
   const uniq = new Map<string, PersonAct>()
@@ -132,3 +135,28 @@ export function personActs(pk: string | null, n = 5): PersonAct[] {
   actsCache.set(k, res)
   return res
 }
+
+/** Latest activity's rows (UI-94, Xavier 21 Dec): consecutive actions of one person, one verb, one place
+ *  within an hour of the newest become one row ("Valley replied 5 times"); N counts rows, not actions.
+ *  Newest first; each row's ITEMS newest first. Not CH-85's runs (a channel feed: four or more, a day). */
+export interface PersonActRow { items: PersonAct[] }
+const rowsCache = new Map<string, PersonActRow[]>()
+let rowsKey: Ev[] | undefined
+export function personActRows(pk: string | null, n = 5): PersonActRow[] {
+  const list = all(me())
+  if (list !== rowsKey) { rowsCache.clear(); rowsKey = list }
+  const k = (pk ?? '*') + ':' + n
+  const hit = rowsCache.get(k)
+  if (hit) return hit
+  const rows: PersonActRow[] = []
+  for (const a of personActs(pk, 300)) {
+    const last = rows[rows.length - 1], top = last?.items[0]
+    if (top && top.who === a.who && top.verb === a.verb && top.groupId === a.groupId && top.at - a.at <= 3600) { last.items.push(a); continue }
+    if (rows.length === n) break
+    rows.push({ items: [a] })
+  }
+  rowsCache.set(k, rows)
+  return rows
+}
+/** Where a row opens: the newest item when they are all about one thing (one thread, one to-do), else the place. */
+export const rowRoute = (r: PersonActRow) => r.items.every((a) => a.about === r.items[0].about) ? r.items[0].route : `c/${encodeURIComponent(r.items[0].groupId)}`

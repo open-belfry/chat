@@ -43,7 +43,7 @@ import { inOrder } from '../core/order'
 import { Avatar, Btn, Form, fmtTime, go, isOpen, Sheet, back, useRoute, useNow, useWide, WorkRing, XL } from './common'
 import { useCommunityName } from './community'
 import { ActivityIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GateIcon, HexIcon, HomeIcon, MessageIcon, PeopleIcon, PlusIcon, SearchIcon, TodoIcon, TownIcon, AtIcon, ArchiveIcon, PodShape, ClockIcon, CheckCircleIcon, SunIcon, HashIcon } from './icons'
-import { personActs } from '../core/activity'
+import { personActRows } from '../core/activity'
 import { LatestActRows } from './Activity'
 import { mentions, isNew as isNewMention, preview } from './Mentions'
 import { eventPath, when, NewEventSheet } from './Calendar'
@@ -939,7 +939,7 @@ export function TodayWidgets() {
           </button>) })}
       </Wg>}
       {/* Xavier 21 Dec: what everyone is doing, the last 5 (UI-62: never a conversation, never a place I can't read), each opening its place */}
-      {personActs(null, 5).length > 0 && <Wg k="latest" icon={<ActivityIcon />} title="Latest activity" sum={String(personActs(null, 5).length)}>
+      {personActRows(null, 5).length > 0 && <Wg k="latest" icon={<ActivityIcon />} title="Latest activity" sum={String(personActRows(null, 5).length)}>
         <LatestActRows pk={null} />
       </Wg>}
     </div>
