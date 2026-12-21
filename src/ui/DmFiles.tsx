@@ -89,12 +89,12 @@ export function FilesBody({ files }: { files: Dm[] }) {
 }
 
 /** messages/attach-plus: the + of a conversation. Photos (several at once), File, Audio recording. */
-export function AttachSheet({ onFiles, onRecord, onClose, onTodo }: { onFiles: (f: File[]) => void; onRecord: () => void; onClose: () => void; /** a people conversation: To-do, last (messages/dm-todos-add-menu) */ onTodo?: () => void }) {
+export function AttachSheet({ onFiles, onRecord, onClose, onTodo, title = 'Add to the conversation' }: { onFiles: (f: File[]) => void; onRecord: () => void; onClose: () => void; /** a people conversation: To-do, last (messages/dm-todos-add-menu) */ onTodo?: () => void; /** its (hidden) title: what it adds to */ title?: string }) {
   const photos = useRef<HTMLInputElement>(null)
   const any = useRef<HTMLInputElement>(null)
   const take = (e: React.ChangeEvent<HTMLInputElement>) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) { onFiles(f); onClose() } }
   return (
-    <Sheet title="Add to the conversation" hideTitle onClose={onClose}>
+    <Sheet title={title} hideTitle onClose={onClose}>
       <input ref={photos} type="file" accept="image/*" multiple hidden onChange={take} />
       <input ref={any} type="file" hidden onChange={take} />
       <div className="act-group">

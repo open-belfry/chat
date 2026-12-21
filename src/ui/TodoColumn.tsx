@@ -598,18 +598,12 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
   const [open, setOpen] = useState(false)
   const [more, setMore] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [sheet, setSheet] = useState<'' | 'status' | 'who' | 'due' | 'add'>('')
-  const [viewing, setViewing] = useState(-1)
-  const [fileMenu, setFileMenu] = useState<string[] | null>(null)
-  const [busy, setBusy] = useState('')
-  const [err, setErr] = useState('')
-  const [recording, setRecording] = useState(false)
+  const [sheet, setSheet] = useState<'' | 'status' | 'who' | 'due'>('')
   const [moving, setMoving] = useState(false)
   const [copied, setCopied] = useState(false)
   /** CH-109: moved away (or on its way): readable, nothing more */
   const ro = !!t.moved || !!movingTo(t.id)
   const files = t.files ?? []
-  const pics = files.filter(isImage), others = files.filter((m) => !isImage(m))
   const act = (action: string, more2: string[][] = []) => sendConvTodo(conv, 2101, [['e', t.id], ['action', action], ...more2])
   /** CH-106: the whole new version (1010): title, due, description (CH-108), imeta: what is not changed is kept */
   const edit = (v: { due?: number | null; files?: string[][]; title?: string; description?: string }) => {
@@ -618,12 +612,8 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
     return sendConvTodo(conv, 1010, [['e', t.id], ['k', '2100'], ...(due ? [['due', String(due)]] : []), ...(desc ? [['description', desc]] : []), ...(v.files ?? files)], v.title ?? t.title)
   }
   const [editing, setEditing] = useState<'' | 'title' | 'description'>('')
-  const run = async (label: string, f: () => Promise<unknown>) => { setErr(''); setBusy(label); try { await f() } catch (e) { setErr(plainError(e)) } finally { setBusy('') } }
-  const addFiles = (fs: File[]) => run('Adding…', async () => {
-    // the files go on the to-do: sealed and uploaded as for a new one, then a 1010 with the old and new imeta
-    const more2 = await sealTodoFiles(fs, setBusy)
-    await edit({ files: [...files, ...more2] })
-  })
+  // the files go on the to-do: sealed and uploaded as for a new one, then a 1010 with the old and new imeta
+  const addFiles = async (fs: File[], step: (s: string) => void) => { const more2 = await sealTodoFiles(fs, step); await edit({ files: [...files, ...more2] }) }
   const status = working(t) ? 'Working on it' : t.done ? 'Done' : t.assignee ? 'Up next' : 'Open'
   const vs = editsOf(conv, t)
   type Item = { at: number; key: string; node: JSX.Element }
@@ -686,17 +676,7 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
           : editing === 'description' ? <InPlace label="Description" value={t.description ?? ''} max={DESCRIPTION_MAX} onCancel={() => setEditing('')} onSave={async (v) => { if (v !== (t.description ?? '')) await edit({ description: v }); setEditing('') }} />
           : t.description ? <button type="button" className="tc-desc" aria-label="Edit the description" onClick={() => setEditing('description')}><span>{t.description}</span><PencilIcon /></button>
           : <button type="button" className="tc-desc ph" onClick={() => setEditing('description')}><PencilIcon /> Add a description</button>}
-        {pics.length > 0 && <div className="tc-grid">
-          {pics.map((m, i) => <Pic key={imetaFields(m).url} imeta={m} onClick={() => setViewing(i)} label={`Open picture ${i + 1} of ${pics.length}`} />)}
-          {!ro && <button type="button" className="tc-pic tc-add" onClick={() => setSheet('add')} aria-label="Add a picture or a file"><PlusIcon /><span>Add</span></button>}
-        </div>}
-        {others.map((m) => { const f = imetaFields(m); const nm = fileName(m); return (
-          <div key={f.url} className="tc-file"><span className="tfi">{(nm.split('.').pop() || 'file').slice(0, 4).toUpperCase()}</span>
-            <span className="tfn"><b>{nm}</b><span>{(f.m ?? '').split('/').pop()?.toUpperCase()}{f.size ? ` · ${Math.max(1, Math.round(Number(f.size) / 1000))} KB` : ''}</span></span>
-            {!ro && <button type="button" className="icon-btn" aria-label={`More for ${nm}`} onClick={() => setFileMenu(m)}><MoreIcon /></button>}</div>) })}
-        {!pics.length && !ro && <button type="button" className="tc-ph" onClick={() => setSheet('add')}><PlusIcon /> Add a picture or a file</button>}
-        {busy && <p className="hint" role="status">{busy}</p>}
-        {err && <p className="error" role="alert">{err}</p>}
+        <TodoFiles title={t.title} files={files} ro={ro} onAdd={addFiles} onRemove={(m) => edit({ files: files.filter((x) => x !== m) })} />
         <div className="tc-feed">{t.movedFrom && <MovedHere t={t} />}<ByDay items={feed} /></div>
       </div>
       {ro ? <MovedFoot /> : <TodoComposer placeholder="Comment" max={2000} what="comment" onSend={async (text, fs, step) => {
@@ -704,8 +684,6 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
         const im = fs.length ? await sealTodoFiles(fs, step) : []
         await sendConvTodo(conv, 2103, [['e', t.id], ...im], text)
       }} />}
-      {sheet === 'add' && <AttachSheet onFiles={(fs) => void addFiles(fs)} onRecord={() => setRecording(true)} onClose={() => setSheet('')} />}
-      {recording && <DmRecordSheet conv="" onClose={() => setRecording(false)} onSend={async (f) => { setRecording(false); await addFiles([f]) }} />}
       {sheet === 'status' && <Sheet title="Status" onClose={() => setSheet('')}>
         <div className="act-group">
           <Btn className="act" onClick={async () => { if (t.done) await act('undone'); else if (working(t)) await act('idle'); setSheet('') }}><span>{t.assignee ? 'Up next' : 'Open'}<small>Not started</small></span></Btn>
@@ -721,18 +699,49 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
         </div>
       </Sheet>}
       {sheet === 'due' && <DueSheet due={t.due} onClose={() => setSheet('')} onSave={async (d) => { await edit({ due: d }); setSheet('') }} />}
-      {fileMenu && <Sheet title={imetaFields(fileMenu).alt || 'File'} onClose={() => setFileMenu(null)}>
-        <div className="act-group">
-          <button className="act" onClick={() => { const m = fileMenu; setFileMenu(null); void todoFileUrl(m).then((u) => { const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.download = imetaFields(m).alt || 'file'; a.click() }, (e) => setErr(plainError(e))) }}><span>Open</span></button>
-          {typeof navigator.share === 'function' && <button className="act" onClick={() => { const m = fileMenu; setFileMenu(null); void todoFileUrl(m).then(async (u) => { const b = await (await fetch(u)).blob(); await navigator.share({ files: [new File([b], imetaFields(m).alt || 'file', { type: b.type })] }) }).catch(() => {}) }}><span>Share</span></button>}
-          <Btn className="act danger" onClick={async () => { const m = fileMenu; setFileMenu(null); await run('Removing…', () => edit({ files: files.filter((x) => x !== m) })) }}><span>Remove from the to-do</span></Btn>
-        </div>
-      </Sheet>}
-      {viewing >= 0 && pics[viewing] && <PhotoView title={t.title} pics={pics} i={viewing} onIndex={setViewing} onClose={() => setViewing(-1)}
-        onRemove={async (m) => { await edit({ files: files.filter((x) => x !== m) }); setViewing(-1) }} />}
       {deleting && <ConfirmSheet title="Delete this to-do?" danger confirmLabel="Delete" onClose={() => setDeleting(false)} onConfirm={async () => { await act('delete'); setDeleting(false); onBack() }}><p>It goes for everyone in this conversation.</p></ConfirmSheet>}
     </div>
   )
+}
+
+/** A to-do's pictures and files (todo-column/todo, todo-add-file, todo-file-menu, todo-photo), shared by a
+ *  conversation's and a channel's to-do: the pictures in a grid with an Add tile, each file with ⋯ (Open · Share ·
+ *  Remove from the to-do), "Add a picture or a file" when it has no picture; a picture opens full screen (its bin
+ *  removes it). ONADD / ONREMOVE make the new version (the caller's 1010); RO: shown, nothing more. */
+export function TodoFiles({ title, files, ro, onAdd, onRemove }: { title: string; files: string[][]; ro?: boolean; onAdd: (fs: File[], step: (s: string) => void) => Promise<unknown>; onRemove: (m: string[]) => Promise<unknown> }) {
+  const [adding, setAdding] = useState(false)
+  const [recording, setRecording] = useState(false)
+  const [viewing, setViewing] = useState(-1)
+  const [fileMenu, setFileMenu] = useState<string[] | null>(null)
+  const [busy, setBusy] = useState('')
+  const [err, setErr] = useState('')
+  const pics = files.filter(isImage), others = files.filter((m) => !isImage(m))
+  const run = async (label: string, f: () => Promise<unknown>) => { setErr(''); setBusy(label); try { await f() } catch (e) { setErr(plainError(e)) } finally { setBusy('') } }
+  const add = (fs: File[]) => run('Adding…', () => onAdd(fs, setBusy))
+  return <>
+    {pics.length > 0 && <div className="tc-grid">
+      {pics.map((m, i) => <Pic key={imetaFields(m).url} imeta={m} onClick={() => setViewing(i)} label={`Open picture ${i + 1} of ${pics.length}`} />)}
+      {!ro && <button type="button" className="tc-pic tc-add" onClick={() => setAdding(true)} aria-label="Add a picture or a file"><PlusIcon /><span>Add</span></button>}
+    </div>}
+    {others.map((m) => { const f = imetaFields(m); const nm = fileName(m); return (
+      <div key={f.url} className="tc-file"><span className="tfi">{(nm.split('.').pop() || 'file').slice(0, 4).toUpperCase()}</span>
+        <span className="tfn"><b>{nm}</b><span>{(f.m ?? '').split('/').pop()?.toUpperCase()}{f.size ? ` · ${Math.max(1, Math.round(Number(f.size) / 1000))} KB` : ''}</span></span>
+        {!ro && <button type="button" className="icon-btn" aria-label={`More for ${nm}`} onClick={() => setFileMenu(m)}><MoreIcon /></button>}</div>) })}
+    {!pics.length && !ro && <button type="button" className="tc-ph" onClick={() => setAdding(true)}><PlusIcon /> Add a picture or a file</button>}
+    {busy && <p className="hint" role="status">{busy}</p>}
+    {err && <p className="error" role="alert">{err}</p>}
+    {adding && <AttachSheet title="Add to the to-do" onFiles={(fs) => void add(fs)} onRecord={() => setRecording(true)} onClose={() => setAdding(false)} />}
+    {recording && <DmRecordSheet conv="" onClose={() => setRecording(false)} onSend={async (f) => { setRecording(false); await add([f]) }} />}
+    {fileMenu && <Sheet title={imetaFields(fileMenu).alt || 'File'} onClose={() => setFileMenu(null)}>
+      <div className="act-group">
+        <button className="act" onClick={() => { const m = fileMenu; setFileMenu(null); void todoFileUrl(m).then((u) => { const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.download = imetaFields(m).alt || 'file'; a.click() }, (e) => setErr(plainError(e))) }}><span>Open</span></button>
+        {typeof navigator.share === 'function' && <button className="act" onClick={() => { const m = fileMenu; setFileMenu(null); void todoFileUrl(m).then(async (u) => { const b = await (await fetch(u)).blob(); await navigator.share({ files: [new File([b], imetaFields(m).alt || 'file', { type: b.type })] }) }).catch(() => {}) }}><span>Share</span></button>}
+        <Btn className="act danger" onClick={async () => { const m = fileMenu; setFileMenu(null); await run('Removing…', () => onRemove(m)) }}><span>Remove from the to-do</span></Btn>
+      </div>
+    </Sheet>}
+    {viewing >= 0 && pics[viewing] && <PhotoView title={title} pics={pics} i={viewing} onIndex={setViewing} onClose={() => setViewing(-1)}
+      onRemove={async (m) => { await onRemove(m); setViewing(-1) }} />}
+  </>
 }
 
 export function DueSheet({ due, onClose, onSave }: { due?: number; onClose: () => void; onSave: (d: number | null) => Promise<void> }) {

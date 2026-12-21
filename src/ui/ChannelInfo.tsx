@@ -1,7 +1,7 @@
 import { keptGet, keptNow, keptSet } from '../core/keep'
 import { ArrowIcon, MoveColumn, MovedBar, MovedFoot, MovedHere } from './TodoMove'
 import { groupVersion, movingTo } from '../core/todomove'
-import { ByDay, DueSheet, dueLong, dueWords, editWords, GiveSheet, GroupTodos, InPlace, TodoExtras, TodoWho, type WhoActs } from './TodoColumn'
+import { ByDay, DueSheet, dueLong, dueWords, editWords, GiveSheet, GroupTodos, InPlace, TodoFiles, TodoWho, type WhoActs } from './TodoColumn'
 import { TodoStateIcon } from './Activity'
 import { acceptedHere } from '../core/requests'
 import { DecisionMark } from './Pending'
@@ -455,7 +455,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   const extras = groupVersion(groupId, t.id)
   if (moving && !ro) return <MoveColumn from={{ k: 'group', id: groupId }} t={{ ...t, ...extras }} onBack={() => setMoving(false)} onMoved={(path) => { setMoving(false); if (path) go(path) }} />
   const step = (a: 'claim' | 'unclaim' | 'working' | 'idle' | 'done' | 'undone') => taskAction(groupId, t.id, a)
-  const edit = (v: { title?: string; due?: number | null; description?: string }) => editGroupTodo(groupId, t, extras, v)
+  const edit = (v: { title?: string; due?: number | null; description?: string; files?: string[][] }, add: File[] = []) => editGroupTodo(groupId, t, extras, v, add)
   const myMark = !!t.everybody && t.marks?.has(me())
   const status = t.everybody ? (myMark ? 'Done for you' : 'Open for you') : on ? 'Working on it' : t.done ? 'Done' : t.assignee ? 'Up next' : 'Open'
   const acts: WhoActs = {
@@ -523,7 +523,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
           : editing === 'description' ? <InPlace label="Description" value={extras.description ?? ''} max={2000} onCancel={() => setEditing('')} onSave={async (v) => { if (v !== (extras.description ?? '')) await edit({ description: v }); setEditing('') }} />
           : extras.description ? <button type="button" className="tc-desc" aria-label="Edit the description" onClick={() => setEditing('description')}><span>{extras.description}</span><PencilIcon /></button>
           : <button type="button" className="tc-desc ph" onClick={() => setEditing('description')}><PencilIcon /> Add a description…</button>}
-        <TodoExtras files={extras.files} />
+        <TodoFiles title={t.title} files={extras.files} ro={ro} onAdd={(fs) => edit({}, fs)} onRemove={(m) => edit({ files: extras.files.filter((x) => x !== m) })} />
         <div className="tc-feed">{t.movedFrom && <MovedHere t={t} />}<ByDay items={feed} /></div>
       </div>
       {gone ? <MovedFoot /> : !ro && <TodoCommentBox groupId={groupId} taskId={t.id} />}
