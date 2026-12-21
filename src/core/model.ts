@@ -366,7 +366,9 @@ let appNamer: ((id: string) => string | undefined) | undefined
 let appNames = 0
 const appNamed = new WeakMap<object, number>()
 /** core/appgroups.ts gives the names; call again (same function) when what it knows changed. */
-export function setAppGroupNamer(f: (id: string) => string | undefined) { appNamer = f; appNames++ }
+export function setAppGroupNamer(f: (id: string) => string | undefined, parent?: (id: string) => string | undefined) { appNamer = f; if (parent) appParent = parent; appNames++ }
+/** EV-97: the group an application's group belongs to (its event's), from the same record; undefined: not known */
+let appParent: ((id: string) => string | undefined) | undefined
 const groupSets = (): GroupSets => {
   const s = rawGroupSets()
   if (appNamed.get(s) !== appNames) {
@@ -375,6 +377,7 @@ const groupSets = (): GroupSets => {
       if (!isAppGroupId(g.id)) continue
       const n = appNamer?.(g.id)
       if (n) { g.name = n; delete g.unnamed } else { g.name = 'this group'; g.unnamed = true }
+      g.parent = appParent?.(g.id) // EV-97: its event, never the Townsquare
     }
   }
   return s
@@ -494,7 +497,9 @@ const rawGroupSets: () => GroupSets = perLog((list) => {
     const g = pod ? map.get(pod) : undefined
     if (g && h && h !== pod && !g.parent) g.parent = h
   }
-  for (const g of map.values()) if ((g.isPod || g.isProposal) && !g.parent) g.parent = 'general'
+  // EV-97 (owner, 21 Dec): a group whose parent isn't known has none: `general` is never assumed; an
+  // application's group belongs to its event (groupSets, from its record), never to where it was announced
+  for (const g of map.values()) if (isAppGroupId(g.id)) delete g.parent
   for (const g of map.values()) {
     const c = made.get(g.id)
     if (c) { g.admins.add(c); g.stewards.add(c); g.creator = c }

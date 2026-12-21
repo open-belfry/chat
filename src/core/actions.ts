@@ -74,7 +74,8 @@ export async function createPod(name: string, about: string, parent = 'general',
  *  holds that this app doesn't model is kept as it is). `archived` is only ever in CHANGE. */
 const META_KNOWN = new Set(['d', 'h', '-', 'name', 'about', 'picture', 'open', 'closed', 'prompt', 'vouches', 'public', 'private', 'archived', 'client', 't'])
 const ACCESS_TAGS = ['open', 'closed', 'public', 'private', 'prompt', 'vouches']
-export function metaTags(id: string, change: string[][]): string[][] {
+/** DROP: tag names CHANGE replaces even when it says none of them (a group's hashtags set to none). */
+export function metaTags(id: string, change: string[][], drop: string[] = []): string[][] {
   const g = group(id)
   const kept: string[][] = []
   if (g) {
@@ -88,7 +89,7 @@ export function metaTags(id: string, change: string[][]): string[][] {
     const copy = all(me()).filter((e) => e.kind === 39000 && e.tags.some((t) => t[0] === 'd' && t[1] === id)).sort((a, b) => b.created_at - a.created_at)[0]
     for (const t of copy?.tags ?? []) if (t[0] && !META_KNOWN.has(t[0])) kept.push(t)
   }
-  const said = new Set(change.map((t) => t[0]))
+  const said = new Set([...change.map((t) => t[0]), ...drop])
   if (ACCESS_TAGS.some((k) => said.has(k))) for (const k of ACCESS_TAGS) said.add(k) // the access tags go together
   return [...kept.filter((t) => !said.has(t[0])), ...change]
 }
@@ -100,11 +101,18 @@ export async function setArchived(id: string, on: boolean, viaBelfryOnly = false
   await archiveGroupMeta(id, metaTags(id, [['archived', on ? '1' : '0']]), on, viaBelfryOnly)
 }
 
-export const editPod = (id: string, typed: string, about: string, access: PodAccess, name = wireName(id, typed)) => {
+/** TAGS: the group's hashtags as they should be (CH-123), cleaned here as the belfry does; undefined: unchanged. */
+export const editPod = (id: string, typed: string, about: string, access: PodAccess, name = wireName(id, typed), tags?: string[]) => {
   const pod = !!group(id)?.isPod
   const priv = pod && access.closed && !!access.inviteOnly
-  return editGroupMeta(id, metaTags(id, [['name', name], ['about', about], ...accessTags(access, pod)]), { name, about, closed: access.closed, ...(pod ? { private: priv } : {}), prompt: access.closed && !priv ? access.prompt.trim() : '', vouches: access.closed && !priv ? Math.min(5, Math.max(0, access.vouches ?? 0)) : 0 })
+  const words = tags && cleanGroupTags(tags)
+  return editGroupMeta(id, metaTags(id, [['name', name], ['about', about], ...accessTags(access, pod), ...(words ?? []).map((w) => ['t', w])], words ? ['t'] : []), { name, about, closed: access.closed, ...(pod ? { private: priv } : {}), prompt: access.closed && !priv ? access.prompt.trim() : '', vouches: access.closed && !priv ? Math.min(5, Math.max(0, access.vouches ?? 0)) : 0, ...(words ? { tags: words } : {}) })
 }
+/** CH-123: a group's hashtags as the belfry takes them (checkin.clean_group_tags): lower case, no #, spaces as -,
+ *  letters, digits, _ and - only, 30 characters, each once, 10 at most. */
+export const GROUP_TAGS_MAX = 10
+export const groupTagWord = (v: string) => v.trim().replace(/^#+/, '').toLowerCase().split(/\s+/).filter(Boolean).join('-').replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 30)
+export const cleanGroupTags = (list: string[]) => [...new Set(list.map(groupTagWord).filter(Boolean))].slice(0, GROUP_TAGS_MAX)
 
 /** NIP-29 join request: in an open group it lets you in; in a closed one it is your application,
  *  with your answer to the pod's question as its content. */

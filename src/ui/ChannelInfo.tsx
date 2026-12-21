@@ -19,8 +19,8 @@ import { OgCard } from './LinkPreview'
 import { shownFor } from '../core/linkpreview'
 
 const MembersMap = lazy(() => import('./MembersMap'))
-import { setArchived, mayPickAddress, setInbox, setVisibility, setWebPage } from '../core/actions'
-import { inboxKnown, isInbox, isPublicChannel, mailLocal, publicPeriods, slugify, webPage, WEB_RESERVED, type ChannelVisibility, type Group, type WebPage, nameOf } from '../core/model'
+import { GROUP_TAGS_MAX, groupTagWord, setArchived, mayPickAddress, setInbox, setVisibility, setWebPage } from '../core/actions'
+import { inboxKnown, isInbox, isPublicChannel, mailLocal, publicPeriods, slugify, webPage, WEB_RESERVED, type ChannelVisibility, type Group, type WebPage, nameOf, isAppGroupId } from '../core/model'
 import { NAME, PRIMARY } from '../config'
 import { addTask, admit, assignTask, commentTask, decline, DEFAULT_PROMPT, editChannel, editPod, joinGroup, leaveGroup, setMemberLabels, taskAction } from '../core/actions'
 import { parseMedia, allGroups, archivable, authorOf, viaAirtable, followsIt, channelIcon, displayName, group, groups, guestJoins, memberLabels, messages, doneBy, doneToday, recentlyActive, tasklist, isWorking, workingSince, type Task } from '../core/model'
@@ -178,6 +178,8 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
   const g = group(id)
   const [name, setName] = useState(g && !g.unnamed ? g.name : '')
   const [about, setAbout] = useState(g?.about ?? '')
+  const [tags, setTags] = useState<string[]>(g?.tags ?? [])
+  const tagsOn = !!g?.isPod && !isAppGroupId(g.id) // CH-123: a group's own hashtags (an application's group keeps them off the wire)
   const [access, setAccess] = useState<{ closed: boolean; prompt: string; vouches?: number }>({ closed: !!g?.closed, prompt: g?.prompt ?? '', vouches: g?.vouches ?? 0 })
   const [openMail, setOpenMail] = useState(g ? isInbox(g) : false)
   // touched: Save sends it even when it matches the reading (a stale reading must be correctable, #hello 2026-11-22)
@@ -223,7 +225,7 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
           <Form className="chan-settings-form" onSubmit={async (e) => {
             e.preventDefault()
             const closed = vis === 'closed' || vis === 'private'
-            if (g.isPod) await editPod(id, name.trim(), about.trim(), { ...access, closed, inviteOnly: vis === 'private' })
+            if (g.isPod) await editPod(id, name.trim(), about.trim(), { ...access, closed, inviteOnly: vis === 'private' }, undefined, tagsOn && tags.join('\n') !== g.tags.join('\n') ? tags : undefined)
             else if (closed !== !!g.closed) await editPod(id, name.trim(), about.trim(), { closed, prompt: g.prompt ?? '', vouches: 0 })
             else if (name.trim() !== g.name || about.trim() !== g.about) await editChannel(id, name.trim(), about.trim())
             // public from now on, or not any more (a period opens or closes; never retroactive)
@@ -248,6 +250,7 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
           }}>
             <label className="field"><span>Name</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></label>
             <label className="field"><span>Description · Markdown works, links become clickable</span><textarea className="input" rows={4} value={about} onChange={(e) => setAbout(e.target.value)} /></label>
+            {tagsOn && <TagsField tags={tags} set={setTags} />}
             <CardSettings group={g.id} word={g.isPod ? 'group' : 'topic'} />
             <div className="field who-reads"><span className="sec-title">{g.isPod ? 'Who can join' : 'Who can read it'}</span>
               <div className="act-group vis-rows" role="radiogroup" aria-label={g.isPod ? 'Who can join' : 'Who can read it'}>
@@ -769,6 +772,25 @@ function TodoCommentBox({ groupId, taskId }: { groupId: string; taskId: string }
   return (
     <div className="todo-cbar">
       <Composer groupId={groupId} draft={'todo:' + taskId} placeholder="Write a comment…" onSend={(text, files, _a, pv) => commentTask(groupId, taskId, text, files, [...eventTags(text), ...pv])} />
+    </div>
+  )
+}
+
+/** CH-123 (boards groups/settings-tags, -typing): the group's hashtags, one box of chips with "Add a tag" at their end;
+ *  Return or a comma adds what is typed (as the belfry will keep it: "seed swap" → #seed-swap); at 10 the field goes. */
+function TagsField({ tags, set }: { tags: string[]; set: (t: string[]) => void }) {
+  const [typed, setTyped] = useState('')
+  const add = () => { const w = groupTagWord(typed); if (w && !tags.includes(w) && tags.length < GROUP_TAGS_MAX) set([...tags, w]); setTyped('') }
+  return (
+    <div className="field group-tags"><span className="sec-title">Tags</span>
+      <div className="tag-box">
+        {tags.map((t) => <span key={t} className="chip tag on">#{t}<button type="button" aria-label={`Remove #${t}`} onClick={() => set(tags.filter((x) => x !== t))}>✕</button></span>)}
+        {tags.length < GROUP_TAGS_MAX && <input className="tag-add" aria-label="Add a tag" placeholder="Add a tag" value={typed} maxLength={40}
+          onChange={(e) => { const v = e.target.value; if (v.includes(',')) { const w = groupTagWord(v.replace(/,/g, ' ')); if (w && !tags.includes(w) && tags.length < GROUP_TAGS_MAX) set([...tags, w]); setTyped('') } else setTyped(v) }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } else if (e.key === 'Backspace' && !typed && tags.length) set(tags.slice(0, -1)) }}
+          onBlur={() => { if (typed.trim()) add() }} />}
+      </div>
+      <small className="hint">Every member can see these tags. Up to 10; they show as chips on Groups.</small>
     </div>
   )
 }

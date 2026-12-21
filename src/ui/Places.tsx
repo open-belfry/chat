@@ -661,13 +661,13 @@ export function CalendarPlace() {
 
 // ---- Groups ------------------------------------------------------------------------------
 
-type GroupTab = 'mine' | 'all'
-
 function GroupRow({ g }: { g: Group }) {
   const mine = g.members.has(me()) || g.admins.has(me())
   const n = mine ? channelUnread(g.id) : 0
   const last = lastLine(g.id)
-  const parent = g.parent ? group(g.parent)?.name ?? g.parent : undefined
+  // EV-97: an application's group (and the hosts') is "in <its event>"; an unknown parent shows nothing
+  const ag = appGroup(g.id)
+  const parent = ag ? (ag.title ? `in ${ag.title}` : undefined) : g.parent ? group(g.parent)?.name : undefined
   const applied = g.applications.some((a) => a.pubkey === me())
   const sub = [parent, `${g.members.size} ${g.members.size === 1 ? 'member' : 'members'}`, g.inviteOnly ? 'private' : !mine && g.closed ? (applied ? 'request sent' : 'by application') : ''].filter(Boolean).join(' · ')
   return (
@@ -682,37 +682,34 @@ function GroupRow({ g }: { g: Group }) {
   )
 }
 
-/** #/groups: filter chips (EV-94, Xavier 18 Dec: "turn All and My groups as chips like tags so they can be
- *  used like filters, no need for 'active'"): All · My groups (one of the two; My groups first shown), then
- *  the tags in use among the groups listed (an application's group: #applications and #<its event>). Tags
- *  add up: a group must carry every tag picked. One row that scrolls sideways. Newest activity first. */
+/** #/groups: filter chips like the direct messages' list (CH-123, Xavier 21 Dec, boards home/groups-chips and
+ *  -chips-apps: "instead of current filters show tags like on the list of direct messages to filter between All,
+ *  Applications (if any) and any other tags"): All · Applications (only when there are any) · the tags in use, one
+ *  picked at a time; no My groups. Within the list the groups I'm in come first, then newest activity first. */
 export function GroupsScreen() {
   useVersion()
-  const [tab, setTab] = useState<GroupTab>('mine')
-  const [picked, setPicked] = useState<string[]>([])
+  const [picked, setPicked] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const pods = groups().filter((g) => g.isPod && !hiddenFromMe(g))
-  const mine = pods.filter((g) => g.members.has(me()) || g.admins.has(me()))
+  const isMine = (g: Group) => g.members.has(me()) || g.admins.has(me())
   const recent = (g: Group) => lastLine(g.id)?.at ?? g.lastActivity
-  const scope = tab === 'mine' ? mine : pods
-  // the tags in use among the groups listed: #applications first, then by how many groups carry each
+  // the tags in use: applications first (as its own chip), then by how many groups carry each
   const count = new Map<string, number>()
-  for (const g of scope) for (const t of groupTags(g.id)) count.set(t, (count.get(t) ?? 0) + 1)
-  const tags = [...count.keys()].sort((a, b) => (a === 'applications' ? -1 : b === 'applications' ? 1 : (count.get(b) ?? 0) - (count.get(a) ?? 0) || a.localeCompare(b)))
-  const on = picked.filter((t) => count.has(t))
-  const list = scope.filter((g) => { const ts = groupTags(g.id); return on.every((t) => ts.includes(t)) }).sort((a, b) => recent(b) - recent(a))
-  const toggle = (t: string) => setPicked((p) => (p.includes(t) ? p.filter((x) => x !== t) : [...p, t]))
+  for (const g of pods) for (const t of groupTags(g.id)) count.set(t, (count.get(t) ?? 0) + 1)
+  const tags = [...count.keys()].filter((t) => t !== 'applications').sort((a, b) => (count.get(b) ?? 0) - (count.get(a) ?? 0) || a.localeCompare(b))
+  const on = picked && count.has(picked) ? picked : null
+  const list = pods.filter((g) => !on || groupTags(g.id).includes(on)).sort((a, b) => Number(isMine(b)) - Number(isMine(a)) || recent(b) - recent(a))
+  const chip = (t: string | null, label: string) => <button key={t ?? '*'} type="button" className={'chip' + (t ? ' tag' : '') + (on === t ? ' on' : '')} aria-pressed={on === t} onClick={() => setPicked(t)}>{label}</button>
   const arch = archivedGroups().filter((g) => g.isPod).length
-  const empty = on.length ? 'No group carries all of these tags.' : { mine: 'You’re not in any group yet. All shows every group here.', all: 'No groups yet. Make the first one with ＋.' }[tab]
+  const empty = on ? 'No group carries this tag.' : 'No groups yet. Make the first one with ＋.'
   return (
     <div className="screen place groups">
       <div className="scroll">
         <PlaceHead title="Groups" right={<button className="icon-btn round" aria-label="New group" onClick={() => setCreating(true)}><PlusIcon /></button>} />
         <div className="chips group-filters" role="group" aria-label="Filter the groups">
-          {([['all', 'All'], ['mine', 'My groups']] as [GroupTab, string][]).map(([k, l]) => (
-            <button key={k} type="button" className={'chip' + (tab === k ? ' on' : '')} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>
-          ))}
-          {tags.map((t) => <button key={t} type="button" className={'chip tag' + (on.includes(t) ? ' on' : '')} aria-pressed={on.includes(t)} onClick={() => toggle(t)}>#{t}</button>)}
+          {chip(null, 'All')}
+          {count.has('applications') && chip('applications', 'Applications')}
+          {tags.map((t) => chip(t, '#' + t))}
         </div>
         {list.length === 0 ? <div className="empty">{empty}</div> : <div className="home-card">{list.map((g) => <GroupRow key={g.id} g={g} />)}</div>}
         {arch > 0 && (

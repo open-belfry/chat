@@ -14,6 +14,11 @@ const asIs: Plain = (t) => [t]
  *  (the end of a sentence). "@" and "_" are part of it. A host without scheme isn't a link. */
 export const URL_RE = /https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"]/g
 
+/** UI-98 (owner, 21 Dec): a bare address shows without https://, http:// and www. (the site's name first), on one
+ *  line, cut at its end with "…" (CSS a.ln.bare); its href, its title and the message's copy keep it whole. */
+export const shortUrl = (url: string) => url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/^([^/?#]+)\/$/, '$1')
+const Bare = ({ url }: { url: string }) => <a className="ln bare" href={url} title={url} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()}>{shortUrl(url)}</a>
+
 /** Plain text with every http(s) link clickable (no other Markdown): to-do titles, comments, cards.
  *  A link's click doesn't reach a clickable row around it. */
 export function Linkify({ text }: { text: string }) {
@@ -22,7 +27,7 @@ export function Linkify({ text }: { text: string }) {
   let n = 0
   for (const m of text.matchAll(URL_RE)) {
     if (m.index! > last) out.push(text.slice(last, m.index))
-    out.push(<a key={n++} className="ln" href={m[0]} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()}>{m[0]}</a>)
+    out.push(<Bare key={n++} url={m[0]} />)
     last = m.index! + m[0].length
   }
   if (last < text.length) out.push(text.slice(last))
@@ -48,7 +53,7 @@ function inline(text: string, key: string, plain: Plain = asIs): ReactNode[] {
         : m[0])
     } else if (m[8] ?? m[9]) out.push(<em key={k}>{inline(m[8] ?? m[9], k, plain)}</em>)
     else if (m[10] && plain.link?.(m[10], k)) out.push(plain.link(m[10], k))
-    else if (m[10]) out.push(<a key={k} href={m[10]} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()}>{m[10]}</a>)
+    else if (m[10]) out.push(<Bare key={k} url={m[10]} />)
     last = idx + m[0].length
   }
   if (last < text.length) out.push(...plain(text.slice(last), `${key}-tz`))

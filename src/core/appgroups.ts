@@ -43,7 +43,7 @@ function settle() {
   if (!dirty) return
   dirty = false
   void kvSet(KV(), known).catch(() => {})
-  setAppGroupNamer(nameFor)
+  setAppGroupNamer(nameFor, parentFor)
   touch()
 }
 /** A record as the belfry gives it (its `event` is {d, link, title}; an older belfry: the d alone). */
@@ -83,7 +83,7 @@ function look() {
   if (!k) return
   if (loadedFor !== k) {
     loadedFor = k; known = {}; mineAt = 0; askedList.clear()
-    setAppGroupNamer(nameFor)
+    setAppGroupNamer(nameFor, parentFor)
     void kvGet<Known>(KV()).then((v) => { if (v && typeof v === 'object' && loadedFor === k) { for (const [id, g] of Object.entries(v)) if (g && typeof g === 'object' && typeof g.d === 'string' && !known[id]) { known[id] = g; dirty = true } settle() } }).catch(() => {})
   }
   const mineGroups = groups().filter((g) => isAppGroupId(g.id) && (g.members.has(k) || g.admins.has(k)))
@@ -111,7 +111,7 @@ let started = false
 export function startAppGroups() {
   if (started) return
   started = true
-  setAppGroupNamer(nameFor)
+  setAppGroupNamer(nameFor, parentFor)
   subscribe(() => { t ??= setTimeout(() => { t = null; look() }, 400) })
   look()
 }
@@ -123,6 +123,11 @@ export function appGroup(id: string): AppGroup | undefined {
   if (!g) return undefined
   const e = eventOf(g.d)
   return e ? { ...g, link: linkOf(e), title: e.title } : g
+}
+/** EV-97: the group an application's group belongs to: its event's (that event's chat), once the record is here */
+function parentFor(id: string): string | undefined {
+  const g = appGroup(id)
+  return g ? eventOf(g.d)?.groupId || undefined : undefined
 }
 const possessive = (n: string) => n + '’s'
 function nameFor(id: string): string | undefined {
