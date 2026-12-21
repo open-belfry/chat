@@ -1,7 +1,7 @@
 import { keptGet, keptNow, keptSet } from '../core/keep'
 import { ArrowIcon, MoveColumn, MovedBar, MovedFoot, MovedHere } from './TodoMove'
 import { groupVersion, movingTo } from '../core/todomove'
-import { ByDay, dueWords, GroupTodos, TodoExtras, TodoWho, type WhoActs } from './TodoColumn'
+import { ByDay, DueSheet, dueLong, dueWords, editWords, GiveSheet, GroupTodos, InPlace, TodoExtras, TodoWho, type WhoActs } from './TodoColumn'
 import { TodoStateIcon } from './Activity'
 import { acceptedHere } from '../core/requests'
 import { DecisionMark } from './Pending'
@@ -22,7 +22,7 @@ const MembersMap = lazy(() => import('./MembersMap'))
 import { GROUP_TAGS_MAX, groupTagWord, setArchived, mayPickAddress, setInbox, setVisibility, setWebPage } from '../core/actions'
 import { inboxKnown, isInbox, isPublicChannel, mailLocal, publicPeriods, slugify, webPage, WEB_RESERVED, type ChannelVisibility, EVERYBODY, type Group, type WebPage, nameOf, isAppGroupId } from '../core/model'
 import { NAME, PRIMARY } from '../config'
-import { addTask, admit, assignTask, giveTodo, commentTask, decline, DEFAULT_PROMPT, editChannel, editPod, joinGroup, leaveGroup, setMemberLabels, taskAction } from '../core/actions'
+import { addTask, admit, assignTask, editGroupTodo, giveTodo, commentTask, decline, DEFAULT_PROMPT, editChannel, editPod, joinGroup, leaveGroup, setMemberLabels, taskAction } from '../core/actions'
 import { parseMedia, allGroups, archivable, authorOf, viaAirtable, followsIt, channelIcon, displayName, group, groups, guestJoins, memberLabels, messages, doneBy, doneToday, recentlyActive, tasklist, isWorking, workingSince, type Task } from '../core/model'
 import { isGuest } from '../core/invite'
 import { useVersion } from '../core/store'
@@ -35,7 +35,7 @@ import { all, type Ev } from '../core/store'
 import { isAdmin } from '../core/access'
 import { GroupRequest } from './Requests'
 import { groupRequestsFor, openApplications } from '../core/requests'
-import { ArchiveIcon, ChevronRightIcon, GearIcon, GlobeIcon, LockIcon, MoreIcon, ThreadIcon, TrashIcon } from './icons'
+import { ArchiveIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, GearIcon, PencilIcon, GlobeIcon, LockIcon, MoreIcon, ThreadIcon, TrashIcon } from './icons'
 import { ArchivedBar } from './GroupPage'
 import { CardSettings } from './Card'
 
@@ -437,6 +437,11 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   const [deleting, setDeleting] = useState(false)
   const [moving, setMoving] = useState(false)
   const [menu, setMenu] = useState<Anchor | null | undefined>(undefined)
+  // todo-column/todo-details, todo-desc-edit (CH-106, CH-108): the Due · in line opens its details; the title and
+  // the description edit in place; each saved change is a new version (1010) and a line in the feed
+  const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState<'' | 'title' | 'description'>('')
+  const [sheet, setSheet] = useState<'' | 'status' | 'who' | 'due'>('')
   const g = group(groupId)
   const tl = tasklist(groupId), t = tl.tasks.find((x) => x.id === taskId) ?? tl.moved.find((x) => x.id === taskId)
   const where = g ? (g.isPod ? g.name : '#' + g.name) : ''
@@ -450,6 +455,9 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   const extras = groupVersion(groupId, t.id)
   if (moving && !ro) return <MoveColumn from={{ k: 'group', id: groupId }} t={{ ...t, ...extras }} onBack={() => setMoving(false)} onMoved={(path) => { setMoving(false); if (path) go(path) }} />
   const step = (a: 'claim' | 'unclaim' | 'working' | 'idle' | 'done' | 'undone') => taskAction(groupId, t.id, a)
+  const edit = (v: { title?: string; due?: number | null; description?: string }) => editGroupTodo(groupId, t, extras, v)
+  const myMark = !!t.everybody && t.marks?.has(me())
+  const status = t.everybody ? (myMark ? 'Done for you' : 'Open for you') : on ? 'Working on it' : t.done ? 'Done' : t.assignee ? 'Up next' : 'Open'
   const acts: WhoActs = {
     take: () => step('claim'),
     give: (p) => giveTodo(groupId, t, p), // CH-117/118: someone, Unassigned or Everybody
@@ -477,7 +485,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
     if (all && h.what === 'done') { line(h.at, k, 'done', <>{name(h.who)} did it</>); continue }
     if (all && h.what === 'undone') { line(h.at, k, 'open', <>{name(h.who)} took back their done</>); continue }
     if (h.what === 'created') line(h.at, k, 'open', <>{name(h.who)} made it</>)
-    else if (h.what === 'edited') line(h.at, k, 'open', <>{name(h.who)} changed it</>)
+    else if (h.what === 'edited') { if (!extras.edits.some((x) => x.e.at === h.at && x.e.who === h.who)) line(h.at, k, 'open', <>{name(h.who)} changed it</>) }
     else if (h.what === 'claim' || (h.what === 'assign' && h.text === h.who)) line(h.at, k, 'open', <>{name(h.who)} took it</>)
     else if (h.what === 'assign' && h.text) line(h.at, k, 'open', <>{name(h.who)} gave it to {name(h.text)}</>)
     else if (h.what === 'unclaim' || h.what === 'unassign') line(h.at, k, 'open', <>{name(h.who)} left it to nobody</>)
@@ -487,17 +495,35 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
     else if (h.what === 'undone') line(h.at, k, 'open', <>{name(h.who)} opened it again</>)
   }
   if (!t.history.some((h) => h.what === 'created') && !t.movedFrom) line(t.at, 'made', 'open', <>{name(t.author)} made it</>)
+  for (const { e, before, after } of extras.edits) for (const w of editWords(e, before, after)) feed.push({ at: e.at, key: `e${e.at}${e.who}${w}`, node: <div className="tc-ev edit"><PencilIcon /><span><b>{name(e.who)} {w}</b><small>{fmtTime(e.at)}</small></span></div> })
   t.comments.forEach((c, i) => feed.push({ at: c.at, key: 'c' + (c.ev?.id ?? i), node: <TodoComment c={c} groupId={groupId} /> }))
   feed.sort((a, b) => a.at - b.at)
+  const quiet = <span>{extras.due ? <>Due <b>{dueWords(extras.due)}</b></> : 'No due date'} · in <b>{where}</b></span>
   const more = ro ? <span className="icon-btn" aria-hidden="true" /> : <button className="icon-btn" aria-label="More" aria-haspopup="menu" onClick={(e) => { const el = e.currentTarget; setMenu({ rect: () => el.getBoundingClientRect(), el }) }}><MoreIcon /></button>
   return (
     <div className={'screen todo-screen tc-todo' + (t.done ? ' todo-done' : '')}>
       <TodoWho t={t} on={on} place={where} people={people} acts={acts} ro={ro} onBack={back1} right={more} groupId={groupId} />
       <div className="scroll tc-sc">
-        <div className={'todo-head' + (gone ? ' tm-ring-ro' : '')}><TaskRing t={t} groupId={groupId} now={now} /><h2 className={t.done ? 'done' : ''}><Linkify text={t.title} /></h2></div>
+        {editing === 'title' && !ro ? <InPlace label="Title" value={t.title} max={300} single onCancel={() => setEditing('')} onSave={async (v) => { if (v && v !== t.title) await edit({ title: v }); setEditing('') }} />
+          : <div className={'todo-head' + (gone ? ' tm-ring-ro' : '')}><TaskRing t={t} groupId={groupId} now={now} />
+            {/* a tap on the title (not on a link in it) renames it */}
+            <h2 className={(t.done ? 'done' : '') + (ro ? '' : ' tc-rename')} {...(ro ? {} : { role: 'button', tabIndex: 0, 'aria-label': `Rename “${t.title}”`,
+              onClick: (e: React.MouseEvent) => { if (!(e.target as Element).closest('a')) setEditing('title') }, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter') setEditing('title') } })}><Linkify text={t.title} /></h2></div>}
         <MovedBar t={t} />
-        <div className="tc-sum tq"><span>{extras.due ? <>Due <b>{dueWords(extras.due)}</b></> : 'No due date'} · in <b>{where}</b></span></div>
-        <TodoExtras description={extras.description} files={extras.files} />
+        {ro ? <div className="tc-sum tq">{quiet}</div>
+          : <button type="button" className={'tc-sum tq' + (open ? ' in' : '')} aria-expanded={open} aria-label="Details" onClick={() => setOpen(!open)}>{quiet}{open ? <ChevronUpIcon /> : <ChevronDownIcon />}</button>}
+        {open && !ro && <div className="tc-kv">
+          <button type="button" onClick={() => setSheet('status')}><span>Status</span><b>{status}</b><ChevronRightIcon /></button>
+          <button type="button" onClick={() => setSheet('who')}><span>On it</span><b>{t.everybody ? 'Everybody' : t.assignee ? <><Avatar pubkey={t.assignee} size={20} />{displayName(t.assignee)}</> : 'Nobody yet'}</b><ChevronRightIcon /></button>
+          <button type="button" onClick={() => setSheet('due')}><span>Due</span><b>{extras.due ? dueLong(extras.due) : 'No due date'}</b><ChevronRightIcon /></button>
+          <button type="button" onClick={() => setMoving(true)}><span>In</span><b>{where}</b><ChevronRightIcon /></button>
+        </div>}
+        {/* CH-108 (todo-column/todo-desc-edit): anyone who may do it edits it in place */}
+        {ro ? (extras.description ? <div className="tc-desc"><span>{extras.description}</span></div> : null)
+          : editing === 'description' ? <InPlace label="Description" value={extras.description ?? ''} max={2000} onCancel={() => setEditing('')} onSave={async (v) => { if (v !== (extras.description ?? '')) await edit({ description: v }); setEditing('') }} />
+          : extras.description ? <button type="button" className="tc-desc" aria-label="Edit the description" onClick={() => setEditing('description')}><span>{extras.description}</span><PencilIcon /></button>
+          : <button type="button" className="tc-desc ph" onClick={() => setEditing('description')}><PencilIcon /> Add a description…</button>}
+        <TodoExtras files={extras.files} />
         <div className="tc-feed">{t.movedFrom && <MovedHere t={t} />}<ByDay items={feed} /></div>
       </div>
       {gone ? <MovedFoot /> : !ro && <TodoCommentBox groupId={groupId} taskId={t.id} />}
@@ -513,6 +539,21 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
         </div>
       </SheetOrPopover>}
       {deleting && <DeleteTodo t={t} groupId={groupId} onClose={() => setDeleting(false)} />}
+      {sheet === 'status' && <Sheet title="Status" onClose={() => setSheet('')}>
+        <div className="act-group">
+          {t.everybody ? <>
+            {/* CH-118: on an everybody's to-do, a status is my own mark */}
+            <Btn className="act" onClick={async () => { if (myMark) await step('undone'); setSheet('') }}><span>Open for you<small>Not done yet</small></span></Btn>
+            <Btn className="act" onClick={async () => { if (!myMark) await step('done'); setSheet('') }}><span>Done for you<small>The others still do it</small></span></Btn>
+          </> : <>
+            <Btn className="act" onClick={async () => { if (t.done) await step('undone'); else if (on) await step('idle'); setSheet('') }}><span>{t.assignee ? 'Up next' : 'Open'}<small>Not started</small></span></Btn>
+            <Btn className="act" onClick={async () => { if (t.done) await step('undone'); if (!mine) await step('claim'); await step('working'); setSheet('') }}><span>Working on it<small>{t.assignee && !mine ? `You take it from ${displayName(t.assignee)}` : 'You are on it now'}</small></span></Btn>
+            <Btn className="act" onClick={async () => { if (!t.done) await step('done'); setSheet('') }}><span>Done</span></Btn>
+          </>}
+        </div>
+      </Sheet>}
+      {sheet === 'who' && <GiveSheet people={people.filter((p) => p !== t.assignee)} place={tl.tasks} t={t} onClose={() => setSheet('')} onPick={async (p) => { await acts.give(p); setSheet('') }} />}
+      {sheet === 'due' && <DueSheet due={extras.due} onClose={() => setSheet('')} onSave={async (d) => { await edit({ due: d }); setSheet('') }} />}
     </div>
   )
 }

@@ -9,7 +9,7 @@ import { kvGet, kvSet } from './db'
 import { all, dropOutbox, outboxItem, touch } from './store'
 import { allGroups, group, listIdFor, tasklist, type Task } from './model'
 import { dmTodos, isNotes, peers, personalTodoRumors, sendConvTodo, sendPersonalTodo, threads, type Conv } from './dm'
-import { convTodos, moveParts, type MovePlace } from './convtodos'
+import { convTodos, imetaOf, moveParts, type MovePlace, type TodoEdit } from './convtodos'
 import { isPrivateGroup } from './enc/runtime'
 import { isGuest } from './invite'
 
@@ -80,16 +80,25 @@ onOutbox((item) => { if (waiting.some((w) => w.localId === item.localId)) setTim
 })
 
 /** The latest version of a channel's to-do as its events say (the web's channel rows keep the title only). */
-export function groupVersion(gid: string, id: string): { due?: number; description?: string; files: string[][] } {
+export function groupVersion(gid: string, id: string): { due?: number; description?: string; files: string[][]; edits: GroupEdit[] } {
   const evs = all(me()).filter((e) => (e.id === id && e.kind === 2100) || (e.kind === 1010 && e.tags.some((t) => t[0] === 'e' && t[1] === id) && e.tags.some((t) => t[0] === 'h' && t[1] === gid)))
-  if (!evs.some((e) => e.id === id)) return { files: [] }
+  if (!evs.some((e) => e.id === id)) return { files: [], edits: [] }
   // read by the shared rule: as a conversation of its authors (convtodos reads title, due, description, imeta of the latest version)
   const people = [...new Set(evs.map((e) => e.pubkey))]
   const moved = tasklist(gid).moved.find((t) => t.id === id)?.moved
   const shaped = evs.filter((e) => !moved || e.created_at <= moved.at).map((e) => ({ id: e.id, pubkey: e.pubkey, created_at: e.created_at, kind: e.kind, content: e.content, tags: [...people.map((p) => ['p', p]), ...e.tags.filter((t) => t[0] !== 'p' && t[0] !== 'h' && t[0] !== 't')] }))
   const t = convTodos(shaped, people).find((x) => x.id === id)
-  return t ? { due: t.due, description: t.description, files: t.files } : { files: [] }
+  if (!t) return { files: [], edits: [] }
+  // CH-106: each kept edit with the files before and after it (the feed says what was added or removed)
+  const vs = shaped.filter((e) => e.kind === 2100 || e.kind === 1010).sort((a, b) => a.created_at - b.created_at || (a.kind === 2100 ? -1 : 1))
+  const edits = t.edits.map((e) => {
+    const i = vs.findIndex((r) => r.kind === 1010 && r.pubkey === e.who && r.created_at === e.at)
+    return { e, before: i > 0 ? imetaOf(vs[i - 1]) : [], after: i >= 0 ? imetaOf(vs[i]) : [] }
+  })
+  return { due: t.due, description: t.description, files: t.files, edits }
 }
+/** one kept edit of a channel's to-do, with its files before and after */
+export type GroupEdit = { e: TodoEdit; before: string[][]; after: string[][] }
 
 /** Move T from FROM to TO. Resolves with where it is (or will be) in its new place: the path to open,
  *  when this device can already show it there. */

@@ -268,6 +268,22 @@ export const taskAction = (groupId: string, taskId: string, action: 'claim' | 'u
 export const assignTask = (groupId: string, taskId: string, pubkey: string, on: boolean) =>
   enqueue('groups', { kind: 2101, tags: [['e', taskId], ['action', on ? 'assign' : 'unassign'], ['p', pubkey], ...taskTags(groupId)] })
 
+/** CH-106 / CH-108: a channel's to-do in a new version (kind 1010), by anyone who may do it, as the phones write it
+ *  (belfry-ios TodoShape.editTask): its tags as they stand (t, h, q, the imeta of its files) but due and
+ *  description, then e, k 2100 and the new due and description (none = left out). The content: the title, then each
+ *  file's address on its own line (as a new one's, CH-111). What is not changed is kept. */
+export function editGroupTodo(groupId: string, t: { id: string; title: string; source?: string }, cur: { due?: number; description?: string; files: string[][] }, v: { title?: string; due?: number | null; description?: string; files?: string[][] }) {
+  const title = (v.title ?? t.title).trim().slice(0, 300)
+  const due = v.due === undefined ? cur.due : v.due ?? undefined
+  const desc = (v.description ?? cur.description ?? '').trim().slice(0, 2000)
+  const files = v.files ?? cur.files
+  const urls = files.map((m) => m.find((x) => x.startsWith('url '))?.slice(4)).filter(Boolean)
+  return enqueue('groups', {
+    kind: EDIT_KIND, content: [title, ...urls].join('\n'),
+    tags: [...taskTags(groupId), ...(t.source ? [['q', t.source]] : []), ...files, ['e', t.id], ['k', '2100'], ...(due ? [['due', String(due)]] : []), ...(desc ? [['description', desc]] : [])],
+  })
+}
+
 /** CH-117/118: who a channel's to-do goes to, as the assign sheet offers it: 'nobody', 'everybody' or a key. */
 export type TodoChoice = 'nobody' | 'everybody' | string
 /** The 2101 tags (after e) for CHOICE on a to-do in STATE, by ME (vectors/todo-everybody.json "wire"): everybody →

@@ -62,7 +62,7 @@ export function dueWords(due: number): string {
   const d = new Date(due * 1000), days = (due * 1000 - Date.now()) / 86_400_000
   return days > -1 && days < 6 ? d.toLocaleDateString(undefined, { weekday: 'short' }) : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
 }
-const dueLong = (due: number) => new Date(due * 1000).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
+export const dueLong = (due: number) => new Date(due * 1000).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
 
 interface Sections { now: T[]; next: T[]; open: T[]; today: T[] }
 function sections(tasks: T[]): Sections {
@@ -244,20 +244,22 @@ export function TodoWho({ t, on, place, people, acts, ro, onBack, right, groupId
 /** Give to someone…: everyone who can take it, searchable; a tap gives it (todo-column/swipe-other, web). A channel's
  *  (PLACE: its to-dos; CH-117, CH-118): Unassigned and Everybody first, then me, then everyone else, each with
  *  "<done> of <assigned> done": the to-dos here given to them and how many of those they finished (everybody's not counted). */
-function GiveSheet({ people, onPick, onClose, place, t }: { people: string[]; onPick: (pk: TodoChoice) => Promise<void>; onClose: () => void; place?: T[]; t?: T }) {
+export function GiveSheet({ people, onPick, onClose, place, t }: { people: string[]; onPick: (pk: TodoChoice) => Promise<void>; onClose: () => void; place?: T[]; t?: T }) {
   const [q, setQ] = useState('')
   const list = [...new Set(people)].map((p) => ({ p, n: p === me() ? `Me · ${displayName(p)}` : displayName(p) }))
     .filter((x) => !q.trim() || x.n.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => (a.p === me() ? -1 : b.p === me() ? 1 : a.n.localeCompare(b.n)))
   const tally = (p: string) => { const given = (place ?? []).filter((x) => !x.everybody && x.assignee === p); return `${given.filter((x) => x.done).length} of ${given.length} done` }
   const searching = !!q.trim()
+  const nobody = !!t && !t.assignee && !t.everybody
   return (
     <Sheet title="Give to…" onClose={onClose}>
       <input className="input" type="search" aria-label="Search people" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="dmt-pick tc-give">
         {place && !searching && <>
-          {(t?.assignee || t?.everybody) && <Btn className="dmt-pick-row tc-give-nobody" onClick={() => onPick('nobody')}><span className="mav none" aria-hidden="true" /><span className="t"><b>Unassigned</b></span></Btn>}
-          {!t?.everybody && <Btn className="dmt-pick-row tc-give-all" onClick={() => onPick('everybody')}><span className="mav all" aria-hidden="true"><PeopleIcon /></span><span className="t"><b>Everybody</b><small>Each person does it for themselves</small></span></Btn>}
+          {/* the lead, 22 Dec (Xavier: "offer as a first option Unassigned"): always first, ticked when nobody has it */}
+          <Btn className={'dmt-pick-row tc-give-nobody' + (nobody ? ' on' : '')} aria-pressed={nobody} onClick={() => (nobody ? Promise.resolve(onClose()) : onPick('nobody'))}><span className="mav none" aria-hidden="true" /><span className="t"><b>Unassigned</b></span>{nobody && <span aria-hidden="true">✓</span>}</Btn>
+          <Btn className={'dmt-pick-row tc-give-all' + (t?.everybody ? ' on' : '')} aria-pressed={!!t?.everybody} onClick={() => (t?.everybody ? Promise.resolve(onClose()) : onPick('everybody'))}><span className="mav all" aria-hidden="true"><PeopleIcon /></span><span className="t"><b>Everybody</b><small>Each person does it for themselves</small></span>{t?.everybody && <span aria-hidden="true">✓</span>}</Btn>
         </>}
         {list.slice(0, 80).map(({ p, n }) => <Btn key={p} className="dmt-pick-row" onClick={() => onPick(p)}><Avatar pubkey={p} size={28} /><span className="t"><b>{n}</b>{place && <small>{tally(p)}</small>}</span></Btn>)}
         {list.length === 0 && <p className="hint">Nobody by that name here.</p>}
@@ -576,7 +578,7 @@ export function editsOf(conv: Conv, t: T): { e: TodoEdit; before: string[][]; af
 }
 
 /** a field in place (todo-desc-edit): Cancel and Save; Save locks and shows Saving… */
-function InPlace({ label, value, max, single, onCancel, onSave }: { label: string; value: string; max: number; single?: boolean; onCancel: () => void; onSave: (v: string) => Promise<unknown> }) {
+export function InPlace({ label, value, max, single, onCancel, onSave }: { label: string; value: string; max: number; single?: boolean; onCancel: () => void; onSave: (v: string) => Promise<unknown> }) {
   const [v, setV] = useState(value)
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
@@ -733,7 +735,7 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
   )
 }
 
-function DueSheet({ due, onClose, onSave }: { due?: number; onClose: () => void; onSave: (d: number | null) => Promise<void> }) {
+export function DueSheet({ due, onClose, onSave }: { due?: number; onClose: () => void; onSave: (d: number | null) => Promise<void> }) {
   const iso = (s: number) => { const d = new Date(s * 1000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
   const [v, setV] = useState(due ? iso(due) : '')
   const secs = (s: string) => { const t = new Date(s + 'T12:00:00'); return Number.isNaN(+t) ? null : Math.floor(+t / 1000) }
