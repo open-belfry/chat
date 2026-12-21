@@ -1221,7 +1221,7 @@ function synthesizeRelayEvents(ev: NostrEvent) {
   const h = ev.tags.find((t) => t[0] === 'h')?.[1]
   if (!h || (ev.kind !== 9007 && ev.kind !== 9002)) return
   const base = { pubkey: ev.pubkey, created_at: ev.created_at, sig: '', content: '' }
-  const meta = ev.tags.filter((t) => ['name', 'about', 'picture'].includes(t[0]))
+  const meta = ev.tags.filter((t) => ['name', 'about', 'picture', 't'].includes(t[0])) // (t: a group's hashtags, CH-123)
   if (ev.kind === 9002 || meta.length)
     addEvents([{ ...base, id: 'meta-' + ev.id, kind: 39000, tags: [['d', h], ...meta] }])
   if (ev.kind === 9007)

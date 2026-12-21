@@ -72,7 +72,7 @@ export async function createPod(name: string, about: string, parent = 'general',
  *  metadata with each 9002, so an edit that leaves a setting out would drop it from the relay's
  *  copy (name, about, picture, open / closed with its question and vouches; what the relay's copy
  *  holds that this app doesn't model is kept as it is). `archived` is only ever in CHANGE. */
-const META_KNOWN = new Set(['d', 'h', '-', 'name', 'about', 'picture', 'open', 'closed', 'prompt', 'vouches', 'public', 'private', 'archived', 'client'])
+const META_KNOWN = new Set(['d', 'h', '-', 'name', 'about', 'picture', 'open', 'closed', 'prompt', 'vouches', 'public', 'private', 'archived', 'client', 't'])
 const ACCESS_TAGS = ['open', 'closed', 'public', 'private', 'prompt', 'vouches']
 export function metaTags(id: string, change: string[][]): string[][] {
   const g = group(id)
@@ -83,6 +83,8 @@ export function metaTags(id: string, change: string[][]): string[][] {
     if (g.closed) kept.push(['closed'], ...(g.isPod ? [[g.inviteOnly ? 'private' : 'public']] : []), ...(g.prompt ? [['prompt', g.prompt]] : []), ...(g.vouches > 0 ? [['vouches', String(g.vouches)]] : []))
     else if (g.isPod) kept.push(['open'], ['public'])
     else if (g.isEvent) kept.push(['open'])
+    // CH-123: its hashtags ride on every 9002 (one without them would drop them)
+    for (const w of g.tags) kept.push(['t', w])
     const copy = all(me()).filter((e) => e.kind === 39000 && e.tags.some((t) => t[0] === 'd' && t[1] === id)).sort((a, b) => b.created_at - a.created_at)[0]
     for (const t of copy?.tags ?? []) if (t[0] && !META_KNOWN.has(t[0])) kept.push(t)
   }

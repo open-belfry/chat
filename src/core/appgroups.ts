@@ -9,7 +9,7 @@ import { kvGet, kvSet } from './db'
 import { threadedApplications } from './access'
 import { hostsList, hostsListKnown, type AppRecord } from './applications'
 import { slug } from './actions'
-import { calendar, displayName, groups, isAppGroupId, setAppGroupNamer, type CalEvent } from './model'
+import { calendar, displayName, group, groups, isAppGroupId, setAppGroupNamer, type CalEvent } from './model'
 import { subscribe, touch } from './store'
 import { isLocalOnly, me, signedFetch } from './sync'
 
@@ -136,10 +136,12 @@ function nameFor(id: string): string | undefined {
   return `${possessive(name)} application to ${ev}`
 }
 /** The tags of a group, lowercase, without #: an application's group carries `applications` and its
- *  event's (the event's address, else its title as an address); other groups have none today. */
+ *  event's (the event's address, else its title as an address), never on the wire (EV-94); other groups
+ *  their own (CH-123). */
 export function groupTags(id: string): string[] {
   const g = appGroup(id)
-  if (!g || g.kind !== 'thread') return []
+  if (!g) return group(id)?.tags ?? [] // CH-123: an ordinary group's own hashtags
+  if (g.kind !== 'thread') return []
   const e = eventOf(g.d)
   const tag = (e?.slug || (g.title.trim() ? slug(g.title) : '')).toLowerCase()
   return tag && tag !== 'applications' ? ['applications', tag] : ['applications']

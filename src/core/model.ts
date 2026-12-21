@@ -241,6 +241,8 @@ export interface Group {
   /** How many members vouching admits an applicant (our `vouches` tag on the 9002, 1–5;
    *  0: its admins accept). Belfry's vouches.py does the admitting. */
   vouches: number
+  /** CH-123: its own hashtags (`t` on its current metadata, lower case, no #); [] when none */
+  tags: string[]
   /** Private: `closed` + `private` on the 9007 / 9002 (docs/one-shape.md, 2026-11-22): only the
    *  people its admins add get in. No Apply, no card, not listed to others; a 9021 isn't shown. */
   inviteOnly: boolean
@@ -387,7 +389,7 @@ const rawGroupSets: () => GroupSets = perLog((list) => {
   const get = (id: string, at: number) => {
     let g = map.get(id)
     if (!g) {
-      g = { id, name: id, rawName: id, about: '', createdAt: at, lastActivity: at, members: new Set(), reading: new Set(), isEvent: id.startsWith('ws-') || id.startsWith('ev-'), isPod: isPodId(id), isProposal: isProposalId(id), closed: false, vouches: 0, inviteOnly: false, admins: new Set(), roleAdmins: new Set(), stewards: new Set(), applications: [], pending: false, archived: false, known: false, metaAt: {} }
+      g = { id, name: id, rawName: id, about: '', createdAt: at, lastActivity: at, members: new Set(), reading: new Set(), isEvent: id.startsWith('ws-') || id.startsWith('ev-'), isPod: isPodId(id), isProposal: isProposalId(id), closed: false, vouches: 0, tags: [], inviteOnly: false, admins: new Set(), roleAdmins: new Set(), stewards: new Set(), applications: [], pending: false, archived: false, known: false, metaAt: {} }
       map.set(id, g)
     }
     return g
@@ -435,6 +437,8 @@ const rawGroupSets: () => GroupSets = perLog((list) => {
     }
     if (meta) {
       g.known = true
+      // CH-123: each 9002 replaces the whole metadata, so its `t` tags (none too) are the group's hashtags
+      if (e.kind !== 9007 && (g.metaAt.tags ?? 0) <= e.created_at) { g.tags = [...new Set(e.tags.filter((t) => t[0] === 't' && t[1]).map((t) => t[1].toLowerCase()))].slice(0, 10); g.metaAt.tags = e.created_at }
       // archived or not: the latest of them that says so ("1" / "0"); an edit without the tag changes nothing
       const arch = tag(e, 'archived')
       if (arch !== undefined && archivable(id) && (g.metaAt.archived ?? 0) <= e.created_at) { g.archived = arch === '1'; g.metaAt.archived = e.created_at }
