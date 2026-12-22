@@ -25,7 +25,10 @@ import { BelfryLockButton, OutsideFace, OutsideHead, RequestBar, RequestsRow } f
 import { outsideHere, looksOutside, lookupOutside, type Lookup } from '../core/outside'
 import { isOutside, isRequest, outsideKey, outsideFailWords, outsideReport } from '../core/dm'
 import { cancelHeld, heldFailure, heldFor, heldSince, heldWhy, isHeld, retryHeldNow, address, dmSendFacts, discardDm, retryMail, MAIL_CONFIRM_MS, attachmentsOf, dmReactions, reactDm, baseSubject, checkReports, convFor, LookupFailed, convName, isMail, isNewMail, mailAddress, markRead, peers, queueState, report, retryDm, sendDm, thread, threadName, threads, isNotes, notesConv, type Conv, type Dm } from '../core/dm'
-import { previewOf, sendDmFiles, personalTodoRumors, sendPersonalTodo } from '../core/dm'
+import { previewOf, sendDmFiles, sendConvTodo, personalTodoRumors, sendPersonalTodo } from '../core/dm'
+import { CHIP_LABEL, TypeChip, useVoice, type ChipType } from './ComposerRow'
+import { TODO_MAX, TODO_NEAR, todoCount, todoOver } from './TodoField'
+import { clock } from '../core/recorder'
 import { anyVerified, MailFace } from './MailFace'
 import { MAX_FILE, MAX_FILE_GUEST, bubbles, tooLarge } from '../core/dmfiles'
 import { isGuest } from '../core/invite'
@@ -635,6 +638,18 @@ function DmComposer({ conv, needsSubject }: { conv: Conv; needsSubject: boolean 
   const [todo, setTodo] = useState(false)
   const [busy, setBusy] = useState(false)
   const ta = useRef<HTMLTextAreaElement>(null)
+  // UI-101: the chip (Message <who>; To-do where a conversation has to-dos); UI-102: the microphone (not by e-mail,
+  // not to someone outside)
+  const todoOk = conv.startsWith('n:') && !isNotes(conv) && peers(conv).length > 0
+  const [kind, setKind] = useState<ChipType>('message')
+  const todoMode = kind === 'todo' && todoOk
+  const tOver = todoMode ? todoOver(text) : 0, tCount = todoMode ? todoCount(text) : 0
+  const v = useVoice(isMail(conv) || isOutside(conv) ? null : 'dm:' + conv, async (rec, ms) => {
+    const t = text.trim()
+    await sendDmFiles(conv, [...files.map((file) => ({ file })), ...rec.map((file) => ({ file, duration: ms / 1000 }))], t || `🎙 Voice message · ${clock(ms)}`)
+    setText(''); setFiles([])
+    if (tplace) messageSent(tplace)
+  })
   // a held message cancelled: its text back here
   useEffect(() => {
     const on = (e: Event) => { const d = (e as CustomEvent<{ conv: string; text: string }>).detail; if (d.conv === conv && d.text) { setText(d.text); ta.current?.focus() } }
@@ -666,6 +681,14 @@ function DmComposer({ conv, needsSubject }: { conv: Conv; needsSubject: boolean 
     setDroppedLink('')
     if (busy || (!t && !files.length)) return
     setError('')
+    if (todoMode) { // UI-101: as + › To-do here (a title; no files on a conversation's to-do)
+      if (!t || tOver > 0) return
+      if (files.length) { setError('A to-do here can’t carry files: remove them, or send them as a message.'); return }
+      setBusy(true)
+      setText('')
+      try { await sendConvTodo(conv, 2100, [], t); setKind('message') } catch (e) { setText(t); setError(plainError(e)) } finally { setBusy(false) }
+      return
+    }
     if (tplace) messageSent(tplace)
     if (files.length) {
       // pictures and files, the text as their caption (canvas v104)
@@ -692,8 +715,9 @@ function DmComposer({ conv, needsSubject }: { conv: Conv; needsSubject: boolean 
     <div className="composer" onDragOver={(e) => { if (canFiles && e.dataTransfer.types.includes('Files')) e.preventDefault() }}
       onDrop={(e) => { if (!canFiles || !e.dataTransfer.files.length) return; e.preventDefault(); add([...e.dataTransfer.files]) }}>
       {error && <div className="error" style={{ margin: '0 4px 6px' }}>{error}</div>}
+      {v.error && <div className="error" role="alert" style={{ margin: '0 4px 6px' }}>{v.error}</div>}
       {needsSubject && <input className="input dm-subject-input" placeholder="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />}
-      <CompBox filled={!!text || files.length > 0}>
+      <CompBox filled={!!text || files.length > 0 || v.on} over={tOver > 0}>{(stacked) => <>
       {files.length > 0 && (
         <div className="comp-files">
           {files.map((f, i) => (
@@ -706,14 +730,21 @@ function DmComposer({ conv, needsSubject }: { conv: Conv; needsSubject: boolean 
       )}
       {dmLink && droppedLink !== dmLink && <ComposerPreview url={dmLink} onDrop={() => setDroppedLink(dmLink)} />}
       <div className="bar">
-        {canFiles && <button type="button" className="plus" aria-label="Add a picture, a file or a recording" onClick={() => setMenu(true)}><PlusIcon /></button>}
-        <textarea ref={ta} rows={1} placeholder={isMail(conv) ? (needsSubject ? 'Write an e-mail' : 'Reply by e-mail') : files.length ? 'Add a caption' : isNotes(conv) ? 'Note to myself' : 'Message'} value={text}
+        {canFiles && !v.on && <button type="button" className="plus" aria-label="Add a picture, a file or a recording" onClick={() => setMenu(true)}><PlusIcon /></button>}
+        {stacked && !v.on && <TypeChip label={todoMode ? CHIP_LABEL.todo : isMail(conv) ? 'E-mail' : 'Message'} place={isNotes(conv) ? 'Notes to myself' : convName(conv)}
+          types={todoOk ? ['message', 'todo'] : undefined} type={kind} onPick={(t) => { setKind(t); requestAnimationFrame(() => ta.current?.focus()) }} />}
+        <textarea ref={ta} rows={1} placeholder={todoMode ? 'What needs doing?' : isMail(conv) ? (needsSubject ? 'Write an e-mail' : 'Reply by e-mail') : files.length ? 'Add a caption' : isNotes(conv) ? 'Note to myself' : 'Message'} value={text}
           onChange={(e) => { const v = e.target.value; setText(v); if (tplace) { if (v.trim()) typed(tplace, v); else cleared(tplace) } }}
           onPaste={(e) => { const pasted = canFiles ? [...e.clipboardData.files] : []; if (!pasted.length) return; if (!e.clipboardData.getData('text/plain')) e.preventDefault(); add(pasted) }}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer: fine)').matches) { e.preventDefault(); void send() } }} />
-        <button className="send" aria-label="Send" aria-busy={busy || undefined} disabled={busy || (!text.trim() && !files.length)} onClick={() => void send()}><ArrowUpIcon /></button>
+        {!v.on && !todoMode && v.mic}
+        {!v.on && <button className="send" aria-label={todoMode ? 'Add the to-do' : 'Send'} aria-busy={busy || undefined} disabled={busy || (todoMode ? !text.trim() || tOver > 0 : !text.trim() && !files.length)} onClick={() => void send()}><ArrowUpIcon /></button>}
       </div>
-      </CompBox>
+      {v.row}
+      {todoMode && tCount >= TODO_NEAR && (tOver > 0
+        ? <p className="todo-limit error comp-limit" role="alert">{tOver === 1 ? '1 character' : `${tOver} characters`} too long. A to-do holds {TODO_MAX}; put the rest in a comment on it.</p>
+        : <p className="todo-limit count comp-limit" aria-live="polite">{tCount} of {TODO_MAX}</p>)}
+      </>}</CompBox>
       {menu && <AttachSheet onFiles={add} onRecord={() => setRecording(true)} onClose={() => setMenu(false)} onTodo={conv.startsWith('n:') && !isNotes(conv) && peers(conv).length > 0 ? () => setTodo(true) : undefined} />}
       {todo && <NewDmTodoSheet conv={conv} onClose={() => setTodo(false)} />}
       {recording && <DmRecordSheet conv={conv} onClose={() => setRecording(false)} onSend={(file, seconds) => sendDmFiles(conv, [{ file, duration: seconds }])} />}

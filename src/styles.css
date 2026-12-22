@@ -3545,3 +3545,37 @@ a.ln.bare { display: inline-block; max-width: 100%; white-space: nowrap; overflo
 /* the lead 22 Dec (composer100-laptop: a list 80 px under the left bar at 1280 px): the item column, at its default
    width, gives way first (720 → down to 560) before the leftmost column slides out under the bar */
 .layout.wide.xl .cols > .main:not(.sized):not(.col-todo):not(:has(> .dir-split)):not(:has(> .screen > .dir-split)) { flex: 0 1 720px; min-width: 560px; }
+/* ---- UI-101 / UI-102 (Xavier 22 Dec, web first; the Claude app's field in focus): in use the lower row is
+   + · the chip · (space) · microphone · send; out of focus one line, + left, microphone and send right, no chip.
+   A thin light border, the field slightly raised. Recording: ✕ · red dot, time, level · send. ---- */
+.composer .comp-box { border-color: color-mix(in srgb, var(--line) 80%, transparent); box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 4px 14px rgba(0,0,0,.06); }
+@media (prefers-color-scheme: dark) { .composer .comp-box { box-shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px rgba(0,0,0,.35); } }
+.composer .comp-box:focus-within { border-color: color-mix(in srgb, var(--text) 35%, var(--line)); }
+.composer .comp-box .mic { flex: none; width: 40px; height: 40px; border-radius: 20px; border: 0; background: var(--surface); color: var(--text); display: grid; place-items: center; }
+.composer .comp-box .mic svg { width: 20px; height: 20px; }
+.composer .comp-box.stacked .bar > .mic { margin-left: auto; }
+.composer .comp-box.stacked .bar > .mic ~ .send { margin-left: 0; }
+.composer .comp-box .chip-wrap { position: relative; min-width: 0; flex: 0 1 auto; display: flex; }
+.composer .comp-box .chip-wrap ~ .mic, .composer .comp-box .type-chip ~ .mic { margin-left: auto; }
+.composer .comp-box .type-chip { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; max-width: 100%; height: 40px; line-height: 40px; padding: 0 16px; border-radius: 20px; border: 0; background: var(--surface); color: var(--text); font-size: 15px; white-space: nowrap; overflow: hidden; }
+.composer .comp-box span.type-chip { flex: 0 1 auto; }
+.composer .comp-box .type-chip .tc-type { flex: none; font-weight: 500; }
+.composer .comp-box .type-chip .tc-place { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.composer .comp-box .chip-menu { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 30; min-width: 170px; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.18); padding: 4px; display: flex; flex-direction: column; }
+.composer .comp-box .chip-menu button { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; font-size: 15px; color: var(--text); text-align: left; }
+.composer .comp-box .chip-menu button:hover, .composer .comp-box .chip-menu button:focus-visible { background: var(--surface); }
+.composer .comp-box .chip-menu svg { width: 18px; height: 18px; }
+.composer .comp-box .rec-row { flex-wrap: nowrap; }
+.composer .comp-box .rec-x { flex: none; width: 40px; height: 40px; border-radius: 20px; background: var(--surface); color: var(--text); display: grid; place-items: center; }
+.composer .comp-box .rec-x svg { width: 18px; height: 18px; }
+.composer .comp-box .rec-live { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 6px; font-variant-numeric: tabular-nums; }
+.composer .comp-box .rec-dot { flex: none; width: 10px; height: 10px; border-radius: 5px; background: var(--muted); }
+.composer .comp-box .rec-dot.on { background: #e5484d; animation: rec-blink 1.2s ease-in-out infinite; }
+@keyframes rec-blink { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .composer .comp-box .rec-dot.on { animation: none; } }
+.composer .comp-box .rec-t { flex: none; font-size: 15px; }
+.composer .comp-box .rec-lvl { flex: 1; min-width: 0; display: flex; align-items: center; gap: 3px; height: 24px; overflow: hidden; }
+.composer .comp-box .rec-lvl i { flex: none; width: 3px; border-radius: 2px; background: var(--muted); }
+.composer .comp-box .rec-kept { flex: none; font-size: 13px; color: var(--muted); }
+.composer .comp-box .rec-row .send { margin-left: 0; }
+.composer .comp-box .comp-limit { margin: 0 10px 4px; }

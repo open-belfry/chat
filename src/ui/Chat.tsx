@@ -27,11 +27,13 @@ import { Guard, Avatar, back, fmtDay, fmtTime, go, MediaGrid, openProfile, Sheet
 import { EventCard, NewEventSheet } from './Calendar'
 import { RefPreview } from './Refs'
 import { ADD_FILES } from './drop'
-import { NEW_TODO_EVENT, openNewTodo, TodoField, todoOver } from './TodoField'
+import { NEW_TODO_EVENT, openNewTodo, TODO_MAX, TODO_NEAR, TodoField, todoCount, todoOver } from './TodoField'
+import { CHIP_LABEL, TypeChip, useVoice, type ChipType } from './ComposerRow'
+import { keepFocus } from './CompBox'
 import { endRef, parts, refCoords, type Ref } from '../core/refs'
 import { MeetingSheet } from './Meeting'
 import { RecorderSheet, RecordingBar } from './Recorder'
-import { canRecord } from '../core/recorder'
+import { canRecord, clock } from '../core/recorder'
 import { eventByLink as eventByLinkAny, isPastEvent, yourEvents } from '../core/events'
 import { RichText } from './Topics'
 import { newMentions, preview } from './Mentions'
@@ -1056,7 +1058,9 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
       {privateGuest && <div className="join-bar" role="note"><span>Guests can’t take part in private groups yet.</span></div>}
       {!readOnly && <RecordingBar groupId={id} />}
       {bar}
-      {!readOnly && !noAccess && !only && (topic !== ANNOUNCE || admin) && <Composer groupId={id} onRecord={canRecord() ? () => setRecording(true) : undefined} draft={'c:' + id} placeholder={topic && topic !== ANNOUNCE ? `Message #${topic}` : placeholder ?? (g && !g.unnamed ? `Message ${g.isPod || g.isEvent || g.isProposal ? '' : '#'}${g.name}` : undefined)} canAnnounce={admin} announcing={topic === ANNOUNCE}
+      {!readOnly && !noAccess && !only && (topic !== ANNOUNCE || admin) && <Composer groupId={id} onRecord={canRecord() ? () => setRecording(true) : undefined} draft={'c:' + id}
+        chip={{ label: 'Message', place: topic && topic !== ANNOUNCE ? `#${topic}` : g && !g.unnamed ? `${g.isPod || g.isEvent || g.isProposal ? '' : '#'}${g.name}` : undefined }}
+        onTodoSend={events ? (title, files) => addTask(id, title, undefined, files) : undefined} placeholder={topic && topic !== ANNOUNCE ? `Message #${topic}` : placeholder ?? (g && !g.unnamed ? `Message ${g.isPod || g.isEvent || g.isProposal ? '' : '#'}${g.name}` : undefined)} canAnnounce={admin} announcing={topic === ANNOUNCE}
         onEditLast={() => { const m = lastEditable(list); if (m) setEditing(m); return !!m }}
         onSend={(text, files, announce, pv) => { stick.current = true; return postMessage(id, text, files, topic === ANNOUNCE ? undefined : topic, announce, [...eventTags(text), ...pv]) }} prefill={prefill} mention={mention}
         onEvent={events && !noExtrasHere(id) ? () => setNewEvent(true) : undefined} onMeeting={events && !guestInfo() && !noExtrasHere(id) ? () => setNewMeeting(true) : undefined} onPod={events ? () => setNewPod(true) : undefined} onProposal={events && !noExtrasHere(id) ? () => setNewProp(true) : undefined} onTodo={events ? () => setNewTodo(true) : undefined} />}
@@ -1182,7 +1186,7 @@ function ThreadBody({ groupId, rootId: asked, pane = false, replying = false, fo
       {root && reading() && !frozen && <GuestBar groupId={groupId} />}
       {root && !reading() && !frozen && (mailT
         ? <MailThreadComposer t={mailT} groupId={groupId} root={root} autoFocus={replying} />
-        : <Composer groupId={groupId} draft={'t:' + rootId} autoFocus={replying} placeholder={replies.length ? 'Reply in the thread' : 'Reply (starts a thread)'} onEditLast={() => { const m = lastEditable([root, ...replies]); if (m) setEditing(m); return !!m }} onSend={(text, files, _a, pv) => postThreadReply(groupId, root.ev, text, files, pv)} />)}
+        : <Composer groupId={groupId} draft={'t:' + rootId} autoFocus={replying} chip={{ label: 'Reply', place: 'in thread' }} placeholder={replies.length ? 'Reply in the thread' : 'Reply (starts a thread)'} onEditLast={() => { const m = lastEditable([root, ...replies]); if (m) setEditing(m); return !!m }} onSend={(text, files, _a, pv) => postThreadReply(groupId, root.ev, text, files, pv)} />)}
       {acting && <MessageActions emojiOnly={picking} m={acting} groupId={groupId} mine={rx.get(acting.ev.id) ?? []} onClose={() => setActing(null)} onEdit={() => setEditing(acting)} />}
       {editing && <EditSheet m={editing} groupId={groupId} onClose={() => setEditing(null)} />}
       {todoFrom && <NewTodoSheet groupId={groupId} onClose={() => setTodoFrom(null)} initial={todoFrom.text} from={todoFrom.from} />}
@@ -1201,6 +1205,7 @@ function MailThreadComposer({ t, groupId, root, autoFocus }: { t: MailThread; gr
   return (
     <>
       <Composer groupId={groupId} draft={'t:' + t.id} autoFocus={autoFocus} placeholder={r.placeholder} above={r.line}
+        chip={r.mail ? { label: 'E-mail', place: t.name || t.address } : { label: 'Reply', place: 'in thread' }}
         className={r.mail ? 'mail-mode' : 'team-mode'} plain={r.mail}
         linkPreview={!r.mail} onSend={(text, files, _a, pv) => (r.mail ? r.send(text) : postThreadReply(groupId, root.ev, text, files, pv))} />
       {r.toast}
@@ -1524,7 +1529,7 @@ function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, 
 
 // ---- composer --------------------------------------------------------------------
 
-export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onProposal, onTodo, groupId, placeholder = 'Message', canAnnounce = false, announcing = false, autoFocus = false, compact = false, prefill, mention, draft, above, below, imagesOnly = false, className, plain = false, linkPreview = true, onEditLast }: { /** ↑ in the empty field: edit my latest message here; true when there was one */ onEditLast?: () => boolean; /** the preview of an outside link above the field, ✕ = sent without it (channels/og-composer); off where the message can't carry the tag */ linkPreview?: boolean; /** a line above the text field (who receives it: an e-mail thread) */ above?: ReactNode; /** a line under it ("Sending as a guest · Log in") */ below?: ReactNode; /** photos only from the + (a guest in a topic from a card) */ imagesOnly?: boolean; /** an extra class (mail-mode: going out by e-mail) */ className?: string; /** plain text only: no files, no @people or #channels (an e-mail) */ plain?: boolean; /** where its unsent text is kept on this device (a channel, a thread): switching away and back brings it back */ draft?: string; prefill?: string; /** CH-86: Reply on an activity line: an @mention of this person put in, the field focused (N: each Reply anew) */ mention?: { pubkey: string; n: number }; onSend: (text: string, files: File[], announce: boolean, preview: string[][]) => Promise<unknown>; onEvent?: () => void; /** a members-only meeting (Meeting.tsx) */ onMeeting?: () => void; /** an audio recording (Recorder.tsx) */ onRecord?: () => void; onPod?: () => void; onProposal?: () => void; onTodo?: () => void; /** the channel written in: mentions of people who are not in it are pointed out */ groupId?: string; placeholder?: string; canAnnounce?: boolean; announcing?: boolean; autoFocus?: boolean; compact?: boolean }) {
+export function Composer({ chip, onTodoSend, voice = true, onSend, onEvent, onMeeting, onRecord, onPod, onProposal, onTodo, groupId, placeholder = 'Message', canAnnounce = false, announcing = false, autoFocus = false, compact = false, prefill, mention, draft, above, below, imagesOnly = false, className, plain = false, linkPreview = true, onEditLast }: { /** UI-101: what will be posted and where (the type strong, the place dimmed), shown in use */ chip?: { label: string; place?: string }; /** UI-101: the chip also offers To-do: send makes a to-do here */ onTodoSend?: (title: string, files: File[]) => Promise<unknown>; /** UI-102: the microphone (where a voice message makes sense) */ voice?: boolean; /** ↑ in the empty field: edit my latest message here; true when there was one */ onEditLast?: () => boolean; /** the preview of an outside link above the field, ✕ = sent without it (channels/og-composer); off where the message can't carry the tag */ linkPreview?: boolean; /** a line above the text field (who receives it: an e-mail thread) */ above?: ReactNode; /** a line under it ("Sending as a guest · Log in") */ below?: ReactNode; /** photos only from the + (a guest in a topic from a card) */ imagesOnly?: boolean; /** an extra class (mail-mode: going out by e-mail) */ className?: string; /** plain text only: no files, no @people or #channels (an e-mail) */ plain?: boolean; /** where its unsent text is kept on this device (a channel, a thread): switching away and back brings it back */ draft?: string; prefill?: string; /** CH-86: Reply on an activity line: an @mention of this person put in, the field focused (N: each Reply anew) */ mention?: { pubkey: string; n: number }; onSend: (text: string, files: File[], announce: boolean, preview: string[][]) => Promise<unknown>; onEvent?: () => void; /** a members-only meeting (Meeting.tsx) */ onMeeting?: () => void; /** an audio recording (Recorder.tsx) */ onRecord?: () => void; onPod?: () => void; onProposal?: () => void; onTodo?: () => void; /** the channel written in: mentions of people who are not in it are pointed out */ groupId?: string; placeholder?: string; canAnnounce?: boolean; announcing?: boolean; autoFocus?: boolean; compact?: boolean }) {
   const [text, setText] = useState('')
   // typing indicators (docs/typing.md): this conversation or this thread; not by e-mail
   // MSG-43: nothing in the clear in a private group, so no typing there (nothing sent, nothing shown)
@@ -1650,12 +1655,18 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
 
   // locked while the send runs (an e-mail waits out its Undo): one tap, one message
   const [busy, setBusy] = useState(false)
+  // UI-101: Message or To-do (the chip's menu); after a to-do is sent, back to the screen's own type
+  const [kind, setKind] = useState<ChipType>('message')
+  const todoMode = kind === 'todo' && !!onTodoSend
+  const tOver = todoMode ? todoOver(text) : 0
+  const tCount = todoMode ? todoCount(text) : 0
   // the first outside link: its preview above the field; ✕ sends it without one (channels/og-composer)
   // (none in a private group: its messages are encrypted, asking would tell the belfry which links: the lead)
-  const link = linkPreview && !plain && !(groupId && privateNow(groupId)) ? outsideLink(text) : undefined
+  const link = linkPreview && !plain && !todoMode && !(groupId && privateNow(groupId)) ? outsideLink(text) : undefined
   const [dropped, setDropped] = useState('')
   const send = async () => {
     if (busy || (!text.trim() && !files.length)) return
+    if (todoMode && (!text.trim() || tOver > 0)) return
     const mentioned = new Map(picked.current)
     const chansPicked = new Map(pickedChans.current)
     const t = withMentions(text.trim())
@@ -1672,8 +1683,11 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
     setBusy(true)
     try {
       // the preview the sender builds (v2): ✕ → none; else the belfry's answer and its picture on Blossom (10 s at most)
-      const pv = !lk ? [] : np ? [NO_PREVIEW] : await Promise.race([buildPreviewTags(lk).catch(() => []), new Promise<string[][]>((r) => setTimeout(() => r([]), 10_000))])
-      await onSend(t, f, a, pv)
+      if (todoMode) { await onTodoSend!(t, f); setKind('message') } // as + › To-do; then a message again
+      else {
+        const pv = !lk ? [] : np ? [NO_PREVIEW] : await Promise.race([buildPreviewTags(lk).catch(() => []), new Promise<string[][]>((r) => setTimeout(() => r([]), 10_000))])
+        await onSend(t, f, a, pv)
+      }
     } catch (e) {
       // not saved on this device (storage full or refused), or an e-mail undone: the text and files come back
       setText((now) => now || text)
@@ -1687,12 +1701,20 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
     } finally { setBusy(false) }
   }
 
+  // UI-102: a voice message, with what is typed and attached
+  const v = useVoice(voice && !plain && !imagesOnly && draft ? draft : null, async (rec, ms) => {
+    const t = text.trim() ? withMentions(text.trim()) : `🎙 Voice message · ${clock(ms)}`
+    await onSend(t, [...files, ...rec], false, [])
+    setText(''); setFiles([]); setDropped('')
+    if (tplace) messageSent(tplace)
+  })
+
   // photos and files dropped on the conversation (drop.ts), as ＋ → Photos or files does
   const box = useRef<HTMLDivElement>(null)
   // UI-100 (channels/composer-*): the field has the focus (or holds something): the text gets the full width,
   // + and send drop to a row under it. Focus moving to + or send inside the field keeps it so.
   const [focused, setFocused] = useState(false)
-  const stacked = focused || !!text || files.length > 0
+  const stacked = focused || !!text || files.length > 0 || v.on
   // PRIV-54 (channels/public-line*): in a channel published on the website and its threads, while the field has the
   // focus: "Public on <address> ⓘ" right above it (the header's address)
   const pg = groupId && !plain && (draft?.startsWith('c:') || draft?.startsWith('t:')) ? group(groupId) : undefined
@@ -1716,12 +1738,13 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
         </div>
       )}
       {error && <div className="error" role="alert" style={{ margin: '0 4px 6px' }}>{error}</div>}
-      {publicAt && focused && (
+      {v.error && <div className="error" role="alert" style={{ margin: '0 4px 6px' }}>{v.error}</div>}
+      {publicAt && (focused || v.on) && (
         <div className="public-line"><GlobeIcon /><span className="pl-at">Public on {publicAt}</span>
           <button type="button" className="pl-info" aria-label="Who can read this" onPointerDown={(e) => e.preventDefault()} onClick={() => setPubInfo(true)}><InfoIcon /></button></div>
       )}
-      <div className={'comp-box' + (stacked ? ' stacked' : '')}
-        onFocus={() => setFocused(true)}
+      <div className={'comp-box' + (stacked ? ' stacked' : '') + (tOver > 0 ? ' over' : '')}
+        onFocus={() => setFocused(true)} onPointerDown={keepFocus}
         onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false) }}>
       {link && dropped !== link && <ComposerPreview url={link} onDrop={() => setDropped(link)} />}
       {files.length > 0 && (
@@ -1745,10 +1768,12 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
         </div>
       ))}
       <div className="bar">
-        {!plain && <button className="plus" aria-label={onEvent ? 'Add photos, files, an event, a proposal or a group' : 'Add photos or files'}
+        {!plain && !v.on && <button className="plus" aria-label={onEvent ? 'Add photos, files, an event, a proposal or a group' : 'Add photos or files'}
           onClick={() => (onEvent || canAnnounce || onRecord ? setMenu(true) : picker.current?.click())}><PlusIcon /></button>}
         <input ref={picker} type="file" multiple hidden {...(imagesOnly ? { accept: 'image/*' } : {})}
           onChange={(e) => { setFiles([...files, ...Array.from(e.target.files ?? []).filter((f) => !imagesOnly || f.type.startsWith('image/'))]); e.target.value = '' }} />
+        {stacked && !v.on && chip && <TypeChip label={todoMode ? CHIP_LABEL.todo : chip.label} place={chip.place} types={onTodoSend ? ['message', 'todo'] : undefined} type={kind}
+          onPick={(t) => { setKind(t); requestAnimationFrame(() => ta.current?.focus()) }} />}
         {people.length > 0 && (
           <div className="mention-pop" role="listbox" aria-label="Mention someone">
             {people.map((p, i) => (
@@ -1769,7 +1794,7 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
           </div>
         )}
         <span className="comp-field">
-        <textarea ref={ta} rows={1} placeholder={canAnnounce && ann ? 'Announcement' : placeholder} value={text}
+        <textarea ref={ta} rows={1} placeholder={todoMode ? 'What needs doing?' : canAnnounce && ann ? 'Announcement' : placeholder} value={text}
           onScroll={(e) => { if (marksRef.current) marksRef.current.scrollTop = e.currentTarget.scrollTop }}
           onPaste={(e) => { // a pasted image or file: added like ＋ → Photos or files (text pastes as text)
             const pasted = plain ? [] : [...e.clipboardData.files]
@@ -1797,8 +1822,13 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
             a soft tint behind the whole label and a thin stroke for weight, glyph widths unchanged */}
         {marked && <div className="comp-marks" ref={marksRef} aria-hidden="true">{marked.map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : <span key={i}>{p}</span>))}{'\n'}</div>}
         </span>
-        <button className="send" aria-label={plain ? 'Send e-mail' : 'Send'} aria-busy={busy || undefined} disabled={busy || (!text.trim() && !(files.length && !plain))} onClick={() => void send()}><ArrowUpIcon /></button>
+        {!v.on && !todoMode && v.mic}
+        {!v.on && <button className="send" aria-label={plain ? 'Send e-mail' : todoMode ? 'Add the to-do' : 'Send'} aria-busy={busy || undefined} disabled={busy || (todoMode ? !text.trim() || tOver > 0 : !text.trim() && !(files.length && !plain))} onClick={() => void send()}><ArrowUpIcon /></button>}
       </div>
+      {v.row}
+      {todoMode && tCount >= TODO_NEAR && (tOver > 0
+        ? <p className="todo-limit error comp-limit" role="alert">{tOver === 1 ? '1 character' : `${tOver} characters`} too long. A to-do holds {TODO_MAX}; put the rest in a comment on it.</p>
+        : <p className="todo-limit count comp-limit" aria-live="polite">{tCount} of {TODO_MAX}</p>)}
       </div>
       {pubInfo && (
         <Sheet title="Public on the web" onClose={() => { setPubInfo(false); ta.current?.focus() }}>

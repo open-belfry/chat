@@ -34,6 +34,7 @@ import { Avatar, fmtTime, go, SheetOrPopover, type Anchor } from './common'
 import { useCommunityName } from './community'
 import { ArrowUpIcon, BotIcon, ChevronRightIcon, CloseIcon, PersonPlusIcon } from './icons'
 import { CompBox } from './CompBox'
+import { TypeChip } from './ComposerRow'
 import { MarkButton, type MarkInfo } from './Sending'
 
 const secondsOf = (s: string) => {
@@ -390,10 +391,11 @@ function Replies({ r }: { r: Req }) {
         </div>
       ))}
       {t.canWrite !== false && (!t.outcome || t.outcome === 'declined') ? <form className="composer rq-composer" onSubmit={(ev) => { ev.preventDefault(); const v = text.trim(); if (!v) return; setErr(''); setText(''); void t.reply(v).catch((e) => { setText(v); setErr(e instanceof Error ? e.message : 'Not sent. Try again.') }) }}>
-        <CompBox filled={!!text}><div className="bar">
+        <CompBox filled={!!text}>{(stacked) => <div className="bar">
+        {stacked && <TypeChip label="Reply" place={`to ${first}`} />}
         <input className="rq-in" autoFocus={focus} value={text} maxLength={2000} placeholder={`Reply to ${first}`} aria-label={`Reply to ${first}`} onChange={(e) => setText(e.target.value)} />
         <button className="send" disabled={!text.trim()} aria-label="Send"><ArrowUpIcon /></button>
-        </div></CompBox>
+        </div>}</CompBox>
       </form> : null}
       {err && <div className="fl" role="alert">{err}</div>}
     </div>
