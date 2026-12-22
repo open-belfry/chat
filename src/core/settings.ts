@@ -52,10 +52,12 @@ export async function setReadReceipts(on: boolean) {
  *  when it can). The signer away: tried again at the next connection (as Android's wake). */
 async function writePending() {
   if (!kept.pending || !shared() || !me()) return // a guest: this device only
+  if (demoAway) return // demo tests: the signer away
   let content: string
   try { content = await currentSigner().encrypt(me(), JSON.stringify(kept.raw)) } catch { return }
   for (const o of outboxItems()) if (o.kind === 30078 && o.status === 'queued' && !o.tries && o.tags.some((t) => t[0] === 'd' && t[1] === SETTINGS_D)) await dropOutbox(o.localId)
-  try { await enqueue('main', { kind: 30078, content, tags: [['d', SETTINGS_D]] }) } catch { return /* guest mode: this device only */ }
+  // dated after the newest copy it was merged with (a device whose clock runs ahead): it replaces that copy
+  try { await enqueue('main', { kind: 30078, content, tags: [['d', SETTINGS_D]], created_at: Math.max(Math.floor(Date.now() / 1000), kept.at + 1) }) } catch { return /* guest mode: this device only */ }
   kept = { ...kept, pending: false }
   void kvSet(KV, kept)
 }
@@ -81,11 +83,20 @@ async function scan() {
       const people = mergePeople(readPeople(kept.raw.outside_people), readPeople((raw as Record<string, unknown>).outside_people))
       const withPeople = (r: Record<string, unknown>) => (Object.keys(people).length ? { ...r, outside_people: people } : r)
       if (older) { kept = { ...kept, raw: withPeople(kept.raw) }; void kvSet(KV, kept); touch(); continue }
-      kept = { at: e.created_at, id: e.id, raw: withPeople(raw as Record<string, unknown>) } // newest wins (ties: the lower id, as iOS)
+      // newest wins (ties: the lower id, as iOS); a choice of mine that copy didn't have (the merge differs from it)
+      // keeps my settings pending, so it goes out by itself (the lead, 22 Dec: else, made while the signer was
+      // away, it stayed on this device only)
+      const differs = !samePeople(people, readPeople((raw as Record<string, unknown>).outside_people))
+      kept = { at: e.created_at, id: e.id, raw: withPeople(raw as Record<string, unknown>), ...(differs ? { pending: true } : {}) }
       void kvSet(KV, kept)
       touch()
     }
   } finally { scanning = false }
+  if (kept.pending) void writePending()
+}
+const samePeople = (a: OutsidePeople, b: OutsidePeople) => {
+  const ka = Object.keys(a), kb = Object.keys(b)
+  return ka.length === kb.length && ka.every((k) => b[k] && b[k].s === a[k].s && b[k].at === a[k].at)
 }
 
 let listening = false
@@ -109,6 +120,9 @@ export const settingsNow = () => kept.raw
 let demoReadDelay = 0
 /** demo tests: hold each settings copy MS after it is decrypted (a choice made meanwhile: settingsrace.cjs) */
 export const demoSettingsReadDelay = (ms: number) => { if (isLocalOnly()) demoReadDelay = ms }
+let demoAway = false
+/** demo tests: the signer away (nothing written) or back (what waits is written, as at the next connection) */
+export const demoSettingsSignerAway = (on: boolean) => { if (!isLocalOnly()) return; demoAway = on; if (!on) void writePending() }
 /** demo tests: my settings event as a phone of mine wrote it (JSON encrypted to myself, dated AT). */
 export async function demoPhoneSettings(json: string, at: number) {
   const s = currentSigner()
