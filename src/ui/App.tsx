@@ -76,6 +76,8 @@ const RemoteAppsScreen = lazyOf(() => import('./RemoteApps'), 'RemoteAppsScreen'
 const MailClientScreen = lazyOf(() => import('./MailClient'), 'MailClientScreen')
 const AgentPromptScreen = lazyOf(() => import('./AgentPrompt'), 'AgentPromptScreen')
 const AgentEditScreen = lazyOf(() => import('./AgentPrompt'), 'AgentEditScreen')
+const NoteView = lazyOf(() => import('./Notes'), 'NoteView')
+const NoteRoute = lazyOf(() => import('./Notes'), 'NoteRoute')
 const ConvTodosColumn = lazyOf(() => import('./TodoColumn'), 'ConvTodosColumn')
 const PersonTodosColumn = lazyOf(() => import('./TodoColumn'), 'PersonTodosColumn')
 const BelfryEventsScreen = lazyOf(() => import('./BelfryEvents'), 'BelfryEventsScreen')
@@ -519,6 +521,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   else if (section === 'members') view = <MembersDirectory />
   else if (section === 'admin') view = <Admin sub={a} id={b} />
   else if (section === 'search') view = <SearchView channel={a} />
+  else if (section === 'note' && a && b) view = <NoteRoute key={a + '/' + b} who={a} d={b} /> // CH-93: a link without the channel
   else if (section === 'u' && a && b === 'prompt') view = <AgentPromptScreen key={a} id={a} />
   else if (section === 'u' && a && b === 'edit') view = <AgentEditScreen key={a} id={a} />
   else if (section === 'u' && a && b === 'todos') view = <PersonTodosColumn key={a} id={a} backTo={'u/' + a} />
@@ -535,6 +538,8 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
       if (wide && three) { view = evOf ? <EventScreen key={id} coord={evOf.coord} /> : <ChannelView id={id} />; pane = prof } else view = prof
     } else if (group(id)?.archived && b && ARCHIVED_READS.has(b)) view = <ChannelInfo key={b} id={id} initial={b === 'info' ? (c === 'members' ? 'members' : 'about') : INFO_PAGES[b] === 'tasks' ? 'about' : INFO_PAGES[b]} />
     else if (b === 'todo' && c) view = <TodoScreen key={c} groupId={id} taskId={c} />
+    // CH-93: a note's reading view covers its channel (focus mode); ‹ goes back to it
+    else if (b === 'note' && c && d) view = <>{evOf ? <EventScreen key={id} coord={evOf.coord} /> : <ChannelView id={id} />}<NoteView key={c + '/' + d} groupId={id} who={c} d={d} /></>
     else if (group(id)?.archived && b && b !== 'm' && b !== 't' && b !== 'thread' && b !== 'group') view = <ChannelView id={id} /> // its to-dos, its events: the channel itself, read only
     else if (evOf && (!b || b === 'm' || (b === 'thread' && wide && three && c))) {
       view = <EventScreen key={id} coord={evOf.coord} activeThread={b === 'thread' ? c : undefined} />

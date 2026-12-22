@@ -17,7 +17,7 @@ import { demoReorderOutbox, heldEvent, addEvents, all, dropOutbox, outboxSent, h
 // Offline first: every write lands in the outbox (IndexedDB) and shows in the UI
 // at once. A flush loop signs, uploads attachments and publishes when it can.
 
-export const KINDS_GROUPS = [0, 39000, 39001, 39002, 9, 1111, 1010, 7, 9007, 9002, 9008, 9000, 9001, 9005, 9021, 9022, 1068, 1018, 5, 1985, 30078, 2100, 2101, 2102, 2103, 31925, ...ACCESS_KINDS]
+export const KINDS_GROUPS = [0, 39000, 39001, 39002, 9, 1111, 30023, 1010, 7, 9007, 9002, 9008, 9000, 9001, 9005, 9021, 9022, 1068, 1018, 5, 1985, 30078, 2100, 2101, 2102, 2103, 31925, ...ACCESS_KINDS]
 export const KINDS_MAIN = [0, 31922, 31923, 31925, 30023, 30402, 5]
 
 const URLS: Record<Target, string> = { groups: BELFRY.groupsRelay, main: BELFRY.mainRelay }
@@ -517,7 +517,7 @@ async function send(item: OutboxItem, step: (name: string) => void): Promise<Nos
   // encrypted under a new key) again: what they made is reused, so a private group's rumor keeps its id
   const made = item.attachments.length && item.made && item.made.sealed === sealFiles ? item.made : undefined
   if (made) { content = made.content; tags.splice(0, tags.length, ...made.tags) }
-  for (const a of made ? [] : item.attachments) {
+  for (const [ai, a] of (made ? [] : item.attachments).entries()) {
     const blob = await d.get('blobs', a.blobKey)
     if (!blob) continue
     const mb = (n: number) => (n / 1e6).toFixed(1)
@@ -532,7 +532,9 @@ async function send(item: OutboxItem, step: (name: string) => void): Promise<Nos
     tags.push(['imeta', `url ${url}`, `m ${a.mime}`, `size ${a.size}`, ...(x ? [`x ${x}`] : []),
       ...(sealed ? [`ox ${sealed.ox}`, 'encryption-algorithm aes-gcm', `decryption-key ${sealed.key}`, `decryption-nonce ${sealed.nonce}`] : []),
       ...(a.width ? [`dim ${a.width}x${a.height}`] : []), `alt ${a.name}`])
-    content = content ? content + '\n' + url : url
+    // a note (CH-93): its pictures stand where they were dropped, "](att:N)" in the Markdown, not appended
+    const ph = `](att:${ai})`
+    content = content.includes(ph) ? content.split(ph).join(`](${url})`) : content ? content + '\n' + url : url
   }
   if (item.attachments.length && !made && !localOnly) { // kept before anything is published
     const cur = outboxItem(item.localId)

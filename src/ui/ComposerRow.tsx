@@ -13,8 +13,9 @@ import { canRecord, clock, current, discard, elapsed, filesOf, level, recover, s
 import { useRecorder } from './Recorder'
 import { ArrowUpIcon, CheckIcon, CloseIcon, MicIcon } from './icons'
 
-export type ChipType = 'message' | 'todo'
-export const CHIP_LABEL: Record<ChipType, string> = { message: 'Message', todo: 'To-do' }
+export type ChipType = 'message' | 'todo' | 'note'
+/** CH-93: Note, the third type, opens the note editor with what was typed (it is never the chip's own state). */
+export const CHIP_LABEL: Record<ChipType, string> = { message: 'Message', todo: 'To-do', note: 'Note' }
 
 /** The chip: TYPE strong, PLACE dimmed (cut with … when long, the type never). TYPES with more than one entry: a tap
  *  opens the menu. */

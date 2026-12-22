@@ -737,7 +737,8 @@ export const messages: (groupId: string) => Message[] = perLogMap((groupId) =>
 // A thread is a side conversation about one message, like Discord's. It exists once someone
 // replies; replies never show in the channel itself.
 
-export const rootOf = (e: Ev) => e.tags.find((t) => t[0] === 'E')?.[1]
+/** A thread's root: the message (E), or a note's address (A, CH-93: replies to a note key by it). */
+export const rootOf = (e: Ev) => e.tags.find((t) => t[0] === 'E')?.[1] ?? (e.kind === 1111 ? e.tags.find((t) => t[0] === 'A' && t[1]?.startsWith('30023:'))?.[1] : undefined)
 
 const repliesByKey: (k: string) => Message[] = perLogMap((k) => {
   const i = k.indexOf('\0')
@@ -818,7 +819,9 @@ export type PostType = typeof POST_TYPES[number]
 // never changes who could read what was posted before; the page shows only what was posted while
 // public). A setting from before periods that says public counts as public since ever.
 export type Period = [number, number | null]
-export interface WebPage { on: boolean; slug: string; visibility: ChannelVisibility; posts?: PostType; periods?: Period[] }
+export interface WebPage { on: boolean; slug: string; visibility: ChannelVisibility; posts?: PostType; periods?: Period[]
+  /** CH-93 (docs/notes.md): false = no notes here; absent = allowed */
+  notes?: false }
 
 /** When channel G was public (its page on and public), oldest first. */
 export function publicPeriods(g: Group | undefined): Period[] {
@@ -853,6 +856,25 @@ function madeByAdmin(g: Group): boolean {
   return make.pubkey === relayKey || belfryAdminKeys().includes(make.pubkey) || (make.pubkey === me() && isAdminNow())
 }
 
+/** The channel's setting as written, every key kept (the phones write `accepts`: saving must not drop it). */
+export function webPageRaw(g: Group | undefined): Record<string, unknown> {
+  const w = g ? webPageEv(g) : undefined
+  try { const c = w ? JSON.parse(w.content || '{}') : {}; return c && typeof c === 'object' && !Array.isArray(c) ? c : {} } catch { return {} }
+}
+
+function webPageEv(g: Group): Ev | undefined {
+  const idx = logIndex()
+  const cand = idx.webByGroup.get(g.id)
+  if (!cand?.length) return undefined
+  const gk = belfryGroupsKey() || idx.meta39000.get(g.id)
+  const admins = belfryAdminKeys()
+  const ok = (pk: string) => !!g.adminList?.includes(pk) || admins.includes(pk) || pk === gk
+  return cand.filter((e) => ok(e.pubkey)).sort(byTime).at(-1)
+}
+
+/** CH-93: may notes be posted in G (its Posts setting: "notes": false turns them off). */
+export const notesAllowed = (g: Group | undefined) => webPage(g)?.notes !== false
+
 export function webPage(g: Group | undefined): WebPage | undefined {
   if (!g) return undefined
   const idx = logIndex()
@@ -866,7 +888,7 @@ export function webPage(g: Group | undefined): WebPage | undefined {
   const own = cand.filter((e) => ok(e.pubkey)).sort(byTime)
   try {
     const c = own.length ? JSON.parse(own.at(-1)!.content || '{}') : null
-    return c ? { on: !!c.on, slug: String(c.slug || ''), visibility: c.visibility === 'members' || (!c.visibility && c.list === 'own') ? 'members' : 'public', ...((POST_TYPES as readonly string[]).includes(c.posts) ? { posts: c.posts as PostType } : {}), ...(Array.isArray(c.periods) ? { periods: cleanPeriods(c.periods) } : {}) } : undefined
+    return c ? { on: !!c.on, slug: String(c.slug || ''), visibility: c.visibility === 'members' || (!c.visibility && c.list === 'own') ? 'members' : 'public', ...((POST_TYPES as readonly string[]).includes(c.posts) ? { posts: c.posts as PostType } : {}), ...(Array.isArray(c.periods) ? { periods: cleanPeriods(c.periods) } : {}), ...(c.notes === false ? { notes: false as const } : {}) } : undefined
   } catch { return undefined }
 }
 
@@ -889,7 +911,8 @@ export const reactions: (groupId: string) => Map<string, Reaction[]> = perLogMap
   const self = me()
   const byMsg = new Map<string, Map<string, Reaction>>()
   for (const e of (idx.byGroup.get(groupId) ?? []).filter((x) => x.kind === 7 && !del.has(x.id)).sort(byTime)) {
-    const target = e.tags.filter((t) => t[0] === 'e').at(-1)?.[1]
+    // a note (CH-93): keyed by its address, whichever copy was seen
+    const target = (tag(e, 'k') === '30023' ? e.tags.find((t) => t[0] === 'a' && t[1]?.startsWith('30023:'))?.[1] : undefined) ?? e.tags.filter((t) => t[0] === 'e').at(-1)?.[1]
     const emoji = (e.content || '+').trim() === '+' ? '👍' : e.content.trim()
     if (!target || !emoji || emoji.length > 16) continue
     const m = byMsg.get(target) ?? new Map<string, Reaction>()
@@ -1109,6 +1132,20 @@ export function taskTally(tasks: Task[]): { done: number; total: number } {
 // per message wins. A pinned message is the channel's standing notice (its PSA).
 
 export const PIN_NS = 'belfry/pin'
+
+/** CH-93: the notes pinned in GROUP (by their `a`), latest label per note, by someone MAY allows; newest pin first. */
+export function pinnedAddrs(groupId: string, may: (pubkey: string) => boolean): string[] {
+  const state = new Map<string, { on: boolean; at: number }>()
+  for (const e of logIndex().pinsByGroup.get(groupId) ?? []) {
+    if (!may(e.pubkey)) continue
+    const a = e.tags.find((t) => t[0] === 'a' && t[1]?.startsWith('30023:'))?.[1]
+    const l = e.tags.find((t) => t[0] === 'l')?.[1]
+    if (!a || (l !== 'pinned' && l !== 'unpinned')) continue
+    const had = state.get(a)
+    if (!had || had.at <= e.created_at) state.set(a, { on: l === 'pinned', at: e.created_at })
+  }
+  return [...state].filter(([, s]) => s.on).sort((x, y) => y[1].at - x[1].at).map(([a]) => a)
+}
 
 export function pinned(groupId: string, may: (pubkey: string) => boolean): Message[] {
   const pins = logIndex().pinsByGroup.get(groupId)

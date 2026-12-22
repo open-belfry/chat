@@ -245,7 +245,7 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
             if (mailTouched || (inboxKnown(g) && openMail !== isInbox(g))) await setInbox(id, openMail)
             const was = webPage(group(id))
             if (was) { web.visibility = was.visibility; web.periods = was.periods; if (was.visibility === 'public') web.on = web.on || was.on }
-            if (web.on !== !!was?.on || web.slug !== (was?.slug ?? web.slug) || web.visibility !== (was?.visibility ?? 'public') || (web.posts ?? '') !== (was?.posts ?? '')) await setWebPage(id, web)
+            if (web.on !== !!was?.on || web.slug !== (was?.slug ?? web.slug) || web.visibility !== (was?.visibility ?? 'public') || (web.posts ?? '') !== (was?.posts ?? '') || (web.notes === false) !== (was?.notes === false)) await setWebPage(id, web)
             onClose()
           }}>
             <label className="field"><span>Name</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></label>
@@ -271,6 +271,11 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
                 ...(web.posts === 'request' ? [['request', 'Requests', 'from the web; members turn them into proposals']] : [])] as [string, string, string][]).map(([v, label, hint]) => (
                 <label key={v || 'any'} className="toggle"><input type="radio" name="posts" checked={(web.posts ?? '') === v} onChange={() => setWeb({ ...web, posts: (v || undefined) as WebPage['posts'] })} /> <span><b>{label}</b> · {hint}</span></label>
               ))}
+              {/* CH-93: notes have a switch of their own ("notes": false next to the phones' accepts; notes/off-laptop) */}
+              <label className="switch-row notes-switch">
+                <span><b>Notes</b><small>Long texts with a title, in Markdown</small></span>
+                <input type="checkbox" role="switch" checked={web.notes !== false} onChange={(e) => setWeb({ ...web, notes: e.target.checked ? undefined : false })} />
+              </label>
             </div>}
             <label className="switch-row">
               <span><b>E-mails from anyone</b>{!mailKnown && <small className="mail-loading">Loading…</small>}<small>Mail to {mailLocal(g)}@{PRIMARY} from outside lands here as cards; admins answer as the channel. Off: only members' mail comes in.</small></span>

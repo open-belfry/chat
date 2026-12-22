@@ -18,16 +18,19 @@ import { nip19 } from 'nostr-tools'
 import { PRIMARY, OWN } from '../config'
 import { deleted, deletedGroup, displayName, eventByCoord, eventByLinkLocal, eventOfGroup, group, isPodId, isProposalId, proposals, tasklist, type CalEvent, type Group, type Proposal, type Task } from './model'
 import { all, heldEvent, tag, type Ev } from './store'
+import { resolveNotes, type Note } from './notescore'
 
 export type Ref = { type: 'group'; id: string } | { type: 'event'; link?: string; coord?: string } | { type: 'proposal'; coord: string }
   | { type: 'todo'; group: string; task: string } | { type: 'message'; id: string; group?: string; link?: string }
   | { type: 'person'; pubkey: string } | { type: 'drop'; token: string }
+  /** CH-93: a note: the chat's #/c/<channel>/note/<username|npub>/<d>, or its page at members.<domain> / <domain> */
+  | { type: 'note'; who: string; d: string; group?: string }
 export type Part = { text: string } | { ref: Ref } | { box: Ref }
 
 const URL = /https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"]/g // = markdown.tsx URL_RE
 const NADDR = /nostr:(naddr1[02-9ac-hj-np-z]{20,400})/g
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const res = new Map<string, { hash: RegExp; event: RegExp; drop: RegExp }>()
+const res = new Map<string, { hash: RegExp; event: RegExp; drop: RegExp; note: RegExp }>()
 // DOMAIN: this belfry's names (config.ts OWN): a link at any of them is the belfry's own
 function patterns(domain: string | string[]) {
   const list = typeof domain === 'string' ? [domain] : domain
@@ -39,6 +42,7 @@ function patterns(domain: string | string[]) {
       hash: new RegExp(`^https://(?:chat\\.${D}|${D}/chat)/#/([^?#\\s]{1,600})$`),
       event: new RegExp(`^https://(?:chat\\.${D}|${D})/events/([A-Za-z0-9_-]{1,80})/?$`),
       drop: new RegExp(`^https://${D}/drop/([A-Za-z0-9_-]{8,100})/?$`),
+      note: new RegExp(`^https://(?:members\\.)?${D}/([a-z0-9._-]{1,64})/notes/([a-z0-9]+(?:-[a-z0-9]+)*)/?$`),
     }
     res.set(key, p)
   }
@@ -64,8 +68,10 @@ function routeRef(path: string): Ref | null {
     if ((c === 'm' || c === 'thread') && d && HEX.test(d) && (!more.length || (more.length === 1 && more[0] === 'reply'))) return { type: 'message', group: b, id: d }
     if (GROUP_PAGES.has(c) && (!d || (c === 'info' && d === 'members' && !more.length))) return { type: 'group', id: b }
     if (c === 't' && d && !more.length) return { type: 'group', id: b }
+    if (c === 'note' && d && more.length === 1 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(more[0]) && (/^npub1[02-9ac-hj-np-z]{58}$/.test(d) || /^[a-z0-9._-]{1,64}$/.test(d))) return { type: 'note', group: b, who: d, d: more[0] }
     return null
   }
+  if (a === 'note' && b && c && !d && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(c) && (/^npub1[02-9ac-hj-np-z]{58}$/.test(b) || /^[a-z0-9._-]{1,64}$/.test(b))) return { type: 'note', who: b, d: c }
   if (a === 'cal' && b && !c && COORD.test(b)) return { type: 'event', coord: b }
   if (a === 'events' && b && LINK.test(b)) {
     if (!c) return { type: 'event', link: b }
@@ -98,6 +104,8 @@ export function target(token: string, domain: string | string[] = OWN): Ref | nu
   if (m) return { type: 'event', link: m[1] }
   m = p.drop.exec(token)
   if (m) return { type: 'drop', token: m[1] }
+  m = p.note.exec(token)
+  if (m && m[2].length <= 60) return { type: 'note', who: m[1], d: m[2] }
   return null
 }
 
@@ -138,7 +146,7 @@ export function endRef(text: string): { rest: string; ref: Ref } | undefined {
   return { rest: t.slice(0, start).replace(/\s+$/u, ''), ref: b.box }
 }
 
-export type RefKind = 'channel' | 'group' | 'event' | 'proposal' | 'todo' | 'message' | 'person' | 'drop'
+export type RefKind = 'channel' | 'group' | 'event' | 'proposal' | 'todo' | 'message' | 'person' | 'drop' | 'note'
 export interface Resolved {
   kind: RefKind
   state: 'ok' | 'loading' | 'locked' | 'deleted'
@@ -155,6 +163,8 @@ export interface Resolved {
   route?: string
   /** a page outside the chat (a drop box) */
   href?: string
+  /** a note (CH-93) */
+  note?: Note
 }
 
 const shut = (g: Group, me: string) => g.closed && !g.members.has(me) && !g.admins.has(me)
@@ -164,6 +174,14 @@ const eventRoute = (e: CalEvent) => 'events/' + encodeURIComponent(e.slug || e.d
 
 /** What a reference points at, as far as this device knows; ME = my key (membership). */
 export function resolveRef(r: Ref, me: string): Resolved {
+  if (r.type === 'note') {
+    const author = noteAuthor(r.who)
+    const n = author ? notesNow(me).notes.get(`30023:${author}:${r.d}`) : undefined
+    if (!n) return { kind: 'note', state: author && notesNow(me).deleted.has(`30023:${author}:${r.d}`) ? 'deleted' : 'loading' }
+    const g = group(n.h)
+    if (g && shut(g, me)) return { kind: 'note', state: 'locked', group: g }
+    return { kind: 'note', state: 'ok', note: n, group: g, route: `c/${encodeURIComponent(n.h)}/note/${r.who}/${n.d}` }
+  }
   if (r.type === 'person') return { kind: 'person', state: 'ok', pubkey: r.pubkey, route: 'u/' + nip19.npubEncode(r.pubkey) }
   if (r.type === 'drop') {
     const list = all(me)
@@ -216,11 +234,26 @@ export function resolveRef(r: Ref, me: string): Resolved {
   return { kind, state: 'ok', group: g, event: e, proposal: p, route: e ? eventRoute(e) : 'c/' + encodeURIComponent(g.id) }
 }
 
+// notes (CH-93): read here from the rules alone (notescore.ts), so this file needs nothing of notes.ts
+let noteCache: { list: Ev[]; notes: Map<string, Note>; deleted: Map<string, number> } | undefined
+function notesNow(me: string) {
+  const list = all(me)
+  if (noteCache?.list !== list) noteCache = { list, ...resolveNotes(list) }
+  return noteCache
+}
+/** A note link's author: its npub, or a username a profile here holds at this belfry. */
+function noteAuthor(who: string): string | undefined {
+  if (who.startsWith('npub1')) { try { const x = nip19.decode(who); return x.type === 'npub' ? x.data as string : undefined } catch { return undefined } }
+  const w = who.toLowerCase()
+  for (const e of all()) if (e.kind === 0) { try { const n = String(JSON.parse(e.content).nip05 ?? '').toLowerCase(); const [u, d] = n.split('@'); if (u === w && d && OWN.includes(d)) return e.pubkey } catch { /* not JSON */ } }
+  return undefined
+}
+
 /** The kind's word while a name is not known (SPEC 19.44; "#channel" as channel-refs.json). */
-const WORD: Record<RefKind, string> = { channel: '#channel', group: '#Group', event: 'Event', proposal: 'Proposal', todo: 'To-do', message: 'Message', person: 'Someone', drop: 'Drop box' }
+const WORD: Record<RefKind, string> = { channel: '#channel', group: '#Group', event: 'Event', proposal: 'Proposal', todo: 'To-do', message: 'Message', person: 'Someone', drop: 'Drop box', note: 'Note' }
 export const kindWord = (k: RefKind) => WORD[k]
 /** Grey words for something I can't open, inside the text. */
-const LOCKED: Record<RefKind, string> = { channel: 'a members-only channel', group: 'a closed group', event: 'a members-only event', proposal: 'a members-only proposal', todo: 'a to-do in a closed channel', message: 'a message in a closed channel', person: 'someone', drop: 'a drop box' }
+const LOCKED: Record<RefKind, string> = { channel: 'a members-only channel', group: 'a closed group', event: 'a members-only event', proposal: 'a members-only proposal', todo: 'a to-do in a closed channel', message: 'a message in a closed channel', person: 'someone', drop: 'a drop box', note: 'a note in a closed channel' }
 export const lockedWords = (k: RefKind) => LOCKED[k]
 export const deletedWords = (k: RefKind) => (k === 'drop' ? 'an ended drop box' : k === 'todo' ? 'a deleted to-do' : `a deleted ${k}`)
 
@@ -248,6 +281,7 @@ export function refKey(r: Ref): string {
     case 'message': return 'message:' + r.id
     case 'person': return 'person:' + r.pubkey
     case 'drop': return 'drop:' + r.token
+    case 'note': return `note:${r.who}/${r.d}`
   }
 }
 
@@ -258,7 +292,7 @@ export function genericWord(r: Ref): string {
     const k = kindOfId(r.id)
     return k === 'event' ? 'an event' : k === 'proposal' ? 'a proposal' : k === 'group' ? '#group' : '#channel'
   }
-  return { event: 'an event', proposal: 'a proposal', todo: 'a to-do', message: 'a message', person: 'someone', drop: 'a drop box' }[r.type]
+  return { event: 'an event', proposal: 'a proposal', todo: 'a to-do', message: 'a message', person: 'someone', drop: 'a drop box', note: 'a note' }[r.type]
 }
 
 /** TEXT as one line of plain text: mentions as NPUB, each reference as NAME(r) (else its generic word). */
@@ -286,6 +320,7 @@ export function plainName(r: Ref, me: string): string | undefined {
     case 'todo': return (x.task!.done ? '☑ ' : '☐ ') + x.task!.title
     case 'message': return 'a message from ' + displayName(x.msg!.pubkey)
     case 'drop': return x.group && !x.group.unnamed ? 'the drop box of #' + x.group.name : undefined
+    case 'note': return x.note ? '“' + x.note.title + '”' : undefined
     case 'event': return x.event?.title || (x.group && !x.group.unnamed ? x.group.name : undefined)
     case 'proposal': return x.proposal?.title || (x.group && !x.group.unnamed ? x.group.name : undefined)
     default: return x.group && !x.group.unnamed ? '#' + x.group.name : undefined

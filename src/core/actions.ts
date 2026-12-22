@@ -3,7 +3,7 @@ import { archiveGroupMeta, editGroupMeta } from './checkin'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
 import { BELFRY, LABEL_NS, TZ, PRIMARY, getBackend } from '../config'
-import { EDIT_KIND, PIN_NS, hashtags, WEB_D, type WebPage, type ChannelVisibility, type Period, group, webPage, publicPeriods, slugify, inboxD, INBOX_NS, listIdFor, normTopic, PROPOSAL_NS, TOPIC_NS, VOTE_OPTIONS, type CalEvent, type Proposal, type ProposalStatus, type Rsvp, ANNOUNCE, mySeen, seenD, VOUCH_NS, allGroups, deletedGroup, archivable, nameOf, NO_EXTRAS, noExtrasHere } from './model'
+import { EDIT_KIND, PIN_NS, hashtags, WEB_D, type WebPage, webPageRaw, type ChannelVisibility, type Period, group, webPage, publicPeriods, slugify, inboxD, INBOX_NS, listIdFor, normTopic, PROPOSAL_NS, TOPIC_NS, VOTE_OPTIONS, type CalEvent, type Proposal, type ProposalStatus, type Rsvp, ANNOUNCE, mySeen, seenD, VOUCH_NS, allGroups, deletedGroup, archivable, nameOf, NO_EXTRAS, noExtrasHere } from './model'
 import { enqueue, me, newId } from './sync'
 import { all, dropOutbox, outboxItems } from './store'
 import { reading } from './guestmode'
@@ -161,8 +161,12 @@ export const postThreadReply = (groupId: string, root: { id: string; pubkey: str
   }, files)
 
 /** Turn a channel's shared inbox on or off (admins: the bridge ignores anyone else's setting). */
-export const setWebPage = (groupId: string, page: WebPage) =>
-  enqueue('groups', { kind: 30078, content: JSON.stringify(page), tags: [['d', WEB_D + groupId], ['h', groupId], ['t', 'belfry-web']] })
+/** The keys this app doesn't know (the phones' `accepts`…) are kept as they were; a key PAGE leaves out is removed. */
+export const setWebPage = (groupId: string, page: WebPage) => {
+  const raw = webPageRaw(group(groupId))
+  for (const k of ['on', 'slug', 'visibility', 'posts', 'periods', 'notes', 'list']) delete raw[k]
+  return enqueue('groups', { kind: 30078, content: JSON.stringify({ ...raw, ...page }), tags: [['d', WEB_D + groupId], ['h', groupId], ['t', 'belfry-web']] })
+}
 /** Make a channel public or members only (its admins; #issues 2026-11-13). Never retroactive: going
  *  public opens a period from now (and turns its page on), going members only closes it, so what
  *  was posted before keeps the visibility it had. */

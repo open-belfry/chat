@@ -74,6 +74,8 @@ export const ImageIcon = () => <Svg><rect x="3" y="4" width="18" height="16" rx=
 export const MicIcon = () => <Svg><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6" /></Svg>
 export const MegaphoneIcon = () => <Svg><path d="M4 10v4h3l8 4V6l-8 4H4zM18 9.5a3.5 3.5 0 0 1 0 5M8 14.5l1 4.5h2.5l-1-3.5" /></Svg>
 export const DocIcon = () => <Svg><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5" /></Svg>
+/** CH-93: a note (a page with lines of text; Proposal keeps the folded corner) */
+export const NoteIcon = () => <Svg><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8.5 8h7M8.5 12h7M8.5 16h4" /></Svg>
 export const HexIcon = () => <Svg><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" /></Svg>
 
 export const TodoIcon = () => <Svg><rect x="3" y="3" width="18" height="18" rx="4" /><path d="m8 12 3 3 5-6" /></Svg>

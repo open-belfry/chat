@@ -25,10 +25,11 @@ function useWaited() {
   return waited
 }
 
-const mark = (k: RefKind) => (k === 'channel' || k === 'group' ? '#' : k === 'event' ? '📅 ' : k === 'todo' ? '☐ ' : k === 'message' ? '💬 ' : k === 'person' ? '@' : k === 'drop' ? '📥 ' : '☑️ ')
+const mark = (k: RefKind) => (k === 'channel' || k === 'group' ? '#' : k === 'event' ? '📅 ' : k === 'todo' ? '☐ ' : k === 'message' ? '💬 ' : k === 'person' ? '@' : k === 'drop' ? '📥 ' : k === 'note' ? '📝 ' : '☑️ ')
 /** A drop box opens its page outside the chat, in a new tab. */
 const openOut = (href: string) => window.open(href, '_blank', 'noopener')
 import { foldHead } from '../lib/fold'
+import { NoteLinkBox } from './Notes'
 const excerpt = (t: string) => { const s = plainRefs(t).replace(/\s+/g, ' ').trim(); return s.length > 160 ? s.slice(0, 159) + '…' : s }
 const until = (t?: number) => (t ? new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '')
 
@@ -49,6 +50,7 @@ export function RefName({ r }: { r: Ref }) {
   if (x.kind === 'todo') return <button type="button" className="mention channel-ref" onClick={tap}>{x.task!.done ? '☑ ' : '☐ '}{x.task!.title}</button>
   if (x.kind === 'message') return <button type="button" className="mention channel-ref" onClick={tap}>a message from {displayName(x.msg!.pubkey)}</button>
   if (x.kind === 'drop') return <button type="button" className="mention channel-ref" onClick={tap}>📥 the drop box{x.group ? ` of #${x.group.name}` : ''}</button>
+  if (x.kind === 'note') return <button type="button" className="mention channel-ref" onClick={tap}>📝 {x.note!.title}</button>
   const name = x.event?.title || x.proposal?.title || x.group!.name
   const icon = x.kind === 'channel' || x.kind === 'group' ? channelIcon(x.group) : mark(x.kind)
   return (
@@ -58,7 +60,7 @@ export function RefName({ r }: { r: Ref }) {
   )
 }
 
-const KIND_LABEL: Record<RefKind, string> = { channel: 'Channel', group: 'Group', event: 'Event', proposal: 'Proposal', todo: 'To-do', message: 'Message', person: 'Person', drop: 'Drop box' }
+const KIND_LABEL: Record<RefKind, string> = { channel: 'Channel', group: 'Group', event: 'Event', proposal: 'Proposal', todo: 'To-do', message: 'Message', person: 'Person', drop: 'Drop box', note: 'Note' }
 
 /** At the end of a message: a box that opens it. */
 export function RefPreview({ r }: { r: Ref }) {
@@ -66,6 +68,7 @@ export function RefPreview({ r }: { r: Ref }) {
   const waited = useWaited()
   const community = useCommunityName(NAME)
   const x = resolveRef(r, me())
+  if (r.type === 'note') return <NoteLinkBox who={r.who} d={r.d} /> // CH-93: title and author, never the address
   if (x.kind === 'event' && x.event && x.state === 'ok') return <div className="ev-cards ref-pv-ev"><EventCard coord={x.event.coord} fallback="" /></div>
   if (x.state === 'locked' || x.state === 'deleted') {
     const what = x.state === 'deleted' ? deletedWords(x.kind) : lockedWords(x.kind)
