@@ -107,8 +107,9 @@ export function recheck() {
   void db().then((d) => Promise.all(out.map((e) => d.delete('events', e.id)))).catch(() => {})
 }
 
-export function addEvents(list: NostrEvent[]) {
-  let changed = false
+/** Into memory (no bump, no write): the events newly held. */
+function takeIn(list: NostrEvent[]): NostrEvent[] {
+  const added: NostrEvent[] = []
   for (const e of list) {
     if (events.has(e.id) || refuse(e)) continue
     const addr = addressOf(e)
@@ -122,11 +123,16 @@ export function addEvents(list: NostrEvent[]) {
       replaceableBest.set(addr, e)
     }
     events.set(e.id, e)
-    writeQueue.push(e)
-    changed = true
+    added.push(e)
   }
-  if (!changed) return
-  eventsVer++
+  if (added.length) eventsVer++
+  return added
+}
+
+export function addEvents(list: NostrEvent[]) {
+  const added = takeIn(list)
+  if (!added.length) return
+  writeQueue.push(...added)
   bump()
   // batch IndexedDB writes: relays can deliver hundreds of events at once
   writeTimer ??= setTimeout(flushWritesNow, 150)
@@ -142,6 +148,20 @@ export async function putOutbox(o: OutboxItem) {
   outboxVer++
   await (await db()).put('outbox', o)
   bump()
+}
+
+/** An outbox item is out: its event (if any) goes into the store and the item out of the outbox in ONE step: one
+ *  IndexedDB transaction and one store update (the lead, 22 Dec: no redraw or reload ever sees neither or both). */
+export async function outboxSent(localId: string, ev?: NostrEvent) {
+  const d = await db()
+  const added = ev ? takeIn([ev]) : []
+  const drops = deleteQueue.splice(0) // a replaceable event it supersedes goes in the same transaction
+  outbox.delete(localId)
+  outboxVer++
+  const tx = d.transaction(['events', 'outbox'], 'readwrite')
+  const done = Promise.all([...added.map((e) => tx.objectStore('events').put(e)), ...drops.map((id) => tx.objectStore('events').delete(id)), tx.objectStore('outbox').delete(localId), tx.done])
+  bump()
+  await done
 }
 
 export async function dropOutbox(localId: string) {

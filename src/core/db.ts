@@ -36,6 +36,9 @@ export interface OutboxItem {
   signed?: NostrEvent
   /** A plain event signed on an earlier try: reused on retries (same id, no duplicate signing). */
   signedOnce?: NostrEvent
+  /** Its files uploaded on an earlier try: the content and tags they made (SEALED: encrypted first, a private
+   *  group's), reused on retries so a retry never uploads or encrypts again and the message keeps its id. */
+  made?: { content: string; tags: string[][]; sealed: boolean }
   /** The direct message or e-mail it carries (dm.ts), told when it is out. */
   dm?: string
   /** Not an event to publish but a call to the belfry's API (POST BELFRY.api + path, NIP-98

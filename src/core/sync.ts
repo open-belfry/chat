@@ -6,13 +6,13 @@ import { addTrace, backoffMs, onWake, sock, watchConnections, within, type Sock 
 import type { EventTemplate, Filter, NostrEvent, VerifiedEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
-import { ACCESS_KINDS, BELFRY, CLIENT_TAG, PLACE, getBackend } from '../config'
+import { ACCESS_KINDS, BELFRY, CLIENT_TAG, PLACE, TEST_RELAYS, getBackend } from '../config'
 import { demoAllowLocalFiles } from './convtodos'
 import { guestInfo, type Signer } from './auth'
 import { myRole } from './myrole'
 import { GUEST_MODE, askToJoin, reading, guestTopicPost } from './guestmode'
 import { db, type Attachment, type OutboxItem, type Target } from './db'
-import { demoReorderOutbox, heldEvent, addEvents, all, dropOutbox, hasEvent, latestCreatedAt, nextOutboxSeq, outboxItem, outboxItems, putOutbox, setRelay, setStatus, status } from './store'
+import { demoReorderOutbox, heldEvent, addEvents, all, dropOutbox, outboxSent, hasEvent, latestCreatedAt, nextOutboxSeq, outboxItem, outboxItems, putOutbox, subscribe, setRelay, setStatus, status } from './store'
 
 // Offline first: every write lands in the outbox (IndexedDB) and shows in the UI
 // at once. A flush loop signs, uploads attachments and publishes when it can.
@@ -283,8 +283,7 @@ async function sendOne(item: OutboxItem): Promise<'sent' | 'failed' | 'retry' | 
     const ev = item.http || uploading ? await send(item, step) : await within(send(item, step), TRY_MS, `no answer within ${TRY_MS / 1000} seconds`)
     sending.delete(item.localId)
     trace('sent')
-    if (!item.signed && !item.http) addEvents([ev])
-    await dropOutbox(item.localId)
+    await outboxSent(item.localId, !item.signed && !item.http ? ev : undefined) // one step: in the store, out of the outbox
     sentListeners.forEach((f) => f(item, ev))
     return 'sent'
   } catch (e) {
@@ -309,8 +308,8 @@ async function sendOne(item: OutboxItem): Promise<'sent' | 'failed' | 'retry' | 
     const mineAlready = item.kind === 9007 && (!!(item.signed ?? item.signedOnce) || localOnly) && /group already exists/i.test(msg)
       && (item.log ?? []).some((l) => l.steps.some(([n]) => n === 'publishing') && !/already exists/i.test(l.result))
     if (/^duplicate:/.test(msg) || mineAlready) { // the relay has it already: out
-      await dropOutbox(item.localId)
-      if (mineAlready && item.signedOnce && !item.signed) addEvents([item.signedOnce])
+      // its signed copy into the store in the same step as it leaves the outbox (never a moment with neither)
+      await outboxSent(item.localId, !item.signed && !item.http ? item.signedOnce : undefined)
       sentListeners.forEach((f) => f(item, item.signed ?? item.signedOnce ?? ({} as NostrEvent)))
       return 'sent'
     }
@@ -510,7 +509,11 @@ async function send(item: OutboxItem, step: (name: string) => void): Promise<Nos
     await publish(item.target, item.signedOnce, step)
     return item.signedOnce
   }
-  for (const a of item.attachments) {
+  // the lead, 22 Dec ("a retry never makes a new event id"): files uploaded on an earlier try are not uploaded (or
+  // encrypted under a new key) again: what they made is reused, so a private group's rumor keeps its id
+  const made = item.attachments.length && item.made && item.made.sealed === sealFiles ? item.made : undefined
+  if (made) { content = made.content; tags.splice(0, tags.length, ...made.tags) }
+  for (const a of made ? [] : item.attachments) {
     const blob = await d.get('blobs', a.blobKey)
     if (!blob) continue
     const mb = (n: number) => (n / 1e6).toFixed(1)
@@ -526,6 +529,12 @@ async function send(item: OutboxItem, step: (name: string) => void): Promise<Nos
       ...(sealed ? [`ox ${sealed.ox}`, 'encryption-algorithm aes-gcm', `decryption-key ${sealed.key}`, `decryption-nonce ${sealed.nonce}`] : []),
       ...(a.width ? [`dim ${a.width}x${a.height}`] : []), `alt ${a.name}`])
     content = content ? content + '\n' + url : url
+  }
+  if (item.attachments.length && !made && !localOnly) { // kept before anything is published
+    const cur = outboxItem(item.localId)
+    if (!cur) throw new Error('gone: discarded before it was published')
+    item.made = { content, tags: [...tags], sealed: sealFiles }
+    await putOutbox({ ...cur, made: item.made })
   }
   const tpl: EventTemplate = { kind: item.kind, content, tags, created_at: item.created_at }
   // a private receipt (8576) on the groups relay goes only inside the group's 8572, never clear
@@ -786,6 +795,9 @@ if (typeof window !== 'undefined') (window as unknown as { __belfryRelays: typeo
 /** The open socket for TARGET (opened if needed). */
 const relay = (target: Target): Promise<Relay> => sockOf(target).get()
 
+/** Tests against a local relay only (VITE_TEST_RELAYS): the next publish of these kinds has its OK lost. */
+const loseOks = new Set<number>()
+if (typeof window !== 'undefined' && TEST_RELAYS) (window as unknown as { __loseNextOk: (kind: number) => void }).__loseNextOk = (k) => { loseOks.add(k) }
 async function publish(target: Target, ev: NostrEvent, step: (name: string) => void = () => {}) {
   const so = sockOf(target)
   step(so.connected ? 'checking the connection' : 'connecting')
@@ -795,6 +807,8 @@ async function publish(target: Target, ev: NostrEvent, step: (name: string) => v
     step('publishing')
     try {
       await within(r.publish(ev), 15000, 'the relay did not answer')
+      // tests against a local relay only: the relay stored it, its OK is "lost" (sendretry.cjs)
+      if (TEST_RELAYS && loseOks.has(ev.kind)) { loseOks.delete(ev.kind); throw new Error('timeout: the relay did not answer (test: its OK lost)') }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
       if (!msg.startsWith('auth-required')) throw e
@@ -1231,3 +1245,17 @@ function synthesizeRelayEvents(ev: NostrEvent) {
 }
 
 export const isLocalOnly = () => localOnly
+
+// browser tests only (?backend=demo): at every store update, how many copies of TEXT the model shows (queued / held)
+// and, read right then, how many IndexedDB holds (events / outbox): a send must never show 0 or 2 (sendwatch.cjs)
+if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __demoWatchSend: (text: string) => unknown[] }).__demoWatchSend = (text) => {
+  const log: { pend: number; real: number; idbEv?: number; idbOb?: number }[] = []
+  subscribe(() => {
+    const l = all().filter((e) => e.content === text)
+    const pend = l.filter((e) => e.pending).length, row = { pend, real: l.length - pend } as (typeof log)[number]
+    if (log.length && log[log.length - 1].pend === row.pend && log[log.length - 1].real === row.real) return
+    log.push(row)
+    void db().then(async (d) => { const tx = d.transaction(['events', 'outbox']); const [ev, ob] = await Promise.all([tx.objectStore('events').getAll(), tx.objectStore('outbox').getAll()]); row.idbEv = ev.filter((e: NostrEvent) => e.content === text).length; row.idbOb = ob.filter((o: OutboxItem) => o.content === text).length })
+  })
+  return log
+}
