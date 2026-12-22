@@ -1037,11 +1037,19 @@ export function personalTasks(rumors: (Omit<Ev, 'sig' | 'pending'> & { pending?:
 }
 
 /** A channel's to-dos. `tasks`: the ones that live here; `moved`: the ones moved away (CH-109: read-only, out of every list and count). */
-export const tasklist: (groupId: string) => { name?: string; tasks: Task[]; moved: Task[] } = perLogMap((groupId) => {
+export const tasklist: (groupId: string) => { name?: string; tasks: Task[]; moved: Task[]; gone: Set<string> } = perLogMap((groupId) => {
   const idx = logIndex()
   const raw = idx.tasksByList.get(listIdFor(groupId))
-  if (!raw?.length) return { name: undefined, tasks: [], moved: [] }
+  if (!raw?.length) return { name: undefined, tasks: [], moved: [], gone: new Set<string>() }
   const { name, tasks } = reduceTasks(raw)
+  // CH-107 (the lead, 22 Dec): deleted for everyone, trusted as for messages: a 9005 (a steward; the relay takes
+  // those only from who may delete there) or a kind 5 by its author; and its author's own 2101 delete
+  const gone = new Set<string>()
+  for (const e of raw) {
+    if (e.kind === 2100 && idx.deleted.has(e.id)) gone.add(e.id)
+    else if (e.kind === 2101 && tag(e, 'action') === 'delete') { const id = tag(e, 'e') ?? ''; if (idx.byId.get(id)?.pubkey === e.pubkey) gone.add(id) }
+  }
+  for (const id of gone) tasks.delete(id)
   // edits (kind 1010, e = the to-do; the latest wins, as for messages): the title and the timeline (CH-87);
   // CH-106: by anyone who may do it (anyone writing in the channel), not only its author
   if (tasks.size && idx.editsList.length) {
@@ -1061,7 +1069,7 @@ export const tasklist: (groupId: string) => { name?: string; tasks: Task[]; move
   const ppl = everybodyPeople(groupId)
   if (ppl) for (const t of tasks.values()) if (t.everybody) t.done = everybodyDone(t, ppl)
   const list = [...tasks.values()]
-  return { name, tasks: list.filter((t) => !t.moved), moved: list.filter((t) => t.moved) }
+  return { name, tasks: list.filter((t) => !t.moved), moved: list.filter((t) => t.moved), gone }
 })
 
 /** CH-118: the people an everybody's to-do counts in GROUPID: a closed or private group's members; undefined in an

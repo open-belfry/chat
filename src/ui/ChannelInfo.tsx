@@ -446,7 +446,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   const tl = tasklist(groupId), t = tl.tasks.find((x) => x.id === taskId) ?? tl.moved.find((x) => x.id === taskId)
   const where = g ? (g.isPod ? g.name : '#' + g.name) : ''
   const back1 = () => back(`c/${encodeURIComponent(groupId)}/todos`)
-  if (!t) return <div className="screen todo-screen"><div className="topbar"><button className="icon-btn" aria-label="Back" onClick={back1}>‹</button><h1>To-do<small>{where}</small></h1></div><div className="empty">This to-do isn’t here (deleted, or still syncing).</div></div>
+  if (!t) return <div className="screen todo-screen"><div className="topbar"><button className="icon-btn" aria-label="Back" onClick={back1}>‹</button><h1>To-do<small>{where}</small></h1></div><div className="empty">{tl.gone.has(taskId) ? 'This to-do was deleted.' : 'This to-do isn’t here (deleted, or still syncing).'}</div></div>
   const on = isWorking(t, now)
   const mine = t.assignee === me()
   // CH-109: moved away (or on its way): readable, nothing more
