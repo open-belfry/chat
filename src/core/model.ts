@@ -679,8 +679,13 @@ setWriteGuard((t) => {
 
 // ---- messages -----------------------------------------------------------------
 
-export interface Media { url: string; mime: string; name?: string; w?: number; h?: number; size?: number }
+export interface Media { url: string; mime: string; name?: string; w?: number; h?: number; size?: number
+  /** UI-103: who posted it, when, and the post's link (the viewer's caption and "Go to the message ›") */
+  from?: { pubkey: string; at: number; link?: string } }
 export interface Message { ev: Ev; text: string; media: Media[]; topics: string[]; /** when its author last edited it (kind 1010) */ edited?: number }
+/** A message's media, each knowing its post (UI-103: the viewer says who and when, and leads back to it). */
+export const mediaFrom = (m: Message, groupId: string): Media[] =>
+  m.media.map((x) => ({ ...x, from: { pubkey: m.ev.pubkey, at: m.ev.created_at, link: `#/c/${encodeURIComponent(groupId)}/m/${m.ev.id}` } }))
 
 // ---- topics: hashtags (NIP-24 `t` tags, lowercase) and a channel's pinned ones -------------
 

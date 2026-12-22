@@ -5,7 +5,7 @@ import { typingSlug } from '../core/cards'
 import { NO_PREVIEW, buildPreviewTags, outsideLink, shownFor } from '../core/linkpreview'
 import { ComposerPreview, OgCard } from './LinkPreview'
 import { GroupName } from './GroupName'
-import { isAppGroupId } from '../core/model'
+import { isAppGroupId, mediaFrom } from '../core/model'
 import { replaceHash } from '../core/nav'
 import { Linkify } from './markdown'
 import { InFeed, MessageButtons } from './Buttons'
@@ -1250,7 +1250,7 @@ function MailMsg({ it, groupId, reactions: rx, onAct }: { it: MailItem; groupId:
         {/* sent from a mail app (docs/imap.md §11: ["via", "mail-client"]; board home/mail-client-group-reply) */}
         {out && m.ev.tags.some((t) => t[0] === 'via' && t[1] === 'mail-client') && <p className="hint mail-via">Sent from a mail client · as {g ? mailLocal(g) : groupId}@{PRIMARY}</p>}
         <MessageButtons ev={m.ev} groupId={groupId} disabled={frozen} />
-        <MediaGrid media={m.media} />
+        <MediaGrid media={mediaFrom(m, groupId)} />
         <ReactionChips chips={rx.map((r) => ({ emoji: r.emoji, who: r.at, mine: !!r.mine }))} disabled={frozen}
           onToggle={(emoji) => { if (frozen) return; const r = rx.find((x) => x.emoji === emoji); void react(groupId, m.ev, emoji, r?.mine) }}
           onAdd={frozen ? undefined : () => onAct(true)} />
@@ -1392,7 +1392,7 @@ function MessageRow({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topi
           <MessageButtons ev={m.ev} groupId={groupId} disabled={!!p || frozen} />
           {cards.length > 0 && <div className="ev-cards">{cards.slice(0, 3).map((c) => <EventCard key={c.key} coord={c.coord} link={c.link} fallback="" />)}</div>}
           {extra.length > 0 && <div className="msg-topics">{extra.map((t) => <button key={t} onClick={() => onTopic?.(t)}>#{t}</button>)}</div>}
-          <MediaGrid media={m.media} />
+          <MediaGrid media={mediaFrom(m, groupId)} />
           {/* MSG-111 (channels/fold, website-updated-open): the rest opens under the pictures, after a thin rule */}
           {fold?.open && <><FoldRule />{words(fold.rest)}</>}
           {fold?.more}

@@ -12,7 +12,7 @@ import {
 } from '../core/notes'
 import { addressesFor } from '../core/notescore'
 import { PRIMARY } from '../config'
-import { Avatar, Btn, PersonName, Sheet, fmtDay, fmtTime, openProfile, up, useMediaUrl, useWide } from './common'
+import { Avatar, Btn, Lightbox, PersonName, Sheet, fmtDay, fmtTime, openProfile, up, useMediaUrl, useWide } from './common'
 import { ReactionChips } from './Reactions'
 import { Markdown } from './markdown'
 import { RichText, withRefLinks } from './Topics'
@@ -323,17 +323,35 @@ export function NoteBody({ note }: { note: Note }) {
   }, [note.ev])
   const pending = note.ev.pending as { attachments?: { blobKey: string; mime: string; name: string }[] } | undefined
   const plain = withRefLinks((t: string) => [t])
-  const image = (url: string, alt: string, key: string): ReactNode | null => {
+  // a picture's address, or null when it isn't one the note carries (only imeta-listed or pending ones show)
+  const picUrl = (url: string): string | null => {
     const att = /^att:(\d+)$/.exec(url)
-    if (att) { const a = pending?.attachments?.[Number(att[1])]; return a ? <NotePic key={key} url={'idb:' + a.blobKey} alt={alt} /> : null }
+    if (att) { const a = pending?.attachments?.[Number(att[1])]; return a ? 'idb:' + a.blobKey : null }
     const m = media.get(url)
-    return m && (m.mime.startsWith('image/') || /\.(jpe?g|png|gif|webp|avif)$/i.test(url) || m.mime === 'application/octet-stream') ? <NotePic key={key} url={url} alt={alt} /> : null
+    return m && (m.mime.startsWith('image/') || /\.(jpe?g|png|gif|webp|avif)$/i.test(url) || m.mime === 'application/octet-stream') ? url : null
   }
-  return <Markdown text={note.body} className="note-md" plain={Object.assign(plain, { image })} />
+  // UI-103: every picture of the note, in order, for the one viewer (who: the author; when: published)
+  const pics = useMemo(() => {
+    const out: Media[] = []
+    for (const x of note.body.matchAll(/!\[([^\]\n]*)\]\(([^)\s]+)\)/g)) { const u = picUrl(x[2]); if (u && !out.some((o) => o.url === u)) out.push({ url: u, mime: 'image/*', name: x[1] || undefined, from: { pubkey: note.author, at: note.published } }) }
+    return out
+  }, [note.body, note.ev]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [open, setOpen] = useState<number | null>(null)
+  const image = (url: string, alt: string, key: string): ReactNode | null => {
+    const u = picUrl(url)
+    if (!u) return null
+    return <NotePic key={key} url={u} alt={alt} onOpen={() => setOpen(Math.max(0, pics.findIndex((p) => p.url === u)))} />
+  }
+  return <>
+    <Markdown text={note.body} className="note-md" plain={Object.assign(plain, { image })} />
+    {open !== null && pics.length > 0 && <Lightbox images={pics} start={open} onClose={() => setOpen(null)} />}
+  </>
 }
-function NotePic({ url, alt }: { url: string; alt: string }) {
+function NotePic({ url, alt, onOpen }: { url: string; alt: string; onOpen: () => void }) {
   const src = useMediaUrl(url)
-  return src ? <a className="note-pic" href={src} target="_blank" rel="noreferrer noopener"><img src={src} alt={alt} loading="lazy" /></a> : <span className="note-pic loading" aria-label={alt || 'A picture'} />
+  return src
+    ? <a className="note-pic" href={src} target="_blank" rel="noreferrer noopener" onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); onOpen() }}><img src={src} alt={alt} loading="lazy" /></a>
+    : <span className="note-pic loading" aria-label={alt || 'A picture'} />
 }
 
 // ---- the reading view (notes/read-*): it covers the chat; one calm column ------------------
@@ -349,7 +367,7 @@ export function NoteView({ groupId, who, d }: { groupId: string; who: string; d:
   useEffect(() => { const t = setTimeout(() => setLate(true), 8000); return () => clearTimeout(t) }, [])
   const leave = () => up('c/' + encodeURIComponent(groupId))
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) leave() }
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open], .lightbox')) leave() }
     addEventListener('keydown', k)
     return () => removeEventListener('keydown', k)
   }, [groupId]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -358,11 +376,11 @@ export function NoteView({ groupId, who, d }: { groupId: string; who: string; d:
   const gone = author && noteDeleted(`30023:${author}:${d}`) && !note
   const bar = (
     <div className="nv-bar">
-      <button type="button" className="nv-back" onClick={leave}>‹ {placeName(groupId)}</button>
+      <button type="button" className="nv-back" onClick={leave}><span>‹ {placeName(groupId)}</span></button>
       <span className="sp" />
       {note && <>
-        <button type="button" className="nv-q" onClick={async () => { try { await navigator.clipboard.writeText(chatLink(note)); setCopied(true); setTimeout(() => setCopied(false), 1500) } catch { /* not allowed */ } }}><LinkIcon />{copied ? 'Copied' : 'Copy link'}</button>
-        {note.author === me() && !note.ev.pending && !frozen && <button type="button" className="nv-q" onClick={() => setEditing(true)}><PencilIcon />Edit</button>}
+        <button type="button" className="nv-q" aria-label={copied ? 'Copied' : 'Copy link'} onClick={async () => { try { await navigator.clipboard.writeText(chatLink(note)); setCopied(true); setTimeout(() => setCopied(false), 1500) } catch { /* not allowed */ } }}><LinkIcon /><span className="lbl">{copied ? 'Copied' : 'Copy link'}</span></button>
+        {note.author === me() && !note.ev.pending && !frozen && <button type="button" className="nv-q" aria-label="Edit" onClick={() => setEditing(true)}><PencilIcon /><span className="lbl">Edit</span></button>}
         {!note.ev.pending && !frozen && <button type="button" className="nv-q icon" aria-label="More" title="More" onClick={() => setActing('menu')}><MoreIcon /></button>}
       </>}
     </div>

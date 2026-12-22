@@ -33,7 +33,7 @@ export function useNow(ms = 30_000) {
   useEffect(() => { const i = setInterval(() => setN(Date.now() / 1000), ms); return () => clearInterval(i) }, [ms])
   return n
 }
-import { CloseIcon } from './icons'
+import { CheckIcon, CloseIcon, DownloadIcon } from './icons'
 import { db } from '../core/db'
 import { displayName, profiles, type Media } from '../core/model'
 import { outboxItems, status, useVersion } from '../core/store'
@@ -343,7 +343,7 @@ export function Lightbox({ images, start, onClose }: { images: Media[]; start: n
   const dx = drag?.dx ?? 0, dy = drag?.dy ?? 0
   return createPortal(
     <div ref={box} className="lightbox" role="dialog" aria-modal="true" aria-label={n > 1 ? `Image ${i + 1} of ${n}` : 'Image'}
-      style={{ background: `rgba(0, 0, 0, ${0.92 * (1 - Math.min(dy / 400, 0.6))})` }}
+      style={{ background: `rgba(0, 0, 0, ${1 - Math.min(dy / 400, 0.6)})` }}
       onClickCapture={(e) => { if (swiped.current) { e.stopPropagation(); e.preventDefault() } }}
       onClick={(e) => { const c = (e.target as HTMLElement).classList; if (e.target === e.currentTarget || c.contains('lb-slide') || c.contains('lb-track')) onClose() }}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
@@ -353,14 +353,60 @@ export function Lightbox({ images, start, onClose }: { images: Media[]; start: n
           <div key={m.url + k} className="lb-slide" aria-hidden={k !== i}>{Math.abs(k - i) <= 1 ? <LightboxImage m={m} /> : null}</div>
         ))}
       </div>
-      <button className="lb-close icon-btn" aria-label="Close" onClick={onClose}><CloseIcon /></button>
+      {/* UI-103 (ui/viewer): ✕ · n of N · Save the picture; who and when at the bottom left, with the way back to the post */}
+      <div className="lb-top" style={dy ? { opacity: 0 } : undefined}>
+        <button className="lb-close" aria-label="Close" onClick={onClose}><CloseIcon /></button>
+        <span className="lb-n">{n > 1 ? `${i + 1} of ${n}` : ''}</span>
+        <LightboxSave key={images[i].url} m={images[i]} />
+      </div>
       {n > 1 && <>
         {i > 0 && <button className="lb-nav prev" aria-label="Previous image" onClick={() => go(-1)}>‹</button>}
         {i < n - 1 && <button className="lb-nav next" aria-label="Next image" onClick={() => go(1)}>›</button>}
-        <div className="lb-count">{i + 1} / {n}</div>
       </>}
+      {images[i].from && <LightboxCaption from={images[i].from!} onClose={onClose} hidden={!!dy} />}
     </div>,
     document.body,
+  )
+}
+
+/** Save the picture: a download with its name (Photos / the gallery on a phone's browser); a tick once done. */
+function LightboxSave({ m }: { m: Media }) {
+  const src = useMediaUrl(m.url)
+  const [st, setSt] = useState<'' | 'busy' | 'done'>('')
+  const save = async () => {
+    if (!src || st === 'busy') return
+    setSt('busy')
+    const name = m.name || decodeURIComponent(m.url.split('/').pop() || 'picture').split('?')[0] || 'picture'
+    try {
+      const b = await (await fetch(src)).blob()
+      const u = URL.createObjectURL(b)
+      const a = document.createElement('a'); a.href = u; a.download = /\.[a-z0-9]{2,5}$/i.test(name) ? name : name + '.' + (b.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg')
+      document.body.appendChild(a); a.click(); a.remove()
+      setTimeout(() => URL.revokeObjectURL(u), 10000)
+      setSt('done')
+    } catch { window.open(src, '_blank', 'noopener'); setSt('') }
+  }
+  return (
+    <button className={'lb-save' + (st === 'done' ? ' done' : '')} aria-label={st === 'done' ? 'Saved' : 'Save the picture'} title={st === 'done' ? 'Saved' : 'Save the picture'}
+      disabled={!src || st === 'busy'} aria-busy={st === 'busy' || undefined} onClick={(e) => { e.stopPropagation(); void save() }}>
+      {st === 'done' ? <CheckIcon /> : <DownloadIcon />}
+    </button>
+  )
+}
+
+/** Bottom left: the face, who posted it and when, and Go to the message › (closes the viewer, opens the post there). */
+function LightboxCaption({ from, onClose, hidden }: { from: NonNullable<Media['from']>; onClose: () => void; hidden: boolean }) {
+  const d = new Date(from.at * 1000)
+  const today = new Date().toDateString() === d.toDateString()
+  return (
+    <div className="lb-cap" style={hidden ? { opacity: 0 } : undefined} onClick={(e) => e.stopPropagation()}>
+      <Avatar pubkey={from.pubkey} size={36} />
+      <span className="w">
+        <b>{displayName(from.pubkey)}</b>
+        <small>{today ? 'Today ' + fmtTime(from.at) : fmtDay(d) + ' ' + fmtTime(from.at)}</small>
+        {from.link && <button className="go" onClick={() => { onClose(); if (location.hash !== from.link) location.hash = from.link! }}>Go to the message ›</button>}
+      </span>
+    </div>
   )
 }
 

@@ -117,6 +117,8 @@ export const ActivityIcon = () => <Svg><path d="M3 12h4l3-8 4 16 3-8h4" /></Svg>
 export const MessageIcon = () => <Svg><path d="M4 5h16v11H9l-5 4z" /></Svg>
 // the bottom bar (Home · Calendar · Create · Groups · Town)
 export const HomeIcon = () => <Svg><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z" /></Svg>
+/** Save the picture (UI-103) */
+export const DownloadIcon = () => <Svg><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></Svg>
 export const CheckIcon = () => <Svg><path d="m5 12 5 5 9-10" /></Svg>
 export const PlusIcon = () => <Svg><path d="M12 5v14M5 12h14" /></Svg>
 /** The town: a belfry tower over roofs. */

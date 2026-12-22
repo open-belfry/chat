@@ -610,7 +610,7 @@ function Attachments({ d }: { d: Dm }) {
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
     } catch { /* the row stays; tapped again, tried again */ } finally { setBusy(-1) }
   }
-  const asMedia = (i: number, url: string): Media => ({ url, mime: pictureType(list[i].type, list[i].name), name: list[i].name, size: list[i].size })
+  const asMedia = (i: number, url: string): Media => ({ url, mime: pictureType(list[i].type, list[i].name), name: list[i].name, size: list[i].size, from: /^[0-9a-f]{64}$/.test(d.from) ? { pubkey: d.from, at: d.at } : undefined }) // UI-103: who and when; it's this conversation already
   const shown = urls ? picIdx.filter((i) => urls[i]) : []
   const missing = unread ? picIdx : urls ? picIdx.filter((i) => !urls[i]) : []
   const at = (m: Media) => shown.find((i) => urls![i] === m.url) ?? -1

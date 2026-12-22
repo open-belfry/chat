@@ -18,7 +18,7 @@ import { CHECK_ERRORS, CheckFailed, channelIsEmpty, deleteChannel, forgetPowers,
 import { reading } from '../core/guestmode'
 import { isGuest } from '../core/invite'
 import { NAME, PRIMARY } from '../config'
-import { todoParts, todoPartsText, channelIcon, displayName, dropLinks, group, isPublicChannel, webPage, messages, recentlyActive, topics, ANNOUNCE, isAnnouncement, type Group, followsIt } from '../core/model'
+import { todoParts, mediaFrom, todoPartsText, channelIcon, displayName, dropLinks, group, isPublicChannel, webPage, messages, recentlyActive, topics, ANNOUNCE, isAnnouncement, type Group, followsIt } from '../core/model'
 import { leaveGroup, setArchived } from '../core/actions'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
@@ -45,7 +45,7 @@ export const CHANNEL_PAGES = new Set(['pinned', 'proposals', 'todos', 'photos', 
 /** What each row counts. */
 export function menuCounts(id: string) {
   const f = channelFacts(id)
-  const media = [...new Map(messages(id).flatMap((m) => m.media).map((x) => [x.url, x])).values()]
+  const media = [...new Map(messages(id).flatMap((m) => mediaFrom(m, id)).map((x) => [x.url, x])).values()]
   const files = media.filter((m) => !isVisual(m)).length + dropLinks(id).length
   const g = f.g
   const tops = topics(id).filter((t) => t !== ANNOUNCE).length + (messages(id).some((m) => isAnnouncement(m, g)) ? 1 : 0)
@@ -242,7 +242,7 @@ export function ChannelPage({ id, page, pane = false }: { id: string; page: stri
   )
   else if (page === 'todos') body = <GroupTodos groupId={id} />
   else if (page === 'photos') {
-    const visual = [...new Map(messages(id).flatMap((m) => m.media).map((x) => [x.url, x])).values()].filter(isVisual).reverse()
+    const visual = [...new Map(messages(id).flatMap((m) => mediaFrom(m, id)).map((x) => [x.url, x])).values()].filter(isVisual).reverse()
     body = <div className="pad">{visual.length ? <MediaGrid media={visual} gallery /> : <div className="empty">Photos posted here show up here.</div>}</div>
   }
   else if (page === 'files') body = <Files groupId={id} only="files" />

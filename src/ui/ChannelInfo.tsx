@@ -23,7 +23,7 @@ import { GROUP_TAGS_MAX, groupTagWord, setArchived, mayPickAddress, setInbox, se
 import { inboxKnown, isInbox, isPublicChannel, mailLocal, publicPeriods, slugify, webPage, WEB_RESERVED, type ChannelVisibility, EVERYBODY, type Group, type WebPage, nameOf, isAppGroupId } from '../core/model'
 import { NAME, PRIMARY } from '../config'
 import { addTask, admit, assignTask, editGroupTodo, giveTodo, commentTask, decline, DEFAULT_PROMPT, editChannel, editPod, joinGroup, leaveGroup, setMemberLabels, taskAction } from '../core/actions'
-import { parseMedia, allGroups, archivable, authorOf, viaAirtable, followsIt, channelIcon, displayName, group, groups, guestJoins, memberLabels, messages, doneBy, doneToday, recentlyActive, tasklist, isWorking, workingSince, type Task } from '../core/model'
+import { parseMedia, mediaFrom, allGroups, archivable, authorOf, viaAirtable, followsIt, channelIcon, displayName, group, groups, guestJoins, memberLabels, messages, doneBy, doneToday, recentlyActive, tasklist, isWorking, workingSince, type Task } from '../core/model'
 import { isGuest } from '../core/invite'
 import { useVersion } from '../core/store'
 import { DropBox } from './Drop'
@@ -744,7 +744,7 @@ export function Log({ groupId }: { groupId: string }) {
 
 export function Files({ groupId, only }: { groupId: string; /** the Files screen: photos have their own */ only?: 'files' }) {
   useVersion()
-  const media = messages(groupId).flatMap((m) => m.media).reverse().filter((m) => !only || !isVisual(m))
+  const media = messages(groupId).flatMap((m) => mediaFrom(m, groupId)).reverse().filter((m) => !only || !isVisual(m))
   return (
     <div className="pad">
       {!group(groupId)?.archived && <DropBox groupId={groupId} />}
