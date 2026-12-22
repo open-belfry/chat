@@ -52,7 +52,9 @@ function MessageButtonsInner({ ev, groupId, disabled = false }: { ev: NostrEvent
     return () => clearTimeout(t)
   }, [waiting, waitingFor])
   if (!st) return null
-  if (st.closed) return <div className="msg-buttons closed" role="status"><span className="mb-line ok">{st.closed_text || 'Done.'}</span></div>
+  // a no (Decline: a danger button; a request's Close): a grey ×, never a success's green ✓ (channels/actions-feed)
+  const no = !!st.closedButton && (st.closedButton.style === 'danger' || st.closedButton.action === 'belfry:request-close')
+  if (st.closed) return <div className="msg-buttons closed" role="status"><span className={'mb-line ' + (no ? 'no' : 'ok')}>{st.closed_text || 'Done.'}</span></div>
   // the feed (channels/actions-feed): nothing until it is finished (the closed line above)
   if (feed) return null
 

@@ -69,6 +69,9 @@ export function belfryKeys(): string[] {
 export interface MessageButtons extends ButtonState {
   /** my latest press on this message (any button), if any */
   press: PressInfo | null
+  /** closed: the button whose answer closed it, when its press is known (belfry-canvas channels/actions-feed:
+   *  a ✓ for Approve, a grey × for Decline or Close) */
+  closedButton?: Button
 }
 
 export function messageButtons(e: NostrEvent, buttons: Button[]): MessageButtons {
@@ -76,7 +79,13 @@ export function messageButtons(e: NostrEvent, buttons: Button[]): MessageButtons
   const mine = slot.presses.filter((p) => p.pubkey === me())
   const press = mine.reduce<PressInfo | null>((m, p) => (!m || p.created_at >= m.created_at ? p : m), null)
   const st = buttonState({ message: { id: e.id, pubkey: e.pubkey, buttons }, me: me(), press, presses: slot.presses, answers: slot.answers, belfryKeys: belfryKeys() })
-  return { ...st, press }
+  let closedButton: Button | undefined
+  if (st.closed) {
+    const closing = slot.answers.filter((x) => x.l === 'ok' && x.closed && x.content === st.closed_text).sort((x, y) => y.created_at - x.created_at)[0]
+    const p = closing && slot.presses.find((x) => x.id === closing.press)
+    closedButton = p ? buttons.find((b) => b.id === p.button) : undefined
+  }
+  return { ...st, press, closedButton }
 }
 
 /** Send a press at once (not through the outbox): it means something only now. Throws when it

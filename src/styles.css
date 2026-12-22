@@ -1677,6 +1677,8 @@ html.kb body:has(.sheet), html.kb body:has(dialog[open]) { overflow: hidden; ove
 .msg-buttons .mb-line.ok { color: var(--text); }
 .msg-buttons .mb-line.ok::before { content: '✓ '; }
 .msg-buttons.closed .mb-line.ok { color: var(--ok, #16a34a); } /* channels/actions-feed: a finished action in green */
+.msg-buttons.closed .mb-line.no { color: var(--muted); }
+.msg-buttons.closed .mb-line.no::before { content: '× '; } /* a Decline or Close: grey ×, not a success */
 .msg-buttons .mb-line.error { color: #dc2626; }
 .msg-buttons .mb-line.muted { color: var(--muted); }
 .msg-buttons.closed .mb-line { align-self: flex-start; font-size: 14px; } /* channels/actions-feed: plain words, no box */
