@@ -251,7 +251,8 @@ function OldChannelList({ current, side = false, section, drawer = false }: List
   const all = groups()
   const chans = all.filter((g) => !g.isEvent && !g.isPod && !g.isProposal)
   const mineEvents = yourEvents()
-  const pods = all.filter((g) => (g.isPod || g.isProposal) && !hiddenFromMe(g))
+  // CH-124 (owner, 22 Dec): a belfry's groups are on the Groups screen only, never in this menu; proposals stay
+  const pods = all.filter((g) => ((g.isPod && THEME !== 'belfry') || g.isProposal) && !hiddenFromMe(g))
   const ids = new Set(all.map((g) => g.id))
   const last = (id: string) => {
     const m = messages(id).at(-1)

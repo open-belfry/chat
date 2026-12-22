@@ -141,13 +141,15 @@ export function TabBar({ place }: { place?: Place }) {
       {/* a dot until Invited is opened (events/cohost-cal-many) */}
       <Tab p="calendar" label="Calendar" icon={CalendarIcon} to="calendar" dot={invitedNew() > 0} />
       {!guest && <Tab p="messages" label="Messages" icon={MessageIcon} to="dm" n={dmN} out={bt} />}
-      {!guest && <Tab p="groups" label="Groups" icon={PeopleIcon} to="groups" />}
+      {!guest && <Tab p="groups" label="Groups" icon={PeopleIcon} to="groups" n={groupsUnread()} />}
       <Tab p="town" label="Town" icon={TownIcon} to={townPath()} />
     </nav>
   )
 }
 
 /** On a laptop: the same places at the top of the left column. */
+/** CH-124 (the lead, 22 Dec; as the iPhone): Groups' count is how many of my groups have something unread. */
+export const groupsUnread = () => groups().filter((g) => g.isPod && !hiddenFromMe(g) && (g.members.has(me()) || g.admins.has(me())) && channelUnread(g.id) > 0).length
 export function SidePlaces({ place }: { place?: Place }) {
   useVersion()
   const [creating, setCreating] = useState(false)
@@ -166,7 +168,7 @@ export function SidePlaces({ place }: { place?: Place }) {
       {/* Home is "Today" in the channel list (the owner, 2026-11-17), its first row */}
       <Row p="home" label="Today" icon={HomeIcon} to="home" n={homeN} />
       <Row p="calendar" label="Calendar" icon={CalendarIcon} to="calendar" n={invitedNew()} />
-      {!guest && <Row p="groups" label="Groups" icon={PeopleIcon} to="groups" />}
+      {!guest && <Row p="groups" label="Groups" icon={PeopleIcon} to="groups" n={groupsUnread()} />}
       <Row p="town" label="Town" icon={TownIcon} to={townPath()} />
       <button className={'chan side-place' + (route[0] === 'dm' ? ' on' : '')} onClick={() => go('dm')}>
         <span className="hash"><MessageIcon /></span><span className="t"><b>Messages</b></span>
