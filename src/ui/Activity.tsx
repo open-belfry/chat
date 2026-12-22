@@ -151,7 +151,7 @@ const pointer = (a: PersonAct): string => {
     case 'replied': return 'replied'
     case 'made': return 'added'
     case 'took': return 'took'
-    case 'gave': return `assigned ${toWord(a.to)}`
+    case 'gave': return a.to === TO_EVERYBODY ? 'assigned it to everybody' : `assigned ${toWord(a.to)}` // the lead, 22 Dec
     case 'done': return 'completed'
     case 'going': return 'is going'
     case 'maybe': return 'might go'
