@@ -9,7 +9,7 @@
 import { useState } from 'react'
 import { react, topEmojis } from '../core/actions'
 import { personActRows, rowRoute, type Activity, type PersonAct } from '../core/activity'
-import { lineParts, runParts } from '../core/activitycore'
+import { lineParts, runParts, TO_EVERYBODY } from '../core/activitycore'
 import { calendar, displayName, eventLink, group, proposals, reactions, tasklist, type Reaction } from '../core/model'
 import { me } from '../core/sync'
 import { Avatar, fmtTime, go } from './common'
@@ -29,9 +29,12 @@ export function openActivity(groupId: string, a: Activity) {
 }
 const openWord = (a: Activity) => ('todo' in a.item ? 'Open the to-do' : 'event' in a.item ? 'Open the event' : 'Open the proposal')
 
+/** Whom a to-do was given to: you, a first name, or everybody (CH-118). */
+const toWord = (to?: string) => (to === TO_EVERYBODY ? 'everybody' : to === me() ? 'you' : first(to ?? ''))
+
 /** The words of one line after the name (core/activitycore: the shared words). */
 export function activityWords(a: Activity): React.ReactNode {
-  const to = a.verb === 'gave' ? (a.to === me() ? 'you' : first(a.to ?? '')) : undefined
+  const to = a.verb === 'gave' ? toWord(a.to) : undefined
   const [x, y] = lineParts(a.verb, to)
   return <>{x}<i>{a.title}</i>{y}</>
 }
@@ -148,7 +151,7 @@ const pointer = (a: PersonAct): string => {
     case 'replied': return 'replied'
     case 'made': return 'added'
     case 'took': return 'took'
-    case 'gave': return `assigned ${a.to === me() ? 'you' : first(a.to ?? '')}`
+    case 'gave': return `assigned ${toWord(a.to)}`
     case 'done': return 'completed'
     case 'going': return 'is going'
     case 'maybe': return 'might go'

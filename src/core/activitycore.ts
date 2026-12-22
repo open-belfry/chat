@@ -2,15 +2,19 @@
 // runs. The one rule of the three apps: SPEC §19.71 of open-belfry/ios and vectors/activity.json
 // (copied byte for byte; activityvec.cjs runs it).
 
+/** A gave line's `to` when the to-do went to everybody (CH-118: assign with ["each","1"] and no p). */
+export const TO_EVERYBODY = '*'
+
 export type ActVerb = 'made' | 'took' | 'gave' | 'done' | 'going' | 'maybe' | 'voted'
 
-/** A to-do event's line, or null: made (2100), took (claim), gave (assign with a p), done; never
- *  unassign, working, undone, reopen, edit, delete, 2103. */
-export function todoVerb(kind: number, action?: string | null, p?: string | null): ActVerb | null {
+/** A to-do event's line, or null: made (2100), took (claim), gave (assign with a p, or with EACH ["each","1"]
+ *  and no p: given to everybody, the lead 2026-12-22), done; never unassign, working, undone, reopen, edit,
+ *  delete, 2103. */
+export function todoVerb(kind: number, action?: string | null, p?: string | null, each?: boolean): ActVerb | null {
   if (kind === 2100) return 'made'
   if (kind !== 2101) return null
   if (action === 'claim') return 'took'
-  if (action === 'assign') return p ? 'gave' : null
+  if (action === 'assign') return p || each ? 'gave' : null
   if (action === 'done') return 'done'
   return null
 }

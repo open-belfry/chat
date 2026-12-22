@@ -10,7 +10,7 @@ import { calendar, listIdFor, proposals, group, groups } from './model'
 import { all, type Ev } from './store'
 import { me } from './sync'
 
-import { lineKey, todoVerb, type ActVerb } from './activitycore'
+import { lineKey, todoVerb, TO_EVERYBODY, type ActVerb } from './activitycore'
 export { JOIN_KEY, RUN_MIN, runsOf, type ActVerb } from './activitycore'
 export interface Activity {
   /** the event that is the action (a reaction's `e`) */
@@ -23,7 +23,7 @@ export interface Activity {
   title: string
   /** what a tap opens */
   item: { todo: string } | { event: string } | { proposal: string }
-  /** gave: to whom */
+  /** gave: to whom (TO_EVERYBODY: to everybody) */
   to?: string
 }
 
@@ -44,9 +44,9 @@ export function activities(groupId: string): Activity[] {
       out.push({ id: e.id, kind: 2100, at: e.created_at, who: e.pubkey, verb: 'made', title: t, item: { todo: e.id } })
       continue
     }
-    const tid = tag(e, 'e') ?? '', t = titles.get(tid), verb = todoVerb(2101, tag(e, 'action'), tag(e, 'p'))
+    const tid = tag(e, 'e') ?? '', t = titles.get(tid), each = tag(e, 'each') === '1', verb = todoVerb(2101, tag(e, 'action'), tag(e, 'p'), each)
     if (!t || !verb) continue
-    out.push({ id: e.id, kind: 2101, at: e.created_at, who: e.pubkey, verb, title: t, item: { todo: tid }, ...(verb === 'gave' ? { to: tag(e, 'p') } : {}) })
+    out.push({ id: e.id, kind: 2101, at: e.created_at, who: e.pubkey, verb, title: t, item: { todo: tid }, ...(verb === 'gave' ? { to: tag(e, 'p') ?? TO_EVERYBODY } : {}) })
   }
   for (const ev of calendar()) {
     if (!ev.channels.includes(groupId)) continue
