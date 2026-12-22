@@ -135,6 +135,8 @@ export const encryptedFormat = (): 1 | 3 | undefined => format
 export const encSeen = () => { try { return localStorage.getItem('belfry-enc-seen') === '1' } catch { return false } }
 // the third read: a format read more than 5 minutes ago may be stale (the belfry may have switched)
 let lastRead = 0 // ms of the last successful belfry.json read in this page
+/** belfry.json was read and decided the format on THIS page load (a kept 1 may be from before a switch to 3). */
+export const readThisRun = () => lastRead > 0
 /** The format to write now: 3 (kept for good), or 1 from a read in the last 5 minutes (read again
  *  first when older, at most MS); undefined: unknown or a stale 1 (the caller holds). */
 export async function freshFormat(ms = 3000): Promise<1 | 3 | undefined> {

@@ -26,7 +26,7 @@ import { kvDel, kvDelPrefix, kvGet, kvPrefix, kvSet } from './db'
 import * as C from './sealedcore'
 import { addEvents, all, outboxItems, putOutbox, subscribe, touch } from './store'
 import { connectionOf, queryPaged, setPagedMainFilters, currentSigner, enqueue as enqueueRaw, enqueueSigned as enqueueSignedRaw, flush, isLocalOnly, me, onEose, onOutbox, publishNow as publishNowRaw, queryComplete, relayAuthed, replayWraps, setBeforeFlush, setHoldBack, setExtraMainFilters, signedFetch } from './sync'
-import { encSeen, encryptedFormat } from './access'
+import { encryptedFormat, onAccessInfo, readThisRun } from './access'
 import { setChatSessions } from './enc/runtime'
 
 type Conv = string
@@ -228,6 +228,7 @@ export async function startSealed(clientSecret: string) {
     setInterval(again, 60e3)
     scheduleMyDevice(3000)
     setInterval(() => scheduleMyDevice(0), 6 * 3600e3)
+    watchFormat() // version 1 writes only on a known 1 (v1Writes): 3 drops what it left waiting, 1 lets it go on
   } finally { loadedResolve() }
 }
 
@@ -626,10 +627,26 @@ export class NotDone extends Error {}
 // docs/encrypted.md §12, §17.13 (the review's P1.5): on a belfry that writes format 3, version 1
 // writes nothing: no rosters, anchors, device requests, hand-overs, confirms, history packs. It
 // keeps reading the version-1 wraps it can open.
-const v1Writes = () => encryptedFormat() === 1 || (encryptedFormat() === undefined && !encSeen()) // unknown after an encrypted object was seen: nothing (P1-5)
-const publishNow: typeof publishNowRaw = (t, ev) => { if (!v1Writes()) throw new NotDone('format 3: version 1 writes nothing'); return publishNowRaw(t, ev) }
-const enqueue: typeof enqueueRaw = (t, e, files) => { if (!v1Writes()) throw new NotDone('format 3: version 1 writes nothing'); return enqueueRaw(t, e, files) }
-const enqueueSigned: typeof enqueueSignedRaw = (t, ev, dm, conv, up) => { if (!v1Writes()) throw new NotDone('format 3: version 1 writes nothing'); return enqueueSignedRaw(t, ev, dm, conv, up) }
+// The lead, 22 Dec (encgroup saw a roster and anchors on a format-3 belfry when this started before the first
+// belfry.json read): version 1 writes ONLY on a known 1 confirmed by a read on THIS page load (access.ts: read and
+// saying 1, or with no "encrypted" object; a 1 kept from an earlier visit may be from before a switch to 3, as OSV,
+// Enspiral and Brussels switched on 1 Dec). Unknown or unconfirmed = nothing yet, decided at each write; the work
+// that throws NotDone is tried again (myDevice's back-off; at once when a read confirms 1). Every key event
+// (rosters, anchors, requests, confirms, hand-overs) goes out through publishNow, never queued, so nothing of
+// them waits in the outbox; what version 1 queues (history packs: people's words; the device's name) goes as queued.
+const v1Writes = () => encryptedFormat() === 1 && readThisRun()
+const NOT_V1 = () => new NotDone(encryptedFormat() === 3 ? 'format 3: version 1 writes nothing' : 'format not read yet: version 1 waits for belfry.json')
+const publishNow: typeof publishNowRaw = (t, ev) => { if (!v1Writes()) throw NOT_V1(); return publishNowRaw(t, ev) }
+const enqueue: typeof enqueueRaw = (t, e, files) => { if (!v1Writes()) throw NOT_V1(); return enqueueRaw(t, e, files) }
+const enqueueSigned: typeof enqueueSignedRaw = (t, ev, dm, conv, up) => { if (!v1Writes()) throw NOT_V1(); return enqueueSignedRaw(t, ev, dm, conv, up) }
+/** After each belfry.json read: once it confirms 1 on this page load, this device's path runs at once (it may have
+ *  been waiting for the read) instead of at its next back-off. */
+let v1Was = false
+function watchFormat() {
+  const check = () => { const now = v1Writes(); if (now && !v1Was && active() && pathDue) scheduleMyDevice(0); v1Was = now }
+  check()
+  onAccessInfo(check)
+}
 type RosterArgs = { n: number; prev?: string; lb: string; devices: string[]; ready?: boolean }
 const sleepMs = (ms: number) => new Promise((r) => setTimeout(r, ms))
 

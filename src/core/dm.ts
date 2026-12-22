@@ -1032,7 +1032,9 @@ async function sendHeld(refresh = false) {
 }
 /** format 3: a held message encrypted again (lists refreshed); still not possible: its reason updated. */
 async function sendHeldEnc(h: Held) {
-  const f = isLocalOnly() || !!guestInfo() || isGuest(me()) || (encryptedFormat() !== 3 && !encSeen()) ? 1 : await freshFormat() // (a guest: the old way, §25)
+  // as deliver: a known 1 (and nothing encrypted seen) is 1; otherwise read fresh, and still unknown = it stays held
+  // (the lead, 22 Dec: unknown never sends the version-1 way; before, unknown counted as 1 here and deliver held it again)
+  const f = isLocalOnly() || !!guestInfo() || isGuest(me()) || (encryptedFormat() === 1 && !encSeen()) ? 1 : await freshFormat() // (a guest: the old way, §25)
   const encConv = h.conv.startsWith('n:') && isEncConv([...h.to, me()])
   if (viaBelfry(h.conv) && f === 3) { // format 3 e-mail out (§10), and outside answers: to {me, the belfry}
     await withHeldLock(async () => {
