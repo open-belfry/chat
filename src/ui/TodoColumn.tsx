@@ -20,7 +20,8 @@ import { isTownChannel } from './Places'
 import { DESCRIPTION_MAX, titleAndFiles, fileName, type TodoEdit } from '../core/convtodos'
 import { Avatar, Btn, ConfirmSheet, Sheet, SheetOrPopover, back, fmtDay, fmtTime, go, useNow, type Anchor } from './common'
 import { TODO_MAX, TODO_NEAR } from './TodoField'
-import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, PlusIcon, TodoIcon, TrashIcon } from './icons'
+import { CompBox } from './CompBox'
+import { ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, PlusIcon, TodoIcon, TrashIcon } from './icons'
 import { TodoStateIcon } from './Activity'
 import { AttachSheet, DmRecordSheet } from './DmFiles'
 import { dmTasks } from './DmTodos'
@@ -407,6 +408,7 @@ export function TodoComposer({ placeholder, onSend, files: allowFiles = true, la
     <div className={'composer tc-composer' + (over > 0 ? ' over' : '')}>
       {err && <div className="error" role="alert" style={{ margin: '0 4px 6px' }}>{err}</div>}
       {busy && <div className="hint tc-sending" role="status">{busy}</div>}
+      <CompBox filled={!!text || files.length > 0}>
       {files.length > 0 && (
         <div className="comp-files">
           {files.map((f, i) => (
@@ -418,12 +420,13 @@ export function TodoComposer({ placeholder, onSend, files: allowFiles = true, la
         </div>
       )}
       <div className="bar">
-        {allowFiles && <button type="button" className="plus" aria-label="Attach a photo, a file or audio" disabled={!!busy} onClick={() => setMenu(true)}>＋</button>}
+        {allowFiles && <button type="button" className="plus" aria-label="Attach a photo, a file or audio" disabled={!!busy} onClick={() => setMenu(true)}><PlusIcon /></button>}
         <textarea ref={ta} rows={1} aria-label={label ?? placeholder} placeholder={placeholder} value={text} readOnly={!!busy} aria-invalid={over > 0 || undefined}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer: fine)').matches) { e.preventDefault(); void send() } }} />
-        <button className="send" aria-label="Send" aria-busy={!!busy || undefined} disabled={!!busy || !text.trim() || over > 0} onClick={() => void send()}>↑</button>
+        <button className="send" aria-label="Send" aria-busy={!!busy || undefined} disabled={!!busy || !text.trim() || over > 0} onClick={() => void send()}><ArrowUpIcon /></button>
       </div>
+      </CompBox>
       {over > 0
         ? <p className="todo-limit error" role="alert">{over === 1 ? '1 character' : `${over} characters`} too long. {what === 'to-do' ? `A to-do holds ${max}; put the rest in a comment on it.` : `A comment holds ${max}.`}</p>
         : n >= max - (TODO_MAX - TODO_NEAR) && <p className="todo-limit count" aria-live="polite">{n} of {max}</p>}

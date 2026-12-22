@@ -32,7 +32,8 @@ import { useVersion } from '../core/store'
 import { me } from '../core/sync'
 import { Avatar, fmtTime, go, SheetOrPopover, type Anchor } from './common'
 import { useCommunityName } from './community'
-import { BotIcon, ChevronRightIcon, CloseIcon, PersonPlusIcon } from './icons'
+import { ArrowUpIcon, BotIcon, ChevronRightIcon, CloseIcon, PersonPlusIcon } from './icons'
+import { CompBox } from './CompBox'
 import { MarkButton, type MarkInfo } from './Sending'
 
 const secondsOf = (s: string) => {
@@ -389,8 +390,10 @@ function Replies({ r }: { r: Req }) {
         </div>
       ))}
       {t.canWrite !== false && (!t.outcome || t.outcome === 'declined') ? <form className="composer rq-composer" onSubmit={(ev) => { ev.preventDefault(); const v = text.trim(); if (!v) return; setErr(''); setText(''); void t.reply(v).catch((e) => { setText(v); setErr(e instanceof Error ? e.message : 'Not sent. Try again.') }) }}>
-        <input className="input" autoFocus={focus} value={text} maxLength={2000} placeholder={`Reply to ${first}`} aria-label={`Reply to ${first}`} onChange={(e) => setText(e.target.value)} />
-        <button className="btn small" disabled={!text.trim()} aria-label="Send">Send</button>
+        <CompBox filled={!!text}><div className="bar">
+        <input className="rq-in" autoFocus={focus} value={text} maxLength={2000} placeholder={`Reply to ${first}`} aria-label={`Reply to ${first}`} onChange={(e) => setText(e.target.value)} />
+        <button className="send" disabled={!text.trim()} aria-label="Send"><ArrowUpIcon /></button>
+        </div></CompBox>
       </form> : null}
       {err && <div className="fl" role="alert">{err}</div>}
     </div>

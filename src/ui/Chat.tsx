@@ -48,7 +48,7 @@ import { channelNewest, channelUnread, threadNewest, threadUnread, useVisible } 
 import { BELFRY, NAME, THEME, PRIMARY, OWN, ownOrigin } from '../config'
 
 /** The groups relay is connected: a send that is retried says so, not "waiting for connection". */
-import { ArchiveIcon, AtIcon, BellIcon, MicIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, DocIcon, HexIcon, ImageIcon, MegaphoneIcon, CopyIcon, GearIcon, GlobeIcon, LinkIcon, MailIcon, MenuIcon, MoreIcon, PencilIcon, PeopleIcon, PushPinIcon, PodShape, TodoIcon, InboxIcon, ReplyIcon, SearchIcon, SmilePlusIcon, ThreadIcon, TrashIcon, PlusIcon } from './icons'
+import { ArchiveIcon, AtIcon, BellIcon, MicIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, DocIcon, HexIcon, ImageIcon, MegaphoneIcon, CopyIcon, GearIcon, GlobeIcon, InfoIcon, ArrowUpIcon, LinkIcon, MailIcon, MenuIcon, MoreIcon, PencilIcon, PeopleIcon, PushPinIcon, PodShape, TodoIcon, InboxIcon, ReplyIcon, SearchIcon, SmilePlusIcon, ThreadIcon, TrashIcon, PlusIcon } from './icons'
 import { closeDrawer, toggleDrawer } from './drawer'
 import { ChannelHeader } from './ChannelHeader'
 import { encOn, isPrivateGroup, messageIdFor } from '../core/enc/runtime'
@@ -1689,6 +1689,15 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
 
   // photos and files dropped on the conversation (drop.ts), as ＋ → Photos or files does
   const box = useRef<HTMLDivElement>(null)
+  // UI-100 (channels/composer-*): the field has the focus (or holds something): the text gets the full width,
+  // + and send drop to a row under it. Focus moving to + or send inside the field keeps it so.
+  const [focused, setFocused] = useState(false)
+  const stacked = focused || !!text || files.length > 0
+  // PRIV-54 (channels/public-line*): in a channel published on the website and its threads, while the field has the
+  // focus: "Public on <address> ⓘ" right above it (the header's address)
+  const pg = groupId && !plain && (draft?.startsWith('c:') || draft?.startsWith('t:')) ? group(groupId) : undefined
+  const publicAt = pg && isPublicChannel(pg) && webPage(pg) ? `${PRIMARY}/${webPage(pg)!.slug}` : ''
+  const [pubInfo, setPubInfo] = useState(false)
   useEffect(() => {
     const el = box.current
     if (!el || plain) return
@@ -1700,7 +1709,6 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
     <>
     <div ref={box} data-files={plain ? undefined : ''} className={'composer' + (compact ? ' compact' : '') + (className ? ' ' + className : '')}>
       {above}
-      {link && dropped !== link && <ComposerPreview url={link} onDrop={() => setDropped(link)} />}
       {canAnnounce && ann && (
         <div className="announce-mode">
           <span>📣 Announcement: sent to the channel and e-mailed to its followers</span>
@@ -1708,6 +1716,14 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
         </div>
       )}
       {error && <div className="error" role="alert" style={{ margin: '0 4px 6px' }}>{error}</div>}
+      {publicAt && focused && (
+        <div className="public-line"><GlobeIcon /><span className="pl-at">Public on {publicAt}</span>
+          <button type="button" className="pl-info" aria-label="Who can read this" onPointerDown={(e) => e.preventDefault()} onClick={() => setPubInfo(true)}><InfoIcon /></button></div>
+      )}
+      <div className={'comp-box' + (stacked ? ' stacked' : '')}
+        onFocus={() => setFocused(true)}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false) }}>
+      {link && dropped !== link && <ComposerPreview url={link} onDrop={() => setDropped(link)} />}
       {files.length > 0 && (
         <div className="previews">
           {files.map((f, i) => (
@@ -1729,8 +1745,8 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
         </div>
       ))}
       <div className="bar">
-        {!plain && <button className="icon-btn" aria-label={onEvent ? 'Add photos, files, an event, a proposal or a group' : 'Add photos or files'}
-          onClick={() => (onEvent || canAnnounce || onRecord ? setMenu(true) : picker.current?.click())}>＋</button>}
+        {!plain && <button className="plus" aria-label={onEvent ? 'Add photos, files, an event, a proposal or a group' : 'Add photos or files'}
+          onClick={() => (onEvent || canAnnounce || onRecord ? setMenu(true) : picker.current?.click())}><PlusIcon /></button>}
         <input ref={picker} type="file" multiple hidden {...(imagesOnly ? { accept: 'image/*' } : {})}
           onChange={(e) => { setFiles([...files, ...Array.from(e.target.files ?? []).filter((f) => !imagesOnly || f.type.startsWith('image/'))]); e.target.value = '' }} />
         {people.length > 0 && (
@@ -1781,8 +1797,19 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
             a soft tint behind the whole label and a thin stroke for weight, glyph widths unchanged */}
         {marked && <div className="comp-marks" ref={marksRef} aria-hidden="true">{marked.map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : <span key={i}>{p}</span>))}{'\n'}</div>}
         </span>
-        <button className="send" aria-label={plain ? 'Send e-mail' : 'Send'} aria-busy={busy || undefined} disabled={busy || (!text.trim() && !(files.length && !plain))} onClick={() => void send()}>↑</button>
+        <button className="send" aria-label={plain ? 'Send e-mail' : 'Send'} aria-busy={busy || undefined} disabled={busy || (!text.trim() && !(files.length && !plain))} onClick={() => void send()}><ArrowUpIcon /></button>
       </div>
+      </div>
+      {pubInfo && (
+        <Sheet title="Public on the web" onClose={() => { setPubInfo(false); ta.current?.focus() }}>
+          <div className="pl-sheet">
+            <p>Anyone on the web can read what you write in #{pg?.name ?? ''}, also without an account: {publicAt}.</p>
+            <p>Don’t post private information: an address, a phone number, an e-mail address. Send it in a direct message instead.</p>
+            <p className="hint">On the website, phone numbers and outside e-mail addresses are hidden automatically. Members still see them in the chat.</p>
+            <button type="button" className="btn" onClick={() => { setPubInfo(false); ta.current?.focus() }}>OK</button>
+          </div>
+        </Sheet>
+      )}
       {menu && (onEvent || canAnnounce || onRecord) && (
         <Sheet title="Add to the conversation" hideTitle onClose={() => setMenu(false)}>
           <div className="act-group">

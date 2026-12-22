@@ -67,6 +67,7 @@ export async function loadAccessInfo(): Promise<AccessInfo | null> {
     }
     if (Array.isArray(doc.admins)) {
       belfryAdmins = doc.admins.filter((k) => /^[0-9a-f]{64}$/.test(k))
+      adminsFresh = res.ok
       await kvSet('belfry-admins', belfryAdmins)
     }
     if (res.ok) setMailFrom((doc as { mail?: unknown }).mail) // UI-91: where the codes come from
@@ -202,9 +203,14 @@ export const setAgentGivenName = (pk: string, name: string) => { if (name) agent
 // The community's admins (belfry.json "admins"): admins of every channel too, without being
 // listed as its members (zooid patch 0003 lets the relay take their moderation).
 let belfryAdmins: string[] = []
+// read from belfry.json in this session (not only remembered from an earlier one)
+let adminsFresh = false
+/** The belfry's admins, only when read fresh this session (else undefined): who decides a belfry: action
+ *  (docs/actions.md, MSG-113 "Waiting for a decision"). */
+export const belfryAdminsKnown = (): string[] | undefined => (adminsFresh ? belfryAdmins : undefined)
 export const belfryAdminKeys = () => belfryAdmins
 /** Demo only (roles.ts): who the admins are, on this device. */
-export function demoSetAdmins(keys: string[]) { belfryAdmins = keys; listeners.forEach((l) => l()) }
+export function demoSetAdmins(keys: string[]) { belfryAdmins = keys; adminsFresh = true; listeners.forEach((l) => l()) }
 /** Demo only: the members' own agents (agent key → member key), as belfry.json would say. */
 export function demoSetAgents(map: Record<string, string>) { belfryAgents = map; listeners.forEach((l) => l()) }
 export const isAdmin = () => !!info?.admins.includes(me()) || belfryAdmins.includes(me())

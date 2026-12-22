@@ -13,7 +13,8 @@ import { AddedCards, EarlierLine } from './EarlierLine'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import { openProfile } from './Profile'
-import { LockIcon, MailIcon } from './icons'
+import { ArrowUpIcon, LockIcon, MailIcon, PlusIcon } from './icons'
+import { CompBox } from './CompBox'
 import { Markdown } from './markdown'
 import { RefText } from './Topics'
 import { useFold, FoldRule } from './Fold'
@@ -692,6 +693,7 @@ function DmComposer({ conv, needsSubject }: { conv: Conv; needsSubject: boolean 
       onDrop={(e) => { if (!canFiles || !e.dataTransfer.files.length) return; e.preventDefault(); add([...e.dataTransfer.files]) }}>
       {error && <div className="error" style={{ margin: '0 4px 6px' }}>{error}</div>}
       {needsSubject && <input className="input dm-subject-input" placeholder="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />}
+      <CompBox filled={!!text || files.length > 0}>
       {files.length > 0 && (
         <div className="comp-files">
           {files.map((f, i) => (
@@ -704,13 +706,14 @@ function DmComposer({ conv, needsSubject }: { conv: Conv; needsSubject: boolean 
       )}
       {dmLink && droppedLink !== dmLink && <ComposerPreview url={dmLink} onDrop={() => setDroppedLink(dmLink)} />}
       <div className="bar">
-        {canFiles && <button type="button" className="plus" aria-label="Add a picture, a file or a recording" onClick={() => setMenu(true)}>＋</button>}
+        {canFiles && <button type="button" className="plus" aria-label="Add a picture, a file or a recording" onClick={() => setMenu(true)}><PlusIcon /></button>}
         <textarea ref={ta} rows={1} placeholder={isMail(conv) ? (needsSubject ? 'Write an e-mail' : 'Reply by e-mail') : files.length ? 'Add a caption' : isNotes(conv) ? 'Note to myself' : 'Message'} value={text}
           onChange={(e) => { const v = e.target.value; setText(v); if (tplace) { if (v.trim()) typed(tplace, v); else cleared(tplace) } }}
           onPaste={(e) => { const pasted = canFiles ? [...e.clipboardData.files] : []; if (!pasted.length) return; if (!e.clipboardData.getData('text/plain')) e.preventDefault(); add(pasted) }}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer: fine)').matches) { e.preventDefault(); void send() } }} />
-        <button className="send" aria-label="Send" aria-busy={busy || undefined} disabled={busy || (!text.trim() && !files.length)} onClick={() => void send()}>↑</button>
+        <button className="send" aria-label="Send" aria-busy={busy || undefined} disabled={busy || (!text.trim() && !files.length)} onClick={() => void send()}><ArrowUpIcon /></button>
       </div>
+      </CompBox>
       {menu && <AttachSheet onFiles={add} onRecord={() => setRecording(true)} onClose={() => setMenu(false)} onTodo={conv.startsWith('n:') && !isNotes(conv) && peers(conv).length > 0 ? () => setTodo(true) : undefined} />}
       {todo && <NewDmTodoSheet conv={conv} onClose={() => setTodo(false)} />}
       {recording && <DmRecordSheet conv={conv} onClose={() => setRecording(false)} onSend={(file, seconds) => sendDmFiles(conv, [{ file, duration: seconds }])} />}

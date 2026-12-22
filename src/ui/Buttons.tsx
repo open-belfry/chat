@@ -1,10 +1,15 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import type { NostrEvent } from 'nostr-tools'
-import { PRIMARY } from '../config'
+import { NAME, PRIMARY } from '../config'
 import { ANSWER_TIMEOUT, FIXED, buttonsOf, isBelfryAction, knownAction, messageButtons, press, type Button } from '../core/buttons'
 import { askToJoin, reading } from '../core/guestmode'
 import { nowS, useVersion } from '../core/store'
-import { Btn, fmtTime, Sheet } from './common'
+import { Avatar, Btn, fmtTime, openProfile, Sheet } from './common'
+import { belfryAdminKeys, belfryAdminsKnown } from '../core/access'
+import { isAgent } from '../core/invite'
+import { displayName } from '../core/model'
+import { me } from '../core/sync'
+import { ChevronRightIcon, InfoIcon } from './icons'
 
 // Buttons under a message (docs/actions.md): the person's own key signs the press, the handler
 // answers. All of a message's buttons lock while a press waits for its answer (at most 20 s).
@@ -50,6 +55,7 @@ function MessageButtonsInner({ ev, groupId, disabled = false }: { ev: NostrEvent
   const [asking, setAsking] = useState<Button | null>(null)
   const [sendError, setSendError] = useState('')
   const [, tick] = useState(0)
+  const [who, setWho] = useState(false)
   const st = buttons.length ? messageButtons(ev, buttons) : null
   const waitingFor = st?.press && !st.mine ? nowS() - st.press.created_at : -1
   const waiting = waitingFor >= 0 && waitingFor < ANSWER_TIMEOUT
@@ -68,14 +74,41 @@ function MessageButtonsInner({ ev, groupId, disabled = false }: { ev: NostrEvent
   // opened (channels/actions-open-done, the lead 22 Dec): the time after it, with the day when not today; the feed: none
   const at = !feed && st.closedAt ? ' · ' + closedWhen(st.closedAt) : ''
   if (st.closed) return <div className="msg-buttons closed" role="status"><span className={'mb-line ' + (!cb ? 'plain' : no ? 'no' : 'ok')}>{(st.closed_text || 'Done.').replace(/\.$/, at ? '' : '.')}{at && <span className="mb-at">{at}</span>}</span></div>
-  // the feed (channels/actions-feed): nothing until it is finished (the closed line above), except a press of
-  // mine that failed: a short line in the error colour, without the reason (the lead, 22 Dec, found on Android);
-  // the reason and another try are in the opened message
+  // MSG-113 (channels/actions-waiting, -waiting-open, -waiting-sheet; the lead 22 Dec): only belfry: buttons, not
+  // decided yet: "Waiting for a decision ⓘ" (only a Close: "Open ⓘ") to everyone, in the feed and opened. ⓘ: who
+  // decides, the belfry's stewards (belfry.json admins, no agents); a version that doesn't know the action: no ⓘ.
+  const belfryOnly = buttons.every((b) => isBelfryAction(b.action))
+  const onlyClose = buttons.every((b) => b.action === 'belfry:request-close')
+  const allKnown = buttons.every((b) => knownAction(b.action))
+  const admins = belfryAdminsKnown()
+  const stewards = (admins ?? belfryAdminKeys()).filter((k) => !isAgent(k))
+  // opened: the buttons only for those who may decide, when that's sure (the list read fresh, I'm not in it)
+  const notMine = belfryOnly && !!admins && admins.length > 0 && !admins.includes(me())
+  const wait = belfryOnly ? (
+    <div className="mb-wait">
+      <span>{onlyClose ? 'Open' : 'Waiting for a decision'}</span>
+      {allKnown && stewards.length > 0 && <button type="button" className="mb-wait-i" aria-label={onlyClose ? 'Who can close this' : 'Who can decide'} onClick={(e) => { e.stopPropagation(); setWho(true) }}><InfoIcon /></button>}
+      {who && (
+        <Sheet title={onlyClose ? 'Open' : 'Waiting for a decision'} onClose={() => setWho(false)}>
+          <p>A steward of {NAME} can {onlyClose ? 'close' : 'approve or decline'} this:</p>
+          <div className="mb-stewards">{stewards.map((k) => (
+            <button type="button" key={k} className="chan" onClick={() => { setWho(false); openProfile(k) }}>
+              <Avatar pubkey={k} size={36} /><span className="t"><b>{displayName(k)}{k === me() ? ' (you)' : ''}</b></span><ChevronRightIcon />
+            </button>))}</div>
+          {stewards.includes(me()) && <p className="mb-you">That includes you.{feed ? ' Open the message to decide.' : ''}</p>}
+        </Sheet>
+      )}
+    </div>
+  ) : null
+  // the feed (channels/actions-feed): nothing until it is finished (the closed line above) but the waiting line,
+  // and a press of mine that failed: a short line in the error colour, without the reason (the lead, 22 Dec, found
+  // on Android); the reason and another try are in the opened message
   if (feed) {
-    if (st.mine?.status !== 'error') return null
-    const b = buttons.find((x) => x.id === st.press?.button)
-    return <div className="msg-buttons in-feed" role="status"><span className="mb-line error">{b ? `Couldn't ${b.label.charAt(0).toLowerCase()}${b.label.slice(1)}` : "Couldn't do that"}</span></div>
+    const b = st.mine?.status === 'error' ? buttons.find((x) => x.id === st.press?.button) : undefined
+    if (!wait && st.mine?.status !== 'error') return null
+    return <div className="msg-buttons in-feed" role="status">{wait}{st.mine?.status === 'error' && <span className="mb-line error">{b ? `Couldn't ${b.label.charAt(0).toLowerCase()}${b.label.slice(1)}` : "Couldn't do that"}</span>}</div>
   }
+  if (notMine) return <div className="msg-buttons" role="status">{wait}</div>
 
   const send = async (b: Button) => {
     setSendError('')
@@ -100,6 +133,7 @@ function MessageButtonsInner({ ev, groupId, disabled = false }: { ev: NostrEvent
   const ask = asking ? (isBelfryAction(asking.action) ? confirmText(asking.action, asking.id) : { text: `${asking.label}?`, yes: asking.label }) : undefined
   return (
     <div className="msg-buttons" onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
+      {wait}
       <div className="mb-row">
         {buttons.map((b) => (
           <Btn key={b.id} className={'mb' + (b.style ? ' ' + b.style : '')} aria-busy={waiting || undefined}
