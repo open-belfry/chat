@@ -4,10 +4,18 @@ import { PRIMARY } from '../config'
 import { ANSWER_TIMEOUT, FIXED, buttonsOf, isBelfryAction, knownAction, messageButtons, press, type Button } from '../core/buttons'
 import { askToJoin, reading } from '../core/guestmode'
 import { nowS, useVersion } from '../core/store'
-import { Btn, Sheet } from './common'
+import { Btn, fmtTime, Sheet } from './common'
 
 // Buttons under a message (docs/actions.md): the person's own key signs the press, the handler
 // answers. All of a message's buttons lock while a press waits for its answer (at most 20 s).
+
+/** "9:02" today, "14 Dec, 9:02" another day (and the year when not this one). */
+function closedWhen(ts: number): string {
+  const d = new Date(ts * 1000), now = new Date()
+  if (d.toDateString() === now.toDateString()) return fmtTime(ts)
+  const day = d.toLocaleDateString([], { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) })
+  return `${day}, ${fmtTime(ts)}`
+}
 
 /** The client's own words before a belfry: action (never the button's label alone). */
 function confirmText(action: string, id = ''): { text: string; yes: string } | undefined {
@@ -53,10 +61,21 @@ function MessageButtonsInner({ ev, groupId, disabled = false }: { ev: NostrEvent
   }, [waiting, waitingFor])
   if (!st) return null
   // a no (Decline: a danger button; a request's Close): a grey ×, never a success's green ✓ (channels/actions-feed)
-  const no = !!st.closedButton && (st.closedButton.style === 'danger' || st.closedButton.action === 'belfry:request-close')
-  if (st.closed) return <div className="msg-buttons closed" role="status"><span className={'mb-line ' + (no ? 'no' : 'ok')}>{st.closed_text || 'Done.'}</span></div>
-  // the feed (channels/actions-feed): nothing until it is finished (the closed line above)
-  if (feed) return null
+  // docs/actions.md "How a finished action looks": the mark from the answered button, never the words; a press
+  // this device doesn't know: the words in grey, no mark
+  const cb = st.closedButton
+  const no = !!cb && (cb.style === 'danger' || cb.action === 'belfry:request-close' || (cb.action === 'belfry:offer-decide' && cb.id === 'offer-no'))
+  // opened (channels/actions-open-done, the lead 22 Dec): the time after it, with the day when not today; the feed: none
+  const at = !feed && st.closedAt ? ' · ' + closedWhen(st.closedAt) : ''
+  if (st.closed) return <div className="msg-buttons closed" role="status"><span className={'mb-line ' + (!cb ? 'plain' : no ? 'no' : 'ok')}>{(st.closed_text || 'Done.').replace(/\.$/, at ? '' : '.')}{at && <span className="mb-at">{at}</span>}</span></div>
+  // the feed (channels/actions-feed): nothing until it is finished (the closed line above), except a press of
+  // mine that failed: a short line in the error colour, without the reason (the lead, 22 Dec, found on Android);
+  // the reason and another try are in the opened message
+  if (feed) {
+    if (st.mine?.status !== 'error') return null
+    const b = buttons.find((x) => x.id === st.press?.button)
+    return <div className="msg-buttons in-feed" role="status"><span className="mb-line error">{b ? `Couldn't ${b.label.charAt(0).toLowerCase()}${b.label.slice(1)}` : "Couldn't do that"}</span></div>
+  }
 
   const send = async (b: Button) => {
     setSendError('')

@@ -1678,6 +1678,7 @@ html.kb body:has(.sheet), html.kb body:has(dialog[open]) { overflow: hidden; ove
 .msg-buttons .mb-line.ok::before { content: '✓ '; }
 .msg-buttons.closed .mb-line.ok { color: var(--ok, #16a34a); } /* channels/actions-feed: a finished action in green */
 .msg-buttons.closed .mb-line.no { color: var(--muted); }
+.msg-buttons.closed .mb-line.plain { color: var(--muted); } /* the press not known here: grey words, no mark */
 .msg-buttons.closed .mb-line.no::before { content: '× '; } /* a Decline or Close: grey ×, not a success */
 .msg-buttons .mb-line.error { color: #dc2626; }
 .msg-buttons .mb-line.muted { color: var(--muted); }
@@ -3499,3 +3500,4 @@ a.ln.bare { display: inline-block; max-width: 100%; white-space: nowrap; overflo
 .tc-rename:hover { text-decoration: underline dotted var(--line); text-underline-offset: 4px; }
 .msg.opens { cursor: pointer; } /* MSG-113: a tap opens it */
 .msg.opens:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: -2px; }
+.msg-buttons .mb-at { color: var(--muted); }
