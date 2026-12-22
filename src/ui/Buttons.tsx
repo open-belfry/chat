@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import type { NostrEvent } from 'nostr-tools'
 import { PRIMARY } from '../config'
 import { ANSWER_TIMEOUT, FIXED, buttonsOf, isBelfryAction, knownAction, messageButtons, press, type Button } from '../core/buttons'
@@ -25,6 +25,10 @@ function confirmText(action: string, id = ''): { text: string; yes: string } | u
 /** The pressed button's words while the belfry answers (canvas v101: "Closing"). */
 const BUSY: Record<string, string> = { 'belfry:request-close': 'Closing' }
 
+/** MSG-113 (the owner, 22 Dec, "to avoid overwhelming the interface"): in a channel's feed a message's buttons
+ *  never show, only what came of them in words ("Approved by …"); opened (its thread) they do. */
+export const InFeed = createContext(false)
+
 export function MessageButtons({ ev, groupId, disabled = false }: { ev: NostrEvent; groupId: string; disabled?: boolean }) {
   // Fast guard: 99%+ of messages have no action buttons — don't subscribe them to useVersion().
   if (!ev.tags.some((t) => t[0] === 'button')) return null
@@ -33,6 +37,7 @@ export function MessageButtons({ ev, groupId, disabled = false }: { ev: NostrEve
 
 function MessageButtonsInner({ ev, groupId, disabled = false }: { ev: NostrEvent; groupId: string; disabled?: boolean }) {
   useVersion()
+  const feed = useContext(InFeed)
   const buttons = buttonsOf(ev)
   const [asking, setAsking] = useState<Button | null>(null)
   const [sendError, setSendError] = useState('')
@@ -48,6 +53,8 @@ function MessageButtonsInner({ ev, groupId, disabled = false }: { ev: NostrEvent
   }, [waiting, waitingFor])
   if (!st) return null
   if (st.closed) return <div className="msg-buttons closed" role="status"><span className="mb-line ok">{st.closed_text || 'Done.'}</span></div>
+  // the feed (channels/actions-feed): nothing until it is finished (the closed line above)
+  if (feed) return null
 
   const send = async (b: Button) => {
     setSendError('')

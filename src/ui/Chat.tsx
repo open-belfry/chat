@@ -8,12 +8,12 @@ import { GroupName } from './GroupName'
 import { isAppGroupId } from '../core/model'
 import { replaceHash } from '../core/nav'
 import { Linkify } from './markdown'
-import { MessageButtons } from './Buttons'
+import { InFeed, MessageButtons } from './Buttons'
 import { nip19 } from 'nostr-tools'
 import { address, report as mailReport, unreadTotal, watchReport } from '../core/dm'
 import { useBranding } from '../core/branding'
 import type React from 'react'
-import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, lazy, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useGroupState } from '../core/groupstate'
 import { ArchivedBar } from './GroupPage'
 import { addTask, addressFor, admit, mayPickAddress, slug, createChannel, createPod, DEFAULT_PROMPT, deleteMessage, editMessage, joinGroup, pinMessage, taskAction, postGuestMessage, postMessage, postThreadReply, react, topEmojis } from '../core/actions'
@@ -980,7 +980,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
                 <button className="btn" onClick={() => setInviting(true)}>Invite people</button>
               </div>)}
           {inviting && <Suspense fallback={null}><InviteSheet id={id} onClose={() => setInviting(false)} /></Suspense>}
-          {items.map((it, i) => {
+          <InFeed.Provider value={true}>{items.map((it, i) => {
             const run = runs.get(i)
             if (run !== undefined) {
               const part = items.slice(i, run), key = 'run:' + i + ':' + (it.t === 'line' ? it.a.id : it.t === 'join' || it.t === 'entered' ? it.j.id : i)
@@ -1038,7 +1038,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
                 reactions={rx.get(m.ev.id) ?? []} onAct={(emoji) => { if (frozen) return; if (reading()) return askToJoin(); setPicking(!!emoji); setActing(m) }} topic={topic} onTopic={onTopic} announce={isAnnouncement(m, g)}
                 thread={th.get(m.ev.id)} onThread={() => openThread(m)} onOpenThread={() => openThread(m)} threadOpen={false} todo={todoOf.get(m.ev.id)} active={activeThread === m.ev.id} />
             </Fragment>
-          })}
+          })}</InFeed.Provider>
           {!readOnly && <WritingBubble place={writingPlace} />}
         </div>
       </div>
@@ -1250,6 +1250,18 @@ function MailMsg({ it, groupId, reactions: rx, onAct }: { it: MailItem; groupId:
   )
 }
 
+let heldAt = 0
+/** MSG-113: a click on a message's body that is a plain tap (not a link, mention, picture, button, reaction or
+ *  "Show more", not the end of selecting text, not the release of a press and hold): opens it. */
+export function plainTap(e: React.MouseEvent): boolean {
+  const t = e.target as HTMLElement
+  if (e.button !== 0 || e.defaultPrevented || Date.now() - heldAt < 800) return false
+  if (t.closest('a, button, input, textarea, select, label, video, audio, img, summary, [role=button], [role=link], [contenteditable], .reactions, .media, .msg-tools, .og, .ref-pv, .ev-cards, [class*="ev-card"], .mention, .hashtag')) return false
+  const sel = window.getSelection()
+  if (sel && !sel.isCollapsed && sel.toString().trim()) return false
+  return true
+}
+
 /** Press and hold (phones) or right-click opens a message's menu. A finger may wobble a little;
  *  moving further is a scroll. Not on buttons, links or videos inside the message. */
 function useHold(open: () => void, off = false) {
@@ -1258,12 +1270,12 @@ function useHold(open: () => void, off = false) {
   const cancel = () => { if (t.current) clearTimeout(t.current); t.current = null }
   useEffect(() => cancel, [])
   return {
-    onContextMenu: (e: React.MouseEvent) => { if (off) return; e.preventDefault(); cancel(); open() },
+    onContextMenu: (e: React.MouseEvent) => { if (off) return; e.preventDefault(); cancel(); heldAt = Date.now(); open() },
     onPointerDown: (e: React.PointerEvent) => {
       if (off || e.pointerType === 'mouse' || (e.target as HTMLElement).closest('button, a, video, textarea, input')) return
       at.current = { x: e.clientX, y: e.clientY }
       cancel()
-      t.current = setTimeout(() => { t.current = null; navigator.vibrate?.(10); open() }, 450)
+      t.current = setTimeout(() => { t.current = null; heldAt = Date.now(); navigator.vibrate?.(10); open() }, 450)
     },
     onPointerMove: (e: React.PointerEvent) => { if (t.current && Math.hypot(e.clientX - at.current.x, e.clientY - at.current.y) > 10) cancel() },
     onPointerUp: cancel, onPointerCancel: cancel, onPointerLeave: cancel,
@@ -1326,6 +1338,10 @@ function MessageRow({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topi
   const frozen = !!group(groupId)?.archived // an archived group: no menu, no reacting
   // press and hold (phones) or right-click: react, reply, edit or delete your own
   const hold = useHold(() => onAct(), !!p || frozen)
+  const inFeed = useContext(InFeed)
+  // MSG-113: in a channel's or group's feed every message opens on a tap, to answer or to act (the lead, 22 Dec:
+  // "just tapping on the message should go to that message view"); its own cards keep opening their own thing
+  const opens = inFeed && !p && !!onOpenThread
   // a card's group: the claimer, not the groups key that signed for them (model.authorOf)
   const author = authorOf(m.ev)
   // the first link to an outside page: its preview under the message (channels/og-*)
@@ -1344,8 +1360,9 @@ function MessageRow({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topi
   return (
     <>
       {newDay && <div className="day" role="separator"><span>{fmtDay(d)}</span></div>}
-      <div id={'m-' + m.ev.id} className={'msg' + (first || announce || mail || isCard ? ' first' : '') + (p ? ' pending' : '') + (announce ? ' announce' : '') + (active ? ' thread-active' : '')}
-        {...hold}>
+      <div id={'m-' + m.ev.id} className={'msg' + (first || announce || mail || isCard ? ' first' : '') + (p ? ' pending' : '') + (announce ? ' announce' : '') + (active ? ' thread-active' : '') + (opens ? ' opens' : '')}
+        {...hold} onClick={opens ? (e) => { if (plainTap(e)) onOpenThread!() } : undefined}
+        tabIndex={opens ? 0 : undefined} onKeyDown={opens ? (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); onOpenThread!() } } : undefined}>
         {first || announce || mail || isCard ? <button className="face" onClick={() => openProfile(author)} aria-label={`${name}: profile`}><Avatar opens pubkey={author} /></button> : <div className="gutter">{markInfo && <MarkButton info={markInfo} quick={markQuick} />}</div>}
         <div className="body">
           {(first || announce || mail || isCard) && <div className="who"><button className="who-name" onClick={() => openProfile(author)}><PersonName pubkey={author} name={name === fallbackName(author) ? undefined : name} /></button><AgentTag pk={author} /><time>{fmtTime(m.ev.created_at)}</time>{markInfo && <MarkButton info={markInfo} quick={markQuick} />}{m.edited && <span className="edited" title={`Edited ${fmtTime(m.edited)}`}>edited</span>}{mail && <ViaMail />}{tag}{announce && <span className="badge announce-badge">📣 Announcement</span>}</div>}

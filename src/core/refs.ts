@@ -262,10 +262,10 @@ export function genericWord(r: Ref): string {
 }
 
 /** TEXT as one line of plain text: mentions as NPUB, each reference as NAME(r) (else its generic word). */
-export function plainOf(text: string, name: (r: Ref) => string | undefined, domain: string | string[] = OWN, npub = '@…'): string {
+export function plainOf(text: string, name: (r: Ref) => string | undefined, domain: string | string[] = OWN, npub = '@…', words: (t: string) => string = (t) => t): string {
   let out = ''
   for (const p of parts(text, domain)) {
-    if ('text' in p) out += p.text.replace(/nostr:npub1[02-9ac-hj-np-z]+/g, npub)
+    if ('text' in p) out += words(p.text.replace(/nostr:npub1[02-9ac-hj-np-z]+/g, npub))
     else {
       const r = 'ref' in p ? p.ref : p.box
       if ('box' in p && out && !/\s$/.test(out)) out += ' '

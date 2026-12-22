@@ -10,6 +10,7 @@ import { BELFRY, LABEL_NS, getBackend, OWN, PRIMARY } from '../config'
 import { addEvents, all, heldEvent, tag, type Ev } from './store'
 import { isLocalOnly, me, queryComplete, setWriteGuard, groupWrapReady, setPrivateVerdict } from './sync'
 import { plainName, plainOf } from './refs'
+import { plainMarkdown } from './plainmd'
 import { agentOwner, belfryAdminKeys, belfryGroupsKey, isAdmin as isAdminNow, isBelfryAdmin, accessInfo as accessInfoNow, encryptedFormat, encSeen, agentGivenName } from './access'
 import { NOT_CHANNELS, placeName } from './places'
 import { isKeyedGroup } from './enc/threadengine'
@@ -298,7 +299,7 @@ export function channelOfNaddr(naddr: string): string | undefined {
 /** Text for one-line previews: mentions as "@…", each reference to something of this belfry (a
  *  channel, event, to-do, message, person, drop box…) as its name, never its address (refs.ts). */
 export function plainRefs(text: string, npub = '@…'): string {
-  return plainOf(text, (r) => plainName(r, me()), OWN, npub)
+  return plainOf(text, (r) => plainName(r, me()), OWN, npub, plainMarkdown)
 }
 /** The lead, 22 Dec ("Turn into a to-do", the three apps): TEXT with each mention as plain words, the name as shown
  *  at this moment ("@Sam Rivera"; mine: my own name), "@Somebody" when there is none; never an npub. */
