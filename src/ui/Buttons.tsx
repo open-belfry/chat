@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import type { NostrEvent } from 'nostr-tools'
 import { NAME, PRIMARY } from '../config'
+import { useCommunityName } from './community'
 import { ANSWER_TIMEOUT, FIXED, buttonsOf, isBelfryAction, knownAction, messageButtons, press, type Button } from '../core/buttons'
 import { askToJoin, reading } from '../core/guestmode'
 import { nowS, useVersion } from '../core/store'
@@ -56,6 +57,7 @@ function MessageButtonsInner({ ev, groupId, disabled = false }: { ev: NostrEvent
   const [sendError, setSendError] = useState('')
   const [, tick] = useState(0)
   const [who, setWho] = useState(false)
+  const community = useCommunityName(NAME) // the community's name, as the sidebar (never the address)
   const st = buttons.length ? messageButtons(ev, buttons) : null
   const waitingFor = st?.press && !st.mine ? nowS() - st.press.created_at : -1
   const waiting = waitingFor >= 0 && waitingFor < ANSWER_TIMEOUT
@@ -90,7 +92,7 @@ function MessageButtonsInner({ ev, groupId, disabled = false }: { ev: NostrEvent
       {allKnown && stewards.length > 0 && <button type="button" className="mb-wait-i" aria-label={onlyClose ? 'Who can close this' : 'Who can decide'} onClick={(e) => { e.stopPropagation(); setWho(true) }}><InfoIcon /></button>}
       {who && (
         <Sheet title={onlyClose ? 'Open' : 'Waiting for a decision'} onClose={() => setWho(false)}>
-          <p>A steward of {NAME} can {onlyClose ? 'close' : 'approve or decline'} this:</p>
+          <p>A steward of {community} can {onlyClose ? 'close' : 'approve or decline'} this:</p>
           <div className="mb-stewards">{stewards.map((k) => (
             <button type="button" key={k} className="chan" onClick={() => { setWho(false); openProfile(k) }}>
               <Avatar pubkey={k} size={36} /><span className="t"><b>{displayName(k)}{k === me() ? ' (you)' : ''}</b></span><ChevronRightIcon />

@@ -1056,7 +1056,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
       {privateGuest && <div className="join-bar" role="note"><span>Guests can’t take part in private groups yet.</span></div>}
       {!readOnly && <RecordingBar groupId={id} />}
       {bar}
-      {!readOnly && !noAccess && !only && (topic !== ANNOUNCE || admin) && <Composer groupId={id} onRecord={canRecord() ? () => setRecording(true) : undefined} draft={'c:' + id} placeholder={topic && topic !== ANNOUNCE ? `Message #${topic}` : placeholder} canAnnounce={admin} announcing={topic === ANNOUNCE}
+      {!readOnly && !noAccess && !only && (topic !== ANNOUNCE || admin) && <Composer groupId={id} onRecord={canRecord() ? () => setRecording(true) : undefined} draft={'c:' + id} placeholder={topic && topic !== ANNOUNCE ? `Message #${topic}` : placeholder ?? (g && !g.unnamed ? `Message ${g.isPod || g.isEvent || g.isProposal ? '' : '#'}${g.name}` : undefined)} canAnnounce={admin} announcing={topic === ANNOUNCE}
         onEditLast={() => { const m = lastEditable(list); if (m) setEditing(m); return !!m }}
         onSend={(text, files, announce, pv) => { stick.current = true; return postMessage(id, text, files, topic === ANNOUNCE ? undefined : topic, announce, [...eventTags(text), ...pv]) }} prefill={prefill} mention={mention}
         onEvent={events && !noExtrasHere(id) ? () => setNewEvent(true) : undefined} onMeeting={events && !guestInfo() && !noExtrasHere(id) ? () => setNewMeeting(true) : undefined} onPod={events ? () => setNewPod(true) : undefined} onProposal={events && !noExtrasHere(id) ? () => setNewProp(true) : undefined} onTodo={events ? () => setNewTodo(true) : undefined} />}

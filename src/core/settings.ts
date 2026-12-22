@@ -76,6 +76,7 @@ async function scan() {
       if (older && !outsideOn()) continue
       let raw: unknown
       try { raw = JSON.parse(await currentSigner().decrypt(mine, e.content)) } catch { continue }
+      if (demoReadDelay) await new Promise((r) => setTimeout(r, demoReadDelay))
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
       const people = mergePeople(readPeople(kept.raw.outside_people), readPeople((raw as Record<string, unknown>).outside_people))
       const withPeople = (r: Record<string, unknown>) => (Object.keys(people).length ? { ...r, outside_people: people } : r)
@@ -105,6 +106,9 @@ export async function startSettings() {
 
 /** demo tests */
 export const settingsNow = () => kept.raw
+let demoReadDelay = 0
+/** demo tests: hold each settings copy MS after it is decrypted (a choice made meanwhile: settingsrace.cjs) */
+export const demoSettingsReadDelay = (ms: number) => { if (isLocalOnly()) demoReadDelay = ms }
 /** demo tests: my settings event as a phone of mine wrote it (JSON encrypted to myself, dated AT). */
 export async function demoPhoneSettings(json: string, at: number) {
   const s = currentSigner()

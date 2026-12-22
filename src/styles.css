@@ -3542,3 +3542,6 @@ a.ln.bare { display: inline-block; max-width: 100%; white-space: nowrap; overflo
 .msg-buttons .mb-wait-i svg { width: 15px; height: 15px; }
 .mb-stewards { display: flex; flex-direction: column; margin: 4px 0 8px; }
 .mb-you { background: var(--surface); border-radius: 10px; padding: 10px 12px; margin: 4px 0 0; }
+/* the lead 22 Dec (composer100-laptop: a list 80 px under the left bar at 1280 px): the item column, at its default
+   width, gives way first (720 → down to 560) before the leftmost column slides out under the bar */
+.layout.wide.xl .cols > .main:not(.sized):not(.col-todo):not(:has(> .dir-split)):not(:has(> .screen > .dir-split)) { flex: 0 1 720px; min-width: 560px; }
