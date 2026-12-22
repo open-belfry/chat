@@ -1,4 +1,5 @@
 import { plainError } from '../core/net'
+import { AudioPlayer } from './audio'
 import { useEffect, useRef, useState } from 'react'
 import { fileUrl, type Dm } from '../core/dm'
 import { UNREADABLE, fileLabel, sizeLabel } from '../core/dmfiles'
@@ -65,7 +66,7 @@ function Recording({ d }: { d: Dm }) {
   if (bad) return <div className="dm-filecard bad">{UNREADABLE}</div>
   return (
     <div className="dm-audio">
-      {url ? <audio controls preload="metadata" src={url} /> : <span className="dm-audio-wait">Opening the recording…</span>}
+      {url ? <AudioPlayer src={url} /> : <span className="dm-audio-wait">Opening the recording…</span>}
       {d.file?.duration ? <small>{clock(d.file.duration * 1000)}</small> : null}
     </div>
   )

@@ -33,11 +33,13 @@ const listeners = new Set<Listener>()
 const tell = () => { for (const l of listeners) l() }
 export const subscribe = (l: Listener) => { listeners.add(l); return () => { listeners.delete(l) } }
 
-/** The kind of audio this browser records (Chrome/Firefox: WebM Opus; Safari: MP4 AAC). */
+/** The kind of audio this browser records: MP4 AAC wherever it really can (Safari; recent Chrome), so an iPhone's
+ *  player opens it (the lead, 22 Dec); else WebM Opus (Firefox). Plain "audio/mp4" only after WebM: in Chrome it may
+ *  hold Opus, not AAC. */
 export function audioMime(): string {
   const M = (globalThis as { MediaRecorder?: typeof MediaRecorder }).MediaRecorder
   if (!M) return ''
-  for (const t of ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/ogg;codecs=opus'])
+  for (const t of ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4;codecs="mp4a.40.2"', 'audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'])
     if (M.isTypeSupported?.(t)) return t
   return ''
 }

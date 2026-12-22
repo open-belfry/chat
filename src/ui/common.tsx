@@ -1,4 +1,5 @@
 import { nip19 } from 'nostr-tools'
+import { AudioPlayer } from './audio'
 import { FormColumn } from './FormColumn'
 import { encryptedMedia, openFile } from '../core/dmfiles'
 import { nameLoading } from '../core/names'
@@ -193,7 +194,7 @@ export function MediaItem({ m, onOpen }: { m: Media; /** images: open them in th
       </a>
     )
   if (m.mime.startsWith('video/')) return <video src={src} controls playsInline preload="metadata" />
-  if (m.mime.startsWith('audio/')) return <audio className="audio" src={src} controls preload="metadata" />
+  if (m.mime.startsWith('audio/')) return <AudioPlayer className="audio" src={src} />
   return (
     <a className="file" href={src} target="_blank" rel="noreferrer" download={m.name}>
       📎 <span>{m.name || m.url.split('/').pop()}</span>

@@ -29,6 +29,7 @@ import { RefPreview } from './Refs'
 import { ADD_FILES } from './drop'
 import { NEW_TODO_EVENT, openNewTodo, TODO_MAX, TODO_NEAR, TodoField, todoCount, todoOver } from './TodoField'
 import { CHIP_LABEL, TypeChip, useVoice, type ChipType } from './ComposerRow'
+import { isVoiceLabel } from './audio'
 import { keepFocus } from './CompBox'
 import { endRef, parts, refCoords, type Ref } from '../core/refs'
 import { MeetingSheet } from './Meeting'
@@ -1377,6 +1378,7 @@ function MessageRow({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topi
           {(legacy || (podOf(m.ev) && !cardGroup) || proposalOf(m.ev)) && <div className="created-line">Created {legacy ? 'an event' : podOf(m.ev) ? 'the group' : 'a proposal'}</div>}
           {newTopic ? <TopicCard id={newTopic} by={author} fallback={m.text} /> : cardGroup ? <CardGroupCard id={cardGroup} by={author} fallback={m.text} /> : legacy ? <EventCard coord={legacy} fallback={m.text} /> : podOf(m.ev) ? <PodCard id={podOf(m.ev)!} fallback={m.text} /> : proposalOf(m.ev) ? <ProposalCard id={proposalOf(m.ev)!} fallback={m.text} /> : mail ? m.text && <RichText text={mailText(m.text, mail)} groupId={groupId} onOpen={onTopic} />
             : fold ? words(fold.head)
+            : m.media.some((x) => x.mime.startsWith('audio/')) && isVoiceLabel(m.text) ? null // the player says it (the lead, 22 Dec)
             : words(m.text)}
           {og && <OgCard shown={og} />}
           <MessageButtons ev={m.ev} groupId={groupId} disabled={!!p || frozen} />

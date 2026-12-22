@@ -27,6 +27,7 @@ import { isOutside, isRequest, outsideKey, outsideFailWords, outsideReport } fro
 import { cancelHeld, heldFailure, heldFor, heldSince, heldWhy, isHeld, retryHeldNow, address, dmSendFacts, discardDm, retryMail, MAIL_CONFIRM_MS, attachmentsOf, dmReactions, reactDm, baseSubject, checkReports, convFor, LookupFailed, convName, isMail, isNewMail, mailAddress, markRead, peers, queueState, report, retryDm, sendDm, thread, threadName, threads, isNotes, notesConv, type Conv, type Dm } from '../core/dm'
 import { previewOf, sendDmFiles, sendConvTodo, personalTodoRumors, sendPersonalTodo } from '../core/dm'
 import { CHIP_LABEL, TypeChip, useVoice, type ChipType } from './ComposerRow'
+import { isVoiceLabel } from './audio'
 import { TODO_MAX, TODO_NEAR, todoCount, todoOver } from './TodoField'
 import { clock } from '../core/recorder'
 import { anyVerified, MailFace } from './MailFace'
@@ -365,7 +366,9 @@ function DmItem({ d, head }: { d: Dm; head: string }) {
 function FilesItem({ files, caption }: { files: Dm[]; caption?: Dm }) {
   const [picking, setPicking] = useState(false)
   const all = caption ? [...files, caption] : files
-  const capFold = useFold(caption?.text ?? '') // MSG-111
+  // a voice message's words under its player: the player says it (the lead, 22 Dec; the words stay for other apps)
+  const capText = caption && files.some((f) => f.file?.mime?.startsWith('audio/')) && isVoiceLabel(caption.text ?? '') ? '' : caption?.text ?? ''
+  const capFold = useFold(capText) // MSG-111
   const d = files[0]
   const state = all.find((x) => x.failed) ?? all.find((x) => x.pending || queueState(x).waiting) ?? d
   return (
@@ -374,7 +377,7 @@ function FilesItem({ files, caption }: { files: Dm[]; caption?: Dm }) {
         onContextMenu={(e) => { if (isOutside(d.conv) || d.pending || d.failed || (e.target as HTMLElement).closest('a, button, audio')) return; e.preventDefault(); setPicking(true) }}>
         {!d.mine && peers(d.conv).length > 1 && <div className="dm-who">{displayName(d.from)}</div>}
         <FilesBody files={files} />
-        {capFold ? <><RefText text={capFold.head} className="dm-text" />{capFold.open && <><FoldRule /><RefText text={capFold.rest} className="dm-text" /></>}{capFold.more}</> : caption?.text && <RefText text={caption.text} className="dm-text" />}
+        {capFold ? <><RefText text={capFold.head} className="dm-text" />{capFold.open && <><FoldRule /><RefText text={capFold.rest} className="dm-text" /></>}{capFold.more}</> : capText && <RefText text={capText} className="dm-text" />}
         <div className="dm-foot">
           <time>{fmtTime(d.at)}</time>
           {d.mine && <DmState d={state} group={all} />}
