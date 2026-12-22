@@ -151,8 +151,11 @@ export async function editNote(note: Note, n: NoteDraft) {
 /** The author's delete (kind 5 with the address), or a steward's through the belfry (its copies and replies). */
 export async function deleteNote(note: Note) {
   if (note.author === me()) return void await enqueue('groups', { kind: 5, tags: [['h', note.h], ['a', note.addr], ['k', '30023']] })
-  const also = [...note.copies.map((c) => c.id).filter((id) => id !== note.ev.id), ...threadReplies(note.h, note.addr).map((r) => r.ev.id)].filter((id) => !id.startsWith('local-'))
-  await deleteInChannel(note.h, note.ev.id, also, false)
+  // In an open group the server finds the replies itself by #A (thread: true); a private group's replies are
+  // sealed, so the web names them (belfry, 2026-12-22).
+  const sealed = privateNow(note.h)
+  const also = [...note.copies.map((c) => c.id).filter((id) => id !== note.ev.id), ...(sealed ? threadReplies(note.h, note.addr).map((r) => r.ev.id) : [])].filter((id) => !id.startsWith('local-'))
+  await deleteInChannel(note.h, note.ev.id, also, !sealed)
 }
 
 /** Pin or unpin NOTE in its channel: the existing label, keyed by the note's `a` (and its newest id). */
