@@ -25,7 +25,7 @@ import { placeOf, type OutsidePeople, type Place } from './outsidecore'
 import { outsideHere, outsideName } from './outside'
 import type { Rumor } from './sealedcore'
 import { Held as EncHeld, encConvOfCopy, onV1Secrets, setGuestTest, setV1Provider, repairKey, encCaughtUp, encDevice, encFirstAt, encryptFor, ensureEncCaughtUp, heldText, isEncConv, onEncKeys, openEnc, setEncPartners, whenEncLoaded, writesFormat3 } from './enc/runtime'
-import { encSeen, encryptedFormat, formatReady, freshFormat } from './access'
+import { encSeen, encryptedFormat, formatReady, freshFormat, readThisRun } from './access'
 import { KEY as ENC_KEY, MSG as ENC_MSG } from './enc/core'
 import { factsOf, type SendFacts } from './sendfacts'
 import type { OutboxItem, TryLog } from './db'
@@ -590,7 +590,7 @@ export function startDms() {
   })
   // a complete answer arrived: held messages are decided (§6)
   onDecidable(() => void sendHeld())
-  onAccessInfo(() => void process()) // belfry.json's key arrived: the belfry's sealed mail opens
+  onAccessInfo(() => { void process(); if (held.size) void sendHeld(true) }) // belfry.json read: the belfry's sealed mail opens; held messages go (the format may be known now)
   onEncKeys(() => { rejudgeClear(); void process() }) // format 3: conversation keys arrived (clear ones re-judged)
   onV1Secrets((list) => void takeV1Secrets(list)) // format 3: version-1 secrets from a key pack (§16.3)
   setV1Provider(() => v1SecretsHere()) // format 3: Share hands them on
@@ -812,7 +812,9 @@ async function deliver(rumor: NostrEvent, to: string[], self = true, conv?: Conv
   // NIP-17, as on format 1), never held for the format; members' conversations with a guest stay unencrypted
   const guestSession = !!guestInfo() || isGuest(me())
   // Always await format when unknown (fresh browser before belfry.json resolves) so we never send plain NIP-17 on a format-3 belfry
-  if (!guestSession && !isLocalOnly() && (encryptedFormat() !== 1 || encSeen())) { await formatReady(); f = await freshFormat() }
+  // the lead, 22 Dec: a kept 1 counts only once a read on THIS page load confirmed it (a browser last opened before
+  // the belfry switched to 3); until then the message is held (shown waiting, with its Why?) and goes after the read
+  if (!guestSession && !isLocalOnly() && (encryptedFormat() !== 1 || encSeen() || !readThisRun())) { await formatReady(); f = await freshFormat() }
   const encConv = !guestSession && !!conv && conv.startsWith('n:') && isEncConv([...to, me()])
   if (f === undefined && !encConv && conv && (conv.startsWith('n:') || viaBelfry(conv))) return hold({ rumor: rumor as unknown as Rumor, to, self, conv, enc: heldText(new EncHeld('format'), displayName), upload })
   if (conv && isOutside(conv) && f !== 3) { if (isLocalOnly()) return; throw new Error('Messages to people outside need encryption on this belfry.') }
@@ -948,7 +950,7 @@ export async function sendReceipt(conv: Conv, values: { delivered: number; read:
     const guestSession = !!guestInfo() || isGuest(me())
     let f: 1 | 3 | undefined = 1
     // as deliver: an unknown format is awaited, never a plain receipt on a format-3 belfry before belfry.json
-    if (!guestSession && !isLocalOnly() && (encryptedFormat() !== 1 || encSeen())) { await formatReady(); f = await freshFormat() }
+    if (!guestSession && !isLocalOnly() && (encryptedFormat() !== 1 || encSeen() || !readThisRun())) { await formatReady(); f = await freshFormat() }
     const encConv = !guestSession && isEncConv([...to, me()])
     if (guestSession) wraps = await nip17()
     else if (f === undefined && !encConv) return false
@@ -1002,6 +1004,13 @@ async function sendHeld(refresh = false) {
       for (const h of [...held.values()]) {
         if (h.failed) continue // failed for good: stays held (Cancel gives the text back)
         if (h.enc || ((writesFormat3() || (!isLocalOnly() && encryptedFormat() !== 1)) && (h.conv.startsWith('n:') || viaBelfry(h.conv))) || (h.conv.startsWith('n:') && isEncConv([...h.to, me()]))) { await sendHeldEnc(h); continue } // never the version-1 way (P1.2)
+        // the version-1 way only on a 1 confirmed by a read on this page load (the lead, 22 Dec): until then it stays
+        // held; a read that says 3 sends it the format-3 way (a guest's session and the demo: as before)
+        if (!isLocalOnly() && !guestInfo() && !isGuest(me()) && !readThisRun()) {
+          const f = await freshFormat()
+          if (f === 3) { await sendHeldEnc(h); continue }
+          if (f !== 1 || !readThisRun()) continue
+        }
         if ((await sendMode(h.conv, fresh)) === 'undecided') continue
         await withHeldLock(async () => {
           // another tab of this device may have sent or cancelled it meanwhile
@@ -1034,7 +1043,7 @@ async function sendHeld(refresh = false) {
 async function sendHeldEnc(h: Held) {
   // as deliver: a known 1 (and nothing encrypted seen) is 1; otherwise read fresh, and still unknown = it stays held
   // (the lead, 22 Dec: unknown never sends the version-1 way; before, unknown counted as 1 here and deliver held it again)
-  const f = isLocalOnly() || !!guestInfo() || isGuest(me()) || (encryptedFormat() === 1 && !encSeen()) ? 1 : await freshFormat() // (a guest: the old way, §25)
+  const f = isLocalOnly() || !!guestInfo() || isGuest(me()) || (encryptedFormat() === 1 && !encSeen() && readThisRun()) ? 1 : await freshFormat() // (a guest: the old way, §25)
   const encConv = h.conv.startsWith('n:') && isEncConv([...h.to, me()])
   if (viaBelfry(h.conv) && f === 3) { // format 3 e-mail out (§10), and outside answers: to {me, the belfry}
     await withHeldLock(async () => {
