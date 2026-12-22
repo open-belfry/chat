@@ -12,6 +12,8 @@ export const setWriteGuard = () => {}
 export const belfryAdminKeys = (): string[] => []
 export const belfryGroupsKey = (): string => ''
 export const isAdmin = () => false
+export const isBelfryAdmin = (_pk: string) => false
+export const accessInfo = () => null
 export const agentOwner = (_: string): string | undefined => undefined
 export const queryOnce = async () => []
 export const isLocalOnly = () => true

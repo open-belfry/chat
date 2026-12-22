@@ -199,12 +199,14 @@ export interface MoveParts {
   /** the new place's 2100: content and tags (title, due, description, imeta of the latest version, moved-from) */
   todo: { content: string; tags: string[][] }
   /** the state carried over, as 2101s in the new place after the 2100, each with ["moved","1"]: who is on it
-   *  (when they can read the new place), then done */
-  state: ({ action: 'assign'; who: string } | { action: 'done' })[]
+   *  (when they can read the new place), then done. CH-109 + CH-118: one given to Everybody, moved to a channel or
+   *  group, is given to Everybody there (an assign with ["each","1"]); other people's done marks can't be carried,
+   *  so it starts open for all. Into a conversation or Just me: on nobody. */
+  state: ({ action: 'assign'; who: string } | { action: 'assign'; each: true } | { action: 'done' })[]
   /** the old place's 2101, given the new 2100's id: e, action moved, moved-to */
   old: (newId: string) => string[][]
 }
-export function moveParts(t: { id: string; title: string; due?: number; description?: string; files?: string[][]; assignee?: string | null; done: boolean; movedFrom?: MovedFrom }, from: MovePlace, to: MovePlace, mayRead: (pk: string) => boolean): MoveParts {
+export function moveParts(t: { id: string; title: string; due?: number; description?: string; files?: string[][]; assignee?: string | null; done: boolean; movedFrom?: MovedFrom; everybody?: boolean }, from: MovePlace, to: MovePlace, mayRead: (pk: string) => boolean): MoveParts {
   const first = t.movedFrom?.first ?? t.id
   const fromPlace = placeNamed(from) ?? (from.kind === 'personal' ? '' : 'private')
   const toPlace = placeNamed(to)
@@ -212,7 +214,9 @@ export function moveParts(t: { id: string; title: string; due?: number; descript
   return {
     first,
     todo: { content: t.title.trim().slice(0, 300), tags: [...(t.due ? [['due', String(t.due)]] : []), ...(desc ? [['description', desc]] : []), ...(t.files ?? []), ['moved-from', fromPlace, first]] },
-    state: [...(t.assignee && mayRead(t.assignee) ? [{ action: 'assign' as const, who: t.assignee }] : []), ...(t.done ? [{ action: 'done' as const }] : [])],
+    state: t.everybody
+      ? (to.kind === 'group' ? [{ action: 'assign' as const, each: true as const }] : [])
+      : [...(t.assignee && mayRead(t.assignee) ? [{ action: 'assign' as const, who: t.assignee }] : []), ...(t.done ? [{ action: 'done' as const }] : [])],
     old: (newId) => [['e', t.id], ['action', 'moved'], ['moved-to', toPlace ?? '', toPlace ? newId : '']],
   }
 }

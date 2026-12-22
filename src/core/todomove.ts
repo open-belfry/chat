@@ -39,7 +39,7 @@ export function moveAsks(from: Where, to: Where): boolean {
 }
 
 // ---- moves into a channel or group that wait for the new 2100 to be out --------------------------------
-interface Waiting { first: string; old: string; from: Where; to: string; localId: string; state: ({ action: 'assign'; who: string } | { action: 'done' })[]; oldTags: string[][]; at: number }
+interface Waiting { first: string; old: string; from: Where; to: string; localId: string; state: ({ action: 'assign'; who: string } | { action: 'assign'; each: true } | { action: 'done' })[]; oldTags: string[][]; at: number }
 let waiting: Waiting[] = []
 let loaded: Promise<void> | null = null
 const KEY = () => 'todo-moves:' + me()
@@ -68,7 +68,7 @@ export async function finishMoves(): Promise<void> {
     for (const w of [...waiting]) {
       const t = newIn(w.to, w.first)
       if (!t) { if (!outboxItem(w.localId) && Date.now() - w.at > 60000) { waiting = waiting.filter((x) => x !== w); await keep(); touch() } continue } // refused for good, or dropped: it stays where it was
-      for (const s of w.state) await enqueue('groups', { kind: 2101, tags: [['e', t.id], ['action', s.action], ...(s.action === 'assign' ? [['p', s.who]] : []), ['moved', '1'], ...taskTags(w.to)] })
+      for (const s of w.state) await enqueue('groups', { kind: 2101, tags: [['e', t.id], ['action', s.action], ...(s.action === 'assign' ? ('each' in s ? [['each', '1']] : [['p', s.who]]) : []), ['moved', '1'], ...taskTags(w.to)] })
       await sendOld(w.from, w.oldTags.map((x) => (x[0] === 'moved-to' && x[1] ? [x[0], x[1], t.id] : x)))
       waiting = waiting.filter((x) => x !== w); await keep(); touch()
     }
@@ -119,7 +119,7 @@ async function moveTodo1(from: Where, t: Movable, to: Where): Promise<{ path: st
   if (same(from, to)) throw new Error('It is already there.')
   if (t.moved) throw new Error('This to-do was moved already.')
   if (movingTo(t.id)) throw new Error('This to-do is already on its way.')
-  const m = moveParts({ id: t.id, title: t.title, due: t.due, description: t.description, files: t.files, assignee: t.assignee ?? null, done: t.done, movedFrom: t.movedFrom }, placeOf(from), placeOf(to), readers(to))
+  const m = moveParts({ id: t.id, title: t.title, due: t.due, description: t.description, files: t.files, assignee: t.assignee ?? null, done: t.done, movedFrom: t.movedFrom, everybody: t.everybody }, placeOf(from), placeOf(to), readers(to))
   if (to.k === 'group') {
     // a copy of mine already there (an earlier try): go on from it
     const had = newIn(to.id, m.first)
@@ -136,7 +136,7 @@ async function moveTodo1(from: Where, t: Movable, to: Where): Promise<{ path: st
   let id = mineThere
   if (!id) {
     id = await send(2100, m.todo.tags, m.todo.content)
-    for (const s of m.state) await send(2101, [['e', id], ['action', s.action], ...(s.action === 'assign' ? [['to', s.who]] : []), ['moved', '1']])
+    for (const s of m.state) await send(2101, [['e', id], ['action', s.action], ...(s.action === 'assign' && 'who' in s ? [['to', s.who]] : []), ['moved', '1']])
   }
   await sendOld(from, m.old(id))
   return { path: conv ? `dm/${encodeURIComponent(conv)}/todos/${encodeURIComponent(id)}` : null }
