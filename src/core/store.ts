@@ -124,6 +124,7 @@ function takeIn(list: NostrEvent[]): NostrEvent[] {
     }
     events.set(e.id, e)
     added.push(e)
+    if (e.kind === 39000 && echoes.size) dropEchoesFor(e)
   }
   if (added.length) eventsVer++
   return added
@@ -150,10 +151,21 @@ export async function putOutbox(o: OutboxItem) {
   bump()
 }
 
+// The lead, 22 Dec: a group's settings sent through the belfry (a 9002 via /group-meta) keep showing after its 200
+// until the relay's 39000 dated at or after the change arrives, at most 60 s (the belfry publishes it, not us).
+// In memory only (a reload reads the relay's copy).
+const echoes = new Map<string, OutboxItem>()
+const ECHO_MS = 60_000
+function dropEchoesFor(e: NostrEvent) {
+  const d = e.tags.find((t) => t[0] === 'd')?.[1]
+  for (const [k, o] of echoes) if (o.tags.some((t) => t[0] === 'h' && t[1] === d) && e.created_at >= o.created_at) { echoes.delete(k); outboxVer++ }
+}
+
 /** An outbox item is out: its event (if any) goes into the store and the item out of the outbox in ONE step: one
  *  IndexedDB transaction and one store update (the lead, 22 Dec: no redraw or reload ever sees neither or both). */
-export async function outboxSent(localId: string, ev?: NostrEvent) {
+export async function outboxSent(localId: string, ev?: NostrEvent, echo?: OutboxItem) {
   const d = await db()
+  if (echo) { echoes.set(localId, echo); setTimeout(() => { if (echoes.delete(localId)) { outboxVer++; bump() } }, ECHO_MS) }
   const added = ev ? takeIn([ev]) : []
   const drops = deleteQueue.splice(0) // a replaceable event it supersedes goes in the same transaction
   outbox.delete(localId)
@@ -227,7 +239,7 @@ let baseCache: { evVer: number; list: Ev[] } = { evVer: -1, list: [] }
 let cache: { evVer: number; obVer: number; me: string; list: Ev[] } = { evVer: -1, obVer: -1, me: '', list: [] }
 export function all(me?: string): Ev[] {
   if (baseCache.evVer !== eventsVer) baseCache = { evVer: eventsVer, list: [...events.values()] }
-  if (outbox.size === 0) return baseCache.list
+  if (outbox.size === 0 && echoes.size === 0) return baseCache.list
   const who = me ?? ''
   if (cache.evVer === eventsVer && cache.obVer === outboxVer && cache.me === who) return cache.list
   const list: Ev[] = baseCache.list.slice()
@@ -244,6 +256,8 @@ export function all(me?: string): Ev[] {
       pending: o,
     })
   }
+  // a group's settings the belfry took, until the relay's copy (no `pending`: it is out)
+  for (const [k, o] of echoes) list.push({ id: k, pubkey: who, kind: o.kind, content: o.content, tags: o.tags, created_at: o.created_at, sig: '' })
   cache = { evVer: eventsVer, obVer: outboxVer, me: who, list }
   return list
 }

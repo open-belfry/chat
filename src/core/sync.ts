@@ -283,7 +283,8 @@ async function sendOne(item: OutboxItem): Promise<'sent' | 'failed' | 'retry' | 
     const ev = item.http || uploading ? await send(item, step) : await within(send(item, step), TRY_MS, `no answer within ${TRY_MS / 1000} seconds`)
     sending.delete(item.localId)
     trace('sent')
-    await outboxSent(item.localId, !item.signed && !item.http ? ev : undefined) // one step: in the store, out of the outbox
+    // one step: in the store, out of the outbox (a group's settings through the belfry: shown until the relay's copy)
+    await outboxSent(item.localId, !item.signed && !item.http ? ev : undefined, item.http && item.kind === 9002 ? item : undefined)
     sentListeners.forEach((f) => f(item, ev))
     return 'sent'
   } catch (e) {
@@ -403,6 +404,8 @@ export function setApiErrors(m: Record<string, string>) { apiErrors = m }
 // demo only (tests): the next API calls from the outbox fail with this code ('' = they pass)
 let demoApiFail = ''
 /** demo only (tests): the next event sent to a relay is refused with this OK message ("invalid: …") */
+let demoCopyAfter = 0
+if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __demoCopyAfter: (ms: number) => void }).__demoCopyAfter = (ms) => { demoCopyAfter = ms }
 let demoRelayFail = ''
 if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __demoRelayFail: (msg: string) => void }).__demoRelayFail = (msg) => { demoRelayFail = msg }
 if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __demoApiFail: (code: string) => void }).__demoApiFail = (code) => { demoApiFail = code }
@@ -460,8 +463,9 @@ async function sendApi(item: OutboxItem): Promise<NostrEvent> {
     }
     // what the belfry would publish: the event, as the groups key would sign it
     const ev = await signer!.sign({ kind: item.kind, content: item.content, tags: item.tags, created_at: item.created_at })
-    addEvents([ev])
-    synthesizeRelayEvents(ev)
+    // tests: the relay's copy of what the belfry published comes MS later (never: -1), after the 200 (groupmetaecho.cjs)
+    const later = () => { addEvents([ev]); synthesizeRelayEvents(ev) }
+    if (demoCopyAfter < 0) { /* never */ } else if (demoCopyAfter) setTimeout(later, demoCopyAfter); else later()
     return {} as NostrEvent
   }
   let r: Response

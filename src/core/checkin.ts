@@ -309,6 +309,8 @@ export async function editGroupMeta(groupId: string, tags: string[][], fields: {
 // demo only (tests): edits go the belfry's way (POST /group-meta through the outbox)
 let demoViaBelfry = false
 if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __demoViaBelfry: (on: boolean) => void }).__demoViaBelfry = (on) => { demoViaBelfry = on }
+// and a group's settings saved as the settings form does (groupmetaecho.cjs)
+if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __demoEditGroupMeta: typeof editGroupMeta }).__demoEditGroupMeta = (...a) => editGroupMeta(...a)
 
 // ---- who runs a closed group (docs/checkin.md "Who runs a closed group", MOD-9…11) -------------
 // POST /group-powers {"channel"} → {closed, runs, safety, appoint, stewards}: the one thing a device can't

@@ -968,6 +968,7 @@ export const BEAT_FRESH = 300
 // browser tests only (?backend=demo): read a channel's to-dos
 if (typeof window !== 'undefined' && getBackend() === 'demo') Object.assign(window, {
   __demoTasks: (g: string) => tasklist(g),
+  __demoGroupName: (g: string) => group(g)?.name ?? null,
   // CH-118 (todoeverybodyvec.cjs): a to-do's everybody state, as plain data, and the reader's rules
   __demoEverybody: (g: string, id: string, people: string[]) => {
     const t = tasklist(g).tasks.find((x) => x.id === id)
