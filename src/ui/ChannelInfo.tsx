@@ -1,3 +1,4 @@
+import { AliasFailed, channelAddress, checkAlias, mailOff, setAlias, setMailOn, type AliasCheck } from '../core/mailalias'
 import { keptGet, keptNow, keptSet } from '../core/keep'
 import { ArrowIcon, MoveColumn, MovedBar, MovedFoot, MovedHere } from './TodoMove'
 import { groupVersion, movingTo } from '../core/todomove'
@@ -30,7 +31,7 @@ import { DropBox } from './Drop'
 import { InviteSheet } from './Invite'
 import { canAdmin, runsGroup } from '../core/access'
 import { me } from '../core/sync'
-import { Avatar, back, devMode, fmtDay, fmtTime, go, Guard, MediaGrid, openProfile, Sheet, SheetOrPopover, Btn, Form, Tabs, useNow, WorkRing, type Anchor } from './common'
+import { Avatar, useMailAlias, back, devMode, fmtDay, fmtTime, go, Guard, MediaGrid, openProfile, Sheet, SheetOrPopover, Btn, Form, Tabs, useNow, WorkRing, type Anchor } from './common'
 import { all, type Ev } from '../core/store'
 import { isAdmin } from '../core/access'
 import { GroupRequest } from './Requests'
@@ -85,6 +86,7 @@ export { Tabs }
  *  members and photos itself. */
 export function About({ id, compact = false }: { id: string; compact?: boolean }) {
   useVersion()
+  useMailAlias(id)
   const g = group(id)
   const [inviting, setInviting] = useState(false)
   const [settings, setSettings] = useState(false)
@@ -127,7 +129,7 @@ export function About({ id, compact = false }: { id: string; compact?: boolean }
       {g.isPod && (g.members.has(me())
         ? <button className="btn ghost" style={{ marginBottom: 10 }} onClick={() => { if (confirm(`Leave ${g.name}?`)) void leaveGroup(id) }}>Leave group</button>
         : !g.closed && <Btn className="btn" style={{ marginBottom: 10 }} onClick={() => joinGroup(id)}>Join group</Btn>)}
-      <p className="about-mail">✉️ {isInbox(g) ? <>Anyone can e-mail <b>{mailLocal(g)}@{PRIMARY}</b>: mails land here as cards, and the channel's admins answer as the channel.</> : <>Members can e-mail <b>{mailLocal(g)}@{PRIMARY}</b>: their mail shows as their message.</>}</p>
+      {!mailOff(id) && <p className="about-mail">✉️ {isInbox(g) ? <>Anyone can e-mail <b>{channelAddress(id, mailLocal(g))}</b>: mails land here as cards, and the channel's admins answer as the channel.</> : <>Members can e-mail <b>{channelAddress(id, mailLocal(g))}</b>: their mail shows as their message.</>}</p>}
       {webPage(g)?.on && <p className="hint web-page-link">{webPage(g)!.visibility === 'members' ? 'Members only' : 'Public'} · web page: <a href={`https://${PRIMARY}/${webPage(g)!.slug}`} target="_blank" rel="noreferrer">{PRIMARY}/{webPage(g)!.slug}</a></p>}
       <p className="hint">{g.isPod ? 'Group' : 'Channel'} id <code>{g.id}</code></p>
       {inviting && <InviteSheet id={id} onClose={() => setInviting(false)} />}
@@ -144,12 +146,12 @@ export function VisibilitySheet({ g, to, onClose, onDone }: { g: Group; to: Chan
   const slug = w?.slug || slugify(g.rawName)
   const wasPublic = publicPeriods(g).length > 0
   const where = <b>{PRIMARY}/{slug}</b>
-  const mail = <b>{mailLocal(g)}@{PRIMARY}</b>
+  const mail = <b>{channelAddress(g.id, mailLocal(g))}</b>
   return (
     <Sheet title={to === 'public' ? `Make #${g.name} public?` : `Make #${g.name} members only?`} onClose={onClose}>
       <div className="pad vis-sheet">
         {to === 'public' ? <>
-          <p>From now on, anyone on the web reads what is posted here, at {where}{isInbox(g) ? <>, and anyone can write to {mail}</> : null}.</p>
+          <p>From now on, anyone on the web reads what is posted here, at {where}{isInbox(g) && !mailOff(g.id) ? <>, and anyone can write to {mail}</> : null}.</p>
           <p>{n ? <>Its <b>{n} message{n === 1 ? '' : 's'}</b> already here stay members only: only messages posted from now on are public.</> : 'It has no messages yet.'}</p>
         </> : <>
           <p>From now on, what is posted here is for members only. People from outside see only their own thread.</p>
@@ -187,6 +189,21 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
   // not decided until the channel's 39001 (its admins) arrived: loading, then its reading
   const mailKnown = inboxKnown(g)
   useEffect(() => { if (mailKnown && !mailTouched && g) setOpenMail(isInbox(g)) }, [mailKnown]) // eslint-disable-line react-hooks/exhaustive-deps
+  // CH-128: Reachable by e-mail (the belfry's answer; none: an older belfry, the settings as before)
+  const ma = useMailAlias(id)
+  const [mailOn, setMailOnState] = useState<boolean | undefined>(ma?.on)
+  const mailOnTouched = useRef(false) // until touched, the switch follows the belfry's latest answer
+  useEffect(() => { if (!mailOnTouched.current) setMailOnState(ma?.on) }, [ma?.on])
+  const [alias, setAliasText] = useState(ma?.alias ?? '')
+  useEffect(() => { if (!alias && ma?.alias) setAliasText(ma.alias) }, [ma?.alias]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [aliasState, setAliasState] = useState<AliasCheck | ''>('')
+  const [mailError, setMailError] = useState('')
+  useEffect(() => {
+    if (!ma?.maySet || !alias || alias === ma.alias) { setAliasState(''); return }
+    let on = true
+    const t = setTimeout(() => { checkAlias(id, alias).then((r) => { if (on) setAliasState(r.state) }).catch(() => { if (on) setAliasState('') }) }, 350)
+    return () => { on = false; clearTimeout(t) }
+  }, [alias, ma?.alias, ma?.maySet]) // eslint-disable-line react-hooks/exhaustive-deps
   const [web, setWeb] = useState<WebPage>((g && webPage(g)) ?? { on: false, slug: mayPickAddress() ? slugify(g?.rawName ?? '') : (g?.id ?? ''), visibility: 'members' })
   const [webError, setWebError] = useState('')
   // who can read it, one choice of three (Xavier, 2026-11-18, canvas "Settings-A/B"): members only,
@@ -242,7 +259,16 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
               if (taken) { setWebError(`${PRIMARY}/${slug} is the page of #${taken.name}: pick another address.`); return }
               web.slug = slug
             }
-            if (mailTouched || (inboxKnown(g) && openMail !== isInbox(g))) await setInbox(id, openMail)
+            // CH-128: the switch first (turning on wakes the address), then the address, then who may write
+            setMailError('')
+            try {
+              if (ma?.on !== undefined && mailOn !== undefined && mailOn !== ma.on) await setMailOn(id, mailOn)
+              if (ma?.maySet && mailOn !== false && alias && alias !== ma.alias) {
+                if (aliasState && aliasState !== 'available') throw new AliasFailed(aliasState)
+                await setAlias(id, alias)
+              }
+            } catch (x) { setMailError(x instanceof Error ? x.message : 'That did not work. Try again.'); return }
+            if (mailOn !== false && (mailTouched || (inboxKnown(g) && openMail !== isInbox(g)))) await setInbox(id, openMail)
             const was = webPage(group(id))
             if (was) { web.visibility = was.visibility; web.periods = was.periods; if (was.visibility === 'public') web.on = web.on || was.on }
             if (web.on !== !!was?.on || web.slug !== (was?.slug ?? web.slug) || web.visibility !== (was?.visibility ?? 'public') || (web.posts ?? '') !== (was?.posts ?? '') || (web.notes === false) !== (was?.notes === false)) await setWebPage(id, web)
@@ -277,11 +303,36 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
                 <input type="checkbox" role="switch" checked={web.notes !== false} onChange={(e) => setWeb({ ...web, notes: e.target.checked ? undefined : false })} />
               </label>
             </div>}
-            <label className="switch-row">
-              <span><b>E-mails from anyone</b>{!mailKnown && <small className="mail-loading">Loading…</small>}<small>Mail to {mailLocal(g)}@{PRIMARY} from outside lands here as cards; admins answer as the channel. Off: only members' mail comes in.</small></span>
-              <input type="checkbox" role="switch" checked={openMail} disabled={!mailKnown} aria-busy={!mailKnown} onChange={(e) => { setOpenMail(e.target.checked); setMailTouched(true) }} />
-            </label>
-            <MailForwardRow id={g.id} />
+            {/* CH-128 (channels/settings-email-off, -on): one switch; on, and only then, the address and the rest */}
+            <div className="field mail-settings"><span className="sec-title">E-mail</span>
+              {mailOn !== undefined && (
+                <label className="switch-row mail-on-switch">
+                  <span><b>Reachable by e-mail</b><small>{mailOn ? 'People can write to this channel by e-mail' : 'Off: no e-mail address'}</small></span>
+                  <input type="checkbox" role="switch" aria-label="Reachable by e-mail" checked={mailOn} disabled={!ma?.mayTurn}
+                    onChange={(e) => { setMailError(''); mailOnTouched.current = true; setMailOnState(e.target.checked) }} />
+                </label>
+              )}
+              {mailOn !== false && <>
+                {ma && (
+                  <div className="mail-address">
+                    <span className="row" style={{ gap: 4, alignItems: 'center' }}>
+                      {ma.maySet
+                        ? <input className="input mail-alias" aria-label="The channel's address, before the @" value={alias} onChange={(e) => { setMailError(''); setAliasText(e.target.value.trim().toLowerCase()) }} />
+                        : <b className="mail-alias-ro">{ma.alias}</b>}
+                      <span className="hint" style={{ whiteSpace: 'nowrap' }}>@{ma.address.split('@')[1] ?? PRIMARY}</span>
+                    </span>
+                    {ma.maySet && alias !== ma.alias && aliasState && <small className={'alias-check ' + aliasState} role="status">{aliasState === 'available' ? '✓ Available' : aliasState === 'taken' ? 'Taken' : aliasState === 'reserved' ? 'Kept for the belfry' : 'Letters, digits, dots, dashes or underscores, 30 at most'}</small>}
+                    <small className="hint">{ma.maySet ? 'Set automatically from the channel’s name. You can change the part before the @.' : 'Set automatically from the channel’s name. The belfry’s admins can change it.'}</small>
+                  </div>
+                )}
+                <label className="switch-row">
+                  <span><b>E-mails from anyone</b>{!mailKnown && <small className="mail-loading">Loading…</small>}<small>{mailOn === undefined ? <>Mail to {channelAddress(id, mailLocal(g))} from outside lands here as cards; admins answer as the channel. Off: only members' mail comes in.</> : 'Off: only members can e-mail it'}</small></span>
+                  <input type="checkbox" role="switch" checked={openMail} disabled={!mailKnown} aria-busy={!mailKnown} onChange={(e) => { setOpenMail(e.target.checked); setMailTouched(true) }} />
+                </label>
+                <MailForwardRow id={g.id} />
+              </>}
+              {mailError && <p className="error" role="alert">{mailError}</p>}
+            </div>
             <label className="switch-row">
               <span><b>Threads from the web</b><small>A public page at {PRIMARY}/{slugify(web.slug) || '…'} where anyone opens a thread: it lands here as a card, and members' replies are mailed back to its author.</small></span>
               <input type="checkbox" role="switch" checked={web.on} onChange={(e) => setWeb({ ...web, on: e.target.checked })} />

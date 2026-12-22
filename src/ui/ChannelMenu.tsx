@@ -22,7 +22,7 @@ import { todoParts, mediaFrom, todoPartsText, channelIcon, displayName, dropLink
 import { leaveGroup, setArchived } from '../core/actions'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
-import { Avatar, Btn, fmtDay, go, MediaGrid, Sheet, up, useWide } from './common'
+import { Avatar, useMailAlias, Btn, fmtDay, go, MediaGrid, Sheet, up, useWide } from './common'
 import { useCommunityName } from './community'
 import { channelFacts, hiddenPins, hidePin, mayPin } from './ChannelLine'
 import { visibilityText } from './ChannelHeader'
@@ -58,6 +58,7 @@ type Row = { page: string; icon: ReactNode; title: string; n?: number | string; 
 /** The header pulled down: description, who reads it, a pinned message, then the menu. */
 export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) {
   useVersion()
+  useMailAlias(id) // CH-128: no address while e-mail is off
   const [, redraw] = useState(0)
   const [notify, setNotify] = useState(false)
   const notifyRow = useNotifyRow(id)

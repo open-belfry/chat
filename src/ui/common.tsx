@@ -39,6 +39,7 @@ import { displayName, profiles, type Media } from '../core/model'
 import { outboxItems, status, useVersion } from '../core/store'
 import { isLocalOnly, unsentItems } from '../core/sync'
 import { BELFRY } from '../config'
+import { loadMailAlias, mailAlias, onMailAlias } from '../core/mailalias'
 
 // ---- hash router: #/c/general, #/c/general/info, #/cal, #/cal/<d>, #/me, #/channels
 
@@ -57,6 +58,13 @@ export function useRoute(): string[] {
 }
 
 export const go = (path: string) => { location.hash = '#/' + path }
+
+/** CH-128: what the belfry says about CHANNEL's e-mail (asked once per page, the kept answer meanwhile). */
+export function useMailAlias(channel?: string) {
+  const [, bump] = useState(0)
+  useEffect(() => { if (!channel) return; const off = onMailAlias(() => { bump((n) => n + 1); if (!mailAlias(channel)) void loadMailAlias(channel) }); void loadMailAlias(channel); return off }, [channel])
+  return channel ? mailAlias(channel) : undefined
+}
 export const profileHref = (pubkey: string) => 'u/' + nip19.npubEncode(pubkey)
 /** The conversation a profile can open beside (a channel or group, a direct conversation), or ''. */
 export function besideOf(hash = location.hash): string {

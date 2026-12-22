@@ -1,3 +1,4 @@
+import { channelAddress, mailOff } from '../core/mailalias'
 import { BelfryLockButton } from './Outside'
 import { Linkify } from './markdown'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -13,7 +14,7 @@ import { knownGroupsKey } from '../core/dm'
 import { BELFRY, PRIMARY } from '../config'
 import { parseMail, type Mail } from '../core/mime'
 import { mailIn, mailOut, mailThreads, type MailItem, type MailThread } from '../core/mailthreads'
-import { Avatar, fmtTime, MediaGrid, Sheet, Btn, useNow } from './common'
+import { Avatar, fmtTime, MediaGrid, Sheet, Btn, useNow, useMailAlias } from './common'
 import { anyVerified, MailFace } from './MailFace'
 
 // A channel message a member sent by e-mail (posted by the belfry's mail bridge as them):
@@ -258,7 +259,11 @@ export const UNDONE = 'undone'
  *  those who may answer as the channel) or "Comment" (in the thread, members only), the line that
  *  says who gets it, the 8-second Undo of an e-mail and its report. The two ways look apart: the
  *  e-mail is bronze, the comment the text colour. */
-export function useMailReply({ t, g, groupId, local, canMail }: { t: MailThread; g?: Group; groupId: string; local: string; canMail: boolean }) {
+export function useMailReply({ t, g, groupId, local, canMail: may }: { t: MailThread; g?: Group; groupId: string; local: string; canMail: boolean }) {
+  // CH-128: e-mail off for the channel: nobody answers as it (the bridge refuses too); say why instead
+  useMailAlias(groupId)
+  const off = mailOff(groupId)
+  const canMail = may && !off
   const to = t.lastIn
   const [mode, setModeState] = useState<'thread' | 'mail'>(canMail && to ? 'mail' : 'thread')
   const chosen = useRef(false)
@@ -269,7 +274,7 @@ export function useMailReply({ t, g, groupId, local, canMail }: { t: MailThread;
   const pending = useRef<{ go: () => void; undo: () => void } | null>(null)
   // Re: the e-mail it answers (the latest one received), as mail programs do
   const subject = `Re: ${baseSubject(to?.subject) || t.subject || '(no subject)'}`
-  const address = `${local}@${PRIMARY}`
+  const address = channelAddress(groupId, local)
   const r = report(sentId)
   useNow(15_000)
   // UI-66: no answer from the belfry within 2 minutes
@@ -309,6 +314,7 @@ export function useMailReply({ t, g, groupId, local, canMail }: { t: MailThread;
           <button type="button" className={!mail ? 'on' : ''} aria-pressed={!mail} onClick={() => setMode('thread')}><LockIcon /><span>Comment</span></button>
         </div>
       )}
+      {may && off && to && <p className="hint mail-off-why">E-mail is off for {where}: you can’t reply by e-mail. Its admins turn it on in Settings.</p>}
       <div className={'send-to' + (mail ? ' mail' : ' team')} role="status">
         {mail
           ? <span className="st-what">An e-mail from <b>{address}</b> to {name}</span>

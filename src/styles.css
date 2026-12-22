@@ -3744,3 +3744,14 @@ dialog.note-editor.full { width: 100vw; height: 100vh; height: var(--app-h, 100d
   .note-view .nv-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 .notes-switch { margin-top: 8px; }
+
+/* CH-128: Reachable by e-mail (channels/settings-email-off, -on) */
+.mail-settings { display: flex; flex-direction: column; gap: 8px; }
+.mail-settings .switch-row { margin: 0; }
+.mail-address { display: flex; flex-direction: column; gap: 4px; padding: 4px 2px; }
+.mail-address .mail-alias { max-width: 220px; }
+.mail-address .mail-alias-ro { font-size: 16px; }
+.alias-check { font-size: 13px; color: var(--danger); }
+.alias-check.available { color: #1F8A4C; }
+@media (prefers-color-scheme: dark) { .alias-check.available { color: #6fcf8a; } }
+.mail-off-why { margin: 0 0 6px; }

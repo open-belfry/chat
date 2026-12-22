@@ -1,3 +1,4 @@
+import { channelAddress } from '../core/mailalias'
 import { plainError } from '../core/net'
 import { newQuestionCard } from '../core/applications'
 import { MyFace } from './Pending'
@@ -23,7 +24,7 @@ import { isLocalOnly, joinWithAccount, me, retry, sendStep, signedFetch } from '
 import { isBelfryAdmin } from '../core/people'
 import { useFold, FoldRule } from './Fold'
 import { foldHead } from '../lib/fold'
-import { Guard, Avatar, back, fmtDay, fmtTime, go, MediaGrid, openProfile, Sheet, SyncDot, Btn, Form, up, useFormDraft, useNow, WorkRing, PersonName, SheetOrPopover, takeAnchor } from './common'
+import { Guard, Avatar, useMailAlias, back, fmtDay, fmtTime, go, MediaGrid, openProfile, Sheet, SyncDot, Btn, Form, up, useFormDraft, useNow, WorkRing, PersonName, SheetOrPopover, takeAnchor } from './common'
 import { EventCard, NewEventSheet } from './Calendar'
 import { RefPreview } from './Refs'
 import { ADD_FILES } from './drop'
@@ -526,6 +527,7 @@ function NewChannel({ onClose, category }: { onClose: () => void; /** made from 
 export function ChannelView({ id, topic, focus, activeThread, menu = false, mid = false }: { id: string; topic?: string; focus?: string; /** a large screen: the thread open in the third column */ activeThread?: string; /** an old link to its info: the header's menu open */ menu?: boolean; /** half pulled down (a card's first open) */ mid?: boolean }) {
   // the first open after a printed card: half pulled down, with a welcome (core/cards.ts)
   const [welcome] = useState(() => takeMid(id))
+  useMailAlias(isAppGroupId(id) ? undefined : id) // CH-128: the channel's e-mail, refreshed when it opens
   const openTopic = (t?: string) => go(`c/${encodeURIComponent(id)}` + (t ? `/t/${encodeURIComponent(t)}` : ''))
   useVersion()
   const g = group(id)
@@ -1248,7 +1250,7 @@ function MailMsg({ it, groupId, reactions: rx, onAct }: { it: MailItem; groupId:
         </div>
         <RichText text={mailText(m.text, { subject: it.subject }) || '(empty)'} groupId={groupId} />
         {/* sent from a mail app (docs/imap.md §11: ["via", "mail-client"]; board home/mail-client-group-reply) */}
-        {out && m.ev.tags.some((t) => t[0] === 'via' && t[1] === 'mail-client') && <p className="hint mail-via">Sent from a mail client · as {g ? mailLocal(g) : groupId}@{PRIMARY}</p>}
+        {out && m.ev.tags.some((t) => t[0] === 'via' && t[1] === 'mail-client') && <p className="hint mail-via">Sent from a mail client · as {channelAddress(groupId, g ? mailLocal(g) : groupId)}</p>}
         <MessageButtons ev={m.ev} groupId={groupId} disabled={frozen} />
         <MediaGrid media={mediaFrom(m, groupId)} />
         <ReactionChips chips={rx.map((r) => ({ emoji: r.emoji, who: r.at, mine: !!r.mine }))} disabled={frozen}

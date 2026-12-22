@@ -4,6 +4,7 @@
 // handle, tap the name or the handle, Esc to close): the description and a menu whose rows open
 // their own screens (ChannelMenu). Opening a channel records that you saw it (markSeen), so the
 // count says how many people a message will actually reach.
+import { channelAddress, mailOff } from '../core/mailalias'
 import { READ_MEMBERS, readByGroup } from './readline'
 import { runsGroup } from '../core/access'
 import { GroupName, GroupMark } from './GroupName'
@@ -226,16 +227,17 @@ function GroupMid({ g, welcome, onFold, onMore }: { g: Group; welcome?: 'started
 export function visibilityText(g: Group): { title: string; lines: string[] } {
   const w = webPage(g)
   const page = w?.on ? `${PRIMARY}/${w.slug}` : ''
-  const mail = `${mailLocal(g)}@${PRIMARY}`
+  const mail = channelAddress(g.id, mailLocal(g))
+  const off = mailOff(g.id) // CH-128: no address anywhere while e-mail is off
   const since = publicPeriods(g).at(-1)?.[0]
   const lines: string[] = []
   if (isPublicChannel(g)) {
     lines.push(`Everything posted here${since ? ` since ${new Date(since * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}` : ''} is public: anyone can read it at ${page}.`)
-    lines.push(w?.posts === 'proposal' || w?.posts === 'event' ? 'Members post here; people from outside read.' : `People from outside can open a thread there${isInbox(g) ? ` or write to ${mail}` : ''}; members answer here.`)
+    lines.push(w?.posts === 'proposal' || w?.posts === 'event' ? 'Members post here; people from outside read.' : `People from outside can open a thread there${isInbox(g) && !off ? ` or write to ${mail}` : ''}; members answer here.`)
     return { title: '🌐 Public', lines }
   }
   if (page) lines.push(`People from outside can open a thread at ${page}: they see only their own.`)
-  lines.push(isInbox(g) ? `Anyone can write to ${mail}: their mail lands here.` : `Members can write to ${mail}.`)
+  if (!off) lines.push(isInbox(g) ? `Anyone can write to ${mail}: their mail lands here.` : `Members can write to ${mail}.`)
   if (publicPeriods(g).length) lines.push(`What was posted while it was public stays readable at ${page || PRIMARY}.`)
   return { title: '🔒 ' + READ_MEMBERS, lines } // UI-89
 }
