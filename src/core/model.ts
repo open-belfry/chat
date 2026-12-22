@@ -1074,6 +1074,9 @@ export function everybodyPeople(groupId: string): string[] | undefined {
 export const everybodyDone = (t: Pick<Task, 'everybody' | 'marks'>, people: string[]) => !!t.everybody && people.length > 0 && people.every((p) => t.marks?.has(p))
 /** CH-118: is T open for PK (in their list): theirs, or everybody's without their mark. */
 export const openFor = (t: Task, pk: string) => !t.done && (t.everybody ? !t.marks?.has(pk) : t.assignee === pk)
+/** CH-126 (Xavier, 22 Dec): in one person's list, the ones given to them by name first, then everybody's;
+ *  each half keeps its order. */
+export const namedFirst = <X,>(l: X[], t: (x: X) => { everybody?: boolean }): X[] => [...l.filter((x) => !t(x).everybody), ...l.filter((x) => !!t(x).everybody)]
 
 /** The badge: done / total among the latest 20 to-dos (by when they were made). */
 export function taskTally(tasks: Task[]): { done: number; total: number } {

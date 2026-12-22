@@ -3079,6 +3079,7 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .tc-r > .todo-st { margin: 0 6px; }
 .tc-tap { background: none; border: 0; padding: 8px 6px; margin: 0; cursor: pointer; display: inline-flex; border-radius: 50%; }
 .tc-tap[aria-busy=true] .todo-st, .tc-tap:disabled .todo-st { opacity: .45; }
+.tc-tap.ro { cursor: default; } /* someone else's mark on everybody's: read only */
 .tc-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 9px 8px 9px 2px; text-align: left; color: inherit; cursor: pointer; font: inherit; }
 .tc-r .todo-st { width: 20px; height: 20px; }
 .tc-r .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }

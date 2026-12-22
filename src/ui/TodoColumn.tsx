@@ -6,10 +6,11 @@
 // pictures, files, audio onto the to-do itself (CH-101). A row opens the to-do in place of the list
 // (todo-column/todo): its details, pictures and files, one feed (what happened, the comments), a
 // composer to comment. Anyone who may do it changes it (CH-106: 1010 edits, ✎ lines).
+import { getBackend } from '../config'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { nip19 } from 'nostr-tools'
 import { convName, dmTodoRumors, imetaFields, peers, sealTodoFiles, sendConvTodo, sendConvTodoWithFiles, todoConvs, todoFileUrl, type Conv } from '../core/dm'
-import { BEAT_FRESH, displayName, doneBy, doneToday, everybodyPeople, group, groups, openFor, tasklist, type Task } from '../core/model'
+import { BEAT_FRESH, displayName, EVERYBODY, doneBy, doneToday, everybodyPeople, group, groups, namedFirst, openFor, tasklist, type Task } from '../core/model'
 import { isAgent } from '../core/invite'
 import { addTask, assignTask, giveTodo, taskAction, type TodoChoice } from '../core/actions'
 import { me } from '../core/sync'
@@ -65,14 +66,23 @@ export function dueWords(due: number): string {
 export const dueLong = (due: number) => new Date(due * 1000).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
 
 interface Sections { now: T[]; next: T[]; open: T[]; today: T[] }
-function sections(tasks: T[]): Sections {
-  const live = tasks.filter((t) => !t.done)
-  return {
+/** The sections of a list; FOR: one person's list (a face picked, a profile): everybody's they marked today is
+ *  in their Done today (before today: gone), and each section has theirs by name first (CH-126). MARKS: whose
+ *  marks place everybody's when no face is picked (the lead, 22 Dec: mine), without the CH-126 order. */
+function sections(tasks: T[], forPk?: string, marks?: string): Sections {
+  const plain = !forPk
+  forPk ||= marks
+  const mark = (t: T) => (forPk && t.everybody && !t.done ? markOf(t, forPk) : undefined)
+  const live = tasks.filter((t) => !t.done && mark(t) === undefined)
+  const s: Sections = {
     now: live.filter((t) => working(t)).sort((a, b) => since(a) - since(b)),
     next: live.filter((t) => (t.assignee || t.everybody) && !working(t)).sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || a.at - b.at),
     open: live.filter((t) => !t.assignee && !t.everybody).sort((a, b) => a.at - b.at),
-    today: tasks.filter((t) => t.done && doneToday(t)).sort((a, b) => (doneBy(b)?.at ?? 0) - (doneBy(a)?.at ?? 0)),
+    today: tasks.filter((t) => (mark(t) !== undefined ? mark(t)! * 1000 >= new Date().setHours(0, 0, 0, 0) : t.done && doneToday(t))).sort((a, b) => (mark(b) ?? doneBy(b)?.at ?? 0) - (mark(a) ?? doneBy(a)?.at ?? 0)),
   }
+  if (!forPk || plain) return s
+  const by = (t: T) => t
+  return { now: namedFirst(s.now, by), next: namedFirst(s.next, by), open: namedFirst(s.open, by), today: namedFirst(s.today, by) }
 }
 /** "8 open · 3 of 11 done today" */
 export function summary(tasks: T[]): string {
@@ -143,15 +153,19 @@ function RowMenuOf({ t, m, anchor, onClose }: { t: T; m: RowMenu; anchor: Anchor
     </SheetOrPopover>
   )
 }
-function Row({ t, sub, face, onOpen, onTap, menu }: { t: T; sub: string; face?: string | null; onOpen: () => void; /** the circle (taps): sends the next step */ onTap?: (action: 'claim' | 'working' | 'done' | 'undone') => Promise<unknown>; menu?: RowMenu }) {
+function Row({ t, sub, face, onOpen, onTap: tapIt, menu, as }: { t: T; sub: string; face?: string | null; onOpen: () => void; /** the circle (taps): sends the next step */ onTap?: (action: 'claim' | 'working' | 'done' | 'undone') => Promise<unknown>; menu?: RowMenu; /** one person's list (a face picked, a profile) */ as?: string }) {
   const pic = (t.files ?? []).find(isImage)
   const tap = nextTap(t)
-  const icon = <TodoStateIcon state={doneFor(t, me()) ? 'done' : working(t) ? 'on' : 'open'} />
+  // the lead, 22 Dec: in one person's list an everybody's row follows THEIR mark (circle, strike-through); their
+  // mark is theirs alone, so the circle only reads under someone else's face
+  const who = as && t.everybody && !t.done ? as : undefined
+  const onTap = who && who !== me() ? undefined : tapIt
+  const icon = <TodoStateIcon state={doneFor(t, who ?? me()) ? 'done' : working(t) ? 'on' : 'open'} />
   const [at, setAt] = useState<Anchor | null | undefined>(undefined)
   return (
-    <div className={'tc-r' + (t.done ? ' fin' : '') + (t.pending ? ' pending' : '')}
+    <div className={'tc-r' + (t.done || (who && markOf(t, who) !== undefined) ? ' fin' : '') + (t.pending ? ' pending' : '')}
       onContextMenu={menu && !t.pending ? (e) => { e.preventDefault(); const x = e.clientX, y = e.clientY; setAt({ rect: () => new DOMRect(x, y, 0, 0), point: true }) } : undefined}>
-      {onTap ? <Btn className="tc-tap" aria-label={tap.label} onClick={() => onTap(tap.action)}>{icon}</Btn> : icon}
+      {onTap ? <Btn className="tc-tap" aria-label={tap.label} onClick={() => onTap(tap.action)}>{icon}</Btn> : who && tapIt ? <span className="tc-tap ro" role="img" aria-label={markOf(t, who) !== undefined ? `${first(who)} did it` : `${first(who)} hasn't done it yet`}>{icon}</span> : icon}
       <button type="button" className="tc-open" onClick={onOpen}>
         <span className="tx"><b>{t.title}</b><small>{sub}</small></span>
         {pic && <Pic imeta={pic} size={36} />}
@@ -287,6 +301,11 @@ function usePick(key: string, listing = true): [string | null, (v: string | null
   useEffect(() => { if (listing) backPick.delete(key) })
   return [sel, setSel, () => { backPick.set(key, sel) }]
 }
+/** CH-115/126 (the lead, 22 Dec): who had T by name (an assign or a claim): their face stays in the row when it
+ *  goes to everybody. */
+const hadByName = (t: T): string[] => t.history.flatMap((h) => (h.what === 'assign' && h.text && h.text !== EVERYBODY ? [h.text] : h.what === 'claim' ? [h.who] : []))
+// browser tests only (?backend=demo): the counts under the faces of a place's to-dos, [done, all] (vectors faces)
+if (typeof window !== 'undefined' && getBackend() === 'demo') Object.assign(window, { __demoFaces: (g: string, ppl: string[]) => Object.fromEntries(ppl.map((p) => { const d = dayOf(tasklist(g).tasks as T[], p); return [p, [d.done, d.total]] })) })
 /** What a tapped face (or Nobody yet) leaves in the list. */
 const shownFor = (tasks: T[], sel: string | null): T[] =>
   sel === 'nobody' ? tasks.filter((t) => !t.done && !t.assignee && !t.everybody)
@@ -297,7 +316,7 @@ const shownFor = (tasks: T[], sel: string | null): T[] =>
 function Faces({ tasks, people, sel, onPick }: { tasks: T[]; people: string[]; sel: string | null; onPick: (sel: string | null) => void }) {
   if (tasks.length === 0) return null
   const many = people.length > 5
-  const mine = (p: string) => tasks.some((t) => (t.everybody ? false : t.done ? doneToday(t) && (doneBy(t)?.who ?? t.assignee) === p : t.assignee === p))
+  const mine = (p: string) => tasks.some((t) => (t.everybody ? hadByName(t).includes(p) : t.done ? doneToday(t) && (doneBy(t)?.who ?? t.assignee) === p : t.assignee === p))
   const open = (p: string) => { const d = dayOf(tasks, p); return d.total - d.done }
   const faces = [...new Set(people)].filter((p) => !many || p === me() || mine(p))
     .sort((a, b) => (a === me() ? -1 : b === me() ? 1 : open(b) - open(a) || dayOf(tasks, b).total - dayOf(tasks, a).total))
@@ -339,7 +358,7 @@ export function GroupTodos({ groupId }: { groupId: string }) {
   const g = group(groupId)
   const listed = tasks.filter((t) => !t.done || doneToday(t))
   // everyone on a to-do here, and its members (a channel of many: only those with to-dos show)
-  const people = [me(), ...new Set([...(g ? [...g.members, ...g.admins] : []), ...listed.flatMap((t) => [t.assignee, t.done ? doneBy(t)?.who : undefined]).filter((p): p is string => !!p)])]
+  const people = [me(), ...new Set([...(g ? [...g.members, ...g.admins] : []), ...listed.flatMap((t) => [t.assignee, t.done ? doneBy(t)?.who : undefined, ...(t.everybody ? hadByName(t) : [])]).filter((p): p is string => !!p)])]
   const on = sel
   const forWho = on && on !== 'nobody' ? on : ''
   const path = (t: T) => `c/${enc(groupId)}/todo/${t.id}`
@@ -349,7 +368,7 @@ export function GroupTodos({ groupId }: { groupId: string }) {
   const menu = (t: T): RowMenu => ({ recent, people: givable, place: tasks,
     give: (p) => giveTodo(groupId, t, p),
     ...(t.author === me() ? { del: () => taskAction(groupId, t.id, 'delete') } : {}) })
-  const row = (t: T) => <Row key={t.id} t={t} menu={menu(t)} sub={(t.everybody && !t.done ? everybodyWords(t, groupId) : convSub(t)) + (t.comments.length ? ` · ${t.comments.length} ${t.comments.length === 1 ? 'comment' : 'comments'}` : '')} face={on ? undefined : t.done ? (doneBy(t)?.who ?? t.assignee ?? null) : (t.assignee ?? null)}
+  const row = (t: T) => <Row key={t.id} t={t} menu={menu(t)} sub={(t.everybody && !t.done ? everybodyWords(t, groupId) : convSub(t)) + (t.comments.length ? ` · ${t.comments.length} ${t.comments.length === 1 ? 'comment' : 'comments'}` : '')} face={on ? undefined : t.done ? (doneBy(t)?.who ?? t.assignee ?? null) : (t.assignee ?? null)} as={forWho || (on ? undefined : me())}
     onOpen={() => { keep(); go(path(t)) }} onTap={(a) => taskAction(groupId, t.id, a)} />
   return (
     <div className="tc-in">
@@ -357,7 +376,7 @@ export function GroupTodos({ groupId }: { groupId: string }) {
       {listed.length > 0 && <p className="hint pad-x todo-cap">{summary(listed)}</p>}
       <Faces tasks={listed} people={people} sel={on} onPick={setSel} />
       {on && shownFor(listed, on).length === 0 && <div className="empty">{on === 'nobody' ? 'Every to-do here has someone on it.' : 'Nothing here.'}</div>}
-      <div className="tc-list"><Blocks s={sections(shownFor(listed, on))} row={row} /></div>
+      <div className="tc-list"><Blocks s={sections(shownFor(listed, on), forWho || undefined, on ? undefined : me())} row={row} /></div>
       {/* THE composer at the foot (todo-column/add, UI-84), with + (CH-111, Xavier 20 Dec: the files ride on the 2100 as a kind 9's) */}
       <TodoComposer placeholder={forWho ? `New to-do for ${forWho === me() ? 'you' : first(forWho)}` : g ? `New to-do in ${g.isPod ? g.name : '#' + g.name}` : 'New to-do'} onSend={async (text, files) => { await addGroupTodoFor(groupId, text, forWho, files) }} />
     </div>
@@ -442,7 +461,7 @@ export function ConvTodosColumn({ conv, todo }: { conv: Conv; todo?: string }) {
         {tasks.length === 0
           ? <div className="tc-emp"><b>No to-dos yet</b>Write one below, or from + in the conversation.</div>
           : shown.length === 0 ? <div className="empty">{sel === 'nobody' ? 'Every to-do here has someone on it.' : 'Nothing here.'}</div>
-          : <Blocks s={sections(shown)} row={row} />}
+          : <Blocks s={sections(shown, forWho || undefined)} row={row} />}
       </div>
       <TodoComposer placeholder={forWho ? `New to-do for ${forWho === me() ? 'you' : first(forWho)}` : 'New to-do'}
         onSend={async (text, files, step) => { await sendConvTodoWithFiles(conv, text, files, forWho, step) }} />
@@ -456,7 +475,8 @@ type Where = { t: T; where: string; open: () => void; step: (a: 'claim' | 'worki
  *  and in my channels and groups. */
 export function personTodos(pk: string): Where[] {
   const out: Where[] = []
-  const theirs = (t: T) => (t.done ? doneToday(t) && (doneBy(t)?.who ?? t.assignee) === pk : t.assignee === pk)
+  // CH-118/126: everybody's is theirs until they mark it, then done today by them when they did it today
+  const theirs = (t: T) => (t.everybody && !t.done ? openFor(t, pk) || (markOf(t, pk) ?? 0) * 1000 >= new Date().setHours(0, 0, 0, 0) : t.done ? doneToday(t) && (doneBy(t)?.who ?? t.assignee) === pk : t.assignee === pk)
   for (const c of todoConvs()) {
     if (pk !== me() && !peers(c).includes(pk)) continue
     const one = peers(c).length === 1
@@ -468,8 +488,10 @@ export function personTodos(pk: string): Where[] {
   }
   return out
 }
-function personSub(x: Where): string {
+function personSub(x: Where, pk: string): string {
   const { t } = x
+  const m = markOf(t, pk)
+  if (m !== undefined && !t.done) return `${x.where} · done ${when(m)}`
   if (t.done) return `${x.where} · done ${when(doneBy(t)?.at ?? t.at)}`
   if (working(t)) return `${x.where} · on it since ${when(since(t))}`
   return x.where + (t.due ? ` · due ${dueWords(t.due)}` : '')
@@ -487,7 +509,7 @@ export function PersonTodosColumn({ id, backTo }: { id: string; backTo: string }
   const tasks = list.map((x) => x.t)
   const d = dayOf(tasks, pk)
   const agent = isAgent(pk)
-  const row = (t: T) => { const x = byId.get(t.id)!; return <Row key={t.id} t={t} sub={personSub(x)} onOpen={x.open} onTap={x.step} /> }
+  const row = (t: T) => { const x = byId.get(t.id)!; return <Row key={t.id} t={t} sub={personSub(x, pk)} onOpen={x.open} onTap={x.step} as={pk} /> }
   return (
     <div className="screen tcol" aria-label="To-dos">
       <Bar title="To-dos" sub={displayName(pk)} onClose={() => back(backTo)} label="Back" />
@@ -496,7 +518,7 @@ export function PersonTodosColumn({ id, backTo }: { id: string; backTo: string }
         <span><b>{displayName(pk)}</b><small>{d.done} of {d.total} done today{pk === me() ? '' : ' · only what you can see'}</small></span>
       </div>
       <div className="scroll tc-sc">
-        {tasks.length === 0 ? <div className="tc-emp"><b>No to-dos</b>{pk === me() ? 'Nothing is on you.' : `Nothing is on ${first(pk)} where you can see.`}</div> : <Blocks s={sections(tasks)} row={row} />}
+        {tasks.length === 0 ? <div className="tc-emp"><b>No to-dos</b>{pk === me() ? 'Nothing is on you.' : `Nothing is on ${first(pk)} where you can see.`}</div> : <Blocks s={sections(tasks, pk)} row={row} />}
       </div>
       {pk !== me() && <TodoComposer placeholder={agent ? 'New to-do' : `New to-do for ${first(pk)}`}
         onSend={async (text, files, step) => { await sendConvTodoWithFiles('n:' + pk, text, files, pk, step) }} />}
@@ -519,7 +541,7 @@ export function ProfileTodos({ pk, to, always = false }: { pk: string; to: strin
     </section>
   )
   if (!list.length) return null
-  const s = sections(list.map((x) => x.t))
+  const s = sections(list.map((x) => x.t), pk)
   const byId = new Map(list.map((x) => [x.t.id, x]))
   const pickd: { t: T; head: string }[] = [...s.now.map((t) => ({ t, head: 'Working on now' })), ...s.next.map((t) => ({ t, head: 'On it' })), ...s.today.map((t) => ({ t, head: 'Done lately' }))].slice(0, 3)
   const d = dayOf(list.map((x) => x.t), pk)
@@ -531,9 +553,10 @@ export function ProfileTodos({ pk, to, always = false }: { pk: string; to: strin
         const x = byId.get(t.id)!
         const h = head !== last ? head : ''
         last = head
-        const line = t.done ? `${x.where} · today ${fmtTime(doneBy(t)?.at ?? t.at)}` : working(t) ? `${x.where} · working on it · since ${when(since(t))}` : `${x.where} · up next`
+        const m = t.done ? undefined : markOf(t, pk), fin = t.done || m !== undefined
+        const line = fin ? `${x.where} · today ${fmtTime(m ?? doneBy(t)?.at ?? t.at)}` : working(t) ? `${x.where} · working on it · since ${when(since(t))}` : `${x.where} · up next`
         return <div key={t.id}>{h && <div className="pt-sub">{h}</div>}
-          <button type="button" className={'row pt-row' + (t.done ? ' done' : '')} onClick={x.open}><TodoStateIcon state={t.done ? 'done' : working(t) ? 'on' : 'open'} /><span className="t"><b>{t.title}</b><small>{line}</small></span><ChevronRightIcon /></button></div>
+          <button type="button" className={'row pt-row' + (fin ? ' done' : '')} onClick={x.open}><TodoStateIcon state={fin ? 'done' : working(t) ? 'on' : 'open'} /><span className="t"><b>{t.title}</b><small>{line}</small></span><ChevronRightIcon /></button></div>
       })}
       <button type="button" className="row pt-row pt-all" onClick={() => go(to)}><TodoIcon /><span className="t"><b>All to-dos</b><small>{d.done} of {d.total} done today</small></span><ChevronRightIcon /></button>
     </section>

@@ -28,7 +28,7 @@ import { threads, unreadTotal, convName, notesConv, personalTodoRumors, sendPers
 import { allDaySpan, allDayWord, isPastEvent, myState, publicEvents } from '../core/events'
 import { askToJoin, reading } from '../core/guestmode'
 import { isGuest } from '../core/invite'
-import { allGroups, archivedGroups, calendar, channelIcon, displayName, realName, group, groups, guestJoins, messages, tasklist, personalTasks, isWorking, workingSince, doneBy, doneToday, type CalEvent, type Group, type Task , hiddenFromMe } from '../core/model'
+import { allGroups, archivedGroups, calendar, channelIcon, displayName, realName, group, groups, guestJoins, messages, tasklist, personalTasks, isWorking, workingSince, doneBy, doneToday, namedFirst, type CalEvent, type Group, type Task , hiddenFromMe } from '../core/model'
 import { CHARTER_ID, MEMBERS, NOT_CHANNELS } from '../core/places'
 import { agentRequests, belfryRequests, groupRequests, requestCount, startRequests } from '../core/requests'
 import { useVersion } from '../core/store'
@@ -225,7 +225,8 @@ function myTodos(nowMs = Date.now()): { mine: MyTodo[]; unclaimed: MyTodo[]; ope
   }
   unclaimed.sort((a, b) => b.t.at - a.t.at)
   today.sort((a, b) => (doneBy(b.t)?.at ?? 0) - (doneBy(a.t)?.at ?? 0))
-  return { mine, unclaimed, open, doneToday: today }
+  // CH-126 (Xavier, 22 Dec): the ones given to me by name (and my own) first, then everybody's; each half keeps its order
+  return { mine: namedFirst(mine, (x) => x.t), unclaimed, open, doneToday: namedFirst(today, (x) => x.t) }
 }
 
 /** My part in an event, in words (no buttons on rows: the event screen holds the actions). */
