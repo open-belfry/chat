@@ -300,6 +300,16 @@ export function channelOfNaddr(naddr: string): string | undefined {
 export function plainRefs(text: string, npub = '@…'): string {
   return plainOf(text, (r) => plainName(r, me()), OWN, npub)
 }
+/** The lead, 22 Dec ("Turn into a to-do", the three apps): TEXT with each mention as plain words, the name as shown
+ *  at this moment ("@Sam Rivera"; mine: my own name), "@Somebody" when there is none; never an npub. */
+export function mentionsAsWords(text: string): string {
+  return text.replace(/nostr:(npub1[02-9ac-hj-np-z]{58})/g, (all, n: string) => {
+    let pk = ''
+    try { const d = nip19.decode(n); if (d.type === 'npub') pk = d.data as string } catch { return all }
+    const name = pk === me() ? realName(pk) : displayName(pk) === fallbackName(pk) ? '' : displayName(pk)
+    return '@' + (name || 'Somebody')
+  })
+}
 export const isPodId = (id: string) => id.startsWith('pod-')
 export const isProposalId = (id: string) => id.startsWith('prop-')
 /** The pod a chat post announces (its `pod` tag), if any. */

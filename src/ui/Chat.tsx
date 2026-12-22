@@ -17,7 +17,7 @@ import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, 
 import { useGroupState } from '../core/groupstate'
 import { ArchivedBar } from './GroupPage'
 import { addTask, addressFor, admit, mayPickAddress, slug, createChannel, createPod, DEFAULT_PROMPT, deleteMessage, editMessage, joinGroup, pinMessage, taskAction, postGuestMessage, postMessage, postThreadReply, react, topEmojis } from '../core/actions'
-import { ANNOUNCE, NADDR, webPage, isPublicChannel, calendar, eventLink, eventLinksIn, eventCoordsOf, eventByCoord, eventByLinkLocal, channelIcon, channelRef, plainRefs, group, allGroups, archivedGroups, deletedGroup, guestJoins, type GuestJoin, isAnnouncement, displayName, eventCoordOf, groups, hashtags, messages, belfryJoins, plainLabel, type BelfryJoin, podOf, proposalOf, profiles, reactions, threadReplies, threadsOf, isInbox, mailLocal, pinned, tasklist, isWorking, workingSince, type Task, type TaskStep, type ChannelVisibility, type Group, type Message, type Reaction, type ThreadInfo, eventOfGroup, nameOf as groupName, fallbackName, rootOf, deletedMessage , hiddenFromMe, authorOf, viaAirtable, newTopicOf, noExtrasHere, privateNow } from '../core/model'
+import { ANNOUNCE, NADDR, webPage, isPublicChannel, calendar, eventLink, eventLinksIn, eventCoordsOf, eventByCoord, eventByLinkLocal, channelIcon, channelRef, plainRefs, mentionsAsWords, group, allGroups, archivedGroups, deletedGroup, guestJoins, type GuestJoin, isAnnouncement, displayName, eventCoordOf, groups, hashtags, messages, belfryJoins, plainLabel, type BelfryJoin, podOf, proposalOf, profiles, reactions, threadReplies, threadsOf, isInbox, mailLocal, pinned, tasklist, isWorking, workingSince, type Task, type TaskStep, type ChannelVisibility, type Group, type Message, type Reaction, type ThreadInfo, eventOfGroup, nameOf as groupName, fallbackName, rootOf, deletedMessage , hiddenFromMe, authorOf, viaAirtable, newTopicOf, noExtrasHere, privateNow } from '../core/model'
 import { all, outboxItems, status, useVersion, type Ev, dropOutbox } from '../core/store'
 import { isLocalOnly, joinWithAccount, me, retry, sendStep, signedFetch } from '../core/sync'
 import { isBelfryAdmin } from '../core/people'
@@ -251,8 +251,10 @@ function OldChannelList({ current, side = false, section, drawer = false }: List
   const all = groups()
   const chans = all.filter((g) => !g.isEvent && !g.isPod && !g.isProposal)
   const mineEvents = yourEvents()
-  // CH-124 (owner, 22 Dec): a belfry's groups are on the Groups screen only, never in this menu; proposals stay
-  const pods = all.filter((g) => ((g.isPod && THEME !== 'belfry') || g.isProposal) && !hiddenFromMe(g))
+  // CH-124 (owner, 22 Dec): a belfry's groups are on the Groups screen only, never in this menu; proposals stay.
+  // A guest has no Groups screen: the groups they were let into stay here (the lead, as on both phones)
+  const guest = amGuest(), letIn = guest ? new Set(myGuestChannels().map((g) => g.id)) : undefined
+  const pods = all.filter((g) => ((g.isPod && (THEME !== 'belfry' || (guest && (letIn!.has(g.id) || g.members.has(me()))))) || g.isProposal) && !hiddenFromMe(g))
   const ids = new Set(all.map((g) => g.id))
   const last = (id: string) => {
     const m = messages(id).at(-1)
@@ -1409,7 +1411,7 @@ function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, 
   const community = useCommunityName(NAME)
   const isPinned = runsGroup(g) && pinned(groupId, mayPin(g)).some((x) => x.ev.id === m.ev.id)
   const isTodo = tasklist(groupId).tasks.some((t) => t.source === m.ev.id)
-  const todoTitle = plainRefs(m.text, '').replace(/\s+/g, ' ').trim()
+  const todoTitle = plainRefs(mentionsAsWords(m.text), '').replace(/\s+/g, ' ').trim() // mentions as plain words (the lead, 22 Dec)
   const [copied, setCopied] = useState('')
   const mail = mailOf(m.ev)
   const [fullMail, setFullMail] = useState(false)

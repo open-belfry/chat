@@ -4,9 +4,8 @@ import { openApplications } from '../core/requests'
 import { isPictureMedia } from '../core/pictures'
 import type { ReactNode } from 'react'
 import { runsGroup, belfryAdminKeys, accessInfo } from '../core/access'
-import { todoParts, todoPartsText, todoTotalText, ANNOUNCE, plainRefs, group, groups, pinned, proposalFor, tasklist, taskTally, messages, podOf, isPodId, type Group, type Message, type Proposal, type ProposalStatus, hiddenFromMe } from '../core/model'
+import { todoParts, todoPartsText, todoTotalText, ANNOUNCE, plainRefs, group, groups, pinned, proposalFor, tasklist, taskTally, messages, podOf, type Group, type Message, type Proposal, type ProposalStatus, hiddenFromMe } from '../core/model'
 import { touch, useVersion } from '../core/store'
-import { parts } from '../core/refs'
 import { me } from '../core/sync'
 import { fmtDay, go } from './common'
 import { openEvent, stateLabel, upcoming } from './Calendar'
@@ -24,13 +23,12 @@ const OPEN_STATUS: ProposalStatus[] = ['draft', 'feedback', 'voting']
 const plain = (m: Message) => plainRefs(m.text || (m.media.length ? 'A photo or file' : '')).replace(/[*_`>]/g, '').replace(/(^|\s)#(?=\s|$)/g, '$1').split('\n')[0]
 const at = (e: { allDay: boolean; start: Date }) => (e.allDay ? '' : ' ' + e.start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
 
-/** The groups a message's text links to (a link or a nostr:naddr of one): only texts that may hold one are parsed. */
-const groupRefs = (text: string): string[] => (/naddr1|pod-/.test(text) ? parts(text).flatMap((p) => ('ref' in p ? [p.ref] : 'box' in p ? [p.box] : [])).flatMap((r) => (r.type === 'group' ? [r.id] : [])) : [])
 export function channelFacts(id: string) {
   const g = group(id)
   const subs = groups().filter((x) => x.parent === id)
-  // CH-124 (owner, 22 Dec): a channel's groups: made from it, or shared in it (a group's card, a link to it)
-  const shared = new Set(messages(id).flatMap((m) => [podOf(m.ev), ...groupRefs(m.text)]).filter((x): x is string => !!x && isPodId(x)))
+  // CH-124 (owner, 22 Dec): a channel's groups: made from it, or shared in it (its card posted there, the `pod` tag;
+  // a pasted link shows its box but adds nothing here: the lead)
+  const shared = new Set(messages(id).map((m) => podOf(m.ev)).filter((x): x is string => !!x))
   const pods = groups().filter((x) => x.isPod && !hiddenFromMe(x) && (x.parent === id || shared.has(x.id)))
   const proposals = subs.filter((x) => x.isProposal).map((x) => proposalFor(x.id)).filter((p): p is Proposal => !!p && OPEN_STATUS.includes(p.status))
   const events = upcoming(id)
