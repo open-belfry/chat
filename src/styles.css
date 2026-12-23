@@ -3853,3 +3853,18 @@ dialog.note-editor.full { width: 100vw; height: 100vh; height: var(--app-h, 100d
 .tc-ef-x { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--bg); background: #333; color: #fff; display: grid; place-items: center; padding: 0; cursor: pointer; }
 .tc-ef-x svg { width: 12px; height: 12px; }
 .tc-ef-add { display: inline-flex; align-items: center; gap: 8px; }
+
+/* CH-131 (the lead, 23 Dec, board todo131/open-mine): one margin for the whole open to-do (ring, title,
+   description, files, buttons, timeline); the big ring is the timeline's state ring */
+:is(.todo-screen, .tc-todo) .tc-sc { padding: 0 16px 12px; }
+:is(.todo-screen, .tc-todo) .todo-head { margin: 14px 0 10px; gap: 10px; }
+:is(.todo-screen, .tc-todo) .tc-t1 { padding: 12px 0 4px; gap: 10px; }
+:is(.todo-screen, .tc-todo) .tc-extras, .tc-todo.todo-screen .tc-extras { margin: 6px 0 0; }
+:is(.todo-screen, .tc-todo) .tc-extras > * { margin-left: 0; margin-right: 0; }
+:is(.todo-screen, .tc-todo) .tc-extras button.tc-file { width: 100%; }
+:is(.todo-screen, .tc-todo) .tc-feed, .tc-todo.todo-screen .tc-feed { margin: 10px -16px 0; padding: 8px 16px 12px; }
+:is(.todo-screen, .tc-todo) .tc-desc.ro, :is(.todo-screen, .tc-todo) .tc-showmore, :is(.todo-screen, .tc-todo) .tc-ctas { margin-left: 0; margin-right: 0; }
+.todo-head .check.st { border: 0; background: none; padding: 0; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; }
+.todo-head .check.st .todo-st { width: 32px; height: 32px; }
+.todo-head .check.st.done { background: none; }
+:is(.todo-screen, .tc-todo) .tc-ev { padding-left: 0; padding-right: 0; }

@@ -479,8 +479,9 @@ const doneLine = (t: Task) => { const d = doneBy(t); return d ? `${d.who === me(
 function TaskRing({ t, groupId, now }: { t: Task; groupId: string; now: number }) {
   const busy = isWorking(t, now)
   return (
-    <button className={'check' + (t.done ? ' done' : t.assignee ? ' claimed' : '') + (busy ? ' working' : '')} aria-label={t.done ? 'Mark as not done' : 'Mark as done'}
-      onClick={(e) => { e.stopPropagation(); void taskAction(groupId, t.id, t.done ? 'undone' : 'done') }}>{t.done ? '✓' : busy ? <WorkRing since={workingSince(t) ?? now} now={now} /> : ''}</button>
+    // CH-131 (the lead, 23 Dec): the same state ring as the timeline: orange part-ring while on it, grey when paused
+    <button className={'check st' + (t.done ? ' done' : t.assignee ? ' claimed' : '') + (busy ? ' working' : '')} aria-label={t.done ? 'Mark as not done' : 'Mark as done'}
+      onClick={(e) => { e.stopPropagation(); void taskAction(groupId, t.id, t.done ? 'undone' : 'done') }}><TodoStateIcon state={t.done ? 'done' : busy ? 'on' : 'open'} /></button>
   )
 }
 
@@ -551,7 +552,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
     else if (h.what === 'assign' && h.text) line(h.at, k, 'open', <>{name(h.who)} gave it to {name(h.text)}</>)
     else if (h.what === 'unclaim' || h.what === 'unassign') line(h.at, k, 'open', <>{name(h.who)} left it to nobody</>)
     else if (h.what === 'working') line(h.at, k, 'on', <>{name(h.who)} started it</>)
-    else if (h.what === 'idle') line(h.at, k, 'open', all ? <>{name(h.who)} paused it</> : <>{name(h.who)} stopped working on it</>)
+    else if (h.what === 'idle') line(h.at, k, 'open', <>{name(h.who)} paused it</>)
     else if (h.what === 'done') line(h.at, k, 'done', <>{name(h.who)} marked it done</>)
     else if (h.what === 'undone') line(h.at, k, 'open', <>{name(h.who)} opened it again</>)
   }

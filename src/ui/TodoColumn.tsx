@@ -759,7 +759,7 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
   const name = (pk: string) => (pk === me() ? 'You' : displayName(pk))
   for (const h of t.history) {
     const w = h.what === 'created' ? 'made it' : h.what === 'claim' ? 'took it' : h.what === 'assign' && h.text ? (h.text === h.who ? 'took it' : <>gave it to <b>{name(h.text)}</b></>)
-      : h.what === 'unassign' || h.what === 'unclaim' ? 'left it to nobody' : h.what === 'working' ? 'started it' : h.what === 'idle' ? 'stopped working on it' : h.what === 'done' ? 'marked it done' : h.what === 'undone' ? 'opened it again' : null
+      : h.what === 'unassign' || h.what === 'unclaim' ? 'left it to nobody' : h.what === 'working' ? 'started it' : h.what === 'idle' ? 'paused it' : h.what === 'done' ? 'marked it done' : h.what === 'undone' ? 'opened it again' : null
     if (w) feed.push({ at: h.at, key: `h${h.at}${h.what}${h.who}`, node: <div className="tc-ev"><TodoStateIcon state={h.what === 'done' ? 'done' : h.what === 'working' ? 'on' : 'open'} /><span><b>{name(h.who)} {w}</b><small>{fmtTime(h.at)}</small></span></div> })
   }
   if (t.movedFrom) { const i = feed.findIndex((x) => x.key.startsWith(`h${t.at}created`)); if (i >= 0) feed.splice(i, 1) }

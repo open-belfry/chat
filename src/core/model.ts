@@ -13,6 +13,7 @@ import { plainName, plainOf } from './refs'
 import { plainMarkdown } from './plainmd'
 import { agentOwner, belfryAdminKeys, belfryGroupsKey, isAdmin as isAdminNow, isBelfryAdmin, accessInfo as accessInfoNow, encryptedFormat, encSeen, agentGivenName } from './access'
 import { NOT_CHANNELS, placeName } from './places'
+import { isAgent } from './invite'
 import { isKeyedGroup } from './enc/threadengine'
 
 // Derived views over the event log, backed by a single-pass per-log index so every view lookup is O(1) amortized.
@@ -986,6 +987,8 @@ export interface Task {
   /** CH-132 (Xavier 23 Dec): while it is everybody's, each person's own step: the newest of working / idle / done /
    *  undone counts for them alone (a start stays until their Pause or Done, no heartbeat). Gone when it ends. */
   states?: Map<string, 'working' | 'idle' | 'done' | 'undone'>
+  /** CH-132: each person's latest working (an agent's start counts while this beat is fresh) */
+  beats?: Map<string, number>
   /** Who gave it (its latest assign: to someone, or to everybody); a claim or the end of everybody clears it. */
   assignedBy?: string
 }
@@ -1009,7 +1012,8 @@ if (typeof window !== 'undefined' && getBackend() === 'demo') Object.assign(wind
 })
 export const isWorking = (t: Task, now = Date.now() / 1000) => (t.everybody ? workingFor(t, me()) : !t.done && !!t.beat && now - t.beat < BEAT_FRESH)
 /** CH-132: everybody's to-do, as PK goes: they started it and haven't paused or done it since */
-export const workingFor = (t: Task, pk: string) => !!t.everybody && !t.done && t.states?.get(pk) === 'working'
+export const workingFor = (t: Task, pk: string, now = Date.now() / 1000) => !!t.everybody && !t.done && t.states?.get(pk) === 'working'
+  && (!isAgent(pk) || now - (t.beats?.get(pk) ?? 0) < BEAT_FRESH) // an agent's start still needs its heartbeat (CH-132)
 /** When the current working stretch began (its first heartbeat), for the ring that fills with the minutes. */
 export const workingSince = (t: Task) => [...t.history].reverse().find((h) => h.what === 'working' && h.who === (t.everybody ? me() : t.assignee))?.at ?? t.beat
 
@@ -1043,7 +1047,7 @@ function reduceTasks(raw: Ev[]): { name?: string; tasks: Map<string, Task> } {
         (t as Task & { _beat?: number })._beat = e.created_at
       } else if (a === 'claim' || a === 'unclaim' || a === 'idle' || a === 'done' || a === 'undone') t.history.push({ at: e.created_at, who: e.pubkey, what: a })
       // CH-118 (vectors/todo-everybody.json): everybody's ends with an assign to someone, a claim, or an unassign with each
-      const endEverybody = () => { if (t.everybody) { t.everybody = false; delete t.marks; delete t.states; t.done = false } }
+      const endEverybody = () => { if (t.everybody) { t.everybody = false; delete t.marks; delete t.states; delete t.beats; t.done = false } }
       if (a === 'claim') { endEverybody(); t.assignee = e.pubkey; delete t.assignedBy }
       if (a === 'unclaim' && t.assignee === e.pubkey) t.assignee = undefined
       // giving it to someone, taking someone off it (SPEC 19.40, Android 2026-11-18): ["p", <key>]
@@ -1056,12 +1060,13 @@ function reduceTasks(raw: Ev[]): { name?: string; tasks: Map<string, Task> } {
         else if (t.assignee === p) t.assignee = undefined
       } else if (a === 'assign' && each) { // to everybody: open for each, no marks (a done one opens again)
         t.history.push({ at: e.created_at, who: e.pubkey, what: 'assign', text: EVERYBODY })
-        t.everybody = true; t.marks = new Map(); t.states = new Map(); t.assignee = undefined; t.done = false; t.assignedBy = e.pubkey
+        t.everybody = true; t.marks = new Map(); t.states = new Map(); t.beats = new Map(); t.assignee = undefined; t.done = false; t.assignedBy = e.pubkey
       } else if (a === 'unassign' && each) {
         t.history.push({ at: e.created_at, who: e.pubkey, what: 'unassign', text: EVERYBODY })
         if (t.everybody) { endEverybody(); t.assignee = undefined; delete t.assignedBy }
       }
       if (t.everybody && (a === 'working' || a === 'idle' || a === 'done' || a === 'undone')) (t.states ??= new Map()).set(e.pubkey, a)
+      if (t.everybody && a === 'working') (t.beats ??= new Map()).set(e.pubkey, e.created_at)
       if (t.everybody && (a === 'done' || a === 'undone')) { if (a === 'done') t.marks!.set(e.pubkey, e.created_at); else t.marks!.delete(e.pubkey) }
       else if (a === 'done') t.done = true
       else if (a === 'undone') t.done = false
