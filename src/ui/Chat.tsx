@@ -7,6 +7,8 @@ import { NO_PREVIEW, buildPreviewTags, outsideLink, shownFor } from '../core/lin
 import { ComposerPreview, OgCard } from './LinkPreview'
 import { GroupName } from './GroupName'
 import { isAppGroupId, mediaFrom } from '../core/model'
+import { appGroup } from '../core/appgroups'
+import { AppGroupCard, appDay } from './Applications'
 import { replaceHash } from '../core/nav'
 import { Linkify } from './markdown'
 import { InFeed, MessageButtons } from './Buttons'
@@ -552,7 +554,8 @@ export function ChannelView({ id, topic, focus, activeThread, menu = false, mid 
         left={<LeftButton id={id} />}
         right={<button className="icon-btn" aria-label={`Search ${groupName(id)}`} onClick={() => go(`search/${encodeURIComponent(id)}`)}><SearchIcon /></button>} />
       {g?.isProposal && <SiteBar groupId={id} />}
-      <Conversation id={id} events topic={topic} onTopic={openTopic} focus={focus} activeThread={activeThread} readOnly={!!g && g.closed && (g.isPod || !runsGroup(g)) && !g.members.has(me())} />
+      <Conversation id={id} events topic={topic} onTopic={openTopic} focus={focus} activeThread={activeThread} readOnly={!!g && g.closed && (g.isPod || !runsGroup(g)) && !g.members.has(me())}
+        {...hostsLead(id)} />
       {g && !g.members.has(me()) && (g.isPod || (g.closed && !g.isEvent && !g.isProposal && !runsGroup(g))) && <JoinBar g={g} />}
     </div>
   )
@@ -815,6 +818,16 @@ export function MenuButton() {
       {n > 0 && <span className={'count' + (asks ? ' asks' : '')} aria-hidden="true">{n > 99 ? '99+' : n}</span>}
     </button>
   )
+}
+
+/** CH-129 + EV-96: the hosts' group of an event opens on its card (events/hosts-group-open): "<event> · <day>",
+ *  View event ›, "This group is for the co-hosts of <event>." */
+function hostsLead(id: string): { lead?: ReactNode; empty?: ReactNode } {
+  const ag = isAppGroupId(id) ? appGroup(id) : undefined
+  if (ag?.kind !== 'hosts') return {}
+  const e = calendar().find((x) => x.d === ag.d)
+  const title = ag.title || e?.title || 'the event'
+  return { empty: null, lead: <div className="app-lead"><AppGroupCard title={e ? `${title} · ${appDay(e.start)}` : title} onEvent={ag.link ? () => go('events/' + encodeURIComponent(ag.link)) : undefined} line={`This group is for the co-hosts of ${title}.`} /></div> }
 }
 
 export function Conversation({ id, events = false, readOnly = false, topic, onTopic, focus, activeThread, empty, placeholder, lead, bar, onAnswer }: { /** an application thread, mine: Answer on a new-question card opens my answers */ onAnswer?: () => void; /** the first item of the list (an application thread: the application card) */ lead?: ReactNode; /** above the composer (Approve · Decline) */ bar?: ReactNode; id: string; events?: boolean; readOnly?: boolean; topic?: string; onTopic?: (t?: string) => void; focus?: string; activeThread?: string; /** what an empty conversation shows instead of "… is new" (the event screen's one line and one button) */ empty?: ReactNode; /** the composer's placeholder ("Message the event") */ placeholder?: string }) {

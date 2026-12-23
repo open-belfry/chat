@@ -12,7 +12,7 @@ import { plainError } from '../core/net'
 import { useVersion } from '../core/store'
 import { Conversation } from './Chat'
 import { Avatar, Btn, Sheet } from './common'
-import { LockIcon, PencilIcon, TicketIcon } from './icons'
+import { CalendarIcon, ChevronRightIcon, LockIcon, PencilIcon, TicketIcon } from './icons'
 import { GroupWho } from './WhoCanRead'
 import { agentOwner } from '../core/access'
 import { isAgent } from '../core/invite'
@@ -131,6 +131,26 @@ export function ApplicationCard({ form, values, kind, ticket, held, onOpen }: { 
     </button>
   )
 }
+/** "Sat 9 Jan" (the year when it isn't this one) */
+export const appDay = (d: Date) => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }).replace(',', '')
+/** CH-129 + EV-96 (events/app-group-open, events/hosts-group-open): the top of an application's group and of the
+ *  hosts' group. An application: the applicant's face with a ticket, "<Name> applied to <event> · <day>"; the
+ *  hosts': the calendar mark, "<event> · <day>". Then each link on a line of its own with › at its end, then
+ *  one line on what the group is for. */
+export function AppGroupCard({ who, title, onApplication, onEvent, line }: { who?: string; title: string; onApplication?: () => void; onEvent?: () => void; line: string }) {
+  return (
+    <div className="appg-card">
+      <div className="appg-hd">
+        {who ? <span className="appg-face"><Avatar pubkey={who} size={36} /><span className="appg-badge" aria-hidden="true"><TicketIcon /></span></span>
+          : <span className="appg-cal" aria-hidden="true"><CalendarIcon /></span>}
+        <b>{title}</b>
+      </div>
+      {onApplication && <button type="button" className="appg-link" onClick={onApplication}><span>View application</span><ChevronRightIcon /></button>}
+      {onEvent && <button type="button" className="appg-link" onClick={onEvent}><span>View event</span><ChevronRightIcon /></button>}
+      <p className="appg-line">{line}</p>
+    </div>
+  )
+}
 /** The one quiet line on reading, once, under the card (instead of one per join). */
 /** Xavier, 18 Dec: who this conversation is between, in one line (the count: everyone here but the applicant). */
 export const betweenWords = (hosts: number, mine: boolean) => `This is a conversation between ${mine ? 'you' : 'the applicant'} and the ${hosts === 1 ? 'host' : hosts > 1 ? hosts + ' co-hosts' : 'hosts'} of this event.`
@@ -158,8 +178,9 @@ export function MyApplication({ e, rec, tks, onApplyAgain, onEdit }: { e: CalEve
         {pay && <a className="btn small" href={pay} target="_blank" rel="noopener noreferrer">Pay</a>}
         {rec.state === 'withdrawn' && live && <button className="btn small ghost" onClick={onApplyAgain}>Apply again</button>}</div>}
       <div className="myapp-conv"><Conversation id={rec.thread} placeholder="Message the hosts" onAnswer={live ? onEdit : undefined}
-        lead={<div className="app-lead"><ApplicationCard form={shown.form} values={shown.a?.values ?? null} kind={holder ? 'holder' : 'application'} ticket={t && !t.implicit ? t.title : undefined} held={held}
-          onOpen={() => (a || shown.a || held || !form.fields.length ? setOpen('answers') : onEdit())} /><p className="hint app-rule">{betweenWords(threadPeople(rec.thread, me()).filter((k) => k !== me()).length, true)}</p></div>}
+        lead={<div className="app-lead"><AppGroupCard who={me()} title={`You ${holder ? 'hold a ticket for' : 'applied to'} ${e.title} · ${appDay(e.start)}`}
+          onApplication={() => (a || shown.a || held || !form.fields.length ? setOpen('answers') : onEdit())}
+          line={betweenWords(threadPeople(rec.thread, me()).filter((k) => k !== me()).length, true)} /></div>}
         empty={null} /></div>
       {open === 'answers' && <Sheet title={holder ? 'Your answers' : 'Your application'} onClose={() => setOpen('')}>
         <AnswersCard form={shown.form} values={shown.a?.values ?? {}} mine held={held} sent={!held && !!rec.answers_sent_at} onEdit={live ? () => { setOpen(''); onEdit() } : undefined} />
@@ -265,8 +286,9 @@ export function HostApplication({ e, rec, tks, onClose }: { e: CalEvent; rec: Ap
         </button>
       </div>
       <Conversation id={rec.thread} placeholder={`Message ${first}`} bar={bar} empty={null}
-        lead={<div className="app-lead"><ApplicationCard form={shown.form} values={shown.a?.values ?? null} kind={holder ? 'holder' : 'application'} ticket={t && !t.implicit ? t.title : undefined} onOpen={() => setAsk('answers')} />
-          <p className="hint app-rule">{betweenWords(people.filter((k) => k !== rec.pubkey).length, false)}</p></div>} />
+        lead={<div className="app-lead"><AppGroupCard who={rec.pubkey} title={`${name} ${holder ? 'holds a ticket for' : 'applied to'} ${e.title} · ${appDay(e.start)}`}
+          onApplication={() => setAsk('answers')} onEvent={onClose}
+          line="This group is for the co-hosts of this event to talk privately with the applicant." /></div>} />
       {ask === 'answers' && <Sheet title={`${first}’s ${holder ? 'answers' : 'application'}`} onClose={() => setAsk('')}>
         <p className="hint">{line}{line ? ' · ' : ''}{e.title}</p>
         <AnswersCard form={shown.form} values={shown.a?.values ?? {}} mine={false} />
