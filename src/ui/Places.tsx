@@ -40,7 +40,7 @@ import { cohostInvites, loadCohostInvites } from '../core/cohost'
 import { todoOver } from './TodoField'
 import { isBelfryAdmin } from '../core/people'
 import { inOrder } from '../core/order'
-import { Avatar, Btn, Form, fmtTime, go, listWhen, isOpen, Sheet, back, useRoute, useNow, useWide, WorkRing, XL } from './common'
+import { goTab, Avatar, Btn, Form, fmtTime, go, listWhen, isOpen, Sheet, back, useRoute, useNow, useWide, WorkRing, XL } from './common'
 import { useCommunityName } from './community'
 import { ActivityIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GateIcon, HexIcon, HomeIcon, MessageIcon, PeopleIcon, PlusIcon, SearchIcon, TodoIcon, TownIcon, AtIcon, ArchiveIcon, PodShape, ClockIcon, CheckCircleIcon, SunIcon, HashIcon } from './icons'
 import { personActRows } from '../core/activity'
@@ -95,7 +95,7 @@ export const TO_NEWEST = 'belfry-to-newest'
 function tapTown(route: string[]) {
   const town = decodeURIComponent(townPath().slice(2))
   if (route[0] === 'c' && route[1] === town && route.length === 2) dispatchEvent(new CustomEvent(TO_NEWEST, { detail: town }))
-  else go(townPath())
+  else goTab(townPath())
 }
 
 // ---- the bottom bar ----------------------------------------------------------------------
@@ -127,7 +127,7 @@ export function TabBar({ place }: { place?: Place }) {
   // the Messages tab also tells what waits to go to the belfry (grey) and a refusal (red !), apart from unread (UI-75)
   const bt = belfryTab()
   const Tab = ({ p, label, icon: I, to, n, out, dot }: { p: Place; label: string; icon: () => JSX.Element; to: string; n?: number; out?: { waiting: number; failed: boolean }; dot?: boolean }) => (
-    <button className={'tab' + (place === p ? ' on' : '')} aria-current={place === p ? 'page' : undefined} onClick={() => { if (p === 'town') tapTown(route); else if (place !== p) go(to) }}
+    <button className={'tab' + (place === p ? ' on' : '')} aria-current={place === p ? 'page' : undefined} onClick={() => { if (p === 'town') tapTown(route); else if (place !== p) goTab(to) }}
       aria-label={out && (out.failed || out.waiting) ? `${label}${n ? `, ${n} unread` : ''}${out.waiting ? `, ${out.waiting} waiting to go` : ''}${out.failed ? ', something was refused' : ''}` : undefined}>
       <span className="tab-ico"><I />{out?.failed ? <span className="tab-n bang" aria-hidden="true">!</span> : n ? <span className="tab-n" aria-hidden="true">{n > 99 ? '99+' : n}</span> : out?.waiting ? <span className="tab-n grey" aria-hidden="true">{out.waiting}</span> : dot ? <span className="tab-dot" aria-hidden="true" /> : null}</span>
       <span>{label}</span>

@@ -576,7 +576,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   const current = section === 'c' ? chanId : section === 'events' ? a : undefined
   const place = places ? placeOf(route) : undefined
   const content = <Suspense fallback={<div className="screen" />}>{view}</Suspense>
-  if (!wide) return <><Phone current={current} section={section} open={drawer} bar={place ? <TabBar place={place} /> : undefined}>{content}</Phone>{toast}<AllowPrompt /><FreshElsewherePrompt email={session.email} /></>
+  if (!wide) return <><Phone at={route.join('/')} current={current} section={section} open={drawer} bar={place ? <TabBar place={place} /> : undefined}>{content}</Phone>{toast}<AllowPrompt /><FreshElsewherePrompt email={session.email} /></>
   // the list a thing was opened from stays as a 380 column on its left (Stage.tsx, branding/wide-split)
   const listOf = (r: string[]): ReactNode => {
     const [s = '', x] = r

@@ -57,23 +57,12 @@ function ChannelSubtitle({ g }: { g: Group }) {
 /** UI-99 (phones): back from a screen the menu opened lands on the channel with the menu open. The row
  *  remembers the channel; going anywhere but its own pages forgets it. */
 let menuReturn = ''
-// …at the same place in the feed: where it was scrolled (unless it was at the newest message)
-let feedLeft: { id: string; top: number } | null = null
-let feedBack: { id: string; top: number } | null = null
-export const leftByMenu = (id: string) => {
-  menuReturn = id
-  const el = document.querySelector<HTMLElement>('.screen .scroll.chan-feed')
-  feedLeft = el && el.scrollHeight - el.scrollTop - el.clientHeight >= 80 ? { id, top: el.scrollTop } : null
-}
+export const leftByMenu = (id: string) => { menuReturn = id } // (the feed's place: places-back.ts)
 const backToMenu = (id: string) => {
   const yes = menuReturn === id && navDir() === 'back' && typeof matchMedia === 'function' && !matchMedia('(min-width: 900px)').matches
   if (menuReturn === id) menuReturn = ''
-  feedBack = yes && feedLeft?.id === id ? feedLeft : null
-  feedLeft = null
   return yes
 }
-/** the feed's place to come back to (UI-99), once */
-export const takeFeedPlace = (id: string) => { const f = feedBack?.id === id ? feedBack.top : undefined; feedBack = null; return f }
 if (typeof addEventListener === 'function') addEventListener('hashchange', () => {
   if (menuReturn && !location.hash.startsWith('#/c/' + encodeURIComponent(menuReturn))) menuReturn = ''
 })

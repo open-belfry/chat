@@ -114,16 +114,25 @@ let ourBack = false
 const selfAnimates = typeof navigator !== 'undefined' && /iP(hone|ad|od)/.test(navigator.userAgent) && !(navigator as { standalone?: boolean }).standalone
   && !(typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches)
 export const navDir = () => lastDir
+/** The last move went back, whoever animated it (Safari's own swipe too). */
+export const wentBack = () => lastBack
+let lastBack = false
+/** A tab of the bottom bar: another place, not something opening (no movement, UI-109). */
+export const goTab = (path: string) => { tabTo = '#/' + path; go(path) }
+let tabTo = ''
 const mark = () => {
   const i = history.state?.i
   const was = cur
-  if (typeof i === 'number') { lastDir = i < was ? (ourBack || !selfAnimates ? 'back' : 'none') : i > was ? 'fwd' : ourBack ? 'back' : 'none'; cur = i } // (the same entry: a replace, our ‹'s fallback is a back) // back or forward to an entry we numbered
+  lastBack = typeof i === 'number' ? i < was || ourBack : replacing && ourBack
+  if (typeof i === 'number') { lastDir = i < was ? (ourBack || !selfAnimates ? 'back' : 'none') : i > was ? (selfAnimates ? 'none' : 'fwd') : ourBack ? 'back' : 'none'; cur = i } // (the same entry: a replace, our ‹'s fallback is a back) // back or forward to an entry we numbered
   else {
     lastDir = replacing ? (ourBack ? 'back' : 'none') : 'fwd'
     if (!replacing) cur += 1 // a new entry right after the one we were on
     trail.length = cur // what was ahead is gone
     try { history.replaceState({ ...(history.state ?? {}), i: cur }, '') } catch { /* sandboxed */ }
   }
+  if (tabTo === location.hash && lastDir === 'fwd') lastDir = 'none'
+  tabTo = ''
   replacing = false
   ourBack = false
   trail[cur] = location.hash

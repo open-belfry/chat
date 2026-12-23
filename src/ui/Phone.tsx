@@ -2,12 +2,16 @@
 // Opening slides the page to the right (250 ms, decelerating) and the drawer in from a little
 // to the left; closing reverses it (200 ms, accelerating). The drawer follows a finger dragging it
 // shut, and closes past a third of its width or on a quick flick.
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { navDir } from './common'
+import { keepPlaces, putPlaces } from './places-back'
 import { ChannelList } from './Chat'
 import { closeDrawer } from './drawer'
 
-export function Phone({ children, open, current, section, bar }: { children: ReactNode; open: boolean; current?: string; section?: string; /** the bottom bar (Places.tsx), at a place's root */ bar?: ReactNode }) {
+/** The screen on top in the page (a note's reading view comes after its channel). */
+const topScreen = (main: HTMLElement | null) => [...(main?.querySelectorAll(':scope > .screen, :scope > .phone-page > .screen') ?? [])].at(-1) ?? null
+
+export function Phone({ children, open, at, current, section, bar }: { children: ReactNode; open: boolean; /** the route on show */ at: string; current?: string; section?: string; /** the bottom bar (Places.tsx), at a place's root */ bar?: ReactNode }) {
   const root = useRef<HTMLDivElement>(null)
   const drawerRef = useRef<HTMLElement>(null)
   const mainRef = useRef<HTMLDivElement>(null)
@@ -17,17 +21,33 @@ export function Phone({ children, open, current, section, bar }: { children: Rea
     if (mainRef.current) mainRef.current.inert = open
   }, [open])
   // focus: into the drawer when it opens, back to ☰ when it closes
-  // UI-107 (Xavier 23 Dec): going back slides the screen in from the left (the page, never the bottom bar); not
-  // after iOS Safari's own swipe back (navDir() is 'none' then), nor with reduced motion
-  useEffect(() => {
-    const go = () => {
-      if (navDir() !== 'back' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-      const el = mainRef.current?.querySelector<HTMLElement>(':scope > .phone-page') ?? mainRef.current
-      el?.animate?.([{ transform: 'translateX(-30%)', opacity: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(0, 0, 0.2, 1)' })
-    }
-    addEventListener('hashchange', go)
-    return () => removeEventListener('hashchange', go)
-  }, [])
+  // UI-107, UI-109 (Xavier 23 Dec): a screen that opens slides in from the right, going back slides it in from the
+  // left; every screen, from here. In the commit that shows the new screen, before its first paint: it never stands
+  // still first, and what loads later (Suspense) fills in while it moves. Not when: a tab of the bottom bar was
+  // tapped (another place, not something opening: goTab), the drawer was open (closing it moves the page already), the route
+  // moved within the screen on show (a message in this channel), iOS Safari slid it itself (navDir() is 'none'
+  // then), or less motion was asked for.
+  const last = useRef({ at, open })
+  const seen = useRef<Element | null>(null)
+  // the screen on show before this commit (read while rendering: the page still holds it)
+  const left = useRef('')
+  if (last.current.at !== at && left.current !== at) { left.current = at; seen.current = topScreen(mainRef.current); keepPlaces(last.current.at, seen.current) }
+  useLayoutEffect(() => {
+    const before = last.current
+    last.current = { at, open }
+    if (before.at === at) return
+    left.current = ''
+    putPlaces(at, topScreen(mainRef.current))
+    if (before.open || open) return
+    const dir = navDir()
+    if (dir === 'none') return
+    const screen = (r: string) => r.replace(/\/m\/[^/]+$/, ''), place = (r: string) => r.split('/').slice(0, 2).join('/')
+    if (screen(before.at) === screen(at) || (topScreen(mainRef.current) === seen.current && place(before.at) === place(at))) return
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const el = mainRef.current?.querySelector<HTMLElement>(':scope > .phone-page') ?? mainRef.current
+    if (dir === 'back') el?.animate?.([{ transform: 'translateX(-30%)', opacity: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(0, 0, 0.2, 1)' })
+    else el?.animate?.([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0, 0, 0.2, 1)' })
+  })
   const was = useRef(open)
   useEffect(() => {
     if (open && !was.current) drawerRef.current?.querySelector<HTMLElement>('.drawer-close')?.focus({ preventScroll: true })

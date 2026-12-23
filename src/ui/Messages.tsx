@@ -284,7 +284,7 @@ export function MessageThread({ conv }: { conv: Conv }) {
       </div>
       return mail || outside ? bar : <DropHead open={menu} onClose={closeMenu} right label="Conversation menu" bar={bar}><ConvMenu conv={conv} onPick={closeMenu} /></DropHead>
       })()}
-      <div className="scroll" ref={scroller}>
+      <div className="scroll" data-chat="1" ref={scroller}>
         <div className="messages dm-list">
           {notes && <div className="notes-line" role="note">{sealed ? NOTES_SEALED : NOTES_OPEN}</div>}
           {/* encrypted/new-thread, new-asked, new-arrived: above the history of an encrypted conversation */}

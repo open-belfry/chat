@@ -22,7 +22,7 @@ import { todoParts, mediaFrom, todoPartsText, channelIcon, displayName, dropLink
 import { leaveGroup, setArchived } from '../core/actions'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
-import { Avatar, useMailAlias, Btn, fmtDay, go, MediaGrid, Sheet, SheetOrPopover, navDir, up, useWide, type Anchor } from './common'
+import { Avatar, useMailAlias, Btn, fmtDay, go, MediaGrid, Sheet, SheetOrPopover, up, useWide, type Anchor } from './common'
 import { useCommunityName } from './community'
 import { channelFacts, hiddenPins, hidePin, mayPin } from './ChannelLine'
 import { leftByMenu, visibilityText } from './ChannelHeader'
@@ -227,8 +227,6 @@ const TITLES: Record<string, string> = { pinned: 'Pinned', proposals: 'To decide
 export function ChannelPage({ id, page, pane = false }: { id: string; page: string; /** a column right of the conversation (wide-form-settings): ✕ closes it */ pane?: boolean }) {
   useVersion()
   const wide = useWide()
-  // UI-107: it slides in from the right only when it is a new screen (going back to it must not look like going forward)
-  const [fwdIn] = useState(() => navDir() === 'fwd')
   const g = group(id)
   const [inviting, setInviting] = useState(false)
   const [more, setMore] = useState<Anchor | undefined>(undefined)
@@ -271,7 +269,7 @@ export function ChannelPage({ id, page, pane = false }: { id: string; page: stri
   else if (page === 'log') body = <Log groupId={id} />
   else if (page === 'unverified') body = <UnverifiedList groupId={id} />
   return (
-    <div className={'screen chan-page' + (wide || !fwdIn ? '' : ' slide-in')}>
+    <div className="screen chan-page">
       <div className="topbar">
         {pane ? null : <button className="icon-btn" aria-label="Back" onClick={() => up(parent)}>‹</button>}
         <h1>{page === 'members' && followsIt(g) ? 'Followers' : TITLES[page] ?? page}<small>{name}</small></h1>

@@ -1650,9 +1650,6 @@ html.kb body:has(.sheet), html.kb body:has(dialog[open]) { overflow: hidden; ove
 .page-row { width: 100%; }
 .page-row .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .active-line { padding: 12px 16px 0 !important; }
-@keyframes page-in { from { transform: translateX(100%); } to { transform: none; } }
-.screen.slide-in { animation: page-in 220ms cubic-bezier(0, 0, 0.2, 1); }
-@media (prefers-reduced-motion: reduce) { .screen.slide-in { animation: none; } }
 
 /* buttons on messages (Buttons.tsx, docs/actions.md) */
 .msg-buttons { margin: 6px 0 2px; display: flex; flex-direction: column; gap: 4px; max-width: 520px; }
