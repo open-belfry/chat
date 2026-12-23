@@ -561,7 +561,6 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
     <div className={'screen todo-screen tc-todo' + (t.done ? ' todo-done' : '')}>
       <TodoWho t={t} on={on} place={where} people={people} acts={acts} ro={ro} onBack={back1} due={extras.due} groupId={groupId} more={(close) => <>
         <button type="button" className="act" role="menuitem" onClick={() => { close(); setMoving(true) }}><ArrowIcon /><span>Move to…</span></button>
-        {t.source && <button type="button" className="act" role="menuitem" onClick={() => { close(); go(`c/${encodeURIComponent(groupId)}/thread/${t.source}`) }}><ThreadIcon /><span>Go to the message</span></button>}
         {t.author === me() && <button type="button" className="act danger" role="menuitem" onClick={() => { close(); setDeleting(true) }}><TrashIcon /><span>Delete</span></button>}
       </>} />
       <div className="scroll tc-sc">
