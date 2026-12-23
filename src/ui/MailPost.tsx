@@ -314,7 +314,7 @@ export function useMailReply({ t, g, groupId, local, canMail: may }: { t: MailTh
           <button type="button" className={!mail ? 'on' : ''} aria-pressed={!mail} onClick={() => setMode('thread')}><LockIcon /><span>Comment</span></button>
         </div>
       )}
-      {may && off && to && <p className="hint mail-off-why">E-mail is off for {where}: you can’t reply by e-mail. Its admins turn it on in Settings.</p>}
+      {may && off && to && <p className="hint mail-off-why">E-mail is off for {where}: you can’t reply by e-mail. Its stewards turn it on in Settings.</p>}
       <div className={'send-to' + (mail ? ' mail' : ' team')} role="status">
         {mail
           ? <span className="st-what">An e-mail from <b>{address}</b> to {name}</span>
