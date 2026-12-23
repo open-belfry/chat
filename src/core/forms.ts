@@ -18,7 +18,7 @@ export interface Field {
   label: string
   options: Option[] // option fields only
   required: boolean
-  /** EV-86: the tickets this question is for (their d); undefined = everyone. Read, not applied yet. */
+  /** EV-86: the tickets this question is for (their d); undefined = everyone (applications.askedFor, newQuestionCard). */
   tickets?: string[]
 }
 export interface Form { id: string; author: string; d: string; coord: string; at: number; fields: Field[] }
