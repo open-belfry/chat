@@ -3089,7 +3089,7 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .tc-showing { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 8px 0; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); font-size: 13px; color: var(--muted); }
 .tc-blk { margin-top: 10px; }
 .tc-h3 { font-size: 13px; font-weight: 600; color: var(--muted); padding: 6px 8px 4px; }
-.tc-r { display: flex; align-items: center; gap: 4px; width: 100%; border-radius: 10px; padding: 0 0 0 4px; }
+.tc-r { display: flex; align-items: center; gap: 4px; width: 100%; border-radius: 10px; padding: 0 4px 0 4px; }
 .tc-r:hover { background: var(--surface-2); }
 .tc-r > .todo-st { margin: 0 6px; }
 .tc-tap { background: none; border: 0; padding: 8px 6px; margin: 0; cursor: pointer; display: inline-flex; border-radius: 50%; }
@@ -3103,7 +3103,7 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .tc-r .tx small { color: var(--muted); font-size: 13px; }
 .tc-r.fin .tx b { color: var(--muted); text-decoration: line-through; }
 .tc-r.pending { opacity: .7; }
-.tc-r .chev { color: var(--faint); display: inline-flex; }
+.tc-r .chev { color: var(--faint); display: inline-flex; flex: none; margin-left: auto; } /* CH-131: the › at the right edge, no ⋯ after it */
 .tc-r .chev svg { width: 16px; height: 16px; }
 .tc-pic { position: relative; display: inline-flex; overflow: hidden; border-radius: 8px; background: var(--surface-2); border: 0; padding: 0; flex: none; cursor: pointer; }
 .tc-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -3487,9 +3487,6 @@ button.tc-who:hover { background: var(--surface-2); }
 .tc-todo.todo-screen .tc-feed { margin: 10px 14px 0; padding: 8px 0 12px; }
 .tc-todo.todo-screen .tc-extras { margin: 6px 0 0; }
 /* CH-112 on the web: a row's ⋯ (Me, recent people, Other…, Delete); with a mouse it shows on hover */
-.tc-r .tc-rmore { flex: none; width: 32px; height: 32px; color: var(--faint); }
-.tc-r .tc-rmore svg { width: 18px; height: 18px; }
-@media (hover: hover) { .tc-r .tc-rmore { opacity: 0; } .tc-r:hover .tc-rmore, .tc-r .tc-rmore:focus-visible { opacity: 1; } }
 .tc-rowmenu .act.danger, .tc-rowmenu .act.danger svg { color: var(--danger, #d92d20); }
 
 /* UI-98: a bare address on one line, cut at its end; the whole address is its href and title */

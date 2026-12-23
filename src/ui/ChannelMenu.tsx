@@ -33,6 +33,7 @@ import { NotifyOptions, NotifySheet, useNotifyRow } from './Follow'
 import { InviteSheet } from './Invite'
 import { Markdown } from './markdown'
 import { RichText, TopicsBar } from './Topics'
+import { FoldRule, useFold } from './Fold'
 import { ArchiveIcon, PersonMinusIcon, TrashIcon, BellIcon, CalendarIcon, ChevronRightIcon, DocIcon, GearIcon, HashIcon, ImageIcon, MoreIcon, PeopleIcon, PersonPlusIcon, PlusIcon, PodShape, PushPinIcon, TodoIcon, ClockIcon, MailIcon } from './icons'
 import { stateLabel } from './Calendar'
 import { seesUnverified, UnverifiedList, unverifiedThreads } from './Unverified'
@@ -108,7 +109,7 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
         <div className="pull-pin first">
           <PushPinIcon />
           <div>
-            <RichText text={pin.text} groupId={id} />
+            <PinText text={pin.text} groupId={id} />
             <small>{displayName(pin.ev.pubkey)} · {fmtDay(new Date(pin.ev.created_at * 1000))} · <button className="link" onClick={() => { onPick(); go(`c/${encodeURIComponent(id)}/m/${pin.ev.id}`) }}>Show in the channel</button>
               {' · '}<button className="link" onClick={() => { hidePin(pin.ev.id); redraw((x) => x + 1) }}>Got it, hide</button></small>
           </div>
@@ -299,6 +300,16 @@ function ActiveLine({ id }: { id: string }) {
   )
 }
 
+/** MSG-111 (Xavier 23 Dec): a pinned message with a `---` line folds there too, Show more under it (search keeps the whole text) */
+function PinText({ text, groupId }: { text: string; groupId: string }) {
+  const f = useFold(text)
+  if (!f) return <RichText text={text} groupId={groupId} />
+  return <>
+    <RichText text={f.head} groupId={groupId} />
+    {f.open && <><FoldRule /><RichText text={f.rest} groupId={groupId} /></>}
+    {f.more}
+  </>
+}
 function Pinned({ id }: { id: string }) {
   const [, redraw] = useState(0)
   const g = group(id)
@@ -312,7 +323,7 @@ function Pinned({ id }: { id: string }) {
         <div key={m.ev.id} className="pull-pin">
           <PushPinIcon />
           <div>
-            <RichText text={m.text} groupId={id} />
+            <PinText text={m.text} groupId={id} />
             <small>{displayName(m.ev.pubkey)} · {fmtDay(new Date(m.ev.created_at * 1000))} · <button className="link" onClick={() => go(`c/${encodeURIComponent(id)}/m/${m.ev.id}`)}>Show in the channel</button>
               {!hidden.includes(m.ev.id) && <> · <button className="link" onClick={() => { hidePin(m.ev.id); redraw((x) => x + 1) }}>Got it, hide</button></>}</small>
           </div>

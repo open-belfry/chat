@@ -175,7 +175,6 @@ function Row({ t, sub, face, onOpen, onTap: tapIt, menu, as }: { t: T; sub: stri
         {face !== undefined && (t.everybody && !t.done ? <span className="mav all" title="Everybody" aria-hidden="true"><PeopleIcon /></span> : face ? <Avatar pubkey={face} size={24} /> : <span className="mav none" title="Nobody yet" />)}
         <span className="chev" aria-hidden="true"><ChevronRightIcon /></span>
       </button>
-      {menu && !t.pending && <button type="button" className="icon-btn tc-rmore" aria-label={`More for “${t.title}”`} aria-haspopup="menu" onClick={(e) => { const el = e.currentTarget; setAt({ rect: () => el.getBoundingClientRect(), el }) }}><MoreIcon /></button>}
       {menu && at !== undefined && <RowMenuOf t={t} m={menu} anchor={at} onClose={() => setAt(undefined)} />}
     </div>
   )
