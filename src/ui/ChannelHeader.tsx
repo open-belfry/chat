@@ -57,14 +57,15 @@ function ChannelSubtitle({ g }: { g: Group }) {
 /** UI-99 (phones): back from a screen the menu opened lands on the channel with the menu open. The row
  *  remembers the channel; going anywhere but its own pages forgets it. */
 let menuReturn = ''
-export const leftByMenu = (id: string) => { menuReturn = id } // (the feed's place: places-back.ts)
-const backToMenu = (id: string) => {
+let menuHome = '' // where the menu is when it isn't the channel's own address (an event)
+export const leftByMenu = (id: string, home = '') => { menuReturn = id; menuHome = home } // (the feed's place: places-back.ts)
+export const backToMenu = (id: string) => {
   const yes = menuReturn === id && navDir() === 'back' && typeof matchMedia === 'function' && !matchMedia('(min-width: 900px)').matches
   if (menuReturn === id) menuReturn = ''
   return yes
 }
 if (typeof addEventListener === 'function') addEventListener('hashchange', () => {
-  if (menuReturn && !location.hash.startsWith('#/c/' + encodeURIComponent(menuReturn))) menuReturn = ''
+  if (menuReturn && !location.hash.startsWith('#/c/' + encodeURIComponent(menuReturn)) && !(menuHome && location.hash.startsWith('#/' + menuHome))) menuReturn = ''
 })
 
 export function ChannelHeader({ id, left, topic, onTopic, initialOpen = false, initialMid = false, welcome }: {

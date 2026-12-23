@@ -25,6 +25,13 @@ export function putPlaces(at: string, screen: Element | null) {
   requestAnimationFrame(put)
 }
 
+/** Back at the address on show, and it was left at its end (a chat at its newest message). */
+export const leftAtEnd = () => {
+  const at = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent).join('/')
+  const p = kept.get(at)
+  return wentBack() && !!p?.length && p.every((x) => x === undefined)
+}
+
 /** A chat about to mount at the address on show: whether it comes back to a place above its newest message
  *  (it must not count as read to the end). */
 export const comesBackUp = () => {

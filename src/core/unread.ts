@@ -58,6 +58,15 @@ export function channelUnread(groupId: string): number {
   return after.reduce((n, id) => n + (hide.has(id) ? 0 : 1), 0)
 }
 
+/** The oldest message here I haven't read, and how many there are ("↓ 5 new messages" on an event, CH-133). */
+export function firstUnread(groupId: string): { id: string; n: number } | null {
+  const f = index().chans.get(groupId), at = readUpTo('c', groupId)
+  if (!f) return null
+  const hide = unverifiedMail(groupId)
+  const after = f.others.map((t, i) => ({ t, id: f.ids[i] })).filter((x) => x.t > at && !hide.has(x.id)).sort((a, b) => a.t - b.t)
+  return after.length ? { id: after[0].id, n: after.length } : null
+}
+
 // CH-96: e-mails from unverified senders (mailthreads.ts) are never unread in their channel
 let hidden: { list: Ev[] | null; by: Map<string, Set<string>> } = { list: null, by: new Map() }
 export function unverifiedMail(groupId: string): Set<string> {

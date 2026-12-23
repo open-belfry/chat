@@ -498,7 +498,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   else if (section === 'dm' && a) view = <MessageThread conv={a} />
   else if (section === 'dm') view = <MessagesList />
   else if (section === 'mentions') view = <MentionsScreen />
-  else if (section === 'events' && a) view = <EventScreen key={a + (b === 'app' && c ? '/' + c : '')} link={a} ticket={b === 't' ? c : undefined} app={b === 'app' && c && /^pod-apply-[a-z0-9-]{1,80}$/.test(c) ? c : undefined} />
+  else if (section === 'events' && a) view = <EventScreen key={a + (b === 'app' && c ? '/' + c : '')} link={a} page={b === 'people' || b === 'photos' ? b : undefined} focus={b === 'm' && c ? c : undefined} ticket={b === 't' ? c : undefined} app={b === 'app' && c && /^pod-apply-[a-z0-9-]{1,80}$/.test(c) ? c : undefined} />
   else if (section === 'events' || section === 'cal' && !a) view = <EventsScreen />
   else if (section === 'cal' && a) view = <EventScreen key={a} coord={a} />
   else if (section === 'me' && a === 'connections') view = <Connections session={session} />
@@ -546,7 +546,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
     else if (b === 'note' && c && d) view = <>{evOf ? <EventScreen key={id} coord={evOf.coord} /> : <ChannelView id={id} />}<NoteView key={c + '/' + d} groupId={id} who={c} d={d} /></>
     else if (group(id)?.archived && b && b !== 'm' && b !== 't' && b !== 'thread' && b !== 'group') view = <ChannelView id={id} /> // its to-dos, its events: the channel itself, read only
     else if (evOf && (!b || b === 'm' || (b === 'thread' && wide && three && c))) {
-      view = <EventScreen key={id} coord={evOf.coord} activeThread={b === 'thread' ? c : undefined} />
+      view = <EventScreen key={id} coord={evOf.coord} focus={b === 'm' ? c : undefined} activeThread={b === 'thread' ? c : undefined} />
       if (b === 'thread' && c) pane = <ThreadView key={c} groupId={id} rootId={c} pane replying={d === 'reply'} />
     } else if (wide && three && b === 'thread' && c) {
       view = <ChannelView id={id} activeThread={c} />

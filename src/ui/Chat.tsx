@@ -52,13 +52,13 @@ import { knownGroupsKey } from '../core/dm'
 import { markRead } from '../core/readstate'
 import { everWrote, receiptsGroup, receiptsIn, watchReceipts, whenReached } from '../core/receipts'
 import { RECEIPTS_MAX_MEMBERS, markFor } from '../core/receiptscore'
-import { channelNewest, channelUnread, threadNewest, threadUnread, useVisible } from '../core/unread'
+import { channelNewest, channelUnread, firstUnread, threadNewest, threadUnread, useVisible } from '../core/unread'
 import { BELFRY, NAME, THEME, PRIMARY, OWN, ownOrigin } from '../config'
 
 /** The groups relay is connected: a send that is retried says so, not "waiting for connection". */
 import { NoteIcon, ArchiveIcon, AtIcon, BellIcon, MicIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, DocIcon, HexIcon, ImageIcon, MegaphoneIcon, CopyIcon, GearIcon, GlobeIcon, InfoIcon, ArrowUpIcon, LinkIcon, MailIcon, MenuIcon, MoreIcon, PencilIcon, PeopleIcon, PushPinIcon, PodShape, TodoIcon, InboxIcon, ReplyIcon, SearchIcon, SmilePlusIcon, ThreadIcon, TrashIcon, PlusIcon } from './icons'
 import { closeDrawer, toggleDrawer } from './drawer'
-import { comesBackUp } from './places-back'
+import { comesBackUp, leftAtEnd } from './places-back'
 import { useLastFirst } from './lastfirst'
 import { ChannelHeader } from './ChannelHeader'
 import { encOn, isPrivateGroup, messageIdFor } from '../core/enc/runtime'
@@ -831,7 +831,7 @@ function hostsLead(id: string): { lead?: ReactNode; empty?: ReactNode } {
   return { empty: null, lead: <div className="app-lead"><AppGroupCard title={e ? `${title} · ${appDay(e.start)}` : title} onEvent={ag.link ? () => go('events/' + encodeURIComponent(ag.link)) : undefined} line={`This group is for the co-hosts of ${title}.`} /></div> }
 }
 
-export function Conversation({ id, events = false, readOnly = false, topic, onTopic, focus, activeThread, empty, placeholder, lead, bar, onAnswer }: { /** an application thread, mine: Answer on a new-question card opens my answers */ onAnswer?: () => void; /** the first item of the list (an application thread: the application card) */ lead?: ReactNode; /** above the composer (Approve · Decline) */ bar?: ReactNode; id: string; events?: boolean; readOnly?: boolean; topic?: string; onTopic?: (t?: string) => void; focus?: string; activeThread?: string; /** what an empty conversation shows instead of "… is new" (the event screen's one line and one button) */ empty?: ReactNode; /** the composer's placeholder ("Message the event") */ placeholder?: string }) {
+export function Conversation({ id, events = false, readOnly = false, topic, onTopic, focus, activeThread, empty, placeholder, lead, bar, onAnswer, fromTop }: { /** an event (CH-133): opens at its top, always (LEAD holds what the event is), with a way down to what is new */ fromTop?: boolean; /** an application thread, mine: Answer on a new-question card opens my answers */ onAnswer?: () => void; /** the first item of the list (an application thread: the application card) */ lead?: ReactNode; /** above the composer (Approve · Decline) */ bar?: ReactNode; id: string; events?: boolean; readOnly?: boolean; topic?: string; onTopic?: (t?: string) => void; focus?: string; activeThread?: string; /** what an empty conversation shows instead of "… is new" (the event screen's one line and one button) */ empty?: ReactNode; /** the composer's placeholder ("Message the event") */ placeholder?: string }) {
   const [newEvent, setNewEvent] = useState(false)
   const writingPlace = useMemo<Place>(() => ({ h: id }), [id])
   const [newMeeting, setNewMeeting] = useState(false)
@@ -934,8 +934,10 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   const [inviting, setInviting] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
   const [higher] = useState(comesBackUp) // back to where it was, above the newest (Phone.tsx puts it there)
-  const stick = useRef(!focus && !higher)
-  const from = useLastFirst(id + '|' + (topic ?? ''), items.length, !!focus || higher, scroller)
+  const [starts] = useState(() => !!fromTop && !focus && !leftAtEnd()) // at the top, unless one comes back to its end
+  const stick = useRef(!focus && !higher && !starts)
+  const [fresh, setFresh] = useState(() => (starts ? firstUnread(id) : null))
+  const from = useLastFirst(id + '|' + (topic ?? ''), items.length, !!focus || higher || starts, scroller)
   const focused = useRef('')
   const targetFocus = focus ? messageIdFor(focus) : undefined
 
@@ -955,6 +957,17 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
     }
     if (el && stick.current) el.scrollTop = el.scrollHeight
   }, [id, items.length, focus, targetFocus])
+  // "↓ 5 new messages" goes once the first of them is on show, wherever the scroll came from
+  const freshOnShow = () => {
+    const el = scroller.current, m = fresh && el?.querySelector<HTMLElement>(`[id="m-${CSS.escape(fresh.id)}"]`)
+    if (el && m && m.getBoundingClientRect().top < el.getBoundingClientRect().bottom - 24) setFresh(null)
+  }
+  useLayoutEffect(() => { if (fresh) freshOnShow() }, [fresh, items.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  const toFresh = () => {
+    const m = fresh && scroller.current?.querySelector<HTMLElement>(`[id="m-${CSS.escape(fresh.id)}"]`)
+    if (m) { m.scrollIntoView({ block: 'start' }); flashIt(m) } else if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight
+    setFresh(null)
+  }
   // Town tapped while here (Places.tsx tapTown): down to the newest message
   useEffect(() => {
     const on = (e: Event) => {
@@ -993,7 +1006,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   return (
     <>
       <div className="scroll chan-feed" data-chat="1" ref={scroller}
-        onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; if (stick.current !== atEnd) setAtEnd(stick.current) }}>
+        onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; if (stick.current !== atEnd) setAtEnd(stick.current); if (fresh) freshOnShow() }}>
         {gone && <div className="msg-gone" role="status"><LockIcon /> This message isn’t available</div>}
         <div className="messages">
           {lead}
@@ -1071,6 +1084,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
           {!readOnly && <WritingBubble place={writingPlace} />}
         </div>
       </div>
+      {fresh && <div className="new-below"><button type="button" onClick={toFresh}>↓ {fresh.n} new {fresh.n === 1 ? 'message' : 'messages'}</button></div>}
       {guestReading ? (guestTopic(id) ? <GuestTopicComposer groupId={id} /> : <GuestBar groupId={id} />) : <SaveAccountBar />}
       {!readOnly && only && (
         <div className="only-bar">

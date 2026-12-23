@@ -3,7 +3,7 @@
 // -states, -in), host-application (-approve-warn, -approving, -decline, -paid), guest-list-asking;
 // EV-74 events/answers-*: a buyer answers after paying, in the chat). Core: core/applications.ts.
 import { readByPeople } from './readline'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { askedFor, decidedWords, decideThreaded, hostsList, isHeld, myAnswers, answersOf, sendAnswers, shownAnswers, unanswered, withdrawThreaded, type AppRecord } from '../core/applications'
 import { safeCheckout, eventEnd, eventLinkOf, type Ticket } from '../core/events'
 import { valuesOf, type Field, type Form as QForm, type Values } from '../core/forms'
@@ -159,7 +159,7 @@ const STATE: Record<string, string> = { pending: 'Waiting for the hosts', approv
 
 /** The applicant's (or a holder's) thread with the hosts, where the event's chat goes until they are
  *  in (my-application): who reads it (faces), the state line, then the conversation, the application first. */
-export function MyApplication({ e, rec, tks, onApplyAgain, onEdit }: { e: CalEvent; rec: AppRecord; tks: Ticket[]; onApplyAgain: () => void; onEdit: () => void }) {
+export function MyApplication({ e, rec, tks, top, onApplyAgain, onEdit }: { /** the event's facts, first in the scroll */ top?: ReactNode; e: CalEvent; rec: AppRecord; tks: Ticket[]; onApplyAgain: () => void; onEdit: () => void }) {
   useVersion()
   const [open, setOpen] = useState<'' | 'answers' | 'who'>('')
   const t = tks.find((x) => x.d === rec.ticket)
@@ -178,9 +178,9 @@ export function MyApplication({ e, rec, tks, onApplyAgain, onEdit }: { e: CalEve
         {pay && <a className="btn small" href={pay} target="_blank" rel="noopener noreferrer">Pay</a>}
         {rec.state === 'withdrawn' && live && <button className="btn small ghost" onClick={onApplyAgain}>Apply again</button>}</div>}
       <div className="myapp-conv"><Conversation id={rec.thread} placeholder="Message the hosts" onAnswer={live ? onEdit : undefined}
-        lead={<div className="app-lead"><AppGroupCard who={me()} title={`You ${holder ? 'hold a ticket for' : 'applied to'} ${e.title} · ${appDay(e.start)}`}
+        fromTop={!!top} lead={<>{top}<div className="app-lead"><AppGroupCard who={me()} title={`You ${holder ? 'hold a ticket for' : 'applied to'} ${e.title} · ${appDay(e.start)}`}
           onApplication={() => (a || shown.a || held || !form.fields.length ? setOpen('answers') : onEdit())}
-          line={betweenWords(threadPeople(rec.thread, me()).filter((k) => k !== me()).length, true)} /></div>}
+          line={betweenWords(threadPeople(rec.thread, me()).filter((k) => k !== me()).length, true)} /></div></>}
         empty={null} /></div>
       {open === 'answers' && <Sheet title={holder ? 'Your answers' : 'Your application'} onClose={() => setOpen('')}>
         <AnswersCard form={shown.form} values={shown.a?.values ?? {}} mine held={held} sent={!held && !!rec.answers_sent_at} onEdit={live ? () => { setOpen(''); onEdit() } : undefined} />

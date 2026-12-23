@@ -18,7 +18,8 @@ import { CHECK_ERRORS, CheckFailed, channelIsEmpty, deleteChannel, forgetPowers,
 import { reading } from '../core/guestmode'
 import { isGuest } from '../core/invite'
 import { NAME, PRIMARY } from '../config'
-import { todoParts, mediaFrom, todoPartsText, channelIcon, displayName, dropLinks, group, isPublicChannel, webPage, messages, recentlyActive, topics, ANNOUNCE, isAnnouncement, type Group, followsIt, mailLocal , hashName } from '../core/model'
+import { eventLinkOf } from '../core/events'
+import { calendar, todoParts, mediaFrom, todoPartsText, channelIcon, displayName, dropLinks, group, isPublicChannel, webPage, messages, recentlyActive, topics, ANNOUNCE, isAnnouncement, type Group, followsIt, mailLocal , hashName } from '../core/model'
 import { leaveGroup, setArchived } from '../core/actions'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
@@ -231,7 +232,8 @@ export function ChannelPage({ id, page, pane = false }: { id: string; page: stri
   const [inviting, setInviting] = useState(false)
   const [more, setMore] = useState<Anchor | undefined>(undefined)
   const [dropping, setDropping] = useState(false)
-  const parent = 'c/' + encodeURIComponent(id)
+  const ev = g?.isEvent ? calendar().find((e) => e.groupId === id) : undefined // an event's chat: back is the event
+  const parent = ev ? 'events/' + encodeURIComponent(eventLinkOf(ev)) : 'c/' + encodeURIComponent(id)
   const name = g ? `${channelIcon(g)}${g.isPod || g.isProposal ? ' ' : ''}${g.name}` : id
   const mayInvite = !!g && !g.archived && !reading() && !(outsideSteward(g) && !g.members.has(me()))
   const f = channelFacts(id)
