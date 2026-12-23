@@ -21,7 +21,7 @@ import { shownFor } from '../core/linkpreview'
 
 const MembersMap = lazy(() => import('./MembersMap'))
 import { GROUP_TAGS_MAX, groupTagWord, setArchived, mayPickAddress, setInbox, setVisibility, setWebPage } from '../core/actions'
-import { inboxKnown, isInbox, isPublicChannel, mailLocal, publicPeriods, slugify, webPage, WEB_RESERVED, type ChannelVisibility, EVERYBODY, type Group, type WebPage, nameOf, isAppGroupId } from '../core/model'
+import { inboxKnown, isInbox, isPublicChannel, mailLocal, publicPeriods, slugify, webPage, WEB_RESERVED, type ChannelVisibility, EVERYBODY, type Group, type WebPage, nameOf, isAppGroupId , hashName } from '../core/model'
 import { NAME, PRIMARY } from '../config'
 import { addTask, admit, assignTask, editGroupTodo, giveTodo, commentTask, decline, DEFAULT_PROMPT, editChannel, editPod, joinGroup, leaveGroup, setMemberLabels, taskAction } from '../core/actions'
 import { sizeLabel } from '../core/dmfiles'
@@ -363,7 +363,7 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
 
 type Vis = 'members' | 'public' | 'closed' | 'private'
 const visOf = (g: Group): Vis => (g.isPod ? (g.closed ? (g.inviteOnly ? 'private' : 'closed') : 'members') : isPublicChannel(g) ? 'public' : g.closed ? 'closed' : 'members')
-const chanLabel = (g: Group) => (g.isPod || g.isEvent || g.isProposal ? g.name : '#' + g.name)
+const chanLabel = hashName
 const VisAsk = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4" /><path d="M2 21v-1a6 6 0 0 1 9.5-4.9M15 18l2 2 4-4" /></svg>
 const CheckIcon = () => <svg className="vis-check" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Selected"><path d="M5 12l5 5 9-10" /></svg>
 const VIS: [Vis, () => JSX.Element, string, string][] = [
@@ -505,7 +505,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   const g = group(groupId)
   const tl = tasklist(groupId), t = tl.tasks.find((x) => x.id === taskId) ?? tl.moved.find((x) => x.id === taskId)
   // (a name that starts with an emoji is its own mark: no '#' before it, which stood apart: "#⚓ Anchor team", Xavier 23 Dec)
-  const where = g ? (g.isPod || /^\p{Extended_Pictographic}/u.test(g.name) ? g.name : '#' + g.name) : ''
+  const where = g ? hashName(g) : ''
   const back1 = () => back(`c/${encodeURIComponent(groupId)}/todos`)
   if (!t) return <div className="screen todo-screen"><div className="topbar"><button className="icon-btn" aria-label="Back" onClick={back1}>‹</button><h1>To-do<small>{where}</small></h1></div><div className="empty">{tl.gone.has(taskId) ? 'This to-do was deleted.' : 'This to-do isn’t here (deleted, or still syncing).'}</div></div>
   const on = isWorking(t, now)

@@ -504,19 +504,11 @@ a.chip { text-decoration: none; color: inherit; }
 
 /* ---- a channel's header, pulled down like a sheet (ChannelHeader.tsx) ---- */
 .chead { position: relative; z-index: 5; flex: none; }
-.chead-bar { touch-action: none; user-select: none; -webkit-user-select: none; }
+.chead-bar { user-select: none; -webkit-user-select: none; }
 .chead-panel { position: absolute; left: 0; right: 0; top: calc(100% - 1px); overflow: hidden; background: var(--bg); /* 1px over the line above: no hairline gap on phones (#issues 2026-11-15) */
   transition: height 260ms cubic-bezier(0.2, 0, 0, 1); }
-.chead.dragging .chead-panel { transition: none; }
-.chead.lvl0:not(.dragging) .chead-panel { visibility: hidden; transition: height 200ms cubic-bezier(0.4, 0, 1, 1), visibility 0s 200ms; }
-.chead.lvl1 .chead-panel, .chead.lvl2 .chead-panel, .chead.dragging .chead-panel { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.08); }
-.chead-peek { padding: 8px 0 30px; touch-action: pan-x; }
-.chead-full { display: flex; flex-direction: column; padding-bottom: 28px; box-sizing: border-box; }
-.chead-full > .scroll { flex: 1; min-height: 0; }
-.chead-more-wrap { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; position: relative; }
-.chead-more-wrap > .chead-peek { padding-bottom: 8px; touch-action: pan-x pan-y; } /* full view scrolls: pan-x above kept rows from taking a vertical swipe */
-.chead-more { padding-bottom: 36px; border-top: 1px solid var(--line); padding-top: 12px; }
-.chead-more .scroll { overflow: visible; flex: none; }
+.chead.lvl0 .chead-panel { visibility: hidden; transition: height 200ms cubic-bezier(0.4, 0, 1, 1), visibility 0s 200ms; }
+.chead.lvl1 .chead-panel { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.08); }
 .pad-x { padding: 0 16px; }
 .chead-about { margin: 4px 0 12px; white-space: pre-wrap; color: var(--text); font-size: 15px; line-height: 1.45; }
 .chead-people { display: flex; align-items: center; gap: 0; overflow-x: auto; scrollbar-width: none; padding: 2px 0 2px 4px; margin: 0 0 12px; width: 100%; background: none; border: 0; }
@@ -526,17 +518,7 @@ a.chip { text-decoration: none; color: inherit; }
 .chead-media .thumb { flex: none; width: 64px; height: 64px; border-radius: 10px; overflow: hidden; padding: 0; border: 1px solid var(--line); background: var(--surface); }
 .chead-media .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .chead-media .chip { flex: none; height: 32px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 13px; white-space: nowrap; }
-/* the handle: a pill under the header (closed) or under the panel (open), always there */
-.chead-handle { position: absolute; left: calc(50% - 32px); width: 64px; height: 20px; padding: 0;
-  display: grid; place-items: center; touch-action: none; cursor: grab; z-index: 6; transition: top 260ms cubic-bezier(0.2, 0, 0, 1);
-  /* never see-through (Xavier, 2026-12-08): what scrolls under it (a day line) doesn't show through */
-  background: var(--bg); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; }
-/* centred without a transform: a pressed button's scale() would push it aside (Xavier, 2026-11-12) */
-.chead-handle:active:not(:disabled) { transform: none; opacity: 1; }
-.chead-handle span { width: 36px; height: 4px; border-radius: 99px; background: var(--line); }
-.chead-handle:hover span, .chead-handle:focus-visible span { background: var(--muted); }
-.chead.dragging .chead-handle { transition: none; }
-@media (prefers-reduced-motion: reduce) { .chead-panel, .chead-handle { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .chead-panel { transition: none; } }
 /* mid: half pulled down, in the flow so the chat moves under it (cards canvas, 23 Nov) */
 .gmid { padding: 4px 20px 0; border-bottom: 1px solid var(--line); background: var(--bg); }
 .gmid-about { margin: 0 0 2px; max-height: 44px; font-size: 16px; line-height: 22px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -1655,9 +1637,6 @@ html.kb body:has(.sheet), html.kb body:has(dialog[open]) { overflow: hidden; ove
 .chan-sub .sub-url { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 2px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chan-sub .sub-url:hover { color: var(--text); text-decoration-color: currentColor; }
 .chan-sub .sub-active, .chan-sub .sub-count { flex: none; }
-.cmenu { padding: 0 12px; }
-.cmenu .pull-about, .cmenu .pull-vis, .cmenu .pull-parent, .cmenu .pull-prompt { margin-left: 4px; margin-right: 4px; }
-.cmenu-rows { margin: 10px 0 4px; }
 .cmenu-row { width: 100%; }
 .cmenu-row .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .cmenu-row .t b { font-weight: 500; }
@@ -3920,3 +3899,31 @@ dialog.note-editor.full { width: 100vw; height: 100vh; height: var(--app-h, 100d
 /* (absolute: it adds to what scrolls and takes no place, whether the middle is a block, a flex column or a grid) */
 .scroll::before { content: ''; position: absolute; left: 0; top: 0; width: 1px; height: calc(100% + 1px); pointer-events: none; visibility: hidden; }
 html:not(:has(.screen.login)), body:not(:has(.screen.login)) { overflow: hidden; overscroll-behavior: none; }
+
+/* ---- CH-133: one menu under a bar (DropMenu.tsx): the open to-do, a channel, a group, a conversation ---- */
+.drop-head .drop-scroll { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.chead-bar { touch-action: manipulation; }
+.chead-bar h1 { flex: 1; min-width: 0; }
+.chead-caret { margin-left: auto; flex: none; }
+.chead-caret .hcaret { margin: 0; }
+.chead-caret .hcaret svg { width: 20px; height: 20px; }
+.drop-top { padding: 12px 16px 10px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.drop-about { font-size: 16px; line-height: 22px; margin: 0; }
+.drop-about > * { margin: 0 0 4px; }
+.drop-who { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 2px 0; border: 0; background: none; font: inherit; color: var(--muted); font-size: 14px; line-height: 19px; text-align: left; cursor: pointer; }
+.drop-who .w { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: flex-start; }
+.drop-who .w > svg, .drop-who .w > .seal-lock, .drop-who .w > span:first-child:not(:last-child) { flex: none; width: 13px; height: 13px; margin-top: 3px; }
+.drop-who .a { overflow-wrap: anywhere; }
+.drop-who > svg:last-child { flex: none; width: 16px; height: 16px; color: var(--faint); margin-top: 2px; }
+.cmenu .tc-mrow .v { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmenu .confirm-box { margin: 8px 16px; }
+.cmenu .steward-none { margin: 12px 16px 4px; }
+.cmenu .steward-outside-title { padding: 14px 16px 4px; }
+.cmenu .steward-outside-foot { padding: 4px 16px 6px; margin: 0; }
+.cmenu .pull-vis p { margin: 0 0 8px; }
+/* the line under a channel's bar sits under the menu while it is open */
+.chead-wrap { position: relative; z-index: 5; flex: none; }
+/* laptop: a 420 px card at the bar's right end */
+@media (min-width: 900px) {
+  .drop-right .chead-panel { left: auto; right: 8px; width: 420px; max-width: calc(100% - 16px); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 16px 16px; }
+}

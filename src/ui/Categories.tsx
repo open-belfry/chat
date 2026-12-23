@@ -7,7 +7,7 @@ import { GroupName } from './GroupName'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { categorize, categoryId, layoutContent, mayOrder, setLayout, shownCategories, LIFE, type Category } from '../core/order'
-import { groups, isPublicChannel, type Group } from '../core/model'
+import { groups, isPublicChannel, type Group , emojiName } from '../core/model'
 import { useVersion } from '../core/store'
 import { Btn, Form, Sheet } from './common'
 import { setArchived } from '../core/actions'
@@ -179,7 +179,7 @@ export function ChannelsPanel({ wide = false }: { wide?: boolean }) {
               {c.items.map((g, i) => (
                 <div key={g.id} {...dnd.slot(g, c.id, i)}>
                   <button type="button" className="act settings-row chan-row" onClick={() => admin && setMenu({ kind: 'chan', id: g.id })}>
-                    <span className="hash">#</span>
+                    <span className="hash">{emojiName(g.name) ? '' : '#'}</span>
                     <span className="t"><b><GroupName g={g} />{isPublicChannel(g) && <span className="pub" aria-label="public"><GlobeIcon /></span>}</b></span>
                     {admin && <GripIcon />}
                   </button>

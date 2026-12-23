@@ -18,14 +18,20 @@ import { CHECK_ERRORS, CheckFailed, channelIsEmpty, deleteChannel, forgetPowers,
 import { reading } from '../core/guestmode'
 import { isGuest } from '../core/invite'
 import { NAME, PRIMARY } from '../config'
-import { todoParts, mediaFrom, todoPartsText, channelIcon, displayName, dropLinks, group, isPublicChannel, webPage, messages, recentlyActive, topics, ANNOUNCE, isAnnouncement, type Group, followsIt } from '../core/model'
+import { todoParts, mediaFrom, todoPartsText, channelIcon, displayName, dropLinks, group, isPublicChannel, webPage, messages, recentlyActive, topics, ANNOUNCE, isAnnouncement, type Group, followsIt, mailLocal , hashName } from '../core/model'
 import { leaveGroup, setArchived } from '../core/actions'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
 import { Avatar, useMailAlias, Btn, fmtDay, go, MediaGrid, Sheet, SheetOrPopover, navDir, up, useWide, type Anchor } from './common'
 import { useCommunityName } from './community'
 import { channelFacts, hiddenPins, hidePin, mayPin } from './ChannelLine'
-import { visibilityText } from './ChannelHeader'
+import { leftByMenu, visibilityText } from './ChannelHeader'
+import { MenuRow } from './DropMenu'
+import { LockPathSheet } from './LockPath'
+import { DoubleLock } from './Sealed'
+import { readByGroup } from './readline'
+import { encOn, isPrivateGroup } from '../core/enc/runtime'
+import { channelAddress, mailOff } from '../core/mailalias'
 import { ChannelSettingsForm, Files, Log, Members } from './ChannelInfo'
 import { NewDropLink } from './Drop'
 import { GroupTodos } from './TodoColumn'
@@ -34,7 +40,7 @@ import { InviteSheet } from './Invite'
 import { Markdown } from './markdown'
 import { RichText, TopicsBar } from './Topics'
 import { FoldRule, useFold } from './Fold'
-import { ArchiveIcon, PersonMinusIcon, TrashIcon, BellIcon, CalendarIcon, ChevronRightIcon, DocIcon, GearIcon, HashIcon, ImageIcon, MoreIcon, PeopleIcon, PersonPlusIcon, PlusIcon, PodShape, PushPinIcon, TodoIcon, ClockIcon, MailIcon } from './icons'
+import { ArchiveIcon, PersonMinusIcon, TrashIcon, BellIcon, CalendarIcon, ChevronRightIcon, DocIcon, GearIcon, HashIcon, ImageIcon, MoreIcon, PeopleIcon, PersonPlusIcon, PlusIcon, PodShape, PushPinIcon, TodoIcon, ClockIcon, MailIcon, SearchIcon, FolderIcon, GlobeIcon, LockIcon } from './icons'
 import { stateLabel } from './Calendar'
 import { seesUnverified, UnverifiedList, unverifiedThreads } from './Unverified'
 
@@ -55,83 +61,115 @@ export function menuCounts(id: string) {
   return { f, files, topics: tops, photos: visual, active: recentlyActive(id).length }
 }
 
-type Row = { page: string; icon: ReactNode; title: string; n?: number | string; hint?: string; to?: string }
+type Row = { page: string; icon: ReactNode; title: string; n?: number | string; hint?: string }
 
-/** The header pulled down: description, who reads it, a pinned message, then the menu. */
+/** CH-133 (23 Dec): what comes down from a channel's or a group's bar (DropMenu, the open to-do's menu):
+ *  the description, then a quiet line "who can read · address ›" (what the lock opened), then rows in
+ *  this order: Search, To-dos, Pinned, Files, the place's other contents (Events, Groups, To decide,
+ *  Topics, Unverified senders), Notifications (its value), Members or Followers, Invite people
+ *  (stewards), Activity log, Settings; a belfry steward outside a closed group: "No steward left" on
+ *  top, its safety rows after; Leave… in red last for a member. A row with nothing behind it is not
+ *  shown; Search, To-dos, Notifications, the people and Activity log always are. The pinned message's
+ *  preview left the menu: it is in Pinned (Got it, hide) and on the line under the bar. */
 export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) {
   useVersion()
   useMailAlias(id) // CH-128: no address while e-mail is off
-  const [, redraw] = useState(0)
-  const [notify, setNotify] = useState(false)
+  const [sheet, setSheet] = useState<'' | 'notify' | 'invite' | 'who' | 'lock'>('')
+  const [leaving, setLeaving] = useState(false)
   const notifyRow = useNotifyRow(id)
   const c = menuCounts(id)
   const f = c.f
   const g = f.g
   if (!g) return null
   const parent = g.parent ? group(g.parent) : undefined
-  const hidden = hiddenPins()
-  const pin = f.pins.find((m) => !hidden.includes(m.ev.id))
   const guestish = reading() || isGuest(me())
-  const openTodos = f.todos.length
-  const rows: Row[] = [
-    { page: 'pinned', icon: <PushPinIcon />, title: 'Pinned', n: f.pins.length },
-    { page: 'events', icon: <CalendarIcon />, title: 'Events', n: f.events.length, hint: f.events.find((e) => !stateLabel(e) && e.status !== 'cancelled') ? 'Not answered yet' : undefined },
-    { page: 'proposals', icon: <DocIcon />, title: 'To decide', n: f.proposals.length, hint: f.proposals.some(f.needsVote) ? 'Your vote' : undefined },
-    { page: 'todos', icon: <TodoIcon />, title: 'To-dos', n: f.allTasks.length ? openTodos : 0, hint: todoPartsText(todoParts(f.allTasks)) || undefined }, // board channels/header-todos
-    { page: 'files', icon: <ImageIcon />, title: 'Files', n: c.photos + c.files }, // CH-127: one screen, Images · Files
-    { page: 'groups', icon: <PodShape members={6} size={20} />, title: 'Groups', n: f.pods.length },
-    { page: 'topics', icon: <HashIcon />, title: 'Topics', n: c.topics },
-  ].filter((r) => (r.n as number) > 0 || (r.page === 'todos' && f.allTasks.length > 0))
-  // CH-96: e-mails from unverified senders: a row with a count (stewards only, not at zero)
-  const unv = seesUnverified(id) ? unverifiedThreads(id).length : 0 // stewards and belfry admins only
-  if (unv > 0) rows.push({ page: 'unverified', icon: <MailIcon />, title: 'Unverified senders', n: unv })
-  const asking = g.isPod && runsGroup(g) ? openApplications(g).length : 0
-  // a channel's people are its followers (Xavier, 23 Nov); a group keeps its members
-  rows.push({ page: 'members', icon: <PeopleIcon />, title: followsIt(g) ? 'Followers' : 'Members', n: g.members.size, hint: asking ? `${asking} asking to join` : undefined })
   const outside = outsideSteward(g) && !g.members.has(me()) // groups/steward-outside: no Notifications, no Settings
-  if (!guestish && !outside) rows.push({ page: 'notifications', icon: <BellIcon on={notifyRow.on} />, title: 'Notifications', n: notifyRow.value })
-  // the activity log: a row like the others (Xavier, 23 Nov: "in its own menu as 'Activity log'")
-  if (f.allTasks.length + messages(id).length > 0) rows.push({ page: 'log', icon: <ClockIcon />, title: 'Activity log' })
-  if (mayEdit(g) && !g.archived) rows.push({ page: 'settings', icon: <GearIcon />, title: 'Settings' })
-  // Notifications is a sheet over the channel (three choices, applied on tap); the others are screens
-  const open = (r: Row) => { if (r.page === 'notifications') { setNotify(true); return } onPick(); go(`c/${encodeURIComponent(id)}/${r.page}`) }
+  const page = (r: Row) => { leftByMenu(id); onPick(); go(`c/${encodeURIComponent(id)}/${r.page}`) }
+  const row = (r: Row) => <MenuRow key={r.page} className={'cmenu-row row-' + r.page} icon={r.icon} label={r.title} value={r.n === 0 ? undefined : r.n} chev onClick={() => page(r)} />
+  const content: Row[] = [
+    { page: 'events', icon: <CalendarIcon />, title: 'Events', n: f.events.length },
+    { page: 'groups', icon: <PodShape members={6} size={20} />, title: 'Groups', n: f.pods.length },
+    { page: 'proposals', icon: <DocIcon />, title: 'To decide', n: f.proposals.length },
+    { page: 'topics', icon: <HashIcon />, title: 'Topics', n: c.topics },
+    // CH-96: e-mails from unverified senders (stewards and belfry admins only, not at zero)
+    { page: 'unverified', icon: <MailIcon />, title: 'Unverified senders', n: seesUnverified(id) ? unverifiedThreads(id).length : 0 },
+  ].filter((r) => (r.n as number) > 0)
+  const asking = g.isPod && runsGroup(g) ? openApplications(g).length : 0
+  const mayInvite = mayEdit(g) && !g.archived && !guestish
+  // the quiet line: who can read it · its address; tapped, what the lock opened
+  const sealed = isPrivateGroup(id) && encOn()
+  const v = g.isProposal || g.isEvent ? null : visibilityText(g)
+  const addr = !v ? '' : isPublicChannel(g) ? (webPage(g)?.on ? `${PRIMARY}/${webPage(g)!.slug}` : '') : mailOff(id) || g.isPod ? '' : channelAddress(id, mailLocal(g))
+  const whoText = sealed ? readByGroup(id) : v ? v.title.replace(/^\S+\s/, '') : ''
   return (
-    <div className="pull cmenu">
-      {g.about && <Markdown className="pull-about" text={g.about} />}
-      {!g.isPod && !g.isProposal && !g.isEvent && (() => { const v = visibilityText(g); return (
-        <div className="pull-vis"><b>{v.title}</b>{v.lines.map((l) => <span key={l}>{l}</span>)}</div>
-      ) })()}
-      {(g.isPod || g.isProposal) && parent && (
-        <button className="link pull-parent" onClick={() => { onPick(); go('c/' + encodeURIComponent(parent.id)) }}>{g.isProposal ? 'Proposal' : 'Group'} in {parent.isPod ? '' : '# '}{parent.name}{g.isPod ? (g.inviteOnly ? ' · private' : g.closed ? ' · by request' : ' · open to members') : ''}</button>
-      )}
-      {g.isPod && g.closed && g.prompt && <p className="hint pull-prompt">Question for people who ask to join: {g.prompt}</p>}
-      {pin && (
-        <div className="pull-pin first">
-          <PushPinIcon />
-          <div>
-            <PinText text={pin.text} groupId={id} />
-            <small>{displayName(pin.ev.pubkey)} · {fmtDay(new Date(pin.ev.created_at * 1000))} · <button className="link" onClick={() => { onPick(); go(`c/${encodeURIComponent(id)}/m/${pin.ev.id}`) }}>Show in the channel</button>
-              {' · '}<button className="link" onClick={() => { hidePin(pin.ev.id); redraw((x) => x + 1) }}>Got it, hide</button></small>
-          </div>
+    <div className="cmenu">
+      {outside && !g.archived && <StewardNone g={g} />}
+      {(g.about || whoText || parent) && <div className="drop-top">
+        {g.about && <Markdown className="drop-about" text={g.about} />}
+        {whoText && <button type="button" className="drop-who" onClick={() => setSheet(sealed ? 'lock' : 'who')}>
+          <span className="w">{sealed ? <DoubleLock size={13} /> : isPublicChannel(g) ? <GlobeIcon /> : null}<span>{whoText}{addr && <> · <span className="a">{addr}</span></>}</span></span><ChevronRightIcon />
+        </button>}
+        {(g.isPod || g.isProposal) && parent && <button type="button" className="drop-who drop-parent" onClick={() => { onPick(); go('c/' + encodeURIComponent(parent.id)) }}>
+          <span className="w"><span>{g.isProposal ? 'Proposal' : 'Group'} in {hashName(parent)}{g.isPod ? (g.inviteOnly ? ' · private' : g.closed ? ' · by request' : ' · open') : ''}</span></span><ChevronRightIcon />
+        </button>}
+      </div>}
+      <MenuRow className="cmenu-row row-search" icon={<SearchIcon />} label="Search" chev onClick={() => { onPick(); go(`search/${encodeURIComponent(id)}`) }} />
+      {row({ page: 'todos', icon: <TodoIcon />, title: 'To-dos', n: f.todos.length })}
+      {f.pins.length > 0 && row({ page: 'pinned', icon: <PushPinIcon />, title: 'Pinned', n: f.pins.length })}
+      {c.photos + c.files > 0 && row({ page: 'files', icon: <FolderIcon />, title: 'Files', n: c.photos + c.files })}
+      {content.map(row)}
+      {!guestish && !outside && <MenuRow className="cmenu-row row-notifications" icon={<BellIcon on={notifyRow.value === 'Everything'} />} label="Notifications" value={notifyRow.value} chev onClick={() => setSheet('notify')} />}
+      {/* a channel's people are its followers (Xavier, 23 Nov); a group keeps its members */}
+      {row({ page: 'members', icon: <PeopleIcon />, title: followsIt(g) ? 'Followers' : 'Members', n: asking ? `${asking} asking to join` : g.members.size })}
+      {mayInvite && <MenuRow className="cmenu-row row-invite" icon={<PersonPlusIcon />} label="Invite people" chev onClick={() => setSheet('invite')} />}
+      {row({ page: 'log', icon: <ClockIcon />, title: 'Activity log' })}
+      {mayEdit(g) && !g.archived && row({ page: 'settings', icon: <GearIcon />, title: 'Settings' })}
+      {outside && !g.archived && <StewardOutside g={g} onPick={onPick} />}
+      {g.isPod && g.members.has(me()) && <MenuRow className="cmenu-row row-leave" danger icon={<PersonMinusIcon />} label={`Leave ${g.name}…`} onClick={() => setLeaving(true)} />}
+      {leaving && <div className="confirm-box" role="alertdialog" aria-label={`Leave ${g.name}?`}>
+        <b>Leave {g.name}?</b>
+        <div className="row-btns two">
+          <button type="button" className="btn ghost" onClick={() => setLeaving(false)}>Stay</button>
+          <Btn className="btn danger" onClick={async () => { await leaveGroup(g.id); setLeaving(false); onPick() }}>Leave</Btn>
         </div>
-      )}
-      <nav className="act-group cmenu-rows" aria-label={`${g.name}: more`}>
-        {rows.map((r) => (
-          <button key={r.page} type="button" className={'act cmenu-row row-' + r.page} onClick={() => open(r)}>
-            <span className="cmenu-ico">{r.icon}</span>
-            <span className="t"><b>{r.title}</b>{r.hint && <small>{r.hint}</small>}</span>
-            {r.n !== undefined && r.n !== '' && <span className="v">{r.n}</span>}
-            <ChevronRightIcon />
-          </button>
-        ))}
-      </nav>
-      {outsideSteward(g) && !g.archived && <StewardOutside g={g} onPick={onPick} />}
-      <div className="cmenu-foot">
-        {g.isPod && g.members.has(me()) && <LeaveLink g={g} />}
-      </div>
-      {notify && <NotifySheet channel={id} onClose={() => setNotify(false)} />}
+      </div>}
+      {sheet === 'notify' && <NotifySheet channel={id} onClose={() => setSheet('')} />}
+      {sheet === 'invite' && <InviteSheet id={id} onClose={() => setSheet('')} />}
+      {sheet === 'lock' && <LockPathSheet kind="e2e" who={readByGroup(id)} onClose={() => setSheet('')} onWho={() => { setSheet(''); onPick(); go(`c/${encodeURIComponent(id)}/who`) }} />}
+      {sheet === 'who' && v && <Sheet title={v.title} onClose={() => setSheet('')}>
+        <div className="pull-vis">{v.lines.map((l) => <p key={l}>{l}</p>)}</div>
+      </Sheet>}
     </div>
   )
+}
+
+/** Board groups/steward-none (MOD-11): a closed group with no steward left: on top of the menu for a belfry
+ *  steward (belfry, 23 Dec: "the one thing that needs doing there"); Appoint a steward (one of its
+ *  members, POST /group-roles admin). */
+function StewardNone({ g }: { g: Group }) {
+  const powers = groupPowers(g.id)
+  const [appointing, setAppointing] = useState(false)
+  const [err, setErr] = useState('')
+  if (!powers?.appoint) return null
+  return <>
+    <div className="card steward-none" role="region" aria-label="No steward left">
+      <b>No steward left</b>
+      <p className="hint">{g.name} has nobody to run it. Pick one of its members.</p>
+      <button type="button" className="btn small" onClick={() => setAppointing(true)}>Appoint a steward</button>
+    </div>
+    {appointing && <Sheet title="Appoint a steward" onClose={() => setAppointing(false)}>
+      <p className="hint">{g.name}’s new steward runs it: settings, requests to join and invites.</p>
+      {g.members.size === 0 && <div className="empty">Nobody is in {g.name}.</div>}
+      <div className="act-group appoint-list">
+        {[...g.members].map((k) => (
+          <Btn key={k} className="act appoint-row" onClick={async () => { setErr(''); try { await setGroupRole(g.id, k, 'admin'); forgetPowers(g.id); setAppointing(false) } catch (x) { setErr(x instanceof CheckFailed ? x.message : CHECK_ERRORS.failed) } }}>
+            <Avatar pubkey={k} size={32} /><span className="t"><b>{displayName(k)}</b></span>
+          </Btn>
+        ))}
+      </div>
+      {err && <div className="error" role="alert">{err}</div>}
+    </Sheet>}
+  </>
 }
 
 /** Boards groups/steward-outside, groups/steward-none (MOD-9…11): a belfry steward in a closed group they
@@ -144,28 +182,16 @@ function StewardOutside({ g, onPick }: { g: Group; onPick: () => void }) {
   const powers = groupPowers(g.id)
   const [ask, setAsk] = useState<'' | 'archive' | 'delete'>('')
   const [err, setErr] = useState('')
-  const [appointing, setAppointing] = useState(false)
   // who runs it: the belfry's list when it answered (it knows who still has a pass), else the group's own
   const names = (powers?.stewards.length ? powers.stewards : [...g.stewards]).map((k) => displayName(k))
   const fail = (x: unknown) => setErr(x instanceof CheckFailed ? x.message : CHECK_ERRORS.failed)
   return <>
-    {powers?.appoint && <div className="card steward-none" role="region" aria-label="No steward left">
-      <b>No steward left</b>
-      <p className="hint">{g.name} has nobody to run it. Pick one of its members.</p>
-      <button type="button" className="btn small" onClick={() => setAppointing(true)}>Appoint a steward</button>
-    </div>}
     <div className="section-title steward-outside-title"><span className="lbl">As a steward of {community}</span></div>
-    <nav className="act-group cmenu-rows steward-outside" aria-label={`As a steward of ${community}`}>
-      <button type="button" className="act cmenu-row row-remove" onClick={() => { onPick(); go(`c/${encodeURIComponent(g.id)}/members`) }}>
-        <span className="cmenu-ico"><PersonMinusIcon /></span><span className="t"><b>Remove someone</b></span><ChevronRightIcon />
-      </button>
-      <button type="button" className="act cmenu-row row-archive" onClick={() => { setErr(''); setAsk('archive') }}>
-        <span className="cmenu-ico"><ArchiveIcon /></span><span className="t"><b>Archive this group</b></span>
-      </button>
-      <button type="button" className="act cmenu-row row-delete danger" onClick={() => { setErr(''); setAsk('delete') }}>
-        <span className="cmenu-ico"><TrashIcon /></span><span className="t"><b>Delete this group</b></span>
-      </button>
-    </nav>
+    <div className="steward-outside" role="group" aria-label={`As a steward of ${community}`}>
+      <MenuRow className="cmenu-row row-remove" icon={<PersonMinusIcon />} label="Remove someone" chev onClick={() => { onPick(); go(`c/${encodeURIComponent(g.id)}/members`) }} />
+      <MenuRow className="cmenu-row row-archive" icon={<ArchiveIcon />} label="Archive this group" onClick={() => { setErr(''); setAsk('archive') }} />
+      <MenuRow className="cmenu-row row-delete" danger icon={<TrashIcon />} label="Delete this group" onClick={() => { setErr(''); setAsk('delete') }} />
+    </div>
     {ask === 'archive' && <div className="confirm-box" role="alertdialog" aria-label={`Archive ${g.name}?`}>
       <b>Archive {g.name}?</b>
       <p>It leaves the lists and nobody can post in it. Its stewards can unarchive it.</p>
@@ -191,28 +217,7 @@ function StewardOutside({ g, onPick }: { g: Group; onPick: () => void }) {
     </div>}
     <p className="hint steward-outside-foot">{powers?.appoint ? 'Once appointed, the new steward runs the group: settings, requests to join and invites.'
       : names.length ? `Settings, requests to join and invites are up to the group’s ${names.length === 1 ? 'steward' : 'stewards'}: ${names.join(', ')}.` : 'Settings, requests to join and invites are up to the group’s stewards.'}</p>
-    {appointing && <Sheet title="Appoint a steward" onClose={() => setAppointing(false)}>
-      <p className="hint">{g.name}’s new steward runs it: settings, requests to join and invites.</p>
-      {g.members.size === 0 && <div className="empty">Nobody is in {g.name}.</div>}
-      <div className="act-group appoint-list">
-        {[...g.members].map((k) => (
-          <Btn key={k} className="act appoint-row" onClick={async () => { setErr(''); try { await setGroupRole(g.id, k, 'admin'); forgetPowers(g.id); setAppointing(false) } catch (x) { fail(x) } }}>
-            <Avatar pubkey={k} size={32} /><span className="t"><b>{displayName(k)}</b></span>
-          </Btn>
-        ))}
-      </div>
-      {err && <div className="error" role="alert">{err}</div>}
-    </Sheet>}
   </>
-}
-
-/** Leave a group: asked in the app. */
-function LeaveLink({ g }: { g: Group }) {
-  const [asking, setAsking] = useState(false)
-  if (!asking) return <button className="link danger" onClick={() => setAsking(true)}>Leave {g.name}…</button>
-  return (
-    <span className="leave-ask">Leave {g.name}? <Btn className="link danger" onClick={async () => { await leaveGroup(g.id); setAsking(false) }}>Leave</Btn> · <button className="link" onClick={() => setAsking(false)}>Stay</button></span>
-  )
 }
 
 const TITLES: Record<string, string> = { pinned: 'Pinned', proposals: 'To decide', todos: 'To-dos', photos: 'Files', files: 'Files', groups: 'Groups', topics: 'Topics', members: 'Members', notifications: 'Notifications', settings: 'Settings', log: 'Activity log', unverified: 'Unverified senders' }

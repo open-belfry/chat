@@ -22,7 +22,7 @@ import { requestThread, type RequestReaction } from '../core/joining'
 import { JOINING_ID } from '../core/places'
 import type { Ev } from '../core/store'
 import { EmojiSheet, ReactionChips } from './Reactions'
-import { displayName, group, groups as allGroupsNow, type Application, type Group } from '../core/model'
+import { displayName, group, groups as allGroupsNow, type Application, type Group , hashName } from '../core/model'
 import { isBelfryAdmin } from '../core/people'
 import {
   UNDO_MS, agentRequests, belfryRequests, clearRefusal, decideAgent, decideError, decideInGroup, decidePerson, groupRequests, groupVouches,
@@ -110,7 +110,7 @@ export function groupReq(g: Group, a: Application): Req {
   // who decides: an event's hosts on its relay; any other closed group, its own stewards (MOD-9)
   const admin = g.isEvent ? canAdmin(g) && relayAdmin(g.id) : stewardOf(g)
   const name = displayName(a.pubkey)
-  const label = g.isPod || g.isEvent ? g.name : '#' + g.name
+  const label = hashName(g)
   const verb = g.isPod || g.isEvent ? 'join' : 'follow'
   const vouchers = groupVouches(g, a)
   return {

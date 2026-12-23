@@ -6,11 +6,12 @@
 // pictures, files, audio onto the to-do itself (CH-101). A row opens the to-do in place of the list
 // (todo-column/todo): its details, pictures and files, one feed (what happened, the comments), a
 // composer to comment. Anyone who may do it changes it (CH-106: 1010 edits, ✎ lines).
+import { DropHead, MenuRow } from './DropMenu'
 import { getBackend } from '../config'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { nip19 } from 'nostr-tools'
 import { convName, dmTodoRumors, imetaFields, peers, sealTodoFiles, sendConvTodo, sendConvTodoWithFiles, todoConvs, todoFileUrl, type Conv } from '../core/dm'
-import { BEAT_FRESH, displayName, EVERYBODY, workingFor, doneBy, doneToday, everybodyPeople, group, groups, namedFirst, openFor, tasklist, type Task } from '../core/model'
+import { BEAT_FRESH, displayName, EVERYBODY, workingFor, doneBy, doneToday, everybodyPeople, group, groups, namedFirst, openFor, tasklist, type Task , hashName } from '../core/model'
 import { isAgent } from '../core/invite'
 import { addTask, assignTask, giveTodo, taskAction, type TodoChoice } from '../core/actions'
 import { me } from '../core/sync'
@@ -239,31 +240,21 @@ export function TodoWho({ t, on, place, people, acts, ro, onBack, due, top, more
     const ro2 = new ResizeObserver(check); ro2.observe(el)
     return () => ro2.disconnect()
   }, [count, rest, who])
-  const panel = useRef<HTMLDivElement>(null)
-  const [h, setH] = useState(0)
-  useLayoutEffect(() => { setH(open && panel.current ? panel.current.scrollHeight : 0) })
-  useEffect(() => {
-    if (!open) return
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('keydown', k)
-    return () => document.removeEventListener('keydown', k)
-  }, [open])
   const markedMe = doneFor(t, me())
-  const close = () => setOpen(false)
+  const close = useCallback(() => setOpen(false), [])
   const pick = (f: () => Promise<unknown>) => async () => { await f(); close() }
   const toggle = () => { if (!ro) setOpen((o) => !o) }
   const row = (icon: JSX.Element, label: string, f: () => Promise<unknown>) => <Btn className="act tc-mrow" role="menuitem" onClick={pick(f)}><span className="ico">{icon}</span><span className="l">{label}</span></Btn>
   return (
-    <div className={'chead tc-chead lvl' + (open ? 1 : 0)}>
+    <>
+    <DropHead open={open} onClose={close} label="To-do menu" bar={
       <div className="topbar tc-bar tc-titlebar">
         <button className="icon-btn" aria-label="Back to the to-dos" onClick={onBack}>‹</button>
         <h1 className={'tc-bar-t' + (ro ? '' : ' tap')} onClick={toggle} aria-expanded={ro ? undefined : open}><span className="tt">To-do: {t.title}</span>
           <small ref={line} className="tc-bar-l" aria-label={[who, count, rest].filter(Boolean).join(' · ')}><span className="w">{who}{count && fit ? ` · ${count}` : ''}</span>{rest && <span className="r">{' · '}{rest}</span>}</small></h1>
         {ro ? <span className="icon-btn" aria-hidden="true" /> : <button type="button" className="icon-btn tc-caret" aria-label={open ? 'Close the to-do menu' : 'Open the to-do menu'} aria-expanded={open} onClick={toggle}><Caret open={open} /></button>}
-      </div>
-      <div className="chead-panel" style={{ height: h }} aria-hidden={!open}>
-        <div ref={panel} className="tc-whomenu" role="menu">
-          {open && <>
+      </div>}>
+          <>
             {/* CH-131 (Xavier on his iPhone, 23 Dec): Edit to-do first, always; the due date is on Edit to-do; no
                 Assign to me: one "Assign to someone…" whose list has Me */}
             {top?.(close)}
@@ -273,18 +264,13 @@ export function TodoWho({ t, on, place, people, acts, ro, onBack, due, top, more
             <button type="button" className="act tc-mrow" role="menuitem" onClick={() => { close(); setGiving(true) }}><span className="ico"><PersonPlusIcon /></span><span className="l">Assign to someone…</span><ChevronRightIcon /></button>
             {(t.assignee || all) && row(<span className="mav none" aria-hidden="true" />, 'Put it back to Nobody', acts.nobody)}
             {more?.(close)}
-          </>}
-        </div>
-      </div>
-      {open && <div className="tc-scrim" aria-hidden="true" onClick={close} />}
+          </>
+    </DropHead>
       {giving && <GiveSheet people={people.filter((p) => p !== t.assignee)} place={groupId ? tasks ?? (tasklist(groupId).tasks as T[]) : undefined} t={t as T} onClose={() => setGiving(false)} onPick={async (p) => { await acts.give(p); setGiving(false) }} />}
-    </div>
+    </>
   )
 }
-/** a row of the to-do menu: icon, words, what is on the right (a value, ›) */
-export function MenuRow({ icon, label, value, chev, danger, onClick }: { icon: JSX.Element; label: string; value?: string; chev?: boolean; danger?: boolean; onClick: () => void }) {
-  return <button type="button" className={'act tc-mrow' + (danger ? ' danger' : '')} role="menuitem" onClick={onClick}><span className="ico">{icon}</span><span className="l">{label}</span>{value && <span className="v">{value}</span>}{chev && <ChevronRightIcon />}</button>
-}
+export { MenuRow }
 /** "Fri 25 Dec" (the year when it isn't this one) */
 export const dueShort = (due: number) => { const d = new Date(due * 1000); return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }).replace(',', '') }
 
@@ -499,8 +485,8 @@ export function GroupTodos({ groupId }: { groupId: string }) {
       {on && shownFor(listed, on).length === 0 && <div className="empty">{on === 'nobody' ? 'Every to-do here has someone on it.' : 'Nothing here.'}</div>}
       <div className="tc-list"><Blocks s={sections(shownFor(listed, on), forWho || undefined, on ? undefined : me())} row={row} /></div>
       {/* THE composer at the foot (todo-column/add, UI-84), with + (CH-111, Xavier 20 Dec: the files ride on the 2100 as a kind 9's) */}
-      <TodoComposer chip={{ label: 'To-do', place: forWho ? `for ${forWho === me() ? 'you' : first(forWho)}` : g ? (g.isPod ? g.name : '#' + g.name) : undefined }}
-        placeholder={forWho ? `New to-do for ${forWho === me() ? 'you' : first(forWho)}` : g ? `New to-do in ${g.isPod ? g.name : '#' + g.name}` : 'New to-do'} onSend={async (text, files) => { await addGroupTodoFor(groupId, text, forWho, files) }} />
+      <TodoComposer chip={{ label: 'To-do', place: forWho ? `for ${forWho === me() ? 'you' : first(forWho)}` : g ? hashName(g) : undefined }}
+        placeholder={forWho ? `New to-do for ${forWho === me() ? 'you' : first(forWho)}` : g ? `New to-do in ${hashName(g)}` : 'New to-do'} onSend={async (text, files) => { await addGroupTodoFor(groupId, text, forWho, files) }} />
     </div>
   )
 }

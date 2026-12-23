@@ -89,7 +89,10 @@ export function SummaryLine({ id, open, onToggle, topic, onTopic, pull }: { id: 
       <span className="line-chev" aria-hidden="true"><ChevronRightIcon /></span>
     </button>
   )
-  if (!text) return todoLine || null
+  // Xavier, 23 Dec: the line under the bar only for what waits for me (a vote, an event to answer, a new pin):
+  // never the to-dos (their count is an icon in the bar's subtitle)
+  void todoLine
+  if (!text) return null
   return (
     <>
     <div className={'chan-line' + (open ? ' open' : '')} {...pull}>
@@ -102,7 +105,6 @@ export function SummaryLine({ id, open, onToggle, topic, onTopic, pull }: { id: 
         <span className="line-chev">{open ? <ChevronUpIcon /> : <ChevronDownIcon />}</span>
       </button>
     </div>
-    {todoLine}
     </>
   )
 }

@@ -6,7 +6,7 @@ import { typingSlug } from '../core/cards'
 import { NO_PREVIEW, buildPreviewTags, outsideLink, shownFor } from '../core/linkpreview'
 import { ComposerPreview, OgCard } from './LinkPreview'
 import { GroupName } from './GroupName'
-import { isAppGroupId, mediaFrom } from '../core/model'
+import { isAppGroupId, mediaFrom , hashName } from '../core/model'
 import { appGroup } from '../core/appgroups'
 import { AppGroupCard, appDay } from './Applications'
 import { replaceHash } from '../core/nav'
@@ -145,7 +145,7 @@ function TownRow({ g, current }: { g: Group; current?: string }) {
   const n = g.id === current ? 0 : channelUnread(g.id)
   return (
     <button className={'chan town-chan' + (g.id === current ? ' on' : '') + (n ? ' unread' : '')} onClick={() => closeDrawer('c/' + encodeURIComponent(g.id))}>
-      <span className="hash">#</span>
+      <span className="hash">{channelIcon(g)}</span>
       <span className="t"><b><GroupName g={g} />{isPublicChannel(g) && <span className="pub" aria-label="public"><GlobeIcon /></span>}</b></span>
       {n > 0 && <span className="badge unread-n" aria-label={`${n} unread`}>{n > 99 ? '99+' : n}</span>}
     </button>
@@ -549,10 +549,9 @@ export function ChannelView({ id, topic, focus, activeThread, menu = false, mid 
   if (g?.isProposal) return <ProposalView id={id} left={<LeftButton id={id} />} topic={topic} onTopic={openTopic} focus={focus} activeThread={activeThread} />
   return (
     <div className="screen">
-      {/* ☰ · the name and its subtitle · search; notifications and settings are rows of its menu (2026-11-17) */}
+      {/* ☰ · the name and its subtitle · the caret; search, notifications and the rest are rows of its menu (CH-133) */}
       <ChannelHeader id={id} topic={topic} onTopic={openTopic} initialOpen={menu} initialMid={mid || !!welcome} welcome={welcome ?? undefined}
-        left={<LeftButton id={id} />}
-        right={<button className="icon-btn" aria-label={`Search ${groupName(id)}`} onClick={() => go(`search/${encodeURIComponent(id)}`)}><SearchIcon /></button>} />
+        left={<LeftButton id={id} />} />
       {g?.isProposal && <SiteBar groupId={id} />}
       <Conversation id={id} events topic={topic} onTopic={openTopic} focus={focus} activeThread={activeThread} readOnly={!!g && g.closed && (g.isPod || !runsGroup(g)) && !g.members.has(me())}
         {...hostsLead(id)} />
@@ -609,7 +608,7 @@ function TopicCard({ id, by, fallback }: { id: string; by: string; fallback: str
   return (
     <div className="ev-card ntc" role="article" aria-label="New topic">
       <span className="k"><svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3.5 12V4h8l9 9-8 8z" /><circle cx="8" cy="8.5" r="1.3" /></svg>New topic</span>
-      <span className="h">#{g?.name ?? id}</span>
+      <span className="h">{g ? hashName(g) : '#' + id}</span>
       {about && <span className="d"><Linkify text={about} /></span>}
       <span className="m">Steward: {displayName(by)}{g ? ` · ${g.members.size} following` : ''}</span>
       <button className="btn" onClick={(e) => { e.stopPropagation(); open() }}>Open</button>
@@ -1082,8 +1081,8 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
       {!readOnly && <RecordingBar groupId={id} />}
       {bar}
       {!readOnly && !noAccess && !only && (topic !== ANNOUNCE || admin) && <Composer onNote={g && !isAppGroupId(id) && notesAllowed(g) && !guestInfo() ? (body) => setNoteBody(body) : undefined} noteDraft={!!noteDraft(id)} groupId={id} onRecord={canRecord() ? () => setRecording(true) : undefined} draft={'c:' + id}
-        chip={{ label: 'Message', place: topic && topic !== ANNOUNCE ? `#${topic}` : g && !g.unnamed ? `${g.isPod || g.isEvent || g.isProposal ? '' : '#'}${g.name}` : undefined }}
-        onTodoSend={events ? (title, files) => addTask(id, title, undefined, files) : undefined} placeholder={topic && topic !== ANNOUNCE ? `Message #${topic}` : placeholder ?? (g && !g.unnamed ? `Message ${g.isPod || g.isEvent || g.isProposal ? '' : '#'}${g.name}` : undefined)} canAnnounce={admin} announcing={topic === ANNOUNCE}
+        chip={{ label: 'Message', place: topic && topic !== ANNOUNCE ? `#${topic}` : g && !g.unnamed ? hashName(g) : undefined }}
+        onTodoSend={events ? (title, files) => addTask(id, title, undefined, files) : undefined} placeholder={topic && topic !== ANNOUNCE ? `Message #${topic}` : placeholder ?? (g && !g.unnamed ? `Message ${hashName(g)}` : undefined)} canAnnounce={admin} announcing={topic === ANNOUNCE}
         onEditLast={() => { const m = lastEditable(list); if (m) setEditing(m); return !!m }}
         onSend={(text, files, announce, pv) => { stick.current = true; return postMessage(id, text, files, topic === ANNOUNCE ? undefined : topic, announce, [...eventTags(text), ...pv]) }} prefill={prefill} mention={mention}
         onEvent={events && !noExtrasHere(id) ? () => setNewEvent(true) : undefined} onMeeting={events && !guestInfo() && !noExtrasHere(id) ? () => setNewMeeting(true) : undefined} onPod={events ? () => setNewPod(true) : undefined} onProposal={events && !noExtrasHere(id) ? () => setNewProp(true) : undefined} onTodo={events ? () => setNewTodo(true) : undefined} />}
@@ -1639,7 +1638,7 @@ export function Composer({ onNote, noteDraft = false, chip, onTodoSend, voice = 
   useEffect(() => setSel(0), [people, chans])
   const pickChannel = ({ g, ref }: { g: Group; ref: string }) => {
     const start = caret - chanQuery![2].length - 1
-    const label = '#' + g.name
+    const label = hashName(g)
     const next = text.slice(0, start) + label + ' ' + text.slice(caret)
     pickedChans.current.set(label, ref)
     setText(next)
@@ -2231,7 +2230,7 @@ function chanMarkInfo(m: Message, p: import('../core/db').OutboxItem | undefined
   const g = group(groupId)
   const sent = m.ev.created_at * 1000
   const reply = m.ev.kind === 1111
-  const where = g ? (g.isPod ? g.name : '#' + g.name) : ''
+  const where = g ? hashName(g) : ''
   const what = `${reply ? 'Reply' : 'Message'} ${g?.isPod ? 'to' : 'in'} ${where} · ${dayOf(sent)}`
   const sentRow: StepRow = { label: 'Sent', at: sent, done: true }
   const big = (g?.members.size ?? 0) > RECEIPTS_MAX_MEMBERS

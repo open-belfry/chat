@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { DEFAULT_PROMPT, joinGroup, setArchived } from '../core/actions'
 import { keepsSafe, outsideSteward } from '../core/access'
 import { useGroupState } from '../core/groupstate'
-import { archivedGroups, channelIcon, displayName, group, messages, type Group } from '../core/model'
+import { archivedGroups, channelIcon, displayName, group, messages, type Group , hashName } from '../core/model'
 import { groupRequestsFor, groupVouches } from '../core/requests'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
@@ -60,7 +60,7 @@ export function ArchivedScreen() {
         {list.map((g) => {
           const parent = g.parent ? group(g.parent) : undefined
           const last = messages(g.id).at(-1)?.ev.created_at
-          const kind = g.isPod ? `Group${parent ? ` in ${parent.isPod ? '' : '#'}${parent.name}` : ''}` : 'Channel'
+          const kind = g.isPod ? `Group${parent ? ` in ${hashName(parent)}` : ''}` : 'Channel'
           return (
             <button key={g.id} className="chan archived-row" onClick={() => go('c/' + encodeURIComponent(g.id))}>
               <span className="hash">{g.isPod ? <PodShape members={g.members.size} size={18} /> : channelIcon(g)}</span>
@@ -103,7 +103,7 @@ export function GroupPage({ id }: { id: string }) {
       <div className="topbar">
         <button className="icon-btn" aria-label="Back" onClick={() => back(parent ? 'c/' + encodeURIComponent(parent.id) : 'c')}>‹</button>
         <h1><span className="gp-title"><PodShape members={g.members.size} size={18} /> {g.name}</span>
-          <small>Group{parent ? ` in ${parent.isPod ? '' : '# '}${parent.name}` : ''} · {g.inviteOnly ? 'private' : g.closed ? 'by request' : 'open to members'}</small></h1>
+          <small>Group{parent ? ` in ${hashName(parent)}` : ''} · {g.inviteOnly ? 'private' : g.closed ? 'by request' : 'open to members'}</small></h1>
         {!g.archived && <FollowButton channel={id} />}
       </div>
       {g.archived && <ArchivedBar g={g} />}

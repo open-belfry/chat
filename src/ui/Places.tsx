@@ -28,7 +28,7 @@ import { threads, unreadTotal, convName, notesConv, personalTodoRumors, sendPers
 import { allDaySpan, allDayWord, isPastEvent, myState, publicEvents } from '../core/events'
 import { askToJoin, reading } from '../core/guestmode'
 import { isGuest } from '../core/invite'
-import { allGroups, archivedGroups, calendar, channelIcon, displayName, realName, group, groups, guestJoins, messages, tasklist, personalTasks, isWorking, workingSince, doneBy, doneToday, namedFirst, type CalEvent, type Group, type Task , hiddenFromMe } from '../core/model'
+import { allGroups, archivedGroups, calendar, channelIcon, displayName, realName, group, groups, guestJoins, messages, tasklist, personalTasks, isWorking, workingSince, doneBy, doneToday, namedFirst, type CalEvent, type Group, type Task , hiddenFromMe , emojiName } from '../core/model'
 import { CHARTER_ID, MEMBERS, NOT_CHANNELS } from '../core/places'
 import { agentRequests, belfryRequests, groupRequests, requestCount, startRequests } from '../core/requests'
 import { useVersion } from '../core/store'
@@ -850,7 +850,7 @@ function TodoAdd({ onDone, here }: { onDone: () => void; /** the channel or grou
   const last = myLastIn()
   const recent = all_.filter((g) => last.has(g.id) || g.id === start).sort((a, b) => (a.id === start ? -1 : b.id === start ? 1 : (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0))).slice(0, 6)
   const rest = all_.filter((g) => !recent.includes(g))
-  const label = (g: (typeof all_)[number]) => (isTownChannel(g.id) || !(g.isPod || g.closed) ? '#' : '') + (g.name || g.id)
+  const label = (g: (typeof all_)[number]) => ((isTownChannel(g.id) || !(g.isPod || g.closed)) && !emojiName(g.name) ? '#' : '') + (g.name || g.id)
   return (
     <form className="wd-add" onSubmit={(e) => { e.preventDefault(); const t = title.trim(); if (!t || todoOver(t) || !where) return; if (where === JUST_ME) void sendPersonalTodo(2100, [], t); else void addMyTodo(where, t); setTitle('') }}>
       <span className="tdin"><i aria-hidden="true" /><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="A new to-do" aria-label="A new to-do"
@@ -928,7 +928,7 @@ export function TodayWidgets() {
         {co.slice(0, 3).map((x) => <button key={x.id} className="row3" onClick={() => go('events/' + encodeURIComponent(x.link))}><span className="av">{(x.by?.name || '?').slice(0, 1).toUpperCase()}</span><span><b>{x.by?.name || 'A host'}</b> invites you to co-host {x.title}</span></button>)}
       </Wg>}
       {(unreadCh.length > 0 || unreadDm.length > 0) && <Wg k="unread" icon={<MessageIcon />} title="Unread" sum={String(unreadCh.reduce((n, g) => n + Math.min(99, channelUnread(g.id)), 0) + unreadDm.reduce((n, t) => n + Math.min(99, t.unread), 0))}>
-        {unreadCh.map((g) => <button key={g.id} className="row3" onClick={() => go('c/' + encodeURIComponent(g.id))}><b>{g.isPod || g.closed ? '' : '#'}{g.name || g.id}</b><span className="cnt">{Math.min(99, channelUnread(g.id))}</span></button>)}
+        {unreadCh.map((g) => <button key={g.id} className="row3" onClick={() => go('c/' + encodeURIComponent(g.id))}><b>{g.isPod || g.closed || emojiName(g.name) ? '' : '#'}{g.name || g.id}</b><span className="cnt">{Math.min(99, channelUnread(g.id))}</span></button>)}
         {unreadDm.map((t) => <button key={t.conv} className="row3" onClick={() => go('dm/' + encodeURIComponent(t.conv))}><b>{convName(t.conv)}</b><span className="cnt">{Math.min(99, t.unread)}</span></button>)}
       </Wg>}
       {recent.length > 0 && <Wg k="recent" icon={<ClockIcon />} title="Recent" sum={String(recent.length)}>

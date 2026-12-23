@@ -10,10 +10,12 @@ const encryptedHere = (conv: string) => (conv.startsWith('n:') || conv.startsWit
 import { ComposerPreview, OgCard } from './LinkPreview'
 import { encConvHere, encFirstAt } from '../core/enc/runtime'
 import { AddedCards, EarlierLine } from './EarlierLine'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { DropHead } from './DropMenu'
+import { ConvMenu } from './ConvMenu'
 import type React from 'react'
 import { openProfile } from './Profile'
-import { ArrowUpIcon, LockIcon, MailIcon, PlusIcon } from './icons'
+import { ArrowUpIcon, Caret, LockIcon, MailIcon, PlusIcon } from './icons'
 import { CompBox } from './CompBox'
 import { Markdown } from './markdown'
 import { RefText } from './Topics'
@@ -217,7 +219,10 @@ function NewMessage({ onClose }: { onClose: () => void }) {
 
 export function MessageThread({ conv }: { conv: Conv }) {
   useVersion()
-  const [notesLock, setNotesLock] = useState(false)
+  // CH-133: the bar brings down the conversation's menu (DropMenu); e-mail and outside threads keep their bars
+  const [menu, setMenu] = useState(false)
+  const closeMenu = useCallback(() => setMenu(false), [])
+  const toggleMenu = () => setMenu((m) => !m)
   // boards messages/encryption-locked-thread (v84): a device not yet allowed reads no sealed
   // message; what came before the conversation was sealed reads as usual, then the amber block
   const locked = lockedHere(conv)
@@ -264,18 +269,21 @@ export function MessageThread({ conv }: { conv: Conv }) {
   let shareRun: string | undefined
   return (
     <div className="screen">
-      <div className="topbar">
+      {(() => { const bar = <div className="topbar">
         <button className="icon-btn" aria-label="Back to Messages" onClick={() => up('dm')}>‹</button>
         {notes
-          ? <><span className="notes-face"><Avatar pubkey={me()} size={30} /></span>{sealed ? <button type="button" className="notes-head" aria-label={`Notes to myself, encrypted for your ${notesDevices === 1 ? 'device' : `${notesDevices} devices`}. See who can read this`} onClick={() => setNotesLock(true)}><h1><span className="seal-title">{NOTES}<span className="seal-lock" aria-hidden="true"><DoubleLock size={15} /></span></span>{notesDevices > 0 && <small>Encrypted for your {notesDevices === 1 ? 'device' : `${notesDevices} devices`}</small>}</h1></button>
-            : <h1><span className="seal-title">{NOTES}</span></h1>}
-            {notesLock && <LockPathSheet kind="e2e" who={readByConv(conv)} onClose={() => setNotesLock(false)} onWho={() => { setNotesLock(false); go('dm/' + enc(conv) + '/lock') }} />}</>
+          ? <><span className="notes-face"><Avatar pubkey={me()} size={30} /></span>{sealed ? <button type="button" className="notes-head" aria-label={`Notes to myself, encrypted for your ${notesDevices === 1 ? 'device' : `${notesDevices} devices`}. Open its menu`} onClick={toggleMenu} aria-expanded={menu}><h1><span className="seal-title">{NOTES}<span className="seal-lock" aria-hidden="true"><DoubleLock size={15} /></span></span>{notesDevices > 0 && <small>Encrypted for your {notesDevices === 1 ? 'device' : `${notesDevices} devices`}</small>}</h1></button>
+            : <h1 className="tap" onClick={toggleMenu} aria-expanded={menu}><span className="seal-title">{NOTES}</span></h1>}
+            </>
           : outside ? <OutsideHead conv={conv} />
           : !mail && peers(conv).length === 1
-          ? <PersonHead pubkey={peers(conv)[0]} sealed={sealed ? conv : undefined} writing={writers.length > 0} conv={conv} />
-          : <><Who conv={conv} size={30} /><h1><span className="seal-title">{title}{mail ? <BelfryLockButton conv={conv} /> : sealed && <LockButton conv={conv} />}</span>{writers.length ? <small className="writing-text">{writingWords(writers)}</small> : sub && <small>{sub}</small>}</h1>{!mail && <TodoHeadLine conv={conv} />}</>}
+          ? <PersonHead pubkey={peers(conv)[0]} sealed={sealed ? conv : undefined} writing={writers.length > 0} conv={conv} onTap={toggleMenu} open={menu} />
+          : <><Who conv={conv} size={30} /><h1 className={mail ? undefined : 'tap'} onClick={mail ? undefined : toggleMenu} aria-expanded={mail ? undefined : menu}><span className="seal-title">{title}{mail ? <BelfryLockButton conv={conv} /> : sealed && <LockButton conv={conv} />}</span>{writers.length ? <small className="writing-text">{writingWords(writers)}</small> : sub && <small>{sub}</small>}</h1>{!mail && <TodoHeadLine conv={conv} />}</>}
         {mail && !isNewMail(conv) && <button className="icon-btn" aria-label={`New e-mail to ${who}`} title="New e-mail (a new thread)" onClick={() => go('dm/' + enc('m:' + addr))}>＋</button>}
+        {!mail && !outside && <button type="button" className="icon-btn tc-caret chead-caret" aria-label={menu ? 'Close the conversation menu' : 'Open the conversation menu'} aria-expanded={menu} onClick={toggleMenu}><Caret open={menu} /></button>}
       </div>
+      return mail || outside ? bar : <DropHead open={menu} onClose={closeMenu} right label="Conversation menu" bar={bar}><ConvMenu conv={conv} onPick={closeMenu} /></DropHead>
+      })()}
       <div className="scroll" ref={scroller}>
         <div className="messages dm-list">
           {notes && <div className="notes-line" role="note">{sealed ? NOTES_SEALED : NOTES_OPEN}</div>}
@@ -322,12 +330,12 @@ const sameSubject = (a?: string, b?: string) => baseSubject(a).toLowerCase().rep
 
 /** Board home/conversation (2026-11-19): the other person's face and name at the top, a tap
  *  pushes their profile. */
-function PersonHead({ pubkey, sealed, writing = false, conv }: { pubkey: string; sealed?: Conv; writing?: boolean; conv?: Conv }) {
+function PersonHead({ pubkey, sealed, writing = false, conv, onTap, open }: { pubkey: string; sealed?: Conv; writing?: boolean; conv?: Conv; /** CH-133: the tap brings the menu down */ onTap?: () => void; open?: boolean }) {
   const name = displayName(pubkey)
   const head = (
-    <button className="dm-person" aria-label={`Open ${name}’s profile`} onClick={() => openProfile(pubkey)}>
-      <Avatar opens pubkey={pubkey} size={34} />
-      <span className="n"><PersonName pubkey={pubkey} /> <span className="chev" aria-hidden="true">›</span>{writing && <small className="writing-text">writing…</small>}</span>
+    <button className="dm-person" aria-label={onTap ? `${name}: open the menu` : `Open ${name}’s profile`} aria-expanded={onTap ? open : undefined} onClick={onTap ?? (() => openProfile(pubkey))}>
+      <Avatar opens={!onTap} pubkey={pubkey} size={34} />
+      <span className="n"><PersonName pubkey={pubkey} />{!onTap && <> <span className="chev" aria-hidden="true">›</span></>}{writing && <small className="writing-text">writing…</small>}</span>
     </button>
   )
   // board messages/encryption-thread: the small lock by the name opens the Encryption screen

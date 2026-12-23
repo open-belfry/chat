@@ -63,7 +63,7 @@ export function LockButton({ conv }: { conv: Conv }) {
   )
   return (
     <>
-      <button className="seal-lock" aria-label={`${readByConv(conv)}: see their devices`} title={readByConv(conv)} onClick={() => setSheet(true)}>
+      <button className="seal-lock" aria-label={`${readByConv(conv)}: see their devices`} title={readByConv(conv)} onClick={(e) => { e.stopPropagation(); setSheet(true) }}>
         <DoubleLock size={15} />
       </button>
       {sheet && <LockPathSheet kind="e2e" who={readByConv(conv)} onClose={() => setSheet(false)} onWho={() => { setSheet(false); go('dm/' + encConv(conv) + '/lock') }} />}

@@ -282,7 +282,12 @@ export const podSides = (members: number) => Math.max(3, Math.min(members, 12))
 const POD_GLYPH: Record<number, string> = { 3: '△', 4: '□', 5: '⬠', 6: '⬡' }
 /** A public channel (its page on the web is on, visibility public) shows a globe, not a hash. */
 export const isPublicChannel = (g?: Group) => { const w = webPage(g); return !!w?.on && w.visibility === 'public' }
-export const channelIcon = (g?: Group) => (g?.isEvent ? '📅' : g?.isPod ? (POD_GLYPH[podSides(g.members.size)] ?? '○') : g?.isProposal ? '📝' : isPublicChannel(g) ? '🌐' : '#')
+/** a name that starts with an emoji ("⚓ Anchor team") takes no '#' before it (belfry, 23 Dec: one rule
+ *  wherever the web writes a channel's name) */
+export const emojiName = (name?: string) => !!name && /^\p{Extended_Pictographic}/u.test(name)
+export const channelIcon = (g?: Group) => (g?.isEvent ? '📅' : g?.isPod ? (POD_GLYPH[podSides(g.members.size)] ?? '○') : g?.isProposal ? '📝' : isPublicChannel(g) ? '🌐' : emojiName(g?.name) ? '' : '#')
+/** a channel's name as the web writes it: "#garden", "⚓ Anchor team", a group's or an event's own name */
+export const hashName = (g: Group) => (g.isPod || g.isEvent || g.isProposal || emojiName(g.name) ? g.name : '#' + g.name)
 // ---- channel references: a channel picked after "#" in the composer is written as
 // nostr:naddr1… (NIP-19/27: kind 39000, the group's metadata, by the relay's key, d = group id),
 // shown as a "#name" chip that opens the channel. A "#word" typed by hand stays a topic.

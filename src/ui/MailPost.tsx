@@ -8,7 +8,7 @@ import { isLocalOnly, me } from '../core/sync'
 import { baseSubject, channelSignature, DEMO_GROUPS, fetchLarge, MAIL_CONFIRM_MS, report, sendAsChannel } from '../core/dm'
 import { hexToBytes } from '@noble/hashes/utils'
 import { assignCard, createChannel, setCardStatus, setInbox } from '../core/actions'
-import { displayName, followsIt, plainRefs, group, looksLikeAgent, type CardState, type Group, nameOf } from '../core/model'
+import { displayName, followsIt, plainRefs, group, looksLikeAgent, type CardState, type Group, nameOf , hashName } from '../core/model'
 import { isGuest } from '../core/invite'
 import { knownGroupsKey } from '../core/dm'
 import { BELFRY, PRIMARY } from '../config'
@@ -232,7 +232,7 @@ export function AssignList({ groupId, current, onPick, onClose }: { groupId: str
   const shown = people.filter((k) => !q.trim() || displayName(k).toLowerCase().includes(q.trim().toLowerCase()) || (k === me() && 'me'.startsWith(q.trim().toLowerCase())))
   return (
     <div className="assign-pop" role="dialog" aria-label="Assign to">
-      <input className="input" autoFocus placeholder={`Search people in ${g ? '#' + g.name : 'this channel'}`} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }} />
+      <input className="input" autoFocus placeholder={`Search people in ${g ? hashName(g) : 'this channel'}`} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }} />
       <div className="assign-list" role="listbox">
         {shown.slice(0, 60).map((k) => {
           const n = counts.get(k) ?? 0
@@ -305,7 +305,7 @@ export function useMailReply({ t, g, groupId, local, canMail: may }: { t: MailTh
 
   const name = to ? who(to) : who(t)
   const firstName = to ? first(to) : first(t)
-  const where = g ? (g.isPod || g.isEvent || g.isProposal ? g.name : '#' + g.name) : nameOf(groupId)
+  const where = g ? hashName(g) : nameOf(groupId)
   const line: ReactNode = (
     <div className={'mail-switch-wrap' + (mail ? ' mail' : ' team')}>
       {canMail && to && (

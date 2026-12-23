@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { NAME } from '../config'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
-import { displayName, group, pinnedAddrs, reactions, threadReplies, threadsOf, type Media } from '../core/model'
+import { displayName, group, pinnedAddrs, reactions, threadReplies, threadsOf, type Media , hashName } from '../core/model'
 import { runsGroup, keepsSafe } from '../core/access'
 import { topEmojis } from '../core/actions'
 import {
@@ -26,7 +26,7 @@ import { ownOrigin } from '../config'
 // Notes (CH-93; boards notes/* on the Notes canvas; contract docs/notes.md): the card in the feed,
 // the editor, the reading view, and the box a link to one shows.
 
-const placeName = (groupId: string) => { const g = group(groupId); return !g ? 'this channel' : g.isPod || g.isEvent || g.isProposal ? g.name : '#' + g.name }
+const placeName = (groupId: string) => { const g = group(groupId); return !g ? 'this channel' : hashName(g) }
 const chatLink = (n: Note) => `${ownOrigin()}${location.pathname}#/${noteHash(n)}`
 const repliesOf = (n: Note) => threadsOf(n.h).get(n.addr)?.count ?? 0
 
