@@ -22,17 +22,18 @@ import { todoParts, mediaFrom, todoPartsText, channelIcon, displayName, dropLink
 import { leaveGroup, setArchived } from '../core/actions'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
-import { Avatar, useMailAlias, Btn, fmtDay, go, MediaGrid, Sheet, up, useWide } from './common'
+import { Avatar, useMailAlias, Btn, fmtDay, go, MediaGrid, Sheet, SheetOrPopover, up, useWide, type Anchor } from './common'
 import { useCommunityName } from './community'
 import { channelFacts, hiddenPins, hidePin, mayPin } from './ChannelLine'
 import { visibilityText } from './ChannelHeader'
 import { ChannelSettingsForm, Files, Log, Members } from './ChannelInfo'
+import { NewDropLink } from './Drop'
 import { GroupTodos } from './TodoColumn'
 import { NotifyOptions, NotifySheet, useNotifyRow } from './Follow'
 import { InviteSheet } from './Invite'
 import { Markdown } from './markdown'
 import { RichText, TopicsBar } from './Topics'
-import { ArchiveIcon, PersonMinusIcon, TrashIcon, BellIcon, CalendarIcon, ChevronRightIcon, DocIcon, GearIcon, HashIcon, ImageIcon, LinkIcon, PeopleIcon, PersonPlusIcon, PlusIcon, PodShape, PushPinIcon, TodoIcon, ClockIcon, MailIcon } from './icons'
+import { ArchiveIcon, PersonMinusIcon, TrashIcon, BellIcon, CalendarIcon, ChevronRightIcon, DocIcon, GearIcon, HashIcon, ImageIcon, MoreIcon, PeopleIcon, PersonPlusIcon, PlusIcon, PodShape, PushPinIcon, TodoIcon, ClockIcon, MailIcon } from './icons'
 import { stateLabel } from './Calendar'
 import { seesUnverified, UnverifiedList, unverifiedThreads } from './Unverified'
 
@@ -76,8 +77,7 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
     { page: 'events', icon: <CalendarIcon />, title: 'Events', n: f.events.length, hint: f.events.find((e) => !stateLabel(e) && e.status !== 'cancelled') ? 'Not answered yet' : undefined },
     { page: 'proposals', icon: <DocIcon />, title: 'To decide', n: f.proposals.length, hint: f.proposals.some(f.needsVote) ? 'Your vote' : undefined },
     { page: 'todos', icon: <TodoIcon />, title: 'To-dos', n: f.allTasks.length ? openTodos : 0, hint: todoPartsText(todoParts(f.allTasks)) || undefined }, // board channels/header-todos
-    { page: 'photos', icon: <ImageIcon />, title: 'Photos', n: c.photos },
-    { page: 'files', icon: <LinkIcon />, title: 'Files', n: c.files },
+    { page: 'files', icon: <ImageIcon />, title: 'Files', n: c.photos + c.files }, // CH-127: one screen, Images · Files
     { page: 'groups', icon: <PodShape members={6} size={20} />, title: 'Groups', n: f.pods.length },
     { page: 'topics', icon: <HashIcon />, title: 'Topics', n: c.topics },
   ].filter((r) => (r.n as number) > 0 || (r.page === 'todos' && f.allTasks.length > 0))
@@ -214,7 +214,7 @@ function LeaveLink({ g }: { g: Group }) {
   )
 }
 
-const TITLES: Record<string, string> = { pinned: 'Pinned', proposals: 'To decide', todos: 'To-dos', photos: 'Photos', files: 'Files', groups: 'Groups', topics: 'Topics', members: 'Members', notifications: 'Notifications', settings: 'Settings', log: 'Activity log', unverified: 'Unverified senders' }
+const TITLES: Record<string, string> = { pinned: 'Pinned', proposals: 'To decide', todos: 'To-dos', photos: 'Files', files: 'Files', groups: 'Groups', topics: 'Topics', members: 'Members', notifications: 'Notifications', settings: 'Settings', log: 'Activity log', unverified: 'Unverified senders' }
 
 /** c/<id>/<page>: one of the menu's screens. */
 export function ChannelPage({ id, page, pane = false }: { id: string; page: string; /** a column right of the conversation (wide-form-settings): ✕ closes it */ pane?: boolean }) {
@@ -222,6 +222,8 @@ export function ChannelPage({ id, page, pane = false }: { id: string; page: stri
   const wide = useWide()
   const g = group(id)
   const [inviting, setInviting] = useState(false)
+  const [more, setMore] = useState<Anchor | undefined>(undefined)
+  const [dropping, setDropping] = useState(false)
   const parent = 'c/' + encodeURIComponent(id)
   const name = g ? `${channelIcon(g)}${g.isPod || g.isProposal ? ' ' : ''}${g.name}` : id
   const mayInvite = !!g && !g.archived && !reading() && !(outsideSteward(g) && !g.members.has(me()))
@@ -242,11 +244,7 @@ export function ChannelPage({ id, page, pane = false }: { id: string; page: stri
     </div>
   )
   else if (page === 'todos') body = <GroupTodos groupId={id} />
-  else if (page === 'photos') {
-    const visual = [...new Map(messages(id).flatMap((m) => mediaFrom(m, id)).map((x) => [x.url, x])).values()].filter(isVisual).reverse()
-    body = <div className="pad">{visual.length ? <MediaGrid media={visual} gallery /> : <div className="empty">Photos posted here show up here.</div>}</div>
-  }
-  else if (page === 'files') body = <Files groupId={id} only="files" />
+  else if (page === 'photos' || page === 'files') body = <Files groupId={id} start={page === 'photos' ? 'images' : undefined} />
   else if (page === 'groups') body = (
     <div className="act-group page-rows">
       {f.pods.length === 0 && <div className="empty">No groups in this channel yet.</div>}
@@ -270,10 +268,20 @@ export function ChannelPage({ id, page, pane = false }: { id: string; page: stri
         <h1>{page === 'members' && followsIt(g) ? 'Followers' : TITLES[page] ?? page}<small>{name}</small></h1>
         {/* "add one" is an icon top right, like Groups' + (Xavier, 2026-11-22; canvas v185) */}
         {page === 'members' && mayInvite && <button className="icon-btn round invite-btn" aria-label="Invite someone" title="Invite someone" onClick={() => setInviting(true)}><PlusIcon /></button>}
+        {/* CH-127: the Files screen's ⋯ holds New drop box link (channels/files-more) */}
+        {(page === 'files' || page === 'photos') && g && !g.archived && !reading() && (
+          <button className="icon-btn" aria-label="More" aria-haspopup="menu" onClick={(e) => { const el = e.currentTarget; setMore({ rect: () => el.getBoundingClientRect(), el }) }}><MoreIcon /></button>
+        )}
         {pane && <button className="icon-btn" aria-label="Close" onClick={() => up(parent)}>✕</button>}
       </div>
       <div className="scroll">{body}</div>
       {inviting && <InviteSheet id={id} onClose={() => setInviting(false)} />}
+      {dropping && <NewDropLink groupId={id} onClose={() => setDropping(false)} />}
+      {more !== undefined && <SheetOrPopover title="Files" anchor={more} onClose={() => setMore(undefined)}>
+        <div className="home-card files-acts">
+          <button className="home-row" onClick={() => { setMore(undefined); setDropping(true) }}><span className="row-ico"><PlusIcon /></span><span className="t"><b>New drop box link</b><small>Anyone with it can add photos and files</small></span></button>
+        </div>
+      </SheetOrPopover>}
     </div>
   )
 }

@@ -3755,3 +3755,20 @@ dialog.note-editor.full { width: 100vw; height: 100vh; height: var(--app-h, 100d
 .alias-check.available { color: #1F8A4C; }
 @media (prefers-color-scheme: dark) { .alias-check.available { color: #6fcf8a; } }
 .mail-off-why { margin: 0 0 6px; }
+
+/* CH-127: Files: Images · Files (boards channels/files, files-list) */
+.files-page { display: flex; flex-direction: column; }
+.files-chips { padding: 4px 16px 10px; }
+.files-images .pics, .files-images .pics-all { margin: 0; max-width: none; }
+.files-images .pics-all { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; }
+@media (min-width: 900px) { .files-images .pics-all { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
+.files-images .pics-all > *, .files-images .pics-all img, .files-images .pics-all video { border-radius: 0; aspect-ratio: 1; width: 100%; height: 100%; object-fit: cover; max-height: none; display: block; }
+.files-list { margin: 0 16px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+.file-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; color: inherit; text-decoration: none; }
+.file-row + .file-row { border-top: 1px solid var(--line); }
+.file-row .t { display: flex; flex-direction: column; min-width: 0; }
+.file-row .t b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-row .t small { color: var(--muted); font-size: 13px; }
+.file-row .dm-filebadge { background: var(--surface); color: #c0392b; }
+.file-row:hover { background: var(--surface); }
+.files-images .dm-pic { border: 0; box-shadow: none; outline: 0; }

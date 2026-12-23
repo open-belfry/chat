@@ -24,14 +24,15 @@ import { GROUP_TAGS_MAX, groupTagWord, setArchived, mayPickAddress, setInbox, se
 import { inboxKnown, isInbox, isPublicChannel, mailLocal, publicPeriods, slugify, webPage, WEB_RESERVED, type ChannelVisibility, EVERYBODY, type Group, type WebPage, nameOf, isAppGroupId } from '../core/model'
 import { NAME, PRIMARY } from '../config'
 import { addTask, admit, assignTask, editGroupTodo, giveTodo, commentTask, decline, DEFAULT_PROMPT, editChannel, editPod, joinGroup, leaveGroup, setMemberLabels, taskAction } from '../core/actions'
+import { sizeLabel } from '../core/dmfiles'
+import type { Media } from '../core/model'
 import { parseMedia, mediaFrom, allGroups, archivable, authorOf, viaAirtable, followsIt, channelIcon, displayName, group, groups, guestJoins, memberLabels, messages, doneBy, doneToday, recentlyActive, tasklist, isWorking, workingSince, type Task } from '../core/model'
 import { isGuest } from '../core/invite'
 import { useVersion } from '../core/store'
-import { DropBox } from './Drop'
 import { InviteSheet } from './Invite'
 import { canAdmin, runsGroup } from '../core/access'
 import { me } from '../core/sync'
-import { Avatar, useMailAlias, back, devMode, fmtDay, fmtTime, go, Guard, MediaGrid, openProfile, Sheet, SheetOrPopover, Btn, Form, Tabs, useNow, WorkRing, type Anchor } from './common'
+import { Avatar, useMailAlias, useMediaUrl, back, devMode, fmtDay, fmtTime, go, Guard, MediaGrid, openProfile, Sheet, SheetOrPopover, Btn, Form, Tabs, useNow, WorkRing, type Anchor } from './common'
 import { all, type Ev } from '../core/store'
 import { isAdmin } from '../core/access'
 import { GroupRequest } from './Requests'
@@ -793,14 +794,50 @@ export function Log({ groupId }: { groupId: string }) {
 
 // ---- files: every photo and file posted in the channel --------------------------------
 
-export function Files({ groupId, only }: { groupId: string; /** the Files screen: photos have their own */ only?: 'files' }) {
+/** CH-127 (boards channels/files, files-list): Images · Files, no All; it opens on Images (on Files when
+ *  there are files and no pictures). Images: square cells edge to edge with a hairline gap, newest first, a tap
+ *  opens the viewer. Files: a row each, its kind, name and "who · size · when". A drop box link is made
+ *  from the title bar's ⋯ (channels/files-more); no list of earlier links. */
+export function Files({ groupId, start }: { groupId: string; start?: 'images' | 'files' }) {
   useVersion()
-  const media = messages(groupId).flatMap((m) => mediaFrom(m, groupId)).reverse().filter((m) => !only || !isVisual(m))
+  const media = [...new Map(messages(groupId).flatMap((m) => mediaFrom(m, groupId)).map((x) => [x.url, x])).values()].reverse()
+  const visual = media.filter(isVisual), files = media.filter((m) => !isVisual(m))
+  const [kind, setKind] = useState<'images' | 'files'>(start ?? (files.length && !visual.length ? 'files' : 'images'))
   return (
-    <div className="pad">
-      {!group(groupId)?.archived && <DropBox groupId={groupId} />}
-      {media.length ? <MediaGrid media={media} gallery /> : <div className="empty">{only ? 'Files posted in this channel show up here.' : 'Photos and files posted in this channel show up here.'}</div>}
+    <div className="files-page">
+      <div className="chips files-chips" role="tablist" aria-label="Show">
+        {(['images', 'files'] as const).map((k) => (
+          <button key={k} role="tab" aria-selected={kind === k} className={'chip' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}>{k === 'images' ? 'Images' : 'Files'}</button>
+        ))}
+      </div>
+      {kind === 'images'
+        ? visual.length ? <div className="files-images"><MediaGrid media={visual} gallery /></div> : <div className="empty">Pictures posted here show up here.</div>
+        : files.length ? <div className="files-list">{files.map((m) => <FileRow key={m.url} m={m} />)}</div> : <div className="empty">Files posted here show up here.</div>}
     </div>
+  )
+}
+
+/** "14:05", "Yesterday", "Mon", "Sat 19 Dec", "19 Dec 2025" */
+export function listWhen(ts: number): string {
+  const d = new Date(ts * 1000), now = new Date()
+  if (d.toDateString() === now.toDateString()) return fmtTime(ts)
+  const y = new Date(now); y.setDate(now.getDate() - 1)
+  if (d.toDateString() === y.toDateString()) return 'Yesterday'
+  if (+now - +d < 6 * 864e5) return d.toLocaleDateString('en-GB', { weekday: 'short' })
+  return d.toLocaleDateString('en-GB', { weekday: d.getFullYear() === now.getFullYear() ? 'short' : undefined, day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }).replace(',', '')
+}
+
+function FileRow({ m }: { m: Media }) {
+  const src = useMediaUrl(m.url)
+  const name = m.name || decodeURIComponent(m.url.split('/').pop() || 'File')
+  const ext = (name.match(/\.([a-z0-9]{1,5})$/i)?.[1] ?? '').toUpperCase()
+  const badge = ({ XLSX: 'XLS', DOCX: 'DOC', PPTX: 'PPT', JPEG: 'JPG', MPEG: 'MP3' } as Record<string, string>)[ext] ?? (ext.slice(0, 4) || 'FILE')
+  const bits = [m.from ? displayName(m.from.pubkey) : '', m.size ? sizeLabel(m.size) : '', m.from ? listWhen(m.from.at) : ''].filter(Boolean)
+  return (
+    <a className="file-row" href={src || undefined} target="_blank" rel="noreferrer" download={m.name} aria-disabled={!src}>
+      <span className="dm-filebadge" aria-hidden="true">{badge}</span>
+      <span className="t"><b>{name}</b><small>{bits.join(' · ')}</small></span>
+    </a>
   )
 }
 

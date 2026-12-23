@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { createDropLink, dropUrl, endDropLink } from '../core/actions'
-import { dropLinks, type DropLink, nameOf } from '../core/model'
-import { me } from '../core/sync'
+import { createDropLink, dropUrl } from '../core/actions'
+import { dropLinks, nameOf } from '../core/model'
 import { useVersion } from '../core/store'
 import { copyText } from './LinkPair'
 import { QrImg } from './QrCode'
@@ -14,39 +13,10 @@ import { Sheet, Btn } from './common'
 const DAYS: [number, string][] = [[1, '1 day'], [7, '1 week'], [30, '1 month']]
 const until = (ts: number) => new Date(ts * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
-export function DropBox({ groupId }: { groupId: string }) {
-  useVersion()
-  const links = dropLinks(groupId)
-  const [creating, setCreating] = useState(false)
-  const [sharing, setSharing] = useState<string | null>(null)
-  return (
-    <div className="drop-box">
-      <div className="row" style={{ justifyContent: 'space-between', gap: 12 }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontWeight: 600 }}>📥 Drop box</div>
-          <div className="hint" style={{ fontSize: 13 }}>A link or QR code anyone can use to upload here</div>
-        </div>
-        <button className="btn small" onClick={() => setCreating(true)}>New link</button>
-      </div>
-      {links.map((l) => <LinkRow key={l.token} l={l} onShare={() => setSharing(l.token)} />)}
-      {creating && <NewDropSheet groupId={groupId} onClose={() => setCreating(false)} onMade={(t) => { setCreating(false); setSharing(t) }} />}
-      {sharing && <ShareSheet groupId={groupId} token={sharing} onClose={() => setSharing(null)} />}
-    </div>
-  )
-}
-
-function LinkRow({ l, onShare }: { l: DropLink; onShare: () => void }) {
-  const mine = l.author === me()
-  return (
-    <div className="drop-link">
-      <button className="link-main" onClick={onShare}>
-        <b>Until {until(l.expires)}</b>
-        <small>{l.login ? 'Signed-in members only' : 'Anyone with the link'}{l.ev.pending ? ' · sending…' : ''}</small>
-      </button>
-      <button className="btn ghost small" onClick={onShare}>Share</button>
-      {mine && <button className="btn ghost small" onClick={() => { if (confirm('End this drop link? It stops working at once.')) void endDropLink(l.groupId, l.ev, l.token) }}>End</button>}
-    </div>
-  )
+/** CH-127: the Files screen's ⋯ → New drop box link: the sheet, then the link to share. */
+export function NewDropLink({ groupId, onClose }: { groupId: string; onClose: () => void }) {
+  const [made, setMade] = useState<string | null>(null)
+  return made ? <ShareSheet groupId={groupId} token={made} onClose={onClose} /> : <NewDropSheet groupId={groupId} onClose={onClose} onMade={setMade} />
 }
 
 function NewDropSheet({ groupId, onClose, onMade }: { groupId: string; onClose: () => void; onMade: (token: string) => void }) {
@@ -82,7 +52,7 @@ function ShareSheet({ groupId, token, onClose }: { groupId: string; token: strin
         <Btn className="btn" style={{ flex: 1 }} onClick={() => copy()}>{copied ? 'Copied' : 'Copy link'}</Btn>
         {'share' in navigator && <Btn className="btn ghost" style={{ flex: 1 }} onClick={() => navigator.share({ title: 'Drop box', url }).catch(() => {})}>Share…</Btn>}
       </div>
-      {l && <p className="hint" style={{ fontSize: 13, marginTop: 12 }}>Works until {until(l.expires)} · {l.login ? 'signed-in members only' : 'anyone with the link'}. End it any time from the Files tab.</p>}
+      {l && <p className="hint" style={{ fontSize: 13, marginTop: 12 }}>Works until {until(l.expires)} · {l.login ? 'signed-in members only' : 'anyone with the link'}. </p>}
     </Sheet>
   )
 }
