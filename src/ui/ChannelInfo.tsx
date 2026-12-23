@@ -504,7 +504,8 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   const [sheet, setSheet] = useState<'' | 'status' | 'who' | 'due'>('')
   const g = group(groupId)
   const tl = tasklist(groupId), t = tl.tasks.find((x) => x.id === taskId) ?? tl.moved.find((x) => x.id === taskId)
-  const where = g ? (g.isPod ? g.name : '#' + g.name) : ''
+  // (a name that starts with an emoji is its own mark: no '#' before it, which stood apart: "#⚓ Anchor team", Xavier 23 Dec)
+  const where = g ? (g.isPod || /^\p{Extended_Pictographic}/u.test(g.name) ? g.name : '#' + g.name) : ''
   const back1 = () => back(`c/${encodeURIComponent(groupId)}/todos`)
   if (!t) return <div className="screen todo-screen"><div className="topbar"><button className="icon-btn" aria-label="Back" onClick={back1}>‹</button><h1>To-do<small>{where}</small></h1></div><div className="empty">{tl.gone.has(taskId) ? 'This to-do was deleted.' : 'This to-do isn’t here (deleted, or still syncing).'}</div></div>
   const on = isWorking(t, now)
@@ -513,8 +514,8 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   const gone = !!t.moved || !!movingTo(t.id)
   const ro = !!g?.archived || gone
   const extras = groupVersion(groupId, t.id)
-  if (editingAll && !ro) return <TodoEditScreen t={t} description={extras.description} files={extras.files} onCancel={() => setEditingAll(false)}
-    onSave={async (v, add) => { await editGroupTodo(groupId, t, extras, { title: v.title, description: v.description, files: v.files }, add); setEditingAll(false) }} />
+  if (editingAll && !ro) return <TodoEditScreen t={t} description={extras.description} files={extras.files} due={extras.due} onCancel={() => setEditingAll(false)}
+    onSave={async (v, add) => { await editGroupTodo(groupId, t, extras, { title: v.title, description: v.description, files: v.files, due: v.due }, add); setEditingAll(false) }} />
   if (moving && !ro) return <MoveColumn from={{ k: 'group', id: groupId }} t={{ ...t, ...extras }} onBack={() => setMoving(false)} onMoved={(path) => { setMoving(false); if (path) go(path) }} />
   const step = (a: 'claim' | 'unclaim' | 'working' | 'idle' | 'done' | 'undone') => taskAction(groupId, t.id, a)
   const edit = (v: { title?: string; due?: number | null; description?: string; files?: string[][] }, add: File[] = []) => editGroupTodo(groupId, t, extras, v, add)
@@ -566,7 +567,6 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
     <div className={'screen todo-screen tc-todo' + (t.done ? ' todo-done' : '')}>
       <TodoWho t={t} on={on} place={where} people={people} acts={acts} ro={ro} onBack={back1} due={extras.due} groupId={groupId}
         top={(close) => <>
-          <MenuRow icon={<CalendarIcon />} label="Due date" value={extras.due ? dueShort(extras.due) : 'None'} chev onClick={() => { close(); setSheet('due') }} />
           <MenuRow icon={<PencilIcon />} label="Edit to-do" chev onClick={() => { close(); setEditingAll(true) }} />
         </>}
         more={(close) => <>

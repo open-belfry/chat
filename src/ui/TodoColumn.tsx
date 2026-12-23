@@ -217,8 +217,8 @@ export type WhoActs = { take: () => Promise<unknown>; give: (pk: TodoChoice) => 
  *  Mark as done · Give to someone… · Put it back to Nobody. RO (moved away, archived): no choices. */
 /** CH-130 + CH-131 (todo131/menu, -open-laptop; Xavier 23 Dec): the bar is "To-do: <title>" over who · due · where;
  *  a tap on it opens and closes the menu, which comes down from under it as a channel's does (the chead panel), the
- *  caret at its right end, no ⋯. First what fits the state (Assign to me, Open it again…), then TOP (Due date, Edit
- *  to-do), Give to someone…, Put it back to Nobody (the dotted Nobody face), then MORE (Move to…, Copy link, Go to the
+ *  caret at its right end, no ⋯. TOP first (Edit to-do; Xavier 23 Dec), then what fits the state (Mark as done, Open it
+ *  again…), Assign to someone… (its list has Me), Put it back to Nobody (the dotted Nobody face), then MORE (Move to…, Copy link, Go to the
  *  message, Delete…). Who is on it gives way before due and the place; Everybody's count goes as a whole. */
 export function TodoWho({ t, on, place, people, acts, ro, onBack, due, top, more, groupId, tasks }: { t: Task; on: boolean; place: string; people: string[]; acts: WhoActs; ro?: boolean; onBack: () => void; due?: number; /** Due date, Edit to-do */ top?: (close: () => void) => JSX.Element; /** the screen's own rows (Move to…, Copy link, the message, Delete…) */ more?: (close: () => void) => JSX.Element; /** a channel's (CH-117/118: Unassigned, Everybody, the counts) */ groupId?: string; tasks?: T[] }) {
   void on
@@ -252,7 +252,7 @@ export function TodoWho({ t, on, place, people, acts, ro, onBack, due, top, more
   const close = () => setOpen(false)
   const pick = (f: () => Promise<unknown>) => async () => { await f(); close() }
   const toggle = () => { if (!ro) setOpen((o) => !o) }
-  const row = (icon: JSX.Element, label: string, f: () => Promise<unknown>) => <Btn className="act tc-mrow" role="menuitem" onClick={pick(f)}>{icon}<span className="l">{label}</span></Btn>
+  const row = (icon: JSX.Element, label: string, f: () => Promise<unknown>) => <Btn className="act tc-mrow" role="menuitem" onClick={pick(f)}><span className="ico">{icon}</span><span className="l">{label}</span></Btn>
   return (
     <div className={'chead tc-chead lvl' + (open ? 1 : 0)}>
       <div className="topbar tc-bar tc-titlebar">
@@ -264,16 +264,13 @@ export function TodoWho({ t, on, place, people, acts, ro, onBack, due, top, more
       <div className="chead-panel" style={{ height: h }} aria-hidden={!open}>
         <div ref={panel} className="tc-whomenu" role="menu">
           {open && <>
-            {t.done && !all ? row(<TodoStateIcon state="open" />, 'Open it again', acts.undone)
-              : all ? <>
-                {markedMe && !t.done && row(<TodoStateIcon state="open" />, 'Open it again for you', acts.undone)}
-                {row(<Avatar pubkey={me()} size={22} />, 'Assign to me', acts.take)}
-              </> : !mine ? <>
-                {row(<Avatar pubkey={me()} size={22} />, 'Assign to me', acts.take)}
-                {row(<TodoStateIcon state="done" />, 'Mark as done', acts.done)}
-              </> : null}
+            {/* CH-131 (Xavier on his iPhone, 23 Dec): Edit to-do first, always; the due date is on Edit to-do; no
+                Assign to me: one "Assign to someone…" whose list has Me */}
             {top?.(close)}
-            <button type="button" className="act tc-mrow" role="menuitem" onClick={() => { close(); setGiving(true) }}><PersonPlusIcon /><span className="l">Give to someone…</span><ChevronRightIcon /></button>
+            {t.done && !all ? row(<TodoStateIcon state="open" />, 'Open it again', acts.undone)
+              : all ? (markedMe && !t.done && row(<TodoStateIcon state="open" />, 'Open it again for you', acts.undone))
+              : !mine ? row(<TodoStateIcon state="done" />, 'Mark as done', acts.done) : null}
+            <button type="button" className="act tc-mrow" role="menuitem" onClick={() => { close(); setGiving(true) }}><span className="ico"><PersonPlusIcon /></span><span className="l">Assign to someone…</span><ChevronRightIcon /></button>
             {(t.assignee || all) && row(<span className="mav none" aria-hidden="true" />, 'Put it back to Nobody', acts.nobody)}
             {more?.(close)}
           </>}
@@ -286,7 +283,7 @@ export function TodoWho({ t, on, place, people, acts, ro, onBack, due, top, more
 }
 /** a row of the to-do menu: icon, words, what is on the right (a value, ›) */
 export function MenuRow({ icon, label, value, chev, danger, onClick }: { icon: JSX.Element; label: string; value?: string; chev?: boolean; danger?: boolean; onClick: () => void }) {
-  return <button type="button" className={'act tc-mrow' + (danger ? ' danger' : '')} role="menuitem" onClick={onClick}>{icon}<span className="l">{label}</span>{value && <span className="v">{value}</span>}{chev && <ChevronRightIcon />}</button>
+  return <button type="button" className={'act tc-mrow' + (danger ? ' danger' : '')} role="menuitem" onClick={onClick}><span className="ico">{icon}</span><span className="l">{label}</span>{value && <span className="v">{value}</span>}{chev && <ChevronRightIcon />}</button>
 }
 /** "Fri 25 Dec" (the year when it isn't this one) */
 export const dueShort = (due: number) => { const d = new Date(due * 1000); return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }).replace(',', '') }
@@ -321,10 +318,14 @@ export function TodoDesc({ text }: { text?: string }) {
 
 /** CH-131 (todo131/edit): Edit to-do, the only place for the description field and adding files. Cancel · Save; Save
  *  sends one new version (1010) with the title, the description and the files kept, the new ones sealed with it. */
-export function TodoEditScreen({ t, description, files, onCancel, onSave }: { t: Task; description?: string; files: string[][]; onCancel: () => void; onSave: (v: { title: string; description: string; files: string[][] }, add: File[], step: (s: string) => void) => Promise<unknown> }) {
+export function TodoEditScreen({ t, description, files, due, onCancel, onSave }: { t: Task; description?: string; files: string[][]; due?: number; onCancel: () => void; onSave: (v: { title: string; description: string; files: string[][]; due: number | null }, add: File[], step: (s: string) => void) => Promise<unknown> }) {
   const [title, setTitle] = useState(t.title)
   const [desc, setDesc] = useState(description ?? '')
   const [keep, setKeep] = useState(files)
+  // CH-131 (Xavier 23 Dec): the due date is set here, saved with the rest
+  const iso = (s: number) => { const d = new Date(s * 1000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+  const [dueV, setDueV] = useState(due ? iso(due) : '')
+  const dueSecs = (() => { if (!dueV) return null; const x = new Date(dueV + 'T12:00:00'); return Number.isNaN(+x) ? null : Math.floor(+x / 1000) })()
   const [add, setAdd] = useState<File[]>([])
   const [adding, setAdding] = useState(false)
   const [recording, setRecording] = useState(false)
@@ -333,11 +334,11 @@ export function TodoEditScreen({ t, description, files, onCancel, onSave }: { t:
   const urls = useRef(new Map<File, string>())
   useEffect(() => () => { for (const u of urls.current.values()) URL.revokeObjectURL(u) }, [])
   const urlOf = (f: File) => { let u = urls.current.get(f); if (!u) { u = URL.createObjectURL(f); urls.current.set(f, u) } return u }
-  const changed = title.trim() !== t.title || desc.trim() !== (description ?? '').trim() || keep.length !== files.length || add.length > 0
+  const changed = title.trim() !== t.title || desc.trim() !== (description ?? '').trim() || keep.length !== files.length || add.length > 0 || (dueV ? iso(dueSecs ?? 0) : '') !== (due ? iso(due) : '')
   const save = async () => {
     if (busy || !title.trim()) return
     setErr(''); setBusy('Saving…')
-    try { await onSave({ title: title.trim(), description: desc.trim().slice(0, DESCRIPTION_MAX), files: keep }, add, setBusy) } catch (e) { setErr(plainError(e)); setBusy('') }
+    try { await onSave({ title: title.trim(), description: desc.trim().slice(0, DESCRIPTION_MAX), files: keep, due: dueSecs }, add, setBusy) } catch (e) { setErr(plainError(e)); setBusy('') }
   }
   return (
     <div className="screen tcol tc-edit" aria-label="Edit to-do">
@@ -358,6 +359,15 @@ export function TodoEditScreen({ t, description, files, onCancel, onSave }: { t:
           </div>
           <button type="button" className="btn ghost tc-ef-add" onClick={() => setAdding(true)} disabled={!!busy}><ImageIcon /> Add a picture or a file</button>
         </div>
+        {/* todo131/edit (23 Dec): Due date under Pictures and files: the date and Remove, or Add a due date */}
+        <div className="field tc-ef-due"><span>Due date</span>
+          <div className="tc-due-box">
+            <CalendarIcon /><span className={'d' + (dueV ? '' : ' ph')}>{dueSecs ? dueShort(dueSecs) : 'Add a due date'}</span>
+            <input className="tc-due-in" type="date" aria-label="Due date" value={dueV} disabled={!!busy} onChange={(e) => setDueV(e.target.value)}
+              onClick={(e) => { try { (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.() } catch { /* not allowed here */ } }} />
+            {dueV && <button type="button" className="link tc-ef-nodue" onClick={() => setDueV('')} disabled={!!busy}>Remove</button>}
+          </div>
+        </div>
         {busy && <p className="hint" role="status">{busy}</p>}
         {err && <p className="error" role="alert">{err}</p>}
       </div>
@@ -366,7 +376,7 @@ export function TodoEditScreen({ t, description, files, onCancel, onSave }: { t:
     </div>
   )
 }
-/** Give to someone…: everyone who can take it, searchable; a tap gives it (todo-column/swipe-other, web). A channel's
+/** Assign to someone… (was Give to someone…, Xavier 23 Dec): everyone who can take it, searchable; a tap gives it (todo-column/swipe-other, web). A channel's
  *  (PLACE: its to-dos; CH-117, CH-118): Unassigned and Everybody first, then me, then everyone else, each with
  *  "<done> of <assigned> done": the to-dos here given to them and how many of those they finished (everybody's not counted). */
 export function GiveSheet({ people, onPick, onClose, place, t }: { people: string[]; onPick: (pk: TodoChoice) => Promise<void>; onClose: () => void; place?: T[]; t?: T }) {
@@ -378,7 +388,7 @@ export function GiveSheet({ people, onPick, onClose, place, t }: { people: strin
   const searching = !!q.trim()
   const nobody = !!t && !t.assignee && !t.everybody
   return (
-    <Sheet title="Give to…" onClose={onClose}>
+    <Sheet title="Assign to…" onClose={onClose}>
       <input className="input" type="search" aria-label="Search people" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="dmt-pick tc-give">
         {place && !searching && <>
@@ -779,16 +789,15 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
     nobody: () => (t.assignee ? act('unassign', [['to', t.assignee]]) : Promise.resolve()),
   }
   const quiet = <span>{t.due ? <>Due <b>{dueWords(t.due)}</b></> : 'No due date'} · in <b>{place}</b></span>
-  if (editingAll && !ro) return <TodoEditScreen t={t} description={t.description} files={files} onCancel={() => setEditingAll(false)} onSave={async (v, add, step) => {
+  if (editingAll && !ro) return <TodoEditScreen t={t} description={t.description} files={files} due={t.due} onCancel={() => setEditingAll(false)} onSave={async (v, add, step) => {
     const more2 = add.length ? await sealTodoFiles(add, step) : []
-    await edit({ title: v.title, description: v.description, files: [...v.files, ...more2] }); setEditingAll(false)
+    await edit({ title: v.title, description: v.description, files: [...v.files, ...more2], due: v.due }); setEditingAll(false)
   }} />
   if (moving && !ro) return <MoveColumn from={{ k: 'conv', conv }} t={t} onBack={() => setMoving(false)} onMoved={(path) => { setMoving(false); if (path) go(path) }} />
   return (
     <div className="screen tcol tc-todo" aria-label="To-do">
       <TodoWho t={t} on={working(t)} place={place} people={[me(), ...peers(conv)]} acts={acts} ro={ro} onBack={onBack} due={t.due}
         top={(close) => <>
-          <MenuRow icon={<CalendarIcon />} label="Due date" value={t.due ? dueShort(t.due) : 'None'} chev onClick={() => { close(); setSheet('due') }} />
           <MenuRow icon={<PencilIcon />} label="Edit to-do" chev onClick={() => { close(); setEditingAll(true) }} />
         </>}
         more={(close) => <>

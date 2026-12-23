@@ -3069,7 +3069,7 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .tc-ppl { display: flex; gap: 14px; padding: 8px 14px 10px; overflow-x: auto; border-bottom: 1px solid var(--line); flex: none; scrollbar-width: none; }
 .tc-p { display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; flex: none; transition: opacity .15s; }
 .tc-p.fade { opacity: .35; }
-.tc-p.nobody { position: sticky; left: 0; z-index: 1; background: var(--bg); padding-right: 6px; }
+.tc-p.nobody { padding-right: 6px; } /* Xavier 23 Dec: Nobody scrolls with the other faces (was sticky) */
 .tc-p .rg, .tc-hd .rg { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; }
 .tc-p .rg > .avatar, .tc-p .rg > span:not(.av), .tc-hd .rg > span { position: absolute; }
 .tc-p .rg .av.none, .mav.none { display: inline-block; width: 32px; height: 32px; border-radius: 50%; border: 1.5px dashed var(--faint); }
@@ -3892,3 +3892,31 @@ dialog.note-editor.full { width: 100vw; height: 100vh; height: var(--app-h, 100d
 .ac-readbox .ph { color: var(--muted); }
 .ac-steward { margin-top: 12px; }
 .home-row.danger, .home-row.danger b { color: var(--danger, #c62828); }
+
+/* CH-131 (Xavier's iPhone, 23 Dec): one icon column of a fixed width, so every label starts at one edge */
+.tc-whomenu .tc-mrow > .ico { flex: none; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; }
+.tc-whomenu .tc-mrow > .ico > svg, .tc-whomenu .tc-mrow > .ico > .todo-st, .tc-whomenu .tc-mrow > .ico > .avatar { width: 20px; height: 20px; flex: none; }
+.tc-whomenu .tc-mrow > .ico > .mav.none { width: 18px; height: 18px; }
+.tc-due-box { position: relative; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.tc-due-box > svg { width: 20px; height: 20px; flex: none; }
+.tc-due-box .d { flex: 1; font-size: 16px; }
+.tc-due-box .d.ph { color: var(--muted); }
+.tc-due-in { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.tc-due-box .tc-ef-nodue { position: relative; z-index: 1; color: var(--muted); text-decoration: none; }
+/* the board: every icon of the menu 22 px */
+.tc-whomenu .tc-mrow > .ico > svg, .tc-whomenu .tc-mrow > .ico > .todo-st, .tc-whomenu .tc-mrow > .ico > .avatar { width: 22px; height: 22px; }
+.tc-whomenu .tc-mrow > .ico > .mav.none { width: 20px; height: 20px; }
+/* CH-131 (Xavier's iPhone, 23 Dec; todo131 lists): each row's circle 26 px, level with the title's first line */
+.tc-r { align-items: flex-start; }
+.tc-r .todo-st { width: 26px; height: 26px; }
+.tc-r > .tc-tap { padding: 6px 4px 6px 6px; }
+.tc-r > .todo-st { margin: 6px 6px 0; }
+
+/* UI-106 (Xavier's iPhone, 23 Dec): only the middle of a screen scrolls, and it always gives a little under the
+   finger, also when what it holds is short (a mark one pixel taller than the box: no layout moves); the page
+   itself, its top bar and what stands at its foot (the text field, the bottom bar) never move or bounce. The
+   pages that are documents (.screen.login) keep scrolling as a whole. */
+.scroll { overscroll-behavior-y: contain; position: relative; }
+/* (absolute: it adds to what scrolls and takes no place, whether the middle is a block, a flex column or a grid) */
+.scroll::before { content: ''; position: absolute; left: 0; top: 0; width: 1px; height: calc(100% + 1px); pointer-events: none; visibility: hidden; }
+html:not(:has(.screen.login)), body:not(:has(.screen.login)) { overflow: hidden; overscroll-behavior: none; }

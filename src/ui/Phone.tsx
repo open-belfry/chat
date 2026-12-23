@@ -3,6 +3,7 @@
 // to the left; closing reverses it (200 ms, accelerating). The drawer follows a finger dragging it
 // shut, and closes past a third of its width or on a quick flick.
 import { useEffect, useRef, type ReactNode } from 'react'
+import { navDir } from './common'
 import { ChannelList } from './Chat'
 import { closeDrawer } from './drawer'
 
@@ -16,6 +17,17 @@ export function Phone({ children, open, current, section, bar }: { children: Rea
     if (mainRef.current) mainRef.current.inert = open
   }, [open])
   // focus: into the drawer when it opens, back to ☰ when it closes
+  // UI-107 (Xavier 23 Dec): going back slides the screen in from the left (the page, never the bottom bar); not
+  // after iOS Safari's own swipe back (navDir() is 'none' then), nor with reduced motion
+  useEffect(() => {
+    const go = () => {
+      if (navDir() !== 'back' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      const el = mainRef.current?.querySelector<HTMLElement>(':scope > .phone-page') ?? mainRef.current
+      el?.animate?.([{ transform: 'translateX(-30%)', opacity: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(0, 0, 0.2, 1)' })
+    }
+    addEventListener('hashchange', go)
+    return () => removeEventListener('hashchange', go)
+  }, [])
   const was = useRef(open)
   useEffect(() => {
     if (open && !was.current) drawerRef.current?.querySelector<HTMLElement>('.drawer-close')?.focus({ preventScroll: true })

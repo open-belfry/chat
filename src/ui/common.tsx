@@ -106,15 +106,26 @@ export function Tabs<T extends string>({ tab, setTab, tabs }: { tab: T; setTab: 
 let cur = typeof history.state?.i === 'number' ? (history.state.i as number) : 0
 const trail: (string | undefined)[] = []
 let replacing = false
+// UI-107 (Xavier 23 Dec): going back looks like going back. Which way the last move went: 'back' (our ‹, or the
+// browser's back where it doesn't animate itself), 'fwd' (a new screen), 'none' (a replace, or iOS Safari's own
+// swipe back, which already slid the page: no second movement on top).
+let lastDir: 'back' | 'fwd' | 'none' = 'none'
+let ourBack = false
+const selfAnimates = typeof navigator !== 'undefined' && /iP(hone|ad|od)/.test(navigator.userAgent) && !(navigator as { standalone?: boolean }).standalone
+  && !(typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches)
+export const navDir = () => lastDir
 const mark = () => {
   const i = history.state?.i
-  if (typeof i === 'number') cur = i // back or forward to an entry we numbered
+  const was = cur
+  if (typeof i === 'number') { lastDir = i < was ? (ourBack || !selfAnimates ? 'back' : 'none') : i > was ? 'fwd' : ourBack ? 'back' : 'none'; cur = i } // (the same entry: a replace, our ‹'s fallback is a back) // back or forward to an entry we numbered
   else {
+    lastDir = replacing ? (ourBack ? 'back' : 'none') : 'fwd'
     if (!replacing) cur += 1 // a new entry right after the one we were on
     trail.length = cur // what was ahead is gone
     try { history.replaceState({ ...(history.state ?? {}), i: cur }, '') } catch { /* sandboxed */ }
   }
   replacing = false
+  ourBack = false
   trail[cur] = location.hash
 }
 if (typeof addEventListener === 'function') { mark(); addEventListener('hashchange', mark) }
@@ -124,7 +135,7 @@ const replaceWith = (path: string) => replaceHash('#/' + path) // keeps this ent
 /** ‹ on a screen with no fixed parent (a profile, Me, an event): back to where you were, or
  *  FALLBACK when this is where the tab started. */
 // (never "back" onto an entry with this same address: that is how a ‹ goes round in a loop)
-export const back = (fallback: string) => (cur > 0 && trail[cur - 1] !== undefined && trail[cur - 1] !== location.hash ? history.back() : replaceWith(fallback))
+export const back = (fallback: string) => { ourBack = true; return cur > 0 && trail[cur - 1] !== undefined && trail[cur - 1] !== location.hash ? history.back() : replaceWith(fallback) }
 
 /** ‹ on a screen under PARENT (a conversation under Messages, a thread under its channel): one
  *  step back when that is the parent, else the parent takes this screen's place. A one-word
@@ -132,6 +143,7 @@ export const back = (fallback: string) => (cur > 0 && trail[cur - 1] !== undefin
 export function up(parent: string) {
   const prev = trail[cur - 1]
   const same = prev !== undefined && cur > 0 && prev !== location.hash && (parent.includes('/') ? prev === '#/' + parent : first(prev) === parent && (parent !== 'dm' || prev === '#/dm'))
+  ourBack = true
   if (same) history.back(); else replaceWith(parent)
 }
 
