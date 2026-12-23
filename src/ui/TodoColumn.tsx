@@ -22,7 +22,7 @@ import { Avatar, Btn, ConfirmSheet, Sheet, SheetOrPopover, back, fmtDay, fmtTime
 import { TODO_MAX, TODO_NEAR } from './TodoField'
 import { CompBox } from './CompBox'
 import { TypeChip } from './ComposerRow'
-import { ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, PlusIcon, TodoIcon, TrashIcon } from './icons'
+import { ArrowUpIcon, CheckIcon, ClockIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, PlusIcon, TodoIcon, TrashIcon } from './icons'
 import { TodoStateIcon } from './Activity'
 import { AttachSheet, DmRecordSheet } from './DmFiles'
 import { dmTasks } from './DmTodos'
@@ -215,47 +215,93 @@ export type WhoActs = { take: () => Promise<unknown>; give: (pk: TodoChoice) => 
 /** ‹, who is on it (a face, or Nobody yet dashed) over "<state> · <place>", ⋯. A tap on who offers the
  *  choices: someone else's or nobody's: Assign to me · Give to someone…; mine: Start (Stop) working on it ·
  *  Mark as done · Give to someone… · Put it back to Nobody. RO (moved away, archived): no choices. */
-export function TodoWho({ t, on, place, people, acts, ro, onBack, right, groupId, tasks }: { t: Task; on: boolean; place: string; people: string[]; acts: WhoActs; ro?: boolean; onBack: () => void; right?: JSX.Element; /** a channel's (CH-117/118: Unassigned, Everybody, the counts) */ groupId?: string; tasks?: T[] }) {
+/** CH-130 (todocol/phone-todo, -start, -title-long, -everybody; Xavier 22 Dec, the lead for the web): the bar is
+ *  "To-do: <title>" over who · due · where ("You · due Fri 25 Dec · in #garden"). The second line is no button: what
+ *  CH-113's tap offered is in ⋯ (todocol/phone-todo-menu, -menu-mine), then the screen's own items (MORE). On a
+ *  long line the title is cut first; on the second the name gives way before due and the place; Everybody's
+ *  count goes as a whole. */
+export function TodoWho({ t, on, place, people, acts, ro, onBack, due, more, groupId, tasks }: { t: Task; on: boolean; place: string; people: string[]; acts: WhoActs; ro?: boolean; onBack: () => void; due?: number; /** the screen's own rows in ⋯ (Move to…, the message, Delete) */ more?: (close: () => void) => JSX.Element; /** a channel's (CH-117/118: Unassigned, Everybody, the counts) */ groupId?: string; tasks?: T[] }) {
   const [menu, setMenu] = useState<Anchor | null | undefined>(undefined)
   const [giving, setGiving] = useState(false)
   const all = !!t.everybody
   const mine = t.assignee === me()
-  // CH-118: everybody's: "Everybody" over "2 of 4 done · <place>"; done for me is my own mark
-  const state = all ? (t.done ? 'Done' : everybodyWords(t, groupId).replace(/^Everybody · /, '')) : t.done ? 'Done' : on ? 'Working on it' : t.assignee ? 'Up next' : 'Open'
   const who = all ? 'Everybody' : t.assignee ? (mine ? 'You' : displayName(t.assignee)) : 'Nobody yet'
-  const face = all ? <span className="mav all" aria-hidden="true"><PeopleIcon /></span> : t.assignee ? <Avatar pubkey={t.assignee} size={30} /> : <span className="mav none" aria-hidden="true" />
+  const count = all ? everybodyWords(t, groupId).replace(/^Everybody · /, '') : ''
+  const rest = [due ? `due ${dueShort(due)}` : '', place ? `in ${place}` : ''].filter(Boolean).join(' · ')
+  // Everybody's count goes as a whole when the line doesn't fit (never "2 …")
+  const line = useRef<HTMLElement>(null)
+  const [fit, setFit] = useState(true)
+  useLayoutEffect(() => {
+    const el = line.current
+    if (!el || !count) return
+    const check = () => { setFit(true); requestAnimationFrame(() => { const w = el.querySelector('.w') as HTMLElement | null; if (w && w.scrollWidth > w.clientWidth + 1) setFit(false) }) }
+    check()
+    const ro2 = new ResizeObserver(check); ro2.observe(el)
+    return () => ro2.disconnect()
+  }, [count, rest, who])
   const markedMe = doneFor(t, me())
   const close = () => setMenu(undefined)
   const pick = (f: () => Promise<unknown>) => async () => { await f(); close() }
   return (
-    <div className="topbar tc-bar tc-whobar">
+    <div className="topbar tc-bar tc-titlebar">
       <button className="icon-btn" aria-label="Back to the to-dos" onClick={onBack}>‹</button>
-      {ro ? <div className="tc-who">{face}<span className="t"><b>{who}</b><small>{state} · {place}</small></span></div>
-        : <button type="button" className="tc-who" aria-haspopup="menu" aria-label={`${who}, ${state.toLowerCase()}: change who is on it`} onClick={(e) => { const el = e.currentTarget; setMenu({ rect: () => el.getBoundingClientRect(), el }) }}>
-          {face}<span className="t"><b>{who}</b><small>{state} · {place}</small></span><ChevronDownIcon />
-        </button>}
-      {right}
-      {menu !== undefined && <SheetOrPopover title="Who is on it" anchor={menu} onClose={close}>
+      <h1 className="tc-bar-t"><span className="tt">To-do: {t.title}</span>
+        <small ref={line} className="tc-bar-l" aria-label={[who, count, rest].filter(Boolean).join(' · ')}><span className="w">{who}{count && fit ? ` · ${count}` : ''}</span>{rest && <span className="r">{' · '}{rest}</span>}</small></h1>
+      {ro ? <span className="icon-btn" aria-hidden="true" /> : <button className="icon-btn" aria-label="More" aria-haspopup="menu" onClick={(e) => { const el = e.currentTarget; setMenu({ rect: () => el.getBoundingClientRect(), el }) }}><MoreIcon /></button>}
+      {menu !== undefined && <SheetOrPopover title="To-do" anchor={menu} onClose={close}>
         <div className="act-group tc-whomenu" role="menu">
-          {all ? <>
+          {t.done && !all ? <>
+            <Btn className="act" role="menuitem" onClick={pick(acts.undone)}><TodoStateIcon state="open" /><span>Open it again</span></Btn>
+            <button type="button" className="act" role="menuitem" onClick={() => { close(); setGiving(true) }}><PeopleIcon /><span>Give to someone…</span></button>
+            {t.assignee && <Btn className="act" role="menuitem" onClick={pick(acts.nobody)}><span className="mav none" aria-hidden="true" /><span>Put it back to Nobody</span></Btn>}
+          </> : all ? <>
             {!t.done && <Btn className="act" role="menuitem" onClick={pick(markedMe ? acts.undone : acts.done)}><TodoStateIcon state={markedMe ? 'open' : 'done'} /><span>{markedMe ? 'Open it again for you' : 'Mark as done for you'}</span></Btn>}
             <Btn className="act" role="menuitem" onClick={pick(acts.take)}><Avatar pubkey={me()} size={22} /><span>Assign to me</span></Btn>
             <button type="button" className="act" role="menuitem" onClick={() => { close(); setGiving(true) }}><PeopleIcon /><span>Give to someone…</span></button>
             <Btn className="act" role="menuitem" onClick={pick(acts.nobody)}><span className="mav none" aria-hidden="true" /><span>Put it back to Nobody</span></Btn>
           </> : mine ? <>
-            {!t.done && <Btn className="act" role="menuitem" onClick={pick(on ? acts.stop : acts.start)}><TodoStateIcon state="on" /><span>{on ? 'Stop working on it' : 'Start working on it'}</span></Btn>}
-            <Btn className="act" role="menuitem" onClick={pick(t.done ? acts.undone : acts.done)}><TodoStateIcon state={t.done ? 'open' : 'done'} /><span>{t.done ? 'Open it again' : 'Mark as done'}</span></Btn>
+            <Btn className="act" role="menuitem" onClick={pick(on ? acts.stop : acts.start)}><TodoStateIcon state="on" /><span>{on ? 'Stop working on it' : 'Start working on it'}</span></Btn>
+            <Btn className="act" role="menuitem" onClick={pick(acts.done)}><TodoStateIcon state="done" /><span>Mark as done</span></Btn>
             <button type="button" className="act" role="menuitem" onClick={() => { close(); setGiving(true) }}><PeopleIcon /><span>Give to someone…</span></button>
             <Btn className="act" role="menuitem" onClick={pick(acts.nobody)}><span className="mav none" aria-hidden="true" /><span>Put it back to Nobody</span></Btn>
           </> : <>
             <Btn className="act" role="menuitem" onClick={pick(acts.take)}><Avatar pubkey={me()} size={22} /><span>Assign to me</span></Btn>
             <button type="button" className="act" role="menuitem" onClick={() => { close(); setGiving(true) }}><PeopleIcon /><span>Give to someone…</span></button>
+            {t.assignee && <Btn className="act" role="menuitem" onClick={pick(acts.nobody)}><span className="mav none" aria-hidden="true" /><span>Put it back to Nobody</span></Btn>}
+            <Btn className="act" role="menuitem" onClick={pick(acts.done)}><TodoStateIcon state="done" /><span>Mark as done</span></Btn>
           </>}
+          {more && <><hr className="tc-menu-sep" />{more(close)}</>}
         </div>
       </SheetOrPopover>}
       {giving && <GiveSheet people={people.filter((p) => p !== t.assignee)} place={groupId ? tasks ?? (tasklist(groupId).tasks as T[]) : undefined} t={t as T} onClose={() => setGiving(false)} onPick={async (p) => { await acts.give(p); setGiving(false) }} />}
     </div>
   )
+}
+/** CH-125 on the web (the phones' Show more, under the text and files; never in ⋯), as far as the web needs it: the due
+ *  date (CH-130 took its line from under the title) and the message it came from. */
+export function ShowMore({ due, onDue, onMessage }: { due?: number; onDue: () => void; onMessage?: () => void }) {
+  const [open, setOpen] = useState(false)
+  if (!open) return <button type="button" className="link tc-showmore" aria-expanded={false} onClick={() => setOpen(true)}>Show more</button>
+  return (
+    <div className="tc-more-in">
+      <button type="button" className="tc-more-row" onClick={onDue}><ClockIcon /><span>{due ? <>Due <b>{dueLong(due)}</b> · Change the due date</> : 'Add a due date'}</span><ChevronRightIcon /></button>
+      {onMessage && <button type="button" className="tc-more-row" onClick={onMessage}><ArrowIcon /><span>The message it came from</span><ChevronRightIcon /></button>}
+      <button type="button" className="link tc-showmore" aria-expanded onClick={() => setOpen(false)}>Show less</button>
+    </div>
+  )
+}
+/** "Fri 25 Dec" (the year when it isn't this one) */
+export const dueShort = (due: number) => { const d = new Date(due * 1000); return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }).replace(',', '') }
+
+/** CH-130: the next steps as buttons when it is on me: Start; while I work on it Pause and Done (Done locks and shows
+ *  progress). Everybody's: one Done (done for me) until I have done mine. Not on me: none. */
+export function TodoCtas({ t, on, acts, ro }: { t: Task; on: boolean; acts: WhoActs; ro?: boolean }) {
+  if (ro || t.done) return null
+  if (t.everybody) return doneFor(t, me()) ? null : <div className="tc-ctas"><Btn className="btn" onClick={acts.done}><CheckIcon /> Done</Btn></div>
+  if (t.assignee !== me()) return null
+  return on
+    ? <div className="tc-ctas two"><Btn className="btn ghost" onClick={acts.stop}>Pause</Btn><Btn className="btn" onClick={acts.done}><CheckIcon /> Done</Btn></div>
+    : <div className="tc-ctas"><Btn className="btn" onClick={acts.start}>Start</Btn></div>
 }
 /** Give to someone…: everyone who can take it, searchable; a tap gives it (todo-column/swipe-other, web). A channel's
  *  (PLACE: its to-dos; CH-117, CH-118): Unassigned and Everybody first, then me, then everyone else, each with
@@ -673,13 +719,11 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
   if (moving && !ro) return <MoveColumn from={{ k: 'conv', conv }} t={t} onBack={() => setMoving(false)} onMoved={(path) => { setMoving(false); if (path) go(path) }} />
   return (
     <div className="screen tcol tc-todo" aria-label="To-do">
-      <TodoWho t={t} on={working(t)} place={place} people={[me(), ...peers(conv)]} acts={acts} ro={ro} onBack={onBack}
-        right={ro ? <span className="icon-btn" aria-hidden="true" /> : <button className="icon-btn" aria-label="More" aria-expanded={more} onClick={() => setMore(!more)}><MoreIcon /></button>} />
-      {more && !ro && <div className="tc-menu" role="menu">
-        <button role="menuitem" onClick={() => { setMore(false); setMoving(true) }}><ArrowIcon /> Move to…</button>
-        <button role="menuitem" onClick={() => { void navigator.clipboard?.writeText(`${location.origin}${location.pathname}#/dm/${enc(conv)}/todos/${enc(t.id)}`).then(() => { setCopied(true); setTimeout(() => { setCopied(false); setMore(false) }, 1200) }, () => setMore(false)) }}><LinkIcon /> {copied ? 'Link copied' : 'Copy link'}</button>
-        {t.author === me() && <button role="menuitem" className="danger" onClick={() => { setMore(false); setDeleting(true) }}><TrashIcon /> Delete</button>}
-      </div>}
+      <TodoWho t={t} on={working(t)} place={place} people={[me(), ...peers(conv)]} acts={acts} ro={ro} onBack={onBack} due={t.due} more={(close) => <>
+        <button type="button" className="act" role="menuitem" onClick={() => { close(); setMoving(true) }}><ArrowIcon /><span>Move to…</span></button>
+        <button type="button" className="act" role="menuitem" onClick={() => { void navigator.clipboard?.writeText(`${location.origin}${location.pathname}#/dm/${enc(conv)}/todos/${enc(t.id)}`).then(() => { setCopied(true); setTimeout(() => { setCopied(false); close() }, 1200) }, () => close()) }}><LinkIcon /><span>{copied ? 'Link copied' : 'Copy link'}</span></button>
+        {t.author === me() && <button type="button" className="act danger" role="menuitem" onClick={() => { close(); setDeleting(true) }}><TrashIcon /><span>Delete</span></button>}
+      </>} />
       <div className="scroll tc-sc">
         <div className="tc-t1">
           {ro ? <span className={'tc-check' + (t.done ? ' on' : '')}><TodoStateIcon state={t.done ? 'done' : working(t) ? 'on' : 'open'} /></span>
@@ -690,10 +734,7 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
         </div>
         <MovedBar t={t} />
         {editing === 'title' && !ro && <InPlace label="Title" value={t.title} max={300} single onCancel={() => setEditing('')} onSave={async (v) => { if (v && v !== t.title) await edit({ title: v }); setEditing('') }} />}
-        {ro ? <div className="tc-sum tq">{quiet}</div>
-          : <button type="button" className={'tc-sum tq' + (open ? ' in' : '')} aria-expanded={open} aria-label="Details" onClick={() => setOpen(!open)}>
-          {quiet}{open ? <ChevronUpIcon /> : <ChevronDownIcon />}
-        </button>}
+        {/* CH-130: who · due · where are the bar's second line now */}
         {open && !ro && <div className="tc-kv">
           <button type="button" onClick={() => setSheet('status')}><span>Status</span><b>{status}</b><ChevronRightIcon /></button>
           <button type="button" onClick={() => setSheet('who')}><span>On it</span><b>{t.assignee ? <><Avatar pubkey={t.assignee} size={20} />{displayName(t.assignee)}</> : 'Nobody yet'}</b><ChevronRightIcon /></button>
@@ -706,6 +747,8 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
           : t.description ? <button type="button" className="tc-desc" aria-label="Edit the description" onClick={() => setEditing('description')}><span>{t.description}</span><PencilIcon /></button>
           : <button type="button" className="tc-desc ph" onClick={() => setEditing('description')}><PencilIcon /> Add a description</button>}
         <TodoFiles title={t.title} files={files} ro={ro} onAdd={addFiles} onRemove={(m) => edit({ files: files.filter((x) => x !== m) })} />
+        <TodoCtas t={t} on={working(t)} acts={acts} ro={ro} />
+        {!ro && <ShowMore due={t.due} onDue={() => setSheet('due')} />}
         <div className="tc-feed">{t.movedFrom && <MovedHere t={t} />}<ByDay items={feed} /></div>
       </div>
       {ro ? <MovedFoot /> : <TodoComposer chip={{ label: 'Comment', place: 'on this to-do' }} placeholder="Comment" max={2000} what="comment" onSend={async (text, fs, step) => {

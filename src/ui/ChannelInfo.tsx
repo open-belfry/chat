@@ -2,7 +2,7 @@ import { AliasFailed, channelAddress, checkAlias, mailOff, setAlias, setMailOn, 
 import { keptGet, keptNow, keptSet } from '../core/keep'
 import { ArrowIcon, MoveColumn, MovedBar, MovedFoot, MovedHere } from './TodoMove'
 import { groupVersion, movingTo } from '../core/todomove'
-import { ByDay, DueSheet, dueLong, dueWords, editWords, GiveSheet, GroupTodos, InPlace, TodoFiles, TodoWho, type WhoActs } from './TodoColumn'
+import { ByDay, DueSheet, dueLong, dueWords, editWords, GiveSheet, GroupTodos, InPlace, ShowMore, TodoCtas, TodoFiles, TodoWho, type WhoActs } from './TodoColumn'
 import { TodoStateIcon } from './Activity'
 import { acceptedHere } from '../core/requests'
 import { DecisionMark } from './Pending'
@@ -559,7 +559,11 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   const more = ro ? <span className="icon-btn" aria-hidden="true" /> : <button className="icon-btn" aria-label="More" aria-haspopup="menu" onClick={(e) => { const el = e.currentTarget; setMenu({ rect: () => el.getBoundingClientRect(), el }) }}><MoreIcon /></button>
   return (
     <div className={'screen todo-screen tc-todo' + (t.done ? ' todo-done' : '')}>
-      <TodoWho t={t} on={on} place={where} people={people} acts={acts} ro={ro} onBack={back1} right={more} groupId={groupId} />
+      <TodoWho t={t} on={on} place={where} people={people} acts={acts} ro={ro} onBack={back1} due={extras.due} groupId={groupId} more={(close) => <>
+        <button type="button" className="act" role="menuitem" onClick={() => { close(); setMoving(true) }}><ArrowIcon /><span>Move to…</span></button>
+        {t.source && <button type="button" className="act" role="menuitem" onClick={() => { close(); go(`c/${encodeURIComponent(groupId)}/thread/${t.source}`) }}><ThreadIcon /><span>Go to the message</span></button>}
+        {t.author === me() && <button type="button" className="act danger" role="menuitem" onClick={() => { close(); setDeleting(true) }}><TrashIcon /><span>Delete</span></button>}
+      </>} />
       <div className="scroll tc-sc">
         {editing === 'title' && !ro ? <InPlace label="Title" value={t.title} max={300} single onCancel={() => setEditing('')} onSave={async (v) => { if (v && v !== t.title) await edit({ title: v }); setEditing('') }} />
           : <div className={'todo-head' + (gone ? ' tm-ring-ro' : '')}><TaskRing t={t} groupId={groupId} now={now} />
@@ -567,8 +571,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
             <h2 className={(t.done ? 'done' : '') + (ro ? '' : ' tc-rename')} {...(ro ? {} : { role: 'button', tabIndex: 0, 'aria-label': `Rename “${t.title}”`,
               onClick: (e: React.MouseEvent) => { if (!(e.target as Element).closest('a')) setEditing('title') }, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter') setEditing('title') } })}><Linkify text={t.title} /></h2></div>}
         <MovedBar t={t} />
-        {ro ? <div className="tc-sum tq">{quiet}</div>
-          : <button type="button" className={'tc-sum tq' + (open ? ' in' : '')} aria-expanded={open} aria-label="Details" onClick={() => setOpen(!open)}>{quiet}{open ? <ChevronUpIcon /> : <ChevronDownIcon />}</button>}
+        {/* CH-130: who · due · where are the bar's second line now; no line for them under the title */}
         {open && !ro && <div className="tc-kv">
           <button type="button" onClick={() => setSheet('status')}><span>Status</span><b>{status}</b><ChevronRightIcon /></button>
           <button type="button" onClick={() => setSheet('who')}><span>On it</span><b>{t.everybody ? 'Everybody' : t.assignee ? <><Avatar pubkey={t.assignee} size={20} />{displayName(t.assignee)}</> : 'Nobody yet'}</b><ChevronRightIcon /></button>
@@ -581,6 +584,8 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
           : extras.description ? <button type="button" className="tc-desc" aria-label="Edit the description" onClick={() => setEditing('description')}><span>{extras.description}</span><PencilIcon /></button>
           : <button type="button" className="tc-desc ph" onClick={() => setEditing('description')}><PencilIcon /> Add a description…</button>}
         <TodoFiles title={t.title} files={extras.files} ro={ro} onAdd={(fs) => edit({}, fs)} onRemove={(m) => edit({ files: extras.files.filter((x) => x !== m) })} />
+        <TodoCtas t={t} on={on} acts={acts} ro={ro} />
+        {!ro && <ShowMore due={extras.due} onDue={() => setSheet('due')} onMessage={t.source ? () => go(`c/${encodeURIComponent(groupId)}/thread/${t.source}`) : undefined} />}
         <div className="tc-feed">{t.movedFrom && <MovedHere t={t} />}<ByDay items={feed} /></div>
       </div>
       {gone ? <MovedFoot /> : !ro && <TodoCommentBox groupId={groupId} taskId={t.id} />}
