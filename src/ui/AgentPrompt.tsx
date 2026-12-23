@@ -20,6 +20,7 @@ import { me } from '../core/sync'
 import { useVersion } from '../core/store'
 import { AgentAccess } from './WhoCanRead'
 import { ChevronRightIcon } from './icons'
+import { AgentCareCard } from './AgentCare'
 
 export const PROMPT_MAX = 4000
 type PromptState = { prompt: string; max: number } | 'none' | 'elsewhere' | 'error' | null // none: not mine (server's word); elsewhere: not run here
@@ -123,7 +124,7 @@ export function AgentOwnerCard({ pk, st, setSt }: { pk: string; st: PromptState;
   )
 }
 
-function RenameSheet({ pk, onClose }: { pk: string; onClose: () => void }) {
+export function RenameSheet({ pk, onClose }: { pk: string; onClose: () => void }) {
   const [name, setName] = useState(agentGivenName(pk) ?? '')
   const [err, setErr] = useState('')
   return (
@@ -201,7 +202,8 @@ export function AgentEditScreen({ id }: { id: string }) {
       </div>
       <div className="scroll pad">
         {!mineAgent ? <div className="empty">Only its owner can change this agent.</div> : <>
-          <AgentOwnerCard pk={pk} st={st} setSt={setSt} />
+          {/* SRV-142: an agent run elsewhere: its picture, Name, Description, Instructions (AgentCare.tsx) */}
+          {st === 'elsewhere' ? <AgentCareCard pk={pk} /> : <AgentOwnerCard pk={pk} st={st} setSt={setSt} />}
           {encOn() && <section className="card ap-card"><AgentAccess agent={pk} /></section>}
           <section className="card ap-card">
             <b>Remove {nameOf(pk)}</b>

@@ -24,7 +24,9 @@ import { aboutOf, addPlace, allTags, cleanTag, countries, extras, isBelfryAdmin,
 import { ADMIN, loadRoles, roleById, roleOf, rolesLoaded, setMemberRole } from '../core/roles'
 import { RolePickerSheet } from './RolePicker'
 import { DOOR, STEWARD } from '../core/places'
-import { agentOwner, agentOwners, isAdmin } from '../core/access'
+import { agentDescription, agentOwner, agentOwners, isAdmin } from '../core/access'
+import { loadAgentCare } from '../core/agentcare'
+import { StewardInstructionsRow } from './AgentStewardRead'
 import { isAgent, isGuest, LINK_ERRORS, LinkFailed, makeInviteLink, myAgents, nameMyAgent, setMyAgent, type MyAgents } from '../core/invite'
 import { guestTags, loadGuestTags } from '../core/requests'
 import { useVersion } from '../core/store'
@@ -103,6 +105,8 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
   useEffect(() => { if (isAdmin() && !rolesLoaded()) void loadRoles() }, [])
   // a guest's tags come from whois (they have no kind 30078 here): asked once per guest
   useEffect(() => { if (pk && isGuest(pk)) void loadGuestTags(pk) }, [pk])
+  // SRV-142: a member's agent: the description and picture its member keeps at the belfry (whois, once)
+  useEffect(() => { if (pk && agentOwner(pk)) void loadAgentCare(pk) }, [pk])
   // my agent (Xavier 16 Dec; boards home/agent-prompt-*): Name and, when this belfry runs it, its Prompt (a hook: before any return)
   const paneOf = useContext(PaneOf)
   if (!pk) return <div className="screen"><div className="topbar"><ProfileBack /><h1>Profile</h1></div><div className="empty">This link doesn't point to a person.</div></div>
@@ -171,13 +175,15 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
             {!owner && guest?.agent && guest.by && <span className="hint" style={{ fontSize: 13 }}>invited by <button className="link" onClick={() => openProfile(guest.by!)}>{displayName(guest.by)}</button></span>}
           </div>
           {/* an agent's description right under "<Owner>'s agent" (Xavier 21 Dec) */}
-          {owner && about && <Markdown text={about} className="profile-about agent-about" />}
+          {/* SRV-142 (home/agent-care-profile): the description its member keeps at the belfry, before its own */}
+          {owner && (agentDescription(pk) ? <p className="profile-about agent-about">{agentDescription(pk)}</p> : about && <Markdown text={about} className="profile-about agent-about" />)}
           <div className="profile-acts">
             {/* an agent the belfry runs takes private messages too (docs/belfry-agents.md §13, 17 Dec): members only */}
             {!mine && (!guest || !!owner) && !isGuest(me()) && <button className="profile-act" onClick={() => go('dm/' + encodeURIComponent('n:' + pk))}><span className="bx"><MessageIcon /></span>Message</button>}
             {!mine && !guest && address && <a className="profile-act" href={'mailto:' + address}><span className="bx"><MailIcon /></span>E-mail</a>}
             <button className="profile-act" onClick={() => void share()}><span className="bx"><ShareIcon /></span>{shared_ ? 'Copied' : 'Share'}</button>
           </div>
+          {owner && <StewardInstructionsRow pk={pk} />}
         </div>
         {/* todo-column/phone-profile: at most 3 rows, then All to-dos (its own column; beside a conversation, in the profile's place) */}
         <ProfileTodos pk={pk} to={(paneOf ? paneOf + '/u/' : 'u/') + nip19.npubEncode(pk) + '/todos'} always={!!owner} />

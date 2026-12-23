@@ -6,6 +6,7 @@
 // (localStorage) goes once whois says member.
 import { guestInfo, setGuestInfo } from './auth'
 import { touch } from './store'
+import { takeAgentCare } from './access'
 import { isLocalOnly, me, signedFetch } from './sync'
 import { BELFRY } from '../config'
 
@@ -74,7 +75,8 @@ async function flush() {
   try {
     const r = await signedFetch(`${BELFRY.api}/whois`, 'POST', { pubkeys: batch })
     if (!r.ok) { batch.forEach((k) => asked.delete(k)); return }
-    const d = (await r.json().catch(() => null)) as { people?: Record<string, unknown> } | null
+    const d = (await r.json().catch(() => null)) as { people?: Record<string, unknown>; agent_descriptions?: unknown; agent_pictures?: unknown } | null
+    takeAgentCare(d, batch) // SRV-142: the pictures and descriptions of the agents among them
     let any = false
     for (const k of batch) { const v = d?.people?.[k]; if (v === 'member' || v === 'guest' || v === 'agent') { roles.set(k, v); any = true } }
     if (any) touch()

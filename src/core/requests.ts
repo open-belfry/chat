@@ -19,7 +19,7 @@
 // decision again) counts as done; any other refusal puts the row back with why.
 // Names, notes and answers are the askers' own words: shown as plain text, never as HTML.
 import { BELFRY, getBackend } from '../config'
-import { agentOwner, agentOwners } from './access'
+import { agentOwner, agentOwners, takeAgentCare } from './access'
 import { kvGet, kvSet } from './db'
 import { isAgent, isGuest } from './invite'
 import { groups, vouchesFor, type Application, type Group } from './model'
@@ -410,6 +410,7 @@ export async function loadDirectory(): Promise<void> {
   }
   try {
     const d = await call('/whois', 'POST', { directory: true })
+    takeAgentCare(d, Object.keys(d.agents && typeof d.agents === 'object' ? d.agents : {})) // SRV-142
     const agents = (d.agents && typeof d.agents === 'object' ? d.agents : {}) as Record<string, string>
     const names = (d.names && typeof d.names === 'object' ? d.names : {}) as Record<string, string>
     const hex = /^[0-9a-f]{64}$/

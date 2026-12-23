@@ -36,6 +36,7 @@ export function useNow(ms = 30_000) {
 import { CheckIcon, CloseIcon, DownloadIcon } from './icons'
 import { db } from '../core/db'
 import { displayName, profiles, type Media } from '../core/model'
+import { agentPicture } from '../core/access'
 import { outboxItems, status, useVersion } from '../core/store'
 import { isLocalOnly, unsentItems } from '../core/sync'
 import { BELFRY } from '../config'
@@ -152,9 +153,10 @@ export function Avatar({ pubkey, size = 36, opens = false }: { pubkey: string; s
   const p = profiles().get(pubkey)
   const name = displayName(pubkey)
   const color = COLORS[parseInt(pubkey.slice(0, 6) || '0', 16) % COLORS.length]
+  const pic = agentPicture(pubkey) || p?.picture // SRV-142: the picture its member gave an agent comes first
   return (
     <div className="avatar" title={opens ? (name === 'You' ? 'Open your profile' : `Open ${name.split(' ')[0]}’s profile`) : name} style={{ background: color, width: size, height: size, fontSize: size * 0.42 }}>
-      {p?.picture ? <img key={p.picture} src={p.picture} alt="" loading="lazy" /> : (name[0] ?? '?').toUpperCase()}
+      {pic ? <img key={pic} src={pic} alt="" loading="lazy" /> : (name[0] ?? '?').toUpperCase()}
     </div>
   )
 }

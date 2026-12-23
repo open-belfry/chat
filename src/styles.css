@@ -3868,3 +3868,27 @@ dialog.note-editor.full { width: 100vw; height: 100vh; height: var(--app-h, 100d
 .todo-head .check.st .todo-st { width: 32px; height: 32px; }
 .todo-head .check.st.done { background: none; }
 :is(.todo-screen, .tc-todo) .tc-ev { padding-left: 0; padding-right: 0; }
+
+/* SRV-142 (home/agent-care-*): my agent run elsewhere: its picture on top, Name ›, Description ›, Instructions › */
+.ac-head { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 6px 0 14px; }
+.ac-face { position: relative; background: none; border: 0; padding: 0; cursor: pointer; border-radius: 50%; }
+.ac-badge { position: absolute; right: -2px; bottom: 2px; width: 30px; height: 30px; border-radius: 50%; background: var(--bg, #fff); box-shadow: 0 1px 4px rgba(0,0,0,.18); display: inline-flex; align-items: center; justify-content: center; color: var(--text); }
+.ac-badge svg { width: 16px; height: 16px; }
+.ac-change { font-size: 16px; font-weight: 500; color: var(--accent, #1a6fd8); text-decoration: none; }
+.ac-pic { margin: 0; }
+.ac-card { padding: 0; overflow: hidden; }
+.ac-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 13px 16px; background: none; border: 0; border-bottom: 1px solid var(--line); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ac-row:last-child { border-bottom: 0; }
+.ac-row .l { flex: 1; font-size: 17px; }
+.ac-row .v { color: var(--muted); }
+.ac-row .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ac-row .s { color: var(--text-2, var(--muted)); font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.ac-row .s.two { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ac-row .s.ph { color: var(--muted); }
+.ac-row svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.ac-foot { margin: 6px 4px 16px; }
+.ac-desc { min-height: 150px; resize: vertical; }
+.ac-readbox { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card-2, rgba(0,0,0,.03)); border-radius: 14px; padding: 14px 16px; min-height: 40vh; font-size: 16px; line-height: 1.45; }
+.ac-readbox .ph { color: var(--muted); }
+.ac-steward { margin-top: 12px; }
+.home-row.danger, .home-row.danger b { color: var(--danger, #c62828); }

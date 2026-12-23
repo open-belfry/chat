@@ -7,7 +7,7 @@ import { bytesToHex } from '@noble/hashes/utils'
 import { ACCESS, DISCOVERY, PLACE, setCommunityRelay, setConsole, setDomains } from '../config'
 import { kvGet, kvSet } from './db'
 import { setBranding } from './branding'
-import { all, type Ev } from './store'
+import { all, touch, type Ev } from './store'
 import { currentSigner, enqueue, me, publishNow, queryOnce, queryAuthed } from './sync'
 
 // Who may use the village, as Nostr events (Belfry skill, section 11). No API to call:
@@ -92,6 +92,8 @@ export async function loadAccessInfo(): Promise<AccessInfo | null> {
       // the names their owners gave them (belfry.json "agent_names", the lead's server bed75f9)
       const an = (doc as { agent_names?: unknown }).agent_names
       agentNames = an && typeof an === 'object' ? Object.fromEntries(Object.entries(an as Record<string, unknown>).filter(([k, v]) => /^[0-9a-f]{64}$/.test(k) && typeof v === 'string' && v.trim()).map(([k, v]) => [k, (v as string).trim().slice(0, 60)])) : {}
+      // SRV-142: the pictures members gave their agents run elsewhere (left out when none)
+      agentPictures = pictureMap((doc as { agent_pictures?: unknown }).agent_pictures, agentPictures)
       await kvSet('belfry-agents', belfryAgents)
       // agents this belfry runs (docs/belfry-agents.md §13, encrypted.md §31): it holds their device key and
       // sends their conversations to the model provider: a single lock, never the double one
@@ -199,6 +201,37 @@ let agentNames: Record<string, string> = {}
 export const agentGivenName = (pk: string): string | undefined => agentNames[pk]
 /** After a rename here (the answer), until belfry.json is read again. */
 export const setAgentGivenName = (pk: string, name: string) => { if (name) agentNames[pk] = name; else delete agentNames[pk] }
+
+// SRV-142 (docs/agents.md "Description, picture and instructions"): for an agent run elsewhere, the picture
+// and the description its member keeps at the belfry, shown before what the agent's own profile says.
+// Pictures: belfry.json agent_pictures, whois agent_pictures; descriptions: whois agent_descriptions.
+let agentPictures: Record<string, string> = {}
+const agentDescriptions: Record<string, string> = {}
+const HEX = /^[0-9a-f]{64}$/
+const okPicture = (v: unknown): v is string => typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v) && v.length < 600
+function pictureMap(v: unknown, keep: Record<string, string>): Record<string, string> {
+  if (!v || typeof v !== 'object') return v === undefined ? {} : keep
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k, x]) => HEX.test(k) && okPicture(x)) as [string, string][])
+}
+export const agentPicture = (pk: string): string | undefined => agentPictures[pk]
+export const agentDescription = (pk: string): string | undefined => agentDescriptions[pk]
+/** What a whois answered (agent_descriptions / agent_pictures, for the keys asked): KEYS absent from them have none. */
+export function takeAgentCare(d: { agent_descriptions?: unknown; agent_pictures?: unknown } | null | undefined, keys: string[]) {
+  if (!d) return
+  const ds = (d.agent_descriptions && typeof d.agent_descriptions === 'object' ? d.agent_descriptions : null) as Record<string, unknown> | null
+  const ps = (d.agent_pictures && typeof d.agent_pictures === 'object' ? d.agent_pictures : null) as Record<string, unknown> | null
+  for (const k of keys) {
+    if (ds) { const v = ds[k]; if (typeof v === 'string' && v.trim()) agentDescriptions[k] = v.slice(0, 500); else delete agentDescriptions[k] }
+    if (ps) { const v = ps[k]; if (okPicture(v)) agentPictures[k] = v; else delete agentPictures[k] }
+  }
+  touch()
+}
+/** After a save here (the answer's kept values). */
+export function setAgentCare(pk: string, v: { description?: string | null; picture?: string | null }) {
+  if (v.description !== undefined) { if (v.description) agentDescriptions[pk] = v.description; else delete agentDescriptions[pk] }
+  if (v.picture !== undefined) { if (v.picture && (okPicture(v.picture) || /^data:image\//.test(String(v.picture)))) agentPictures[pk] = v.picture; else delete agentPictures[pk] }
+  touch()
+}
 
 // The community's admins (belfry.json "admins"): admins of every channel too, without being
 // listed as its members (zooid patch 0003 lets the relay take their moderation).

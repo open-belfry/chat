@@ -76,6 +76,8 @@ const RemoteAppsScreen = lazyOf(() => import('./RemoteApps'), 'RemoteAppsScreen'
 const MailClientScreen = lazyOf(() => import('./MailClient'), 'MailClientScreen')
 const AgentPromptScreen = lazyOf(() => import('./AgentPrompt'), 'AgentPromptScreen')
 const AgentEditScreen = lazyOf(() => import('./AgentPrompt'), 'AgentEditScreen')
+const AgentDescriptionScreen = lazyOf(() => import('./AgentCare'), 'AgentDescriptionScreen')
+const AgentInstructionsScreen = lazyOf(() => import('./AgentCare'), 'AgentInstructionsScreen')
 const NoteView = lazyOf(() => import('./Notes'), 'NoteView')
 const NoteRoute = lazyOf(() => import('./Notes'), 'NoteRoute')
 const ConvTodosColumn = lazyOf(() => import('./TodoColumn'), 'ConvTodosColumn')
@@ -524,6 +526,8 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   else if (section === 'note' && a && b) view = <NoteRoute key={a + '/' + b} who={a} d={b} /> // CH-93: a link without the channel
   else if (section === 'u' && a && b === 'prompt') view = <AgentPromptScreen key={a} id={a} />
   else if (section === 'u' && a && b === 'edit') view = <AgentEditScreen key={a} id={a} />
+  else if (section === 'u' && a && b === 'description') view = <AgentDescriptionScreen key={a} id={a} />
+  else if (section === 'u' && a && b === 'instructions') view = <AgentInstructionsScreen key={a} id={a} />
   else if (section === 'u' && a && b === 'todos') view = <PersonTodosColumn key={a} id={a} backTo={'u/' + a} />
   else if (section === 'u') view = <ProfileView key={a + (b === 'in' ? c : '')} id={a} inGroup={b === 'in' ? c : undefined} />
   else if (chanState === 'deleted' && !eventOfGroup(chanId)) view = <DeletedGroup /> // whatever the link was to: its chat, page, a thread, a message
