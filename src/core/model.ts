@@ -983,6 +983,9 @@ export interface Task {
    *  with each (every mark dropped). `done` is then the place's: every person of a closed group has a mark. */
   everybody?: boolean
   marks?: Map<string, number>
+  /** CH-132 (Xavier 23 Dec): while it is everybody's, each person's own step: the newest of working / idle / done /
+   *  undone counts for them alone (a start stays until their Pause or Done, no heartbeat). Gone when it ends. */
+  states?: Map<string, 'working' | 'idle' | 'done' | 'undone'>
   /** Who gave it (its latest assign: to someone, or to everybody); a claim or the end of everybody clears it. */
   assignedBy?: string
 }
@@ -1001,12 +1004,14 @@ if (typeof window !== 'undefined' && getBackend() === 'demo') Object.assign(wind
   // CH-118 (todoeverybodyvec.cjs): a to-do's everybody state, as plain data, and the reader's rules
   __demoEverybody: (g: string, id: string, people: string[]) => {
     const t = tasklist(g).tasks.find((x) => x.id === id)
-    return t && { everybody: !!t.everybody, assignee: t.assignee ?? null, assigned_by: t.assignedBy ?? null, done_by: [...(t.marks?.keys() ?? [])].sort(), open_for: people.filter((p) => openFor(t, p)), done_for_place: everybodyDone(t, people), done: t.everybody ? null : t.done }
+    return t && { everybody: !!t.everybody, assignee: t.assignee ?? null, assigned_by: t.assignedBy ?? null, done_by: [...(t.marks?.keys() ?? [])].sort(), open_for: people.filter((p) => openFor(t, p)), done_for_place: everybodyDone(t, people), done: t.everybody ? null : t.done, working: people.filter((p) => workingFor(t, p)) }
   },
 })
-export const isWorking = (t: Task, now = Date.now() / 1000) => !t.done && !!t.beat && now - t.beat < BEAT_FRESH
+export const isWorking = (t: Task, now = Date.now() / 1000) => (t.everybody ? workingFor(t, me()) : !t.done && !!t.beat && now - t.beat < BEAT_FRESH)
+/** CH-132: everybody's to-do, as PK goes: they started it and haven't paused or done it since */
+export const workingFor = (t: Task, pk: string) => !!t.everybody && !t.done && t.states?.get(pk) === 'working'
 /** When the current working stretch began (its first heartbeat), for the ring that fills with the minutes. */
-export const workingSince = (t: Task) => [...t.history].reverse().find((h) => h.what === 'working' && h.who === t.assignee)?.at ?? t.beat
+export const workingSince = (t: Task) => [...t.history].reverse().find((h) => h.what === 'working' && h.who === (t.everybody ? me() : t.assignee))?.at ?? t.beat
 
 /** The tasklist.sh events of one list (2100–2103) → its to-dos, as they stand: a channel's (tasklist) or my own
  *  personal ones (personalTasks, CH-102). Edits (1010) are the channel's own step, after this. */
@@ -1038,7 +1043,7 @@ function reduceTasks(raw: Ev[]): { name?: string; tasks: Map<string, Task> } {
         (t as Task & { _beat?: number })._beat = e.created_at
       } else if (a === 'claim' || a === 'unclaim' || a === 'idle' || a === 'done' || a === 'undone') t.history.push({ at: e.created_at, who: e.pubkey, what: a })
       // CH-118 (vectors/todo-everybody.json): everybody's ends with an assign to someone, a claim, or an unassign with each
-      const endEverybody = () => { if (t.everybody) { t.everybody = false; delete t.marks; t.done = false } }
+      const endEverybody = () => { if (t.everybody) { t.everybody = false; delete t.marks; delete t.states; t.done = false } }
       if (a === 'claim') { endEverybody(); t.assignee = e.pubkey; delete t.assignedBy }
       if (a === 'unclaim' && t.assignee === e.pubkey) t.assignee = undefined
       // giving it to someone, taking someone off it (SPEC 19.40, Android 2026-11-18): ["p", <key>]
@@ -1051,11 +1056,12 @@ function reduceTasks(raw: Ev[]): { name?: string; tasks: Map<string, Task> } {
         else if (t.assignee === p) t.assignee = undefined
       } else if (a === 'assign' && each) { // to everybody: open for each, no marks (a done one opens again)
         t.history.push({ at: e.created_at, who: e.pubkey, what: 'assign', text: EVERYBODY })
-        t.everybody = true; t.marks = new Map(); t.assignee = undefined; t.done = false; t.assignedBy = e.pubkey
+        t.everybody = true; t.marks = new Map(); t.states = new Map(); t.assignee = undefined; t.done = false; t.assignedBy = e.pubkey
       } else if (a === 'unassign' && each) {
         t.history.push({ at: e.created_at, who: e.pubkey, what: 'unassign', text: EVERYBODY })
         if (t.everybody) { endEverybody(); t.assignee = undefined; delete t.assignedBy }
       }
+      if (t.everybody && (a === 'working' || a === 'idle' || a === 'done' || a === 'undone')) (t.states ??= new Map()).set(e.pubkey, a)
       if (t.everybody && (a === 'done' || a === 'undone')) { if (a === 'done') t.marks!.set(e.pubkey, e.created_at); else t.marks!.delete(e.pubkey) }
       else if (a === 'done') t.done = true
       else if (a === 'undone') t.done = false

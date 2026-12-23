@@ -3812,3 +3812,44 @@ dialog.note-editor.full { width: 100vw; height: 100vh; height: var(--app-h, 100d
 .tc-more-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; text-align: left; color: inherit; cursor: pointer; }
 .tc-more-row span { flex: 1; min-width: 0; }
 .tc-more-row svg { flex: none; color: var(--muted); }
+
+/* CH-131 (todo131/*): the menu comes down from under the to-do's bar (the chead panel); the caret at its right end */
+.tc-chead { position: relative; z-index: 6; flex: none; }
+.tc-chead .tc-bar-t.tap { cursor: pointer; }
+.tc-chead .tc-caret .hcaret { margin: 0; }
+.tc-chead .tc-caret .hcaret svg { width: 20px; height: 20px; }
+.tc-chead .chead-panel { transition: height 200ms ease-out; border-radius: 0 0 16px 16px; }
+.tc-chead.lvl0 .chead-panel { visibility: hidden; }
+.tc-whomenu { display: flex; flex-direction: column; padding: 0 0 10px; }
+.tc-whomenu .tc-mrow { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 48px; padding: 0 16px; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; font-size: 16px; color: inherit; text-align: left; cursor: pointer; border-radius: 0; }
+.tc-whomenu .tc-mrow:last-child { border-bottom: 0; }
+.tc-whomenu .tc-mrow:hover { background: var(--hover, rgba(0, 0, 0, .04)); }
+.tc-whomenu .tc-mrow > svg:first-child, .tc-whomenu .tc-mrow > .todo-st, .tc-whomenu .tc-mrow > .mav, .tc-whomenu .tc-mrow > .avatar { flex: none; width: 20px; height: 20px; }
+.tc-whomenu .tc-mrow .mav.none { width: 18px; height: 18px; }
+.tc-whomenu .tc-mrow .l { flex: 1; min-width: 0; }
+.tc-whomenu .tc-mrow .v { color: var(--muted); font-size: 15px; }
+.tc-whomenu .tc-mrow > svg:last-child:not(:first-child) { width: 18px; height: 18px; color: var(--faint); flex: none; }
+.tc-whomenu .tc-mrow.danger { color: var(--danger, #c0392b); }
+.tc-scrim { position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, .25); }
+.tc-chead.lvl1 .tc-scrim { top: 0; }
+/* the to-do's own circle: 32 px on its screen */
+.todo-head .check, .tc-todo .todo-head .check { width: 32px; height: 32px; margin-top: 0; }
+.tc-t1 .tc-check .todo-st { width: 32px; height: 32px; }
+.todo-head { align-items: center; }
+/* the description: text; four lines, then Show more */
+.tc-desc.ro { display: block; cursor: default; padding: 0; margin: 4px 0; }
+.tc-desc.ro.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.tc-ctas .btn svg { width: 16px; height: 16px; }
+/* Edit to-do */
+.tc-editbar { justify-content: space-between; }
+.tc-editbar h1 { flex: 1; text-align: center; font-size: 17px; margin: 0; }
+.tc-edit-sc { padding: 8px 16px 24px; display: flex; flex-direction: column; gap: 14px; }
+.tc-edit .field > span { display: block; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.tc-edit textarea.input { resize: vertical; min-height: 120px; line-height: 1.4; }
+.tc-edit-files { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.tc-ef { position: relative; width: 72px; height: 72px; border-radius: 10px; background: var(--surface); display: grid; place-items: center; overflow: visible; }
+.tc-ef img, .tc-ef .pic, .tc-ef > *:first-child:not(.tc-ef-n) { width: 72px; height: 72px; border-radius: 10px; object-fit: cover; overflow: hidden; }
+.tc-ef-n { font-size: 11px; padding: 4px; text-align: center; overflow-wrap: anywhere; }
+.tc-ef-x { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--bg); background: #333; color: #fff; display: grid; place-items: center; padding: 0; cursor: pointer; }
+.tc-ef-x svg { width: 12px; height: 12px; }
+.tc-ef-add { display: inline-flex; align-items: center; gap: 8px; }

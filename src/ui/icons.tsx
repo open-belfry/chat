@@ -137,3 +137,6 @@ export const LaptopIcon = ({ size = 22 }: { size?: number }) => <svg className="
 export const KeyIcon = () => <Svg><circle cx="8" cy="15" r="4" /><path d="m11 12 9-9M17 6l3 3M15 8l2 2" /></Svg>
 /** Today (branding/wide-today): a sun. */
 export const SunIcon = () => <Svg><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></Svg>
+export const PlayIcon = () => <Svg size={18} fill="currentColor"><path d="M8 5v14l11-7z" /></Svg>
+export const PauseIcon = () => <Svg size={18} fill="currentColor"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></Svg>
+export const FolderIcon = () => <Svg><path d="M3 6h6l2 2h10v11H3z" /></Svg>

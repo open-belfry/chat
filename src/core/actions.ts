@@ -306,7 +306,9 @@ export async function giveTodo(groupId: string, t: { id: string; everybody?: boo
 }
 if (typeof window !== 'undefined' && getBackend() === 'demo') Object.assign(window, {
   // todoeverybodyvec.cjs: what the web sends for a choice by ME on a to-do in STATE ('nobody' | 'everybody' | someone's)
-  __demoWire: (state: string, choice: TodoChoice, by: string) => {
+  __demoWire: (state: string, choice: TodoChoice | 'start' | 'pause' | 'done', by: string) => {
+    // CH-132: my own steps on everybody's (the to-do screen's Start / Resume, Pause, Done): never a claim
+    if (state === 'everybody' && (choice === 'start' || choice === 'pause' || choice === 'done')) return [['e', '<task>'], ['action', choice === 'start' ? 'working' : choice === 'pause' ? 'idle' : 'done']]
     const st = state === 'everybody' ? { everybody: true } : state === 'nobody' ? {} : { assignee: state }
     const tags = todoChoiceTags(st, choice, by)
     return tags && [['e', '<task>'], ...tags]
