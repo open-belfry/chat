@@ -40,7 +40,7 @@ import { cohostInvites, loadCohostInvites } from '../core/cohost'
 import { todoOver } from './TodoField'
 import { isBelfryAdmin } from '../core/people'
 import { inOrder } from '../core/order'
-import { Avatar, Btn, Form, fmtTime, go, isOpen, Sheet, back, useRoute, useNow, useWide, WorkRing, XL } from './common'
+import { Avatar, Btn, Form, fmtTime, go, listWhen, isOpen, Sheet, back, useRoute, useNow, useWide, WorkRing, XL } from './common'
 import { useCommunityName } from './community'
 import { ActivityIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GateIcon, HexIcon, HomeIcon, MessageIcon, PeopleIcon, PlusIcon, SearchIcon, TodoIcon, TownIcon, AtIcon, ArchiveIcon, PodShape, ClockIcon, CheckCircleIcon, SunIcon, HashIcon } from './icons'
 import { personActRows } from '../core/activity'
@@ -271,13 +271,7 @@ function homeCount(): number {
 }
 const mentionsNew = () => mentions(99).filter((e) => isNewMention(e)).length
 
-function shortWhen(ts: number): string {
-  const d = new Date(ts * 1000)
-  const now = new Date()
-  if (sameDay(d, now)) return fmtTime(ts)
-  if (+now - +d < 6 * DAY) return d.toLocaleDateString([], { weekday: 'short' })
-  return d.toLocaleDateString([], { day: 'numeric', month: 'short' })
-}
+const shortWhen = listWhen // UI-104: one way of saying a list's time (Messages, Files, Today, Groups)
 const lastLine = (id: string) => {
   const hide = unverifiedMail(id) // CH-96: never an unverified sender's words
   const m = messages(id).filter((x) => !hide.has(x.ev.id)).at(-1)

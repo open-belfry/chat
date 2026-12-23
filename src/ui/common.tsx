@@ -649,6 +649,17 @@ export function ConfirmSheet({ title, onClose, children, confirmLabel, cancelLab
   )
 }
 
+/** "14:05", "Yesterday", "Mon", "Sat 19 Dec", "19 Dec 2025" */
+/** UI-104: a list's time. */
+export function listWhen(ts: number): string {
+  const d = new Date(ts * 1000), now = new Date()
+  if (d.toDateString() === now.toDateString()) return fmtTime(ts)
+  const y = new Date(now); y.setDate(now.getDate() - 1)
+  if (d.toDateString() === y.toDateString()) return 'Yesterday'
+  if (+now - +d < 6 * 864e5) return d.toLocaleDateString('en-GB', { weekday: 'short' })
+  return d.toLocaleDateString('en-GB', { weekday: d.getFullYear() === now.getFullYear() ? 'short' : undefined, day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }).replace(',', '')
+}
+
 export function fmtDay(d: Date) {
   const today = new Date()
   const y = new Date(today)

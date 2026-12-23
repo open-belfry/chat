@@ -44,7 +44,7 @@ import { BELFRY, isOwnDomain, PRIMARY } from '../config'
 import { refreshChains } from '../core/sealedrt'
 import { LOCKED_LINE, outOfHead, waitingForSibling, anyLockedHere, deviceLines, isSealed, lockedHere, lockedMsg, sealedAt, sharedBy, type DeviceLine, myDevices } from '../core/sealed'
 import { AddedBanner, DeviceLineRow, LockButton, LockedBanner, LockedBlock, LockedHereText, ShareHistorySheet, SharedByLine, DoubleLock } from './Sealed'
-import { back, Avatar, Btn, up, fmtDay, fmtTime, go, isOpen, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
+import { back, Avatar, Btn, up, fmtDay, fmtTime, go, listWhen, isOpen, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
 import { placesOn } from './Places'
 import { useCommunityName } from './community'
 import { MarkButton, dayOf, receiptsPart, sendPart, timeOf, type MarkInfo, type StepRow } from './Sending'
@@ -123,7 +123,7 @@ export function MessagesList() {
                 : <small>{isMail(t.conv) ? `${convName(t.conv)} · ` : ''}{t.last.mine ? 'You: ' : ''}{plainRefs(previewOf(t.last)).split('\n')[0]}</small>}
             </span>
             <span className="dm-meta">
-              <time>{fmtTime(t.last.at)}</time>
+              <time>{listWhen(t.last.at)}</time>
               {t.unread > 0 && <span className="badge lime">{t.unread}</span>}
             </span>
           </button>
@@ -155,7 +155,7 @@ function NotesRow({ last }: { last?: Dm }) {
         <small>{last ? plainRefs(previewOf(last)).split('\n')[0] : 'Only you can read these'}</small>
       </span>
       <span className="dm-meta">
-        {last && <time>{fmtTime(last.at)}</time>}
+        {last && <time>{listWhen(last.at)}</time>}
         <span className="notes-pin" aria-label="Pinned">📌</span>
       </span>
     </button>

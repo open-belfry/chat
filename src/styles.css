@@ -3792,3 +3792,8 @@ dialog.note-editor.full { width: 100vw; height: 100vh; height: var(--app-h, 100d
 .appg-link svg { color: var(--muted); flex: none; }
 .appg-line { margin: 4px 0 0; padding-top: 8px; color: var(--muted); font-size: 14px; line-height: 1.4; }
 .appg-link + .appg-line { border-top: 0; }
+
+/* UI-104 (home/messages, home/groups-chips): in every list with times the times stand in one column at the right, level
+   with the row's name, whether or not something is new; the count stands below the time, never beside it */
+.dm-row .dm-meta, .home-row .row-end, .group-row .row-end, .chan .row-end { align-self: flex-start; justify-content: flex-start; min-width: 48px; padding-top: 2px; }
+.dm-row .dm-meta time, .row-end small { line-height: 20px; white-space: nowrap; }

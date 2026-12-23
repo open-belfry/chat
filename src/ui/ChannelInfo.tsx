@@ -32,7 +32,7 @@ import { useVersion } from '../core/store'
 import { InviteSheet } from './Invite'
 import { canAdmin, runsGroup } from '../core/access'
 import { me } from '../core/sync'
-import { Avatar, useMailAlias, useMediaUrl, back, devMode, fmtDay, fmtTime, go, Guard, MediaGrid, openProfile, Sheet, SheetOrPopover, Btn, Form, Tabs, useNow, WorkRing, type Anchor } from './common'
+import { Avatar, listWhen, useMailAlias, useMediaUrl, back, devMode, fmtDay, fmtTime, go, Guard, MediaGrid, openProfile, Sheet, SheetOrPopover, Btn, Form, Tabs, useNow, WorkRing, type Anchor } from './common'
 import { all, type Ev } from '../core/store'
 import { isAdmin } from '../core/access'
 import { GroupRequest } from './Requests'
@@ -815,16 +815,6 @@ export function Files({ groupId, start }: { groupId: string; start?: 'images' | 
         : files.length ? <div className="files-list">{files.map((m) => <FileRow key={m.url} m={m} />)}</div> : <div className="empty">Files posted here show up here.</div>}
     </div>
   )
-}
-
-/** "14:05", "Yesterday", "Mon", "Sat 19 Dec", "19 Dec 2025" */
-export function listWhen(ts: number): string {
-  const d = new Date(ts * 1000), now = new Date()
-  if (d.toDateString() === now.toDateString()) return fmtTime(ts)
-  const y = new Date(now); y.setDate(now.getDate() - 1)
-  if (d.toDateString() === y.toDateString()) return 'Yesterday'
-  if (+now - +d < 6 * 864e5) return d.toLocaleDateString('en-GB', { weekday: 'short' })
-  return d.toLocaleDateString('en-GB', { weekday: d.getFullYear() === now.getFullYear() ? 'short' : undefined, day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }).replace(',', '')
 }
 
 function FileRow({ m }: { m: Media }) {
