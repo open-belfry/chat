@@ -359,13 +359,22 @@ export class ThreadEngine {
     const h = tpl.tags.find((t) => t[0] === 'h')?.[1]
     if (!isKeyedGroup(h)) throw new Error('not a keyed group')
     if (isThreadGroup(h) && this.s.held[h!]) throw new HeldError()
-    let K: string | undefined
-    if (isThreadGroup(h)) K = this.threadKey(h!)?.Tp
-    else { const c = this.current(h!); K = c?.key ? c.a.Gp : undefined }
+    const K = this.keyNow(h!)
     if (!K) throw new Error('timeout: no key for this conversation on this device yet')
     const rumor: Rumor = withId({ ...tpl, pubkey: this.io.me() })
     const extra = SILENT_KINDS.has(tpl.kind) ? [['silent', '1']] : []
     return G.threadMessage(this.io.device.secret, rumor, K, h!, await this.myLabel(h!), this.at(), extra)
+  }
+  /** The key a message in keyed group H is written with now. */
+  private keyNow(h: string): string | undefined {
+    if (isThreadGroup(h)) return this.threadKey(h)?.Tp
+    const c = this.current(h)
+    return c?.key ? c.a.Gp : undefined
+  }
+  /** Is message M (made a moment ago) still under the key one would write with now? */
+  stillCurrent(m: { tags: string[][] }): boolean {
+    const h = m.tags.find((t) => t[0] === 'h')?.[1], K = m.tags.find((t) => t[0] === 'd')?.[1]
+    return !!h && !(isThreadGroup(h) && this.s.held[h]) && this.keyNow(h) === K
   }
   /** Send TPL into its keyed group now (encrypted, then published). */
   async send(tpl: Tpl) { return this.io.publish(await this.encrypt(tpl)) }

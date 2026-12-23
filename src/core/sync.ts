@@ -144,7 +144,7 @@ export function onOutbox(sent: (item: OutboxItem, ev: NostrEvent) => void, faile
 
 /** enc/runtime.ts: a private group's event, as what to publish instead: its key's envelopes first
  *  (then beforeOut), then the 8572. Null: sent as it is. Throws "timeout: …" to be tried again. */
-type GroupWrap = (tpl: EventTemplate) => Promise<{ before: EventTemplate[]; beforeOut?: () => void; event: EventTemplate } | null>
+type GroupWrap = (tpl: EventTemplate) => Promise<{ before: EventTemplate[]; beforeOut?: () => void; event: EventTemplate; /** throws when who can read the group changed since */ still: () => void } | null>
 let groupWrap: GroupWrap | undefined
 /** enc/runtime.ts: whether a group's files are encrypted before upload (a private group, §23). */
 let encryptsFiles: ((h: string, kind: number) => boolean) | undefined
@@ -505,12 +505,19 @@ async function send(item: OutboxItem, step: (name: string) => void): Promise<Nos
   if (verdict === 'hold') throw new Error('timeout: waiting for this group to be known')
   if (verdict === 'enc' && (!groupWrap || (item.attachments.length && !encryptsFiles))) throw new Error('timeout: encryption isn’t ready on this device yet')
   const sealFiles = !localOnly && !!h && !!encryptsFiles?.(h, item.kind)
+  // belfry, 23 Dec (found on the iPhone): the uploads and the signer can take minutes, and the group can become
+  // private meanwhile. Asked again right before anything leaves in clear: no longer clear, it waits, and the next
+  // try encrypts it, files included (what an earlier try made in clear isn't reused: `made.sealed`, signedOnce).
+  const stillClear = () => {
+    if (localOnly || item.target !== 'groups' || verdict === 'enc') return
+    if (privateVerdict?.(h ?? '', { kind: item.kind, tags: item.tags }) || (h && encryptsFiles?.(h, item.kind) && !sealFiles)) throw new Error('timeout: this group became private, encrypting it')
+  }
   if (verdict === 'enc' && item.attachments.length && !sealFiles) throw new Error('timeout: encryption isn’t ready on this device yet')
   // Plain event already signed on an earlier try: reuse it (same id, no duplicate signing) once
   // privateVerdict above still permits clear sending.
   if (verdict !== 'enc' && item.signedOnce) {
     if (localOnly) { await demoSendHook?.(item); return item.signedOnce }
-    await publish(item.target, item.signedOnce, step)
+    await publish(item.target, item.signedOnce, step, stillClear)
     return item.signedOnce
   }
   // the lead, 22 Dec ("a retry never makes a new event id"): files uploaded on an earlier try are not uploaded (or
@@ -527,7 +534,9 @@ async function send(item: OutboxItem, step: (name: string) => void): Promise<Nos
     const body = sealed ? new Blob([sealed.cipher as BlobPart], { type: 'application/octet-stream' }) : blob
     step(`uploading 0.0 of ${mb(body.size)} MB`)
     // (an encrypted file: its name stays inside the message, never in the upload's authorization)
-    const url = localOnly ? 'idb:' + a.blobKey : await upload(body, sealed ? { ...a, mime: 'application/octet-stream', name: 'file' } : a, (done) => step(`uploading ${mb(done)} of ${mb(body.size)} MB`))
+    const url = localOnly ? 'idb:' + a.blobKey : await upload(body, sealed ? { ...a, mime: 'application/octet-stream', name: 'file' } : a, (done) => step(`uploading ${mb(done)} of ${mb(body.size)} MB`), sealed ? undefined : stillClear)
+    await testHold('uploaded')
+    stillClear()
     const x = localOnly ? '' : url.split('/').pop()!.split('.')[0]
     tags.push(['imeta', `url ${url}`, `m ${a.mime}`, `size ${a.size}`, ...(x ? [`x ${x}`] : []),
       ...(sealed ? [`ox ${sealed.ox}`, 'encryption-algorithm aes-gcm', `decryption-key ${sealed.key}`, `decryption-nonce ${sealed.nonce}`] : []),
@@ -552,16 +561,16 @@ async function send(item: OutboxItem, step: (name: string) => void): Promise<Nos
     const w = await groupWrap(tpl)
     if (!w && privReceipt) throw new Error('error: a private receipt is never sent clear')
     if (w) {
-      for (const b of w.before) { step('signing'); await publish(item.target, await signer!.sign(b), step) }
+      for (const b of w.before) { step('signing'); await publish(item.target, await signLate(b), step, w.still) }
       w.beforeOut?.()
       step('signing')
-      const ev = await signer!.sign(w.event)
-      await publish(item.target, ev, step)
+      const ev = await signLate(w.event)
+      await publish(item.target, ev, step, w.still)
       return ev
     }
   }
   step('signing')
-  const ev = await signer!.sign(tpl)
+  const ev = await signLate(tpl)
   if (localOnly) {
     await demoSendHook?.(item)
     synthesizeRelayEvents(ev)
@@ -574,7 +583,7 @@ async function send(item: OutboxItem, step: (name: string) => void): Promise<Nos
     item.signedOnce = ev
     await putOutbox({ ...cur, signedOnce: ev })
   }
-  await publish(item.target, ev, step)
+  await publish(item.target, ev, step, stillClear)
   // the blob stays cached: the uploaded URL is served from it until the next reload
   return ev
 }
@@ -689,7 +698,7 @@ export async function joinWithAccount(token: string): Promise<{ channel: string;
 }
 
 const UPLOAD_STALL_MS = 45_000
-async function upload(blob: Blob, a: Attachment, progress?: (sent: number) => void): Promise<string> {
+async function upload(blob: Blob, a: Attachment, progress?: (sent: number) => void, last?: () => void): Promise<string> {
   const buf = new Uint8Array(await blob.arrayBuffer())
   const x = bytesToHex(sha256(buf))
   const auth = await signer!.sign({
@@ -698,6 +707,8 @@ async function upload(blob: Blob, a: Attachment, progress?: (sent: number) => vo
     created_at: Math.floor(Date.now() / 1000),
     tags: [['t', 'upload'], ['x', x], ['expiration', String(Math.floor(Date.now() / 1000) + 600)]],
   })
+  await testHold(24242)
+  last?.() // (the signer can take minutes: is this file still one to send in clear?)
   const mime = a.mime || 'application/octet-stream'
   // BUD-06 (belfry, 21 Dec: a 3.2 MB zip on votc "failed" 11 times as "no connection"): the file server
   // refuses a type or a size before reading the body, and a browser still sending it never sees that
@@ -804,11 +815,21 @@ const relay = (target: Target): Promise<Relay> => sockOf(target).get()
 /** Tests against a local relay only (VITE_TEST_RELAYS): the next publish of these kinds has its OK lost. */
 const loseOks = new Set<number>()
 if (typeof window !== 'undefined' && TEST_RELAYS) (window as unknown as { __loseNextOk: (kind: number) => void }).__loseNextOk = (k) => { loseOks.add(k) }
-async function publish(target: Target, ev: NostrEvent, step: (name: string) => void = () => {}) {
+/** Tests against a local relay only: a signer (by kind) or an upload ('uploaded') that takes its time, until __slowGo(). */
+const holds = new Set<number | string>()
+let held: (() => void)[] = []
+async function testHold(what: number | string) { if (TEST_RELAYS && holds.has(what)) { holds.delete(what); await new Promise<void>((r) => held.push(r)) } }
+if (typeof window !== 'undefined' && TEST_RELAYS) Object.assign(window, { __slow: (w: number | string) => { holds.add(w) }, __slowHeld: () => held.length, __slowGo: () => { const l = held; held = []; l.forEach((r) => r()) } })
+/** Signed with my account; what is about to be published looks once more after it (publish's LAST). */
+export async function signLate(t: EventTemplate): Promise<NostrEvent> { const ev = await signer!.sign(t); await testHold(t.kind); return ev }
+
+/** LAST: asked with the connection ready and the event signed, right before it leaves; throws when it must not go. */
+async function publish(target: Target, ev: NostrEvent, step: (name: string) => void = () => {}, last?: () => void) {
   const so = sockOf(target)
   step(so.connected ? 'checking the connection' : 'connecting')
   // before a send: a socket quiet for over 10 s is checked first (conn.ts)
   const r = await within(so.fresh(), 15000, 'no connection to the relay')
+  last?.()
   try {
     step('publishing')
     try {
@@ -823,6 +844,7 @@ async function publish(target: Target, ev: NostrEvent, step: (name: string) => v
       signedIn.add(r)
       // signed in only now: the live subscription had the public part only
       authed[target] = true; replay[target] = !replayed[target]; resubscribe(target)
+      last?.()
       step('publishing')
       await within(r.publish(ev), 15000, 'the relay did not answer')
     }
@@ -835,9 +857,9 @@ async function publish(target: Target, ev: NostrEvent, step: (name: string) => v
 }
 
 /** Publish at once, outside the outbox (gift wraps: they must not wait behind refused events). */
-export async function publishNow(target: Target, ev: NostrEvent) {
+export async function publishNow(target: Target, ev: NostrEvent, last?: () => void) {
   if (localOnly) throw new Error('Not in demo mode.')
-  await publish(target, ev)
+  await publish(target, ev, undefined, last)
 }
 
 /** One-off query up to EOSE. */

@@ -8,7 +8,7 @@ import { finalizeEvent, getEventHash, getPublicKey, type NostrEvent } from 'nost
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils'
 import { addEvents, all, type Ev } from './store'
-import { currentSigner, isLocalOnly, me, publishNow } from './sync'
+import { isLocalOnly, me, publishNow, signLate } from './sync'
 import { belfryGroupsKey, belfryHandlerKeys } from './access'
 import { DEMO_GROUPS, knownGroupsKey } from './dm'
 import { buttonState, isBelfryAction, parseButtons, PRESS_NS, pressTemplate, RESULT_NS, type AnswerInfo, type Button, type ButtonState, type PressInfo } from './buttoncore'
@@ -104,9 +104,9 @@ export async function press(e: NostrEvent, group: string, button: Button): Promi
   if (mode === 'enc') {
     const w = await encryptGroupEvent(tpl)
     if (w) {
-      for (const b of w.before) await publishNow('groups', await currentSigner().sign(b))
+      for (const b of w.before) await publishNow('groups', await signLate(b), w.still)
       w.beforeOut?.()
-      await publishNow('groups', await currentSigner().sign(w.event))
+      await publishNow('groups', await signLate(w.event), w.still)
       const rumor = { ...tpl, pubkey: me(), id: getEventHash({ ...tpl, pubkey: me() } as NostrEvent), sig: '' } as NostrEvent
       if (isBelfryAction(button.action)) await pressToGroupsKey(rumor, e, button)
       addEvents([rumor]) // shown at once; its 8572 opens to the same rumor
@@ -114,8 +114,9 @@ export async function press(e: NostrEvent, group: string, button: Button): Promi
     }
     throw new Error('timeout: encryption isn’t ready on this device yet') // never clear in a private group
   }
-  const ev = await currentSigner().sign(tpl)
-  if (!isLocalOnly()) await publishNow('groups', ev)
+  const ev = await signLate(tpl)
+  // (the signer can take minutes: never clear in a group that became private meanwhile)
+  if (!isLocalOnly()) await publishNow('groups', ev, () => { if (groupWriteMode(group)) throw new Error('timeout: this group became private') })
   addEvents([ev])
   if (isLocalOnly()) demoAnswer(e, group, button, ev)
   return ev

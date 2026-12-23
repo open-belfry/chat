@@ -21,7 +21,7 @@ import { addEvents, all, latestCreatedAt, outboxItems, recheck, setRefuse, subsc
 import { allGroups, group as groupOf, setEncryptedHere } from '../model'
 import { connectionOf, enqueueSigned, me, onOutbox, queryPaged, setEncryptsFiles, setExtraGroupsFilters, setExtraMainFilters, setGroupWrap, setPagedMainFilters, syncMark } from '../sync'
 import * as E from './core'
-import { isKeyedGroup, openKeyed, startThreads, threadsMaybeChanged, wrapKeyed } from './threads'
+import { isKeyedGroup, openKeyed, startThreads, threadsMaybeChanged, keyedStill, wrapKeyed } from './threads'
 import { ensureMyHostsGroups } from '../applications'
 
 let device: { secret: Uint8Array; pub: string } | null = null
@@ -879,11 +879,28 @@ export const encryptGroupEvent = (tpl: { kind: number; content: string; tags: st
 /** §5 + §16.1 + §18.7 sending in a private group: the members' devices (39002 × their lists, read
  *  whole on this connection), the newest key whose entry set is exactly that device set (mine, or
  *  another member's), else a new key and its envelopes (signed by my account through the signer). */
+/** The devices of PEOPLE that get a key, and the lists they come from, as known now. */
+function readersOf(people: string[]) {
+  const devices: string[] = [], lines: { account: string; id: string }[] = []
+  for (const a of people) {
+    const c = chainFor(a)
+    if (c === undefined) continue // no list found after two reads: skipped for this message (§23); an empty list: no devices, no entry
+    if (c === E.SERVICE) { devices.push(a); continue }
+    if (guestTest(a)) continue // a guest member gets no entry for now (the lead: guests can't take part in private groups yet)
+    if (c.fork || c.invalidAbove) throw new Error('timeout: couldn’t check who can read this group')
+    devices.push(...E.receivers(E.current(c))); lines.push({ account: a, id: E.current(c).id })
+  }
+  return { devices, lines }
+}
+const CHANGED = () => new Error('timeout: who can read this group changed, encrypting it again')
 const membersReadOn = new Map<string, number>() // group → the groups-relay connection its 39002 was read on
 async function wrapForGroup(tpl: { kind: number; content: string; tags: string[][]; created_at: number }) {
   const h = hOf(tpl)
   // ENC-63/64: an event thread or a hosts group: by its id alone, never in clear (even before its metadata arrives)
-  if (h && isKeyedGroup(h) && !clearInGroup({ ...tpl, pubkey: me() }) && tpl.kind !== E.KEY && tpl.kind !== E.MSG) return { before: [], beforeOut: () => {}, event: await wrapKeyed(tpl) }
+  if (h && isKeyedGroup(h) && !clearInGroup({ ...tpl, pubkey: me() }) && tpl.kind !== E.KEY && tpl.kind !== E.MSG) {
+    const event = await wrapKeyed(tpl)
+    return { before: [], beforeOut: () => {}, event, still: () => { if (!keyedStill(event)) throw CHANGED() } }
+  }
   if (!h || !groupEncrypts(h) || clearInGroup({ ...tpl, pubkey: me() }) || tpl.kind === E.KEY || tpl.kind === E.MSG) return null
   if (!device) throw new Error('timeout: this device isn’t set up for encrypted messages yet')
   if (!metadataPinned()) throw new Error('timeout: couldn’t check who can read this group') // (the member list only from the relay's own key)
@@ -903,15 +920,7 @@ async function wrapForGroup(tpl: { kind: number; content: string; tags: string[]
   const none = people.filter((a) => chainFor(a) === undefined)
   if (none.length && !(await readLists(none, 5000))) throw new Error('timeout: couldn’t check who can read this group') // (a failed second read: retried, P3)
   if (listedHere() !== 'yes') throw new Error('timeout: this device isn’t set up for encrypted messages yet')
-  const devices: string[] = [], lines: { account: string; id: string }[] = []
-  for (const a of people) {
-    const c = chainFor(a)
-    if (c === undefined) continue // no list found after two reads: skipped for this message (§23); an empty list: no devices, no entry
-    if (c === E.SERVICE) { devices.push(a); continue }
-    if (guestTest(a)) continue // a guest member gets no entry for now (the lead: guests can't take part in private groups yet)
-    if (c.fork || c.invalidAbove) throw new Error('timeout: couldn’t check who can read this group')
-    devices.push(...E.receivers(E.current(c))); lines.push({ account: a, id: E.current(c).id })
-  }
+  const { devices, lines } = readersOf(people)
   if (devices.length > E.MAX_GROUP_DEVICES) throw new Error('error: Too many devices in this group to encrypt for everyone.') // §4: it never falls back
   const set = E.deviceSet(devices)
   let key = E.pickKey([...keys.values()], 'g:' + h, set) as KeyRec | undefined
@@ -940,7 +949,14 @@ async function wrapForGroup(tpl: { kind: number; content: string; tags: string[]
   const mentions: string[] = []
   for (const m of tpl.content.matchAll(/nostr:(npub1[02-9ac-hj-np-z]{58})/g)) { try { const d = nip19.decode(m[1]); if (d.type === 'npub') mentions.push(d.data) } catch { /* not an npub */ } }
   const K = key.K, rec = key
-  return { before, beforeOut: () => { if (rec.unconfirmedGroup) { delete rec.unconfirmedGroup; void saveKeys() } }, event: receiptCopy(E.groupMessage(device.secret, rumor, K, h, undefined, [...new Set(mentions)]), receipt) }
+  // belfry, 23 Dec: the signer can take minutes. Right before each event leaves: the same members and devices, read
+  // on this same connection; else it waits and the next try makes it again (a new key when someone is out)
+  const still = () => {
+    const now = groupOf(h)
+    if (!now?.members.has(me()) || membersReadOn.get(h) !== connectionOf('groups')
+      || E.deviceSet(readersOf([...new Set([...now.members, me()])].sort()).devices) !== set) throw CHANGED()
+  }
+  return { before, still, beforeOut: () => { if (rec.unconfirmedGroup) { delete rec.unconfirmedGroup; void saveKeys() } }, event: receiptCopy(E.groupMessage(device.secret, rumor, K, h, undefined, [...new Set(mentions)]), receipt) }
 }
 
 // ---- typing (docs/typing.md §7) ----------------------------------------------------------------

@@ -146,6 +146,8 @@ export async function wrapKeyed(tpl: { kind: number; content: string; tags: stri
   await engine.load()
   return engine.encrypt(tpl)
 }
+/** Right before it is published: is it still under the group's key of now (nobody taken out since)? */
+export const keyedStill = (m: { tags: string[][] }) => !!engine?.stillCurrent(m)
 /** A keyed group's 8572 opened: the rumor, 'wait' (no key or members yet), or 'no' (refused for good). */
 export function openKeyed(e: NostrEvent): { rumor: NostrEvent; seal: NostrEvent } | 'wait' | 'no' {
   if (!engine) return 'wait'
