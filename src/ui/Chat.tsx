@@ -58,7 +58,7 @@ import { BELFRY, NAME, THEME, PRIMARY, OWN, ownOrigin } from '../config'
 /** The groups relay is connected: a send that is retried says so, not "waiting for connection". */
 import { NoteIcon, ArchiveIcon, AtIcon, BellIcon, MicIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, DocIcon, HexIcon, ImageIcon, MegaphoneIcon, CopyIcon, GearIcon, GlobeIcon, InfoIcon, ArrowUpIcon, LinkIcon, MailIcon, MenuIcon, MoreIcon, PencilIcon, PeopleIcon, PushPinIcon, PodShape, TodoIcon, InboxIcon, ReplyIcon, SearchIcon, SmilePlusIcon, ThreadIcon, TrashIcon, PlusIcon } from './icons'
 import { closeDrawer, toggleDrawer } from './drawer'
-import { ChannelHeader } from './ChannelHeader'
+import { ChannelHeader, takeFeedPlace } from './ChannelHeader'
 import { encOn, isPrivateGroup, messageIdFor } from '../core/enc/runtime'
 import { takeMid } from '../core/cards'
 import { agentOwner, belfryGroupsKey, canAdmin, isAdmin, keepsSafe, outsideSteward, runsGroup, encryptedFormat } from '../core/access'
@@ -949,6 +949,9 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
         return
       }
     }
+    // UI-99: back from a screen the menu opened: the place it was in the feed
+    const back = el ? takeFeedPlace(id) : undefined
+    if (el && back !== undefined) { stick.current = false; el.scrollTop = back; setAtEnd(false); return }
     if (el && stick.current) el.scrollTop = el.scrollHeight
   }, [id, items.length, focus, targetFocus])
   // Town tapped while here (Places.tsx tapTown): down to the newest message
@@ -988,7 +991,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
 
   return (
     <>
-      <div className="scroll" ref={scroller}
+      <div className="scroll chan-feed" ref={scroller}
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; if (stick.current !== atEnd) setAtEnd(stick.current) }}>
         {gone && <div className="msg-gone" role="status"><LockIcon /> This message isn’t available</div>}
         <div className="messages">

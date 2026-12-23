@@ -113,8 +113,9 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
           <span className="w"><span>{g.isProposal ? 'Proposal' : 'Group'} in {hashName(parent)}{g.isPod ? (g.inviteOnly ? ' · private' : g.closed ? ' · by request' : ' · open') : ''}</span></span><ChevronRightIcon />
         </button>}
       </div>}
-      <MenuRow className="cmenu-row row-search" icon={<SearchIcon />} label="Search" chev onClick={() => { onPick(); go(`search/${encodeURIComponent(id)}`) }} />
-      {row({ page: 'todos', icon: <TodoIcon />, title: 'To-dos', n: f.todos.length })}
+      {/* a belfry steward outside a closed group (MOD-9, ch133/group-menu-belfry-steward): Members, Activity log, then its safety rows */}
+      {!outside && <MenuRow className="cmenu-row row-search" icon={<SearchIcon />} label="Search" chev onClick={() => { onPick(); go(`search/${encodeURIComponent(id)}`) }} />}
+      {!outside && row({ page: 'todos', icon: <TodoIcon />, title: 'To-dos', n: f.todos.length })}
       {f.pins.length > 0 && row({ page: 'pinned', icon: <PushPinIcon />, title: 'Pinned', n: f.pins.length })}
       {c.photos + c.files > 0 && row({ page: 'files', icon: <FolderIcon />, title: 'Files', n: c.photos + c.files })}
       {content.map(row)}

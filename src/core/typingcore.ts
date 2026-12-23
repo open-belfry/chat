@@ -1,3 +1,4 @@
+import { countedVerify } from './perf'
 // Typing indicators, the wire and the rules (collective-belfry docs/typing.md, 7750419; asked by
 // Xavier 2026-11-21). Pure: the signer and the clock come in, so the tests run it in node.
 //
@@ -88,7 +89,7 @@ export async function readDmTyping(w: NostrEvent, s: Signer, nowMs: number): Pro
   let rumor: NostrEvent
   try {
     const seal = JSON.parse(await s.decrypt(w.pubkey, w.content)) as NostrEvent
-    if (seal.kind !== 13 || !verifyEvent(seal)) return null
+    if (seal.kind !== 13 || !countedVerify(seal)) return null
     rumor = JSON.parse(await s.decrypt(seal.pubkey, seal.content)) as NostrEvent
     if (rumor.pubkey !== seal.pubkey) return null // no one types in someone else's name
   } catch { return null }

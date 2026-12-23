@@ -1,3 +1,4 @@
+import { countedVerify } from './perf'
 // Sealed conversations, the core (collective-belfry docs/sealed.md, version 1): roster chains,
 // sealing and opening, handing keys over, the link proof, shared history, "ready". Pure
 // functions over events and keys: no storage, no network, no browser APIs (the vectors run it in
@@ -34,7 +35,7 @@ export function validEvent(e: unknown): e is NostrEvent {
   if (!e || typeof e !== 'object') return false
   const x = e as NostrEvent
   if (!isKey(x.pubkey) || !isKey(x.id) || typeof x.sig !== 'string' || !Number.isInteger(x.created_at) || !Number.isInteger(x.kind) || typeof x.content !== 'string' || !Array.isArray(x.tags)) return false
-  try { return getEventHash(x) === x.id && verifyEvent({ ...x }) } catch { return false }
+  try { return getEventHash(x) === x.id && countedVerify({ ...x }) } catch { return false }
 }
 
 // ---- the roster chain (§3) ---------------------------------------------------------------

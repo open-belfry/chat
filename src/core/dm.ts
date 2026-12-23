@@ -1,3 +1,4 @@
+import { countedVerify } from './perf'
 import { guestInfo } from './auth'
 import { foldHead } from '../lib/fold'
 import { wellKnown } from './wellknown'
@@ -396,7 +397,7 @@ async function unwrap(wrap: NostrEvent): Promise<NostrEvent | null> {
   const s = currentSigner()
   if (!s) return null
   const seal = JSON.parse(await s.decrypt(wrap.pubkey, wrap.content)) as NostrEvent
-  if (seal.kind !== 13 || !verifyEvent(seal)) return null
+  if (seal.kind !== 13 || !countedVerify(seal)) return null
   const rumor = JSON.parse(await s.decrypt(seal.pubkey, seal.content)) as NostrEvent
   return rumor.pubkey === seal.pubkey ? rumor : null // no one writes in someone else's name
 }

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { NostrEvent } from 'nostr-tools'
 import { db, type OutboxItem } from './db'
+import { countBump } from './perf'
 
 // In-memory mirror of IndexedDB, plus optimistic copies of queued outbox items.
 // Every change bumps `version`; views derive what they need from `all()`.
@@ -26,6 +27,7 @@ export const status = {
 
 function bump() {
   version++
+  countBump(listeners.size)
   listeners.forEach((l) => l())
 }
 

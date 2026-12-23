@@ -1,3 +1,4 @@
+import { countedVerify } from './perf'
 import { belfryFetch } from './net'
 import { b64json } from './b64'
 import { replaceHash } from './nav'
@@ -342,7 +343,7 @@ async function makeSignerRaw(s: Session): Promise<Signer> {
     pubkey: pk,
     sign: (t) => call('sign_event', [JSON.stringify({ ...t, pubkey: pk })], (v) => {
       const ev = JSON.parse(v) as VerifiedEvent
-      if (!verifyEvent(ev)) throw new Error('the signer returned an event that is not properly signed')
+      if (!countedVerify(ev)) throw new Error('the signer returned an event that is not properly signed')
       return ev
     }),
     encrypt: (peer, text2) => call('nip44_encrypt', [peer, text2], text),

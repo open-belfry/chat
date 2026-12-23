@@ -1,3 +1,4 @@
+import { lastTaps, tapsText } from '../core/perf'
 import { plainError } from '../core/net'
 import { active as sealedActive, lastAutoPass, lastStorePass, newLinkCode } from '../core/sealedrt'
 import { clearLinked, linkedByScan } from '../core/sealed'
@@ -335,10 +336,23 @@ export function Diagnostics() {
   const auto = lastAutoPass(), pass = lastStorePass()
   const build = [...document.querySelectorAll<HTMLScriptElement>('script[type=module][src]')].map((x) => /index-([A-Za-z0-9_-]+)\.js/.exec(x.src)?.[1]).find(Boolean)
   const secs = (ms: number) => (ms / 1000).toFixed(1) + ' s'
+  const [copied, setCopied] = useState(false)
   return (
     <div className="screen about-screen">
       <div className="topbar"><button className="icon-btn" aria-label="Back to About Belfry" onClick={() => back('about')}>‹</button><h1>Diagnostics</h1></div>
       <div className="scroll pad diag">
+        {/* UI-108: the last 50 taps on this device (no content: the kind of screen, times, counts); Copy to send them */}
+        <div className="place-section diag-taps-head"><h3>Last taps</h3>{lastTaps().length > 0 && <button type="button" className="link" onClick={() => { void navigator.clipboard?.writeText(tapsText()).then(() => setCopied(true), () => setCopied(false)) }}>{copied ? 'Copied' : 'Copy'}</button>}</div>
+        {!lastTaps().length && <p className="hint">No taps timed yet: open a few screens, then come back.</p>}
+        {lastTaps().length > 0 && <p className="hint diag-taps-legend">Tap → first change · finished · longest stall, then decrypts, keys, checks, updates. Only on this device.</p>}
+        <ul className="diag-list diag-taps">
+          {[...lastTaps()].reverse().map((t, i) => (
+            <li key={i} className={(t.paint ?? 0) > 100 || t.done > 1000 ? 'slow' : undefined}>
+              <b>{t.from} → {t.to}</b>
+              <small>{t.paint ?? '–'} ms · {t.done} ms · stall {t.longest} ms · {t.decrypt} dec · {t.ecdh} keys · {t.verify} checks · {t.bumps} upd</small>
+            </li>
+          ))}
+        </ul>
         <div className="place-section"><h3>Connections</h3></div>
         <ul className="diag-list">
           {allSocks().map((s) => (

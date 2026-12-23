@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client'
+import './core/perf' // UI-108: every tap timed from the first one
 import { watchBuilds } from './core/freshbuild'
 import './core/install' // keeps the browser's install prompt: it fires once, before Accounts opens
 import { App } from './ui/App'

@@ -3927,3 +3927,18 @@ html:not(:has(.screen.login)), body:not(:has(.screen.login)) { overflow: hidden;
 @media (min-width: 900px) {
   .drop-right .chead-panel { left: auto; right: 8px; width: 420px; max-width: calc(100% - 16px); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 16px 16px; }
 }
+/* CH-133 (board ch133-dm-menu): a conversation's bar as every other: ‹, the face, the name with its lock and its
+   second line, left aligned; the caret at the right end */
+.drop-head .dm-person-wrap { justify-content: flex-start; align-items: center; gap: 6px; margin-right: 0; }
+.drop-head .dm-person { flex: 0 1 auto; flex-direction: row; align-items: center; gap: 10px; margin-right: 0; text-align: left; min-width: 0; }
+.drop-head .topbar > .dm-person { flex: 1; }
+.drop-head .dm-person .n { font-size: 17px; line-height: 22px; min-width: 0; }
+.drop-head .dm-person .n small.writing-text { font-size: 12px; line-height: 15px; font-weight: 400; }
+/* UI-108: the last taps in Diagnostics */
+.diag-taps-head { display: flex; align-items: baseline; justify-content: space-between; }
+.diag-taps li.slow b { color: var(--danger, #c0392b); }
+.diag-taps small { font-variant-numeric: tabular-nums; }
+/* UI-108: a tap answers by itself, before any work: rows darken while pressed (buttons already scale) */
+:is(.chan, .act, .home-row, .tc-mrow, .tc-open, .settings-row, .row3, .dm-row, .ev-card, .tile, .place-row):active:not(:disabled) { background: var(--surface); }
+:is(.chan, .act, .home-row, .tc-mrow, .tc-open, .settings-row, .row3, .dm-row, .tile, .place-row):active:not(:disabled) { transform: none; opacity: 1; }
+.tabbar button:active, .bottom-bar button:active, nav.tabs button:active { opacity: 0.55; transform: none; }

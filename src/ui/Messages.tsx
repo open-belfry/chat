@@ -334,7 +334,7 @@ function PersonHead({ pubkey, sealed, writing = false, conv, onTap, open }: { pu
   const name = displayName(pubkey)
   const head = (
     <button className="dm-person" aria-label={onTap ? `${name}: open the menu` : `Open ${name}’s profile`} aria-expanded={onTap ? open : undefined} onClick={onTap ?? (() => openProfile(pubkey))}>
-      <Avatar opens={!onTap} pubkey={pubkey} size={34} />
+      <Avatar opens={!onTap} pubkey={pubkey} size={onTap ? 30 : 34} />
       <span className="n"><PersonName pubkey={pubkey} />{!onTap && <> <span className="chev" aria-hidden="true">›</span></>}{writing && <small className="writing-text">writing…</small>}</span>
     </button>
   )
