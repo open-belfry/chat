@@ -10,7 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const stubs = path.join(root, 'tools/vectors/stubs.ts')
 const out = path.join(root, 'tools/vectors/.model.mjs')
 await build({
-  entryPoints: [path.join(root, 'tools/vectors/entry.ts')], bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'error',
+  entryPoints: [path.join(root, 'tools/vectors/entry.ts')], bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'error', define: { 'import.meta.env': '{}' }, // (Vite's env: none in Node)
   plugins: [{ name: 'stubs', setup(b) { b.onResolve({ filter: /^(\.\/(store|sync|access|myrole|relayself)|\.\.\/config)$/ }, () => ({ path: stubs })) } }],
 })
 const M = await import(out + '?' + Date.now())

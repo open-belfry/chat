@@ -236,7 +236,18 @@ export function AskingRows({ e, tks, onOpen }: { e: CalEvent; tks: Ticket[]; onO
     const w = !a && !r.answers_sent_at ? 'No answers yet' : miss ? `Answers sent · ${miss} unanswered` : 'Answers sent'
     return [r.state && r.state !== 'pending' ? rowState(r) : '', w].filter(Boolean).join(' · ')
   }
-  const asking = rows.filter((r) => r.state !== 'declined' && r.state !== 'withdrawn'), earlier = rows.filter((r) => r.state === 'declined' || r.state === 'withdrawn')
+  // the lead (23 Dec), as Android: "Asking" counts only who asks and waits (a pending application); ticket holders
+  // never asked: after them, those whose answers are missing (none, or some unanswered) under their own heading,
+  // then the others; Earlier: applications already answered or withdrawn
+  const pending = (r: AppRecord) => (r.state ?? 'pending') === 'pending'
+  const asking = l.applications.filter(pending), earlier = l.applications.filter((r) => !pending(r))
+  const missing = (r: AppRecord) => {
+    const form = askedFor(e, tks.find((x) => x.d === r.ticket) ?? null)
+    if (!form.fields.length) return false
+    const a = r.pubkey ? answersOf(r.thread, r.pubkey, e.d) : null
+    return a ? unanswered(form, a).length > 0 : !r.answers_sent_at
+  }
+  const holdersMissing = l.holders.filter(missing), holders = l.holders.filter((r) => !missing(r))
   const Row = ({ r }: { r: AppRecord }) => (
     <button type="button" className="row asking-row" onClick={() => onOpen(r)}>
       {r.pubkey && <Avatar pubkey={r.pubkey} size={32} />}
@@ -246,6 +257,8 @@ export function AskingRows({ e, tks, onOpen }: { e: CalEvent; tks: Ticket[]; onO
   )
   return <>
     {asking.length > 0 && <section className="asking"><h3>Asking · {asking.length}</h3>{asking.map((r) => <Row key={r.thread} r={r} />)}</section>}
+    {holdersMissing.length > 0 && <section className="asking holders-missing"><h3>Have a ticket, answers missing</h3>{holdersMissing.map((r) => <Row key={r.thread} r={r} />)}</section>}
+    {holders.length > 0 && <section className="asking holders"><h3>Have a ticket</h3>{holders.map((r) => <Row key={r.thread} r={r} />)}</section>}
     {earlier.length > 0 && <section className="asking"><h3>Earlier</h3>{earlier.map((r) => <Row key={r.thread} r={r} />)}</section>}
   </>
 }

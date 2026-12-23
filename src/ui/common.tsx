@@ -615,8 +615,17 @@ export function SyncDot() {
   return <span className={'sync-dot ' + s.cls} title={s.label} aria-label={s.label} role="status" />
 }
 
+// UI-108: one formatter per option set (toLocale…String with options builds a new one at every call: 3 ms each on
+// a phone, 300 ms for a conversation of 100 messages); the same text
+const fmts = new Map<string, Intl.DateTimeFormat>()
+const fmt = (locale: string | undefined, o: Intl.DateTimeFormatOptions) => {
+  const k = (locale ?? '') + JSON.stringify(o)
+  let f = fmts.get(k)
+  if (!f) { f = new Intl.DateTimeFormat(locale, o); fmts.set(k, f) }
+  return f
+}
 export function fmtTime(ts: number) {
-  return new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return fmt(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(ts * 1000))
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
@@ -670,8 +679,8 @@ export function listWhen(ts: number): string {
   if (d.toDateString() === now.toDateString()) return fmtTime(ts)
   const y = new Date(now); y.setDate(now.getDate() - 1)
   if (d.toDateString() === y.toDateString()) return 'Yesterday'
-  if (+now - +d < 6 * 864e5) return d.toLocaleDateString('en-GB', { weekday: 'short' })
-  return d.toLocaleDateString('en-GB', { weekday: d.getFullYear() === now.getFullYear() ? 'short' : undefined, day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }).replace(',', '')
+  if (+now - +d < 6 * 864e5) return fmt('en-GB', { weekday: 'short' }).format(d)
+  return fmt('en-GB', { weekday: d.getFullYear() === now.getFullYear() ? 'short' : undefined, day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }).format(d).replace(',', '')
 }
 
 export function fmtDay(d: Date) {
@@ -680,9 +689,9 @@ export function fmtDay(d: Date) {
   y.setDate(today.getDate() - 1)
   if (d.toDateString() === today.toDateString()) return 'Today'
   if (d.toDateString() === y.toDateString()) return 'Yesterday'
-  return d.toLocaleDateString([], d.getFullYear() === today.getFullYear()
+  return fmt(undefined, d.getFullYear() === today.getFullYear()
     ? { weekday: 'long', day: 'numeric', month: 'long' }
-    : { day: 'numeric', month: 'long', year: 'numeric' })
+    : { day: 'numeric', month: 'long', year: 'numeric' }).format(d)
 }
 
 

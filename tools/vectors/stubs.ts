@@ -45,3 +45,73 @@ export const agentGivenName = (_pk: string): string | undefined => undefined
 export const queryComplete = async (..._a: unknown[]): Promise<null> => null
 export const relaySelf = (): string | undefined => undefined
 export const metadataPinned = () => true
+
+// Auto-added (23 Dec): names the stubbed modules (store, sync, access, myrole, relayself, config) export that the
+// vectors never reach; each one does nothing (a function returning undefined, an empty object for a constant).
+const nothing = () => undefined
+export const ACCESS = { grant: 8534, revoke: 8535, invite: 8536, request: 8537, receipt: 8538 } // config.ts's value
+export const ACCESS_KINDS = [8534, 8535, 8536, 8538] // config.ts's value
+export const agentOwners = nothing as any
+export const apiAnswer = nothing as any
+export const belfryNostrKey = nothing as any
+export const canAdmin = nothing as any
+export const CLIENT_TAG = ['client', 'osv-village'] // config.ts's value
+export const connectionOf = nothing as any
+export const countManualTry = nothing as any
+export const currentSigner = nothing as any
+export const demoReorderOutbox = nothing as any
+export const demoSetAgents = nothing as any
+export const demoSetOutside = nothing as any
+export const DISCOVERY = '' // config.ts's value
+export const DISCOVERY_SET = false // config.ts's value
+export const dropOutbox = nothing as any
+export const enqueue = nothing as any
+export const enqueueApi = nothing as any
+export const enqueueSigned = nothing as any
+export const flush = nothing as any
+export const formatReady = nothing as any
+export const freshFormat = nothing as any
+export const hasEvent = nothing as any
+export const isOwnDomain = nothing as any
+export const latestCreatedAt = nothing as any
+export const learnThreadedApplications = nothing as any
+export const loadAccessInfo = nothing as any
+export const myProfile = nothing as any
+export const myRole = nothing as any
+export const newId = nothing as any
+export const nextOutboxSeq = nothing as any
+export const onAccessInfo = nothing as any
+export const onEose = nothing as any
+export const onOutbox = nothing as any
+export const outboxItem = nothing as any
+export const outboxItems = nothing as any
+export const outboxSent = nothing as any
+export const outsideOn = nothing as any
+export const PLACE = 'example.org' // config.ts's value
+export const publishNow = nothing as any
+export const putOutbox = nothing as any
+export const queryAuthed = nothing as any
+export const queryPaged = nothing as any
+export const readThisRun = nothing as any
+export const relayAuthed = nothing as any
+export const replayWraps = nothing as any
+export const retryNow = nothing as any
+export const sendStep = nothing as any
+export const setAgentGivenName = nothing as any
+export const setApiErrors = nothing as any
+export const setBeforeFlush = nothing as any
+export const setCommunityRelay = nothing as any
+export const setConsole = nothing as any
+export const setDomains = nothing as any
+export const setExtraMainFilters = nothing as any
+export const setHoldBack = nothing as any
+export const setPagedMainFilters = nothing as any
+export const setRelay = nothing as any
+export const setStatus = nothing as any
+export const SIGNIN = '' // config.ts's value
+export const status = nothing as any
+export const subscribe = nothing as any
+export const TEST_RELAYS = false // config.ts's value
+export const threadedApplications = nothing as any
+export const uploadBlob = nothing as any
+export const uploadCipher = nothing as any

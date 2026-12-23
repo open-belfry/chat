@@ -51,6 +51,8 @@ export async function loadAccessInfo(): Promise<AccessInfo | null> {
     if (keys.length) { handlerKeys = keys; await kvSet('belfry-handler-keys', keys) }
     if (typeof doc.nostr?.pubkey === 'string' && /^[0-9a-f]{64}$/.test(doc.nostr.pubkey)) { nostrKey = doc.nostr.pubkey; await kvSet('belfry-nostr-key', nostrKey) }
     if (typeof doc.groups_key?.pubkey === 'string' && /^[0-9a-f]{64}$/.test(doc.groups_key.pubkey)) { groupsPub = doc.groups_key.pubkey; await kvSet('belfry-groups-key', groupsPub) }
+    // the lead (23 Dec): a belfry.json read that names no groups key isn't silent (Diagnostics says so)
+    if (res.ok) groupsKeySaid = typeof doc.groups_key?.pubkey === 'string' && /^[0-9a-f]{64}$/.test(doc.groups_key.pubkey)
     // encrypted conversations (docs/encrypted.md §12, §17.13): format 3 once seen is kept for good
     // a successful read decides the format: an explicit "encrypted" object, or none at all from a belfry
     // this device never saw one from (an older server: 1). Once seen, its absence decides nothing (the ruling)
@@ -158,6 +160,9 @@ export const testFormat3 = () => setFormat(3)
 /** The belfry's groups key (belfry.json "groups_key"): it signs the relay's group events. */
 let groupsPub = ''
 export const belfryGroupsKey = () => groupsPub
+/** Whether the last belfry.json read named the groups key (undefined: not read on this page load). */
+let groupsKeySaid: boolean | undefined
+export const groupsKeyAnnounced = () => groupsKeySaid
 /** Demo mode only (tests). */
 export function demoSetGroupsKey(k: string) { groupsPub = k; listeners.forEach((l) => l()) }
 

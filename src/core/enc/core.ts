@@ -529,6 +529,7 @@ export const answer = (device: Uint8Array, account: string, to: { ask: string } 
 
 /** An ask or answer of ACCOUNT signed by a device on its current list: who asked / what was answered for whom. */
 export function readAsk(e: unknown, account: string, chain: Chain | undefined): { device: string; id: string; at: number } | null {
+  if ((e as { kind?: unknown } | null)?.kind !== ASK) return null // UI-108: the kind first: no hash of every event in the log per render
   if (!validEvent(e) || e.kind !== ASK || oneTag(e, 'p') !== account || !chain || !current(chain).devices.includes(e.pubkey)) return null
   return { device: e.pubkey, id: e.id, at: e.created_at }
 }
@@ -536,6 +537,7 @@ export function readAsk(e: unknown, account: string, chain: Chain | undefined): 
  *  a device listed before it counts. */
 export function readAnswer(e: unknown, account: string, chain: Chain | undefined, about?: string): { by: string; ask?: string; device?: string; answer: 'shared' | 'removed'; at: number } | null {
   // §20: only from a device on the current list (a since-removed device doesn't count)
+  if ((e as { kind?: unknown } | null)?.kind !== ANSWER) return null // UI-108: the kind first: no hash of every event in the log per render
   if (!validEvent(e) || e.kind !== ANSWER || oneTag(e, 'p') !== account || !chain || !current(chain).devices.includes(e.pubkey)) return null
   const dev = oneTag(e, 'device') ?? about
   if (!dev || chain.gaps || !listedBefore(chain, e.pubkey, dev)) return null // an e answer needs its asking device

@@ -83,7 +83,7 @@ function start(t0: number) {
   cur = c
 }
 
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   // iOS Safari applies :active (the pressed look) only when the page listens to touchstart: a tap answers at once
   document.addEventListener('touchstart', () => {}, { passive: true })
   addEventListener('pointerdown', (e) => { down = e.timeStamp || performance.now() }, { capture: true, passive: true })

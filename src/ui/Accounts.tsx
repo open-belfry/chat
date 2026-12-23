@@ -21,7 +21,7 @@ import { Avatar, back, Btn, Form, go, Sheet, useWide } from './common'
 import { useCommunityName } from './community'
 import { CheckIcon, ChevronRightIcon, CloseIcon, GlobeIcon, PeopleIcon, KeyIcon, PhoneIcon, QrIcon } from './icons'
 import { Arms } from './Login'
-import { agentOwner, remoteAppsOn } from '../core/access'
+import { agentOwner, groupsKeyAnnounced, remoteAppsOn } from '../core/access'
 import { listApps } from '../core/remoteapps'
 import { browserKind, canPrompt, onInstallChange, promptInstall, runsInstalled } from '../core/install'
 
@@ -364,6 +364,7 @@ export function Diagnostics() {
         <ul className="diag-list">
           <li className="diag-auto"><b>Last automatic add</b><small>{auto ? `${new Date(auto.at).toLocaleString()} · ${auto.name}: ${auto.result}` : 'No new device has asked in this browser.'}</small></li>
           <li><b>Signer requests</b><small>{signerCallsIn(1000)} in the first second · {signerCallsIn(10_000)} in the first 10 s · {signerCalls.length} since the page opened</small></li>
+          {groupsKeyAnnounced() === false && <li className="diag-nogk"><b>Groups key</b><small>This belfry doesn’t say its groups key: buttons in private groups can’t open.</small></li>}
           <li><b>Last check</b><small>{pass ? new Date(pass).toLocaleTimeString() : 'Not yet'}{build ? ` · build ${build}` : ''}</small></li>
         </ul>
         <div className="place-section"><h3>Last sends</h3></div>
