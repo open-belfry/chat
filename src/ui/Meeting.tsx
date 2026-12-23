@@ -130,12 +130,17 @@ export function MeetingSheet({ channel, onClose, onCreated }: { channel: string;
           <input className="input" placeholder="A room, an address" value={m.place} onChange={(e) => set({ place: e.target.value })} /></label>
         <div className="chips" style={{ margin: '-6px 0 14px' }}>
           {places.filter((p) => p !== m.place).map((p) => <button type="button" key={p} className="chip" onClick={() => set({ place: p })}>📍 {p}</button>)}
-          <button type="button" className={'chip' + (m.online ? ' on' : '')} aria-pressed={video} onClick={() => { if (video) { setVideo(false); set({ online: '' }) } else { setVideo(true); set({ online: jitsiLink(m.topic || 'meeting') }) } }}>🎥 {video ? 'Video link added' : 'Add a video link'}</button>
         </div>
+        {/* EV-98 (events/meeting-new-call, -call-on): one switch "Video call"; on, the link below it, filled in and
+            editable; never a line saying a link was added */}
+        <label className="switch-row meet-video">
+          <span><b>Video call</b></span>
+          <input type="checkbox" role="switch" aria-label="Video call" checked={video}
+            onChange={(e) => { if (e.target.checked) { setVideo(true); if (!m.online.trim()) set({ online: jitsiLink(m.topic || 'meeting') }) } else { setVideo(false); set({ online: '' }) } }} />
+        </label>
         {video && <>
-          <label className="field"><span>Video link</span>
-            <input className="input" type="url" inputMode="url" placeholder="https://… (Jitsi, Zoom, Google Meet)" value={m.online} maxLength={2000} aria-invalid={badLink || undefined} onChange={(e) => set({ online: e.target.value })} /></label>
-          {badLink ? <p className="error" role="alert">The link should start with https://</p> : <p className="hint" style={{ margin: '-8px 0 14px' }}>A Jitsi link to start with: replace it with your own Zoom or Google Meet link.</p>}
+          <input className="input meet-link" type="url" inputMode="url" aria-label="Video call link" placeholder="https://…" value={m.online} maxLength={2000} aria-invalid={badLink || undefined} onChange={(e) => set({ online: e.target.value })} />
+          {badLink ? <p className="error" role="alert">The link should start with https://</p> : <p className="hint meet-link-hint">You can put your own Zoom or Google Meet link here.</p>}
         </>}
 
         {error && <p className="error" role="alert">{error}</p>}

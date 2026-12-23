@@ -3772,3 +3772,9 @@ dialog.note-editor.full { width: 100vw; height: 100vh; height: var(--app-h, 100d
 .file-row .dm-filebadge { background: var(--surface); color: #c0392b; }
 .file-row:hover { background: var(--surface); }
 .files-images .dm-pic { border: 0; box-shadow: none; outline: 0; }
+
+/* EV-98: New meeting: the Video call switch, then its link */
+.meeting-form .meet-video { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 10px; }
+.meeting-form .meet-video b { font-weight: 500; font-size: 17px; }
+.meeting-form .meet-link { margin-bottom: 4px; }
+.meeting-form .meet-link-hint { margin: 2px 0 14px; font-size: 13px; }
