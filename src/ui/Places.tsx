@@ -10,6 +10,7 @@
 //   Town     = the town's channels, with the ☰ drawer
 //   Messages = direct messages and e-mail (the bar's middle since 2026-11-22: no Create sheet; each
 //              thing is made where it lives: the composer's +, Calendar's +, Groups' +)
+import { ListRow } from './ListRow'
 import { InvitedList, markInvitedSeen, newInvitations } from './Cohost'
 import { belfryTab } from '../core/belfryevents'
 import { askVersions } from '../core/events'
@@ -664,22 +665,19 @@ export function CalendarPlace() {
 
 // ---- Groups ------------------------------------------------------------------------------
 
+/** One group, as a conversation in Messages (UI-110, home/groups-ui110). Nothing said there yet: what it is, in the
+ *  last message's place. */
 function GroupRow({ g }: { g: Group }) {
   const mine = g.members.has(me()) || g.admins.has(me())
-  const n = mine ? channelUnread(g.id) : 0
   const last = lastLine(g.id)
-  // EV-97: an application's group (and the hosts') is "in <its event>"; an unknown parent shows nothing
-  const ag = appGroup(g.id)
-  const parent = ag ? (ag.title ? `in ${ag.title}` : undefined) : g.parent ? group(g.parent)?.name : undefined
+  const thread = appGroup(g.id)?.kind === 'thread'
   const applied = g.applications.some((a) => a.pubkey === me())
-  const sub = [parent, `${g.members.size} ${g.members.size === 1 ? 'member' : 'members'}`, g.inviteOnly ? 'private' : !mine && g.closed ? (applied ? 'request sent' : 'by application') : ''].filter(Boolean).join(' · ')
+  const what = !mine && g.closed ? (applied ? 'Request sent' : 'By application') : `${g.members.size} ${g.members.size === 1 ? 'member' : 'members'}`
   return (
     <div className="group-row">
-      <button className={'home-row' + (isOpen('c/' + encodeURIComponent(g.id)) ? ' sel' : '')} aria-current={isOpen('c/' + encodeURIComponent(g.id)) ? 'page' : undefined} onClick={() => go(appGroupPath(g.id) ?? 'c/' + encodeURIComponent(g.id) + (mine ? '' : '/group'))}>
-        <span className={'row-ico round' + (appGroup(g.id)?.kind === 'thread' ? ' face' : '')}><GroupMark g={g} size={appGroup(g.id)?.kind === 'thread' ? 36 : 20} /></span>
-        <span className="t"><b><GroupName g={g} /></b>{last && <small>{last.text}</small>}<small className="faint">{sub}</small></span>
-        <span className="row-end">{last && <small>{shortWhen(last.at)}</small>}{n > 0 && <span className="badge unread-n">{n > 99 ? '99+' : n}</span>}</span>
-      </button>
+      <ListRow path={appGroupPath(g.id) ?? 'c/' + encodeURIComponent(g.id)} under={'c/' + encodeURIComponent(g.id)}
+        face={thread ? <GroupMark g={g} size={36} /> : g.picture ? <img className="lr-pic" src={g.picture} alt="" loading="lazy" /> : <span className="lr-shape"><GroupMark g={g} size={20} /></span>}
+        name={<GroupName g={g} />} lock={g.inviteOnly} line={<small>{last ? last.text : what}</small>} at={last?.at} unread={mine ? channelUnread(g.id) : 0} />
       {!mine && !g.closed && <Btn className="btn small join-btn" onClick={() => joinGroup(g.id)}>Join</Btn>}
     </div>
   )
@@ -714,7 +712,7 @@ export function GroupsScreen() {
           {count.has('applications') && chip('applications', 'Applications')}
           {tags.map((t) => chip(t, '#' + t))}
         </div>
-        {list.length === 0 ? <div className="empty">{empty}</div> : <div className="home-card">{list.map((g) => <GroupRow key={g.id} g={g} />)}</div>}
+        {list.length === 0 ? <div className="empty">{empty}</div> : <div className="list-rows">{list.map((g) => <GroupRow key={g.id} g={g} />)}</div>}
         {arch > 0 && (
           <div className="home-card">
             <button className="home-row" onClick={() => go('archived')}><span className="row-ico"><ArchiveIcon /></span><span className="t"><b>Archived</b></span><span className="row-end"><small>{arch}</small></span><ChevronRightIcon /></button>

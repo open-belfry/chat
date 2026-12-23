@@ -12,6 +12,7 @@ import { encConvHere, encFirstAt } from '../core/enc/runtime'
 import { AddedCards, EarlierLine } from './EarlierLine'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLastFirst } from './lastfirst'
+import { ListRow } from './ListRow'
 import { comesBackUp } from './places-back'
 import { DropHead } from './DropMenu'
 import { ConvMenu } from './ConvMenu'
@@ -118,19 +119,10 @@ export function MessagesList() {
           </div>
         )}
         {list.map((t) => (
-          <button key={t.conv} className={'chan dm-row' + (isOpen('dm/' + enc(t.conv)) ? ' sel' : '')} aria-current={isOpen('dm/' + enc(t.conv)) ? 'page' : undefined} onClick={() => go('dm/' + enc(t.conv))}>
-            <Who conv={t.conv} size={36} />
-            <span className="t">
-              <b>{isMail(t.conv) ? threadName(t.conv) : convName(t.conv)}</b>
-              {lockedHere(t.conv) ? <small><LockedHereText /></small>
-                : typingNow(t.conv).length ? <small className="typing-row writing-text">{writingListWords(typingNow(t.conv), peers(t.conv).length > 1)}</small>
-                : <small>{isMail(t.conv) ? `${convName(t.conv)} · ` : ''}{t.last.mine ? 'You: ' : ''}{plainRefs(previewOf(t.last)).split('\n')[0]}</small>}
-            </span>
-            <span className="dm-meta">
-              <time>{listWhen(t.last.at)}</time>
-              {t.unread > 0 && <span className="badge lime">{t.unread}</span>}
-            </span>
-          </button>
+          <ListRow key={t.conv} path={'dm/' + enc(t.conv)} face={<Who conv={t.conv} size={36} />} name={isMail(t.conv) ? threadName(t.conv) : convName(t.conv)} at={t.last.at} unread={t.unread}
+            line={lockedHere(t.conv) ? <small><LockedHereText /></small>
+              : typingNow(t.conv).length ? <small className="typing-row writing-text">{writingListWords(typingNow(t.conv), peers(t.conv).length > 1)}</small>
+              : <small>{isMail(t.conv) ? `${convName(t.conv)} · ` : ''}{t.last.mine ? 'You: ' : ''}{plainRefs(previewOf(t.last)).split('\n')[0]}</small>} />
         ))}
         {/* encrypted/new-list: at the bottom, where the oldest conversations are (Xavier, 23 Nov) */}
         <EarlierLine where="list" />
