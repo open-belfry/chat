@@ -11,6 +11,8 @@ import { ComposerPreview, OgCard } from './LinkPreview'
 import { encConvHere, encFirstAt } from '../core/enc/runtime'
 import { AddedCards, EarlierLine } from './EarlierLine'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLastFirst } from './lastfirst'
+import { comesBackUp } from './places-back'
 import { DropHead } from './DropMenu'
 import { ConvMenu } from './ConvMenu'
 import type React from 'react'
@@ -263,6 +265,8 @@ export function MessageThread({ conv }: { conv: Conv }) {
   // a people conversation's to-dos (CH-103): a card when one is made, a line for each step
   const convTodoRows = !notes && !mail && conv.startsWith('n:') ? [...dmTodoFeed(conv), ...convEditLines(conv, dmTasks(conv))].map((x) => ({ x, t: x.at * 1000 })) : []
   const rows: ({ d: Dm; files: Dm[]; caption?: Dm } | { l: DeviceLine } | { k: Task } | { x: { at: number; key: string; node: JSX.Element } })[] = [...bs, ...lines.map((l) => ({ l, t: l.at })), ...todoRows, ...convTodoRows].sort((a, b) => a.t - b.t)
+  const [higher] = useState(comesBackUp)
+  const from = useLastFirst(conv, rows.length, higher, scroller)
   const [sharing, setSharing] = useState<DeviceLine | null>(null)
   const onShare = (l: DeviceLine) => setSharing(l)
   let day = ''
@@ -292,10 +296,15 @@ export function MessageThread({ conv }: { conv: Conv }) {
           {notes && list.length === 0 && !todoRows.length && !locked && <p className="notes-empty">Write anything you want to keep: ideas, lists, pictures, files.</p>}
           {list.length === 0 && !locked && !notes && <div className="empty">{mail ? `A new e-mail to ${addr}: its subject names the thread. It goes out from ${address() || 'your address here'}; answers land in the thread.` : outside ? 'No messages yet. They travel through your belfry.' : 'No messages yet. Only you two can read them.'}</div>}
           {(() => { notBeforeShown = false; return null })()}
-          {rows.map((r) => {
+          {rows.map((r, i) => {
             const t = 'd' in r ? r.d.at * 1000 : 'l' in r ? r.l.at : 'x' in r ? r.x.at * 1000 : r.k.at * 1000
             const dd = fmtDay(new Date(t))
             const sep = dd !== day ? (day = dd) : ''
+            if (i < from) { // drawn just after (lastfirst.ts): what the lines between the rows need to know of it
+              shareRun = 'd' in r ? sharedBy(r.d.rid) : undefined
+              if ('d' in r && firstEnc !== undefined && clearBefore && r.d.at >= firstEnc) notBeforeShown = true
+              return null
+            }
             if ('x' in r) { shareRun = undefined; return <div key={'x' + r.x.key} className="dm-item dmt-item">{sep && <div className="day" role="separator"><span>{sep}</span></div>}{r.x.node}</div> }
             if ('k' in r) { shareRun = undefined; return <div key={'k' + r.k.id} className="dm-item">{sep && <div className="day" role="separator"><span>{sep}</span></div>}<PersonalTodoCard t={r.k} /></div> }
             if ('l' in r) { shareRun = undefined; return <div key={r.l.id} className="dm-item seal-item">{sep && <div className="day" role="separator"><span>{sep}</span></div>}<DeviceLineRow conv={conv} l={r.l} onShare={onShare} /></div> }

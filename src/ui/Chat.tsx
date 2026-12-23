@@ -59,6 +59,7 @@ import { BELFRY, NAME, THEME, PRIMARY, OWN, ownOrigin } from '../config'
 import { NoteIcon, ArchiveIcon, AtIcon, BellIcon, MicIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, DocIcon, HexIcon, ImageIcon, MegaphoneIcon, CopyIcon, GearIcon, GlobeIcon, InfoIcon, ArrowUpIcon, LinkIcon, MailIcon, MenuIcon, MoreIcon, PencilIcon, PeopleIcon, PushPinIcon, PodShape, TodoIcon, InboxIcon, ReplyIcon, SearchIcon, SmilePlusIcon, ThreadIcon, TrashIcon, PlusIcon } from './icons'
 import { closeDrawer, toggleDrawer } from './drawer'
 import { comesBackUp } from './places-back'
+import { useLastFirst } from './lastfirst'
 import { ChannelHeader } from './ChannelHeader'
 import { encOn, isPrivateGroup, messageIdFor } from '../core/enc/runtime'
 import { takeMid } from '../core/cards'
@@ -932,8 +933,9 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   const [picking, setPicking] = useState(false)
   const [inviting, setInviting] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
-  const [up] = useState(comesBackUp) // back to where it was, above the newest (Phone.tsx puts it there)
-  const stick = useRef(!focus && !up)
+  const [higher] = useState(comesBackUp) // back to where it was, above the newest (Phone.tsx puts it there)
+  const stick = useRef(!focus && !higher)
+  const from = useLastFirst(id + '|' + (topic ?? ''), items.length, !!focus || higher, scroller)
   const focused = useRef('')
   const targetFocus = focus ? messageIdFor(focus) : undefined
 
@@ -1006,6 +1008,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
               </div>)}
           {inviting && <Suspense fallback={null}><InviteSheet id={id} onClose={() => setInviting(false)} /></Suspense>}
           <InFeed.Provider value={true}>{items.map((it, i) => {
+            if (i < from) return null // drawn just after (lastfirst.ts)
             const run = runs.get(i)
             if (run !== undefined) {
               const part = items.slice(i, run), key = 'run:' + i + ':' + (it.t === 'line' ? it.a.id : it.t === 'join' || it.t === 'entered' ? it.j.id : i)
