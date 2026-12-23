@@ -35,8 +35,18 @@ export function validEvent(e: unknown): e is NostrEvent {
   if (!e || typeof e !== 'object') return false
   const x = e as NostrEvent
   if (!isKey(x.pubkey) || !isKey(x.id) || typeof x.sig !== 'string' || !Number.isInteger(x.created_at) || !Number.isInteger(x.kind) || typeof x.content !== 'string' || !Array.isArray(x.tags)) return false
-  try { return getEventHash(x) === x.id && countedVerify({ ...x }) } catch { return false }
+  try {
+    if (getEventHash(x) !== x.id) return false // always: the id is what the content hashes to
+    // UI-108: a signature checked once is not checked again (the same id and sig: the same answer); bounded
+    const k = x.id + x.sig
+    if (sigOk.has(k)) return true
+    if (!countedVerify({ ...x })) return false
+    if (sigOk.size >= 20000) sigOk.clear()
+    sigOk.add(k)
+    return true
+  } catch { return false }
 }
+const sigOk = new Set<string>()
 
 // ---- the roster chain (§3) ---------------------------------------------------------------
 

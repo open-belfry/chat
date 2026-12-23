@@ -91,6 +91,10 @@ export function chainOf(events: unknown[], belfry: string, account: string): Cha
   const byN = new Map<number, DeviceList[]>()
   let badTop = 0
   for (const e of events) {
+    // UI-108: only the belfry's lists naming this account are read (any other was skipped below anyway): no
+    // signature checks for the lists of everyone else on each call
+    const x = e as { kind?: unknown; pubkey?: unknown; tags?: unknown }
+    if (x?.kind !== LIST || x.pubkey !== belfry || !Array.isArray(x.tags) || !x.tags.some((t) => Array.isArray(t) && t[0] === 'p' && t[1] === account)) continue
     const l = parseList(e, belfry)
     if (!l) { // not valid: remember its n when it is the belfry's signed word about this account (N4: signature checked)
       if (validEvent(e) && e.kind === LIST && e.pubkey === belfry && e.tags.some((t) => t[0] === 'p' && t[1] === account)) {
