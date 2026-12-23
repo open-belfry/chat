@@ -968,6 +968,15 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
     if (m) { m.scrollIntoView({ block: 'start' }); flashIt(m) } else if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight
     setFresh(null)
   }
+  // at its end, it stays there when its height changes (the event's green line, a bar, the keyboard)
+  useEffect(() => {
+    const el = scroller.current
+    if (!el || typeof ResizeObserver !== 'function') return
+    let h = el.clientHeight
+    const ro = new ResizeObserver(() => { if (el.clientHeight !== h) { h = el.clientHeight; if (stick.current) el.scrollTop = el.scrollHeight } })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   // Town tapped while here (Places.tsx tapTown): down to the newest message
   useEffect(() => {
     const on = (e: Event) => {
