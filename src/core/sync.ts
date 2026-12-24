@@ -473,7 +473,7 @@ async function sendApi(item: OutboxItem): Promise<NostrEvent> {
   try { r = await signedFetch(`${BELFRY.api}${http.path}`, http.method ?? 'POST', body) } catch (e) {
     throw new Error('timeout: no connection to the belfry (' + (e instanceof Error ? e.message : String(e)) + ')')
   }
-  const d = (await r.json().catch(() => ({}))) as { error?: string }
+  const d = (await r.json().catch(() => ({}))) as { error?: string; message?: string }
   if (r.ok) { apiAnswers.set(item.localId, d); return {} as NostrEvent }
   if (d.error && http.done?.includes(d.error)) return {} as NostrEvent // decided already: done
   if (r.status === 409 && d.error === 'in_progress') throw new Error('timeout: the belfry is still on it') // its first try still runs
@@ -481,7 +481,7 @@ async function sendApi(item: OutboxItem): Promise<NostrEvent> {
   if (d.error && http.said?.[d.error]) throw new Error('error: ' + http.said[d.error])
   if (r.status >= 400 && r.status < 500 && ![401, 408, 429].includes(r.status)) {
     const code = r.status === 404 && !d.error ? 'missing' : String(d.error ?? 'failed')
-    throw new Error('error: ' + (apiErrors[code] ?? (code === 'missing' ? 'This belfry can’t do this yet.' : apiErrors.failed ?? 'That did not work.')))
+    throw new Error('error: ' + (apiErrors[code] ?? (code === 'missing' ? 'This belfry can’t do this yet.' : typeof d.message === 'string' && d.message ? d.message : apiErrors.failed ?? 'That did not work.')))
   }
   throw new Error(`timeout: the belfry answered ${r.status}`)
 }

@@ -627,7 +627,7 @@ export function SyncDot() {
 // UI-108: one formatter per option set (toLocale…String with options builds a new one at every call: 3 ms each on
 // a phone, 300 ms for a conversation of 100 messages); the same text
 const fmts = new Map<string, Intl.DateTimeFormat>()
-const fmt = (locale: string | undefined, o: Intl.DateTimeFormatOptions) => {
+export const fmt = (locale: string | undefined, o: Intl.DateTimeFormatOptions) => {
   const k = (locale ?? '') + JSON.stringify(o)
   let f = fmts.get(k)
   if (!f) { f = new Intl.DateTimeFormat(locale, o); fmts.set(k, f) }

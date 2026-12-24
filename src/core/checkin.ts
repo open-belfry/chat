@@ -130,13 +130,43 @@ export const CHECK_ERRORS: Record<CheckError, string> = {
   failed: 'That did not work. Try again.',
 }
 setApiErrors(CHECK_ERRORS)
-export class CheckFailed extends Error { constructor(public code: CheckError) { super(CHECK_ERRORS[code]) } }
+/** `message` is what to show: the app's own words, or the belfry's when the app doesn't know the code (the lead, 24 Dec). */
+export class CheckFailed extends Error { constructor(public code: CheckError, said?: string) { super(said || CHECK_ERRORS[code]) } }
+
+/** EV-118 (docs/checkin.md §3): the code is of a ticket of the event this one is part of, and its holder isn't signed up here.
+ *  Nothing is recorded; the person at the door says yes (`signUpAtDoor`) or no. */
+export interface DoorAsk {
+  person: Attendee; message: string
+  from: { event_link?: string; event_title: string; ticket_title: string; limit?: number; used?: number; days?: { event_title?: string; start?: string }[]; test?: boolean }
+  /** the ticket they'd get has no place left: the host decides */ full: boolean
+  /** every day of the pass is used: no yes to give */ usedUp: boolean
+}
+export class DoorAsks extends CheckFailed { constructor(public ask: DoorAsk) { super('failed', ask.message) } }
+function doorAsk(d: Record<string, unknown>, usedUp: boolean): DoorAsk | undefined {
+  const f = (usedUp ? d : d.from) as Record<string, unknown> | undefined, p = d.person as Attendee | undefined
+  if (!f || typeof f !== 'object' || !p?.pubkey) return undefined
+  const text = (x: unknown) => (typeof x === 'string' ? x : ''), num = (x: unknown) => (typeof x === 'number' && x > 0 ? x : undefined)
+  return {
+    person: p, message: text(d.message), full: d.full === true, usedUp,
+    from: { event_link: text(f.event_link) || undefined, event_title: text(f.event_title), ticket_title: text(f.ticket_title) || 'Ticket', limit: num(f.limit), used: num(f.used) ?? 0, days: Array.isArray(f.days) ? f.days : [], test: f.test === true },
+  }
+}
+
+// demo mode only (tests): what the belfry would answer at the door
+type DemoDoor = (body: Record<string, unknown>) => { status: number; body: Record<string, unknown> } | undefined
+const demoDoor = () => (isLocalOnly() ? (window as unknown as { __demoDoor?: DemoDoor }).__demoDoor : undefined)
 
 async function call(path: string, body: unknown): Promise<Record<string, unknown>> {
-  let r: Response
-  try { r = await signedFetch(`${BELFRY.api}${path}`, 'POST', body) } catch { throw new CheckFailed('offline') }
+  let r: { ok: boolean; json: () => Promise<unknown> }
+  const fake = demoDoor()?.(body as Record<string, unknown>)
+  try { r = fake ? { ok: fake.status < 300, json: async () => fake.body } : await signedFetch(`${BELFRY.api}${path}`, 'POST', body) } catch { throw new CheckFailed('offline') }
   const d = (await r.json().catch(() => ({}))) as Record<string, unknown>
-  if (!r.ok) throw new CheckFailed((String(d.error) in CHECK_ERRORS ? d.error : 'failed') as CheckError)
+  if (!r.ok) {
+    const ask = d.error === 'sign_up' || d.error === 'requires_used_up' ? doorAsk(d, d.error === 'requires_used_up') : undefined
+    if (ask) throw new DoorAsks(ask)
+    if (typeof d.error === 'string' && Object.hasOwn(CHECK_ERRORS, d.error)) throw new CheckFailed(d.error as CheckError)
+    throw new CheckFailed('failed', typeof d.message === 'string' ? d.message : undefined)
+  }
   return d
 }
 
@@ -188,8 +218,10 @@ export async function attendees(e: CalEvent, holders: Map<string, string>, title
 
 /** Check in (or UNDO); PEEK: only who it is and whether they are in, nothing recorded. */
 export async function checkIn(e: CalEvent, who: { code: string } | { pubkey: string }, undo: boolean, holders: Map<string, string>, peek = false): Promise<{ person: Attendee; already: boolean }> {
-  if (!isLocalOnly()) {
+  if (!isLocalOnly() || demoDoor()) {
     const d = await call(`/events/${e.d}/checkin`, { ...who, ...(undo ? { undo: true } : {}), ...(peek ? { peek: true } : {}) })
+    const ask = d.sign_up === true ? doorAsk(d, false) : undefined // a peek answers 200 with the same facts
+    if (ask) throw new DoorAsks(ask)
     return { person: d.person as Attendee, already: !!d.already }
   }
   const pk = 'pubkey' in who ? who.pubkey : [...holders.keys()].find((k) => demoCode(e.d, k) === who.code)
@@ -200,6 +232,13 @@ export async function checkIn(e: CalEvent, who: { code: string } | { pubkey: str
   if (!already) demoLabel(TICKET_NS, undo ? 'not-checked-in' : 'checked-in', pk, e.groupId)
   const at = already ? before : undo ? null : Math.floor(Date.now() / 1000)
   return { person: { pubkey: pk, name: profiles().get(pk)?.name || displayName(pk), ticket: holders.get(pk)!, ticket_title: '', rsvp: e.rsvps.get(pk) ?? 'accepted', checked_in: at, role: eventRoles(e, pk)[0] ?? 'member' }, already }
+}
+
+/** The yes at the door: signs CODE's holder up here and checks them in. ID is this yes's own client_id: a second try with it
+ *  gets the same answer (never a peek's or another scan's). */
+export async function signUpAtDoor(e: CalEvent, code: string, id: string): Promise<{ person: Attendee; already: boolean; signedUp: boolean }> {
+  const d = await call(`/events/${e.d}/checkin`, { code, sign_up: true, client_id: id })
+  return { person: d.person as Attendee, already: !!d.already, signedUp: d.signed_up === true }
 }
 
 // ---- demo mode: what the belfry would publish, as the groups key -----------------------------

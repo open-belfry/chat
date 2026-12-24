@@ -7,17 +7,17 @@
 import { keptNow, keptThenFresh } from '../core/keep'
 import { useEffect, useRef, useState } from 'react'
 import { displayName, profiles, type CalEvent } from '../core/model'
-import { attendees, checkedLive, checkIn, CheckFailed, CHECK_ERRORS, codeFromScan, type Attendee, type CheckError } from '../core/checkin'
+import { attendees, checkedLive, checkIn, CheckFailed, CHECK_ERRORS, codeFromScan, DoorAsks, signUpAtDoor, type Attendee, type DoorAsk } from '../core/checkin'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
 import { madeBy } from '../core/install'
-import type { ApiViewer } from '../core/events'
-import { Avatar, Btn, fmtTime } from './common'
-import { CloseIcon } from './icons'
+import { eventByLink, type ApiViewer } from '../core/events'
+import { Avatar, Btn, fmt, fmtTime, Sheet } from './common'
+import { CheckIcon, ClockIcon, CloseIcon, TicketIcon } from './icons'
 import { when } from './Calendar'
 import { QrImg } from './QrCode'
 
-const errorOf = (x: unknown): CheckError => (x instanceof CheckFailed ? x.code : 'failed')
+const errorOf = (x: unknown): string => (x instanceof CheckFailed ? x.message : CHECK_ERRORS.failed)
 
 /** Keep the screen on while a ticket or the scanner shows (where the browser allows it). */
 function useWakeLock() {
@@ -29,9 +29,19 @@ function useWakeLock() {
   }, [])
 }
 
-/** The official badges, once we may use them (docs/wallet.md §3: Apple's licence is the owner's to accept): their address,
- *  e.g. https://belfry.<domain>/brand/wallet/add-to-apple-wallet.svg. Until then our own button in words, never a home-made badge. */
-const BADGE: { apple: string; google: string } = { apple: '', google: '' }
+/** Apple's official badge, unchanged, from the belfry (docs/wallet.md §3; its licence is the belfry's, so it isn't in this
+ *  repository). Our own button in words until it is there, and when it can't be loaded. Google's comes the same way later. */
+const BADGE: { apple: string; google: string } = { apple: '/brand/wallet/add-to-apple-wallet.svg', google: '' }
+function WalletLink({ which, href, words, tab }: { which: 'apple' | 'google'; href: string; words: string; tab?: boolean }) {
+  const [there, setThere] = useState(false)
+  const src = BADGE[which] && new URL(BADGE[which], href).href
+  return (
+    <a className={there ? 'wallet-badge' : 'btn ghost wallet-link'} href={href} rel="noopener noreferrer" {...(tab ? { target: '_blank' } : {})}>
+      {src && <img src={src} alt={there ? words : ''} hidden={!there} referrerPolicy="no-referrer" onLoad={() => setThere(true)} onError={() => setThere(false)} />}
+      {!there && words}
+    </a>
+  )
+}
 /** Under the QR code (events/wallet-ticket-web, -none; EV-111…): Apple's card on Apple devices, Google's on Android, both
  *  elsewhere; what the belfry can't make isn't there. A plain link, opened as it is: Safari shows Apple's own sheet. */
 function WalletLinks({ wallet }: { wallet?: ApiViewer['wallet'] }) {
@@ -39,13 +49,10 @@ function WalletLinks({ wallet }: { wallet?: ApiViewer['wallet'] }) {
   const ok = (u?: string | null) => (typeof u === 'string' && /^https:\/\/[^\s/?#@]+\/api\/v1\/events\/[^\s?#]+\/(ticket\.pkpass|google)$/.test(u) ? u : '')
   const apple = here !== 'android' && ok(wallet?.apple), google = here !== 'apple' && ok(wallet?.google)
   if (!apple && !google) return null
-  const link = (which: 'apple' | 'google', href: string, words: string, tab: boolean) => (
-    <a className={BADGE[which] ? 'wallet-badge' : 'btn ghost wallet-link'} href={href} rel="noopener noreferrer" {...(tab ? { target: '_blank' } : {})}>{BADGE[which] ? <img src={BADGE[which]} alt={words} /> : words}</a>
-  )
   return (
     <div className="wallet-links">
-      {apple && link('apple', apple, 'Add to Apple Wallet', false)}
-      {google && link('google', google, 'Add to Google Wallet', true)}
+      {apple && <WalletLink which="apple" href={apple} words="Add to Apple Wallet" />}
+      {google && <WalletLink which="google" href={google} words="Add to Google Wallet" tab />}
       {google && <p className="wallet-note">Google keeps the ticket on its servers.</p>}
     </div>
   )
@@ -74,16 +81,61 @@ export function TicketScreen({ e, url, ticketTitle, checkedIn, wallet, onClose }
   )
 }
 
-type Result = { kind: 'ok' | 'already' | 'bad'; text: string; at: number }
+type Result = { kind: 'ok' | 'already' | 'bad'; text: string; under?: string; at: number }
 function resultOf(r: { person: Attendee; already: boolean }): Result {
   const name = r.person.name || displayName(r.person.pubkey)
   if (r.already) return { kind: 'already', text: r.person.checked_in ? `${name}: already checked in at ${fmtTime(r.person.checked_in)}` : `${name}: already checked in`, at: Date.now() }
   return { kind: 'ok', text: [name, r.person.ticket_title, 'checked in'].filter(Boolean).join(' · '), at: Date.now() }
 }
-const badResult = (code: CheckError): Result => ({ kind: 'bad', text: code === 'no_ticket' ? CHECK_ERRORS.no_ticket : CHECK_ERRORS[code], at: Date.now() })
+const badResult = (text: string): Result => ({ kind: 'bad', text, at: Date.now() })
 
 function ResultCard({ r }: { r: Result }) {
-  return <div className={'scan-result ' + r.kind} role="status">{r.kind === 'ok' ? '✓ ' : r.kind === 'already' ? '• ' : '✕ '}{r.text}</div>
+  return <div className={'scan-result ' + r.kind} role="status">{r.kind === 'ok' ? '✓ ' : r.kind === 'already' ? '• ' : '✕ '}{r.text}{r.under && <small>{r.under}</small>}</div>
+}
+
+const isToday = (e: CalEvent, now = new Date()) => { const day = (d: Date) => fmt('en-CA', { timeZone: e.tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); return day(e.start) === day(now) }
+const signedUp = (e: CalEvent, ask: DoorAsk) => `${isToday(e) ? 'Signed up for today' : 'Signed up'} · ${ask.from.ticket_title}`
+
+/** A ticket of the parent event at this event's door (events/checkin-parent, -pass-count, -used-up; EV-118): who, which ticket it
+ *  is, and the question. Nothing is recorded before the yes. */
+function DoorSheet({ e, code, ask: first, onIn, onClose }: { e: CalEvent; code: string; ask: DoorAsk; onIn: (x: { person: Attendee; already: boolean; signedUp: boolean }) => void; onClose: () => void }) {
+  const [ask, setAsk] = useState(first)
+  const [error, setError] = useState('')
+  const id = useRef('door-' + crypto.randomUUID()) // this yes's own, kept for a second try
+  const at = useRef(Date.now() / 1000)
+  const { person, from, usedUp } = ask
+  const name = person.name || displayName(person.pubkey)
+  const part = (d: Date, o: Intl.DateTimeFormatOptions) => fmt(undefined, { ...o, timeZone: e.tz }).format(d)
+  const day = (d: Date, month = false) => (month ? part(d, { weekday: 'short', day: 'numeric', month: 'short' }) : `${part(d, { weekday: 'short' })} ${part(d, { day: 'numeric' })}`)
+  const used = from.used ?? 0, limit = from.limit
+  const parent = from.event_link ? eventByLink(from.event_link).e : undefined
+  const dates = parent && fmt(undefined, { day: 'numeric', month: 'short', timeZone: parent.tz }).formatRange(parent.start, parent.end && +parent.end > +parent.start ? new Date(+parent.end - 1) : parent.start)
+  const days = (from.days ?? []).map((d) => new Date(d.start ?? '')).filter((d) => !isNaN(+d)).sort((a, b) => +a - +b)
+  const here = limit && isToday(e) ? 'today' : `${e.title} on ${day(e.start, true)}`
+  return (
+    <Sheet title="Another event’s ticket" hideTitle onClose={onClose}>
+      <div className="door-ask">
+        <div className="door-who"><Avatar pubkey={person.pubkey} size={52} /><span><b>{name}</b><small>Ticket scanned {fmtTime(at.current)}</small></span></div>
+        <div className="door-ticket"><TicketIcon /><span><b>{from.ticket_title}{from.test ? ' · test ticket' : ''}</b><small>{[from.event_title, limit ? `${used} of ${limit} days used` : dates].filter(Boolean).join(' · ')}</small></span></div>
+        {!!limit && (days.length > 0 || !usedUp) && (
+          <ul className="door-days" aria-label="Days of this pass">
+            {days.map((d) => <li key={+d} className="used"><CheckIcon />{day(d)}<span className="sr-only"> used</span></li>)}
+            {!usedUp && <li>{day(e.start)}</li>}
+          </ul>
+        )}
+        {usedUp
+          ? <p className="door-note"><CloseIcon />{limit ? `${limit === 1 ? 'The day is' : `All ${limit} days are`} used. Ask them for another ticket.` : ask.message}</p>
+          : <p className="door-note"><ClockIcon />Not signed up for {here} yet.{limit && used === limit - 1 ? ' This uses the last day.' : ''}</p>}
+        {ask.full && !usedUp && <p className="door-note"><CloseIcon />No places left for this event. You decide.</p>}
+        {error && <p className="error" role="alert">{error}</p>}
+        {!usedUp && <Btn className="btn" onClick={async () => {
+          setError('')
+          try { onIn(await signUpAtDoor(e, code, id.current)) } catch (x) { if (x instanceof DoorAsks) setAsk(x.ask); else setError(errorOf(x)) }
+        }}>Sign up and check in</Btn>}
+        <button type="button" className="btn ghost" onClick={onClose}>{usedUp ? 'Close' : 'Cancel'}</button>
+      </div>
+    </Sheet>
+  )
 }
 
 /** A ticket's QR opened by someone who may check in: who it is, their ticket and whether they are
@@ -92,19 +144,22 @@ function ResultCard({ r }: { r: Result }) {
 export function TicketCard({ e, code, holders, titles, onDone }: { e: CalEvent; code: string; holders: Map<string, string>; titles: Map<string, string>; onDone: () => void }) {
   const [person, setPerson] = useState<Attendee | null>(null)
   const [state, setState] = useState<'looking' | 'out' | 'in' | 'just' | 'bad'>('looking')
-  const [error, setError] = useState<CheckError | ''>('')
+  const [error, setError] = useState('')
+  const [ask, setAsk] = useState<DoorAsk | null>(null)
+  const [pass, setPass] = useState('') // signed up at the door, with this ticket of the parent event
   useEffect(() => {
     let gone = false
     checkIn(e, { code }, false, holders, true).then(
       (x) => { if (!gone) { setPerson(x.person); setState(x.person.checked_in ? 'in' : 'out') } },
-      (x) => { if (!gone) { setError(errorOf(x)); setState('bad') } })
+      (x) => { if (!gone) { if (x instanceof DoorAsks) { setAsk(x.ask); return } setError(errorOf(x)); setState('bad') } })
     return () => { gone = true }
   }, [code])
   const name = person ? person.name || displayName(person.pubkey) : ''
-  const ticket = person ? person.ticket_title || titles.get(person.ticket) || '' : ''
+  const ticket = pass || (person ? person.ticket_title || titles.get(person.ticket) || '' : '')
+  if (ask) return <DoorSheet e={e} code={code} ask={ask} onClose={onDone} onIn={(x) => { setAsk(null); setPerson(x.person); setPass(x.signedUp ? signedUp(e, ask) : ''); setState(x.already ? 'in' : 'just') }} />
   const kind = state === 'just' ? 'ok' : state === 'in' ? 'already' : state === 'bad' ? 'bad' : ''
   const line = state === 'looking' ? 'Checking the ticket…'
-    : state === 'bad' ? (error === 'no_ticket' ? CHECK_ERRORS.no_ticket : CHECK_ERRORS[error || 'failed'])
+    : state === 'bad' ? error
     : [name, ticket, state === 'just' ? 'checked in' : state === 'in' ? (person?.checked_in ? `already checked in at ${fmtTime(person.checked_in)}` : 'already checked in') : 'not checked in yet'].filter(Boolean).join(' · ')
   return (
     <div className={'ticket-check card ' + kind} role="status">
@@ -129,7 +184,7 @@ export function CheckInScreen({ e, holders, titles, onClose }: { e: CalEvent; ho
   useVersion()
   useWakeLock()
   const [list, setList] = useState<Attendee[] | null>(keptNow<Attendee[]>('attendees:' + e.d) ?? null)
-  const [loadError, setLoadError] = useState<CheckError | ''>('')
+  const [loadError, setLoadError] = useState('')
   const [local, setLocal] = useState<Map<string, number | null>>(new Map()) // answers from my own check-ins
   const [q, setQ] = useState('')
   const [result, setResult] = useState<Result | null>(null)
@@ -137,17 +192,21 @@ export function CheckInScreen({ e, holders, titles, onClose }: { e: CalEvent; ho
   const [camera, setCamera] = useState<'starting' | 'on' | 'off'>('starting')
   const video = useRef<HTMLVideoElement>(null)
   const last = useRef<{ code: string; at: number }>({ code: '', at: 0 })
+  const [ask, setAsk] = useState<{ code: string; ask: DoorAsk } | null>(null)
+  const asking = useRef(false) // the scanner waits while the sheet asks
+  asking.current = !!ask
+  const answered = () => { last.current.at = Date.now(); setAsk(null) } // still in front of the camera: not asked again at once
 
   // UI-72: the door's list is kept on the device: it opens at once, and offline it still shows
   // who has a ticket (checking in still needs the belfry)
   const load = () => new Promise<void>((done) => { keptThenFresh('attendees:' + e.d, () => attendees(e, holders, titles).then((x) => x.people), (p) => { setList(p); setLoadError(''); done() }, (x, kept) => { if (!kept) setLoadError(errorOf(x)); done() }) })
   useEffect(() => { void load() }, [e.d])
   useEffect(() => {
-    const k = (x: KeyboardEvent) => { if (x.key === 'Escape') onClose() }
+    const k = (x: KeyboardEvent) => { if (x.key === 'Escape' && !x.defaultPrevented && !document.querySelector('.door-ask')) onClose() }
     addEventListener('keydown', k)
     return () => removeEventListener('keydown', k)
   }, [onClose])
-  useEffect(() => { if (!result) return; const t = setTimeout(() => setResult(null), 2000); return () => clearTimeout(t) }, [result])
+  useEffect(() => { if (!result) return; const t = setTimeout(() => setResult(null), result.under ? 3500 : 2000); return () => clearTimeout(t) }, [result])
 
   const took = (x: { person: Attendee; already: boolean }) => {
     setLocal((m) => new Map(m).set(x.person.pubkey, x.person.checked_in))
@@ -172,15 +231,19 @@ export function CheckInScreen({ e, holders, titles, onClose }: { e: CalEvent; ho
         const read = await qrReader(v)
         const tick = async () => {
           if (stopped) return
+          if (asking.current) { timer = setTimeout(tick, 250); return }
           const text = await read()
           const code = text ? codeFromScan(text) : undefined
           const now = Date.now()
           if (text && !(code === last.current.code && now - last.current.at < 3000) && !(text === last.current.code && now - last.current.at < 3000)) {
             last.current = { code: code ?? text, at: now }
             try { navigator.vibrate?.(60) } catch { /* no vibration */ }
-            if (!code) setResult(badResult('no_ticket'))
+            if (!code) setResult(badResult(CHECK_ERRORS.no_ticket))
             else {
-              try { const x = await checkIn(e, { code }, false, holders); took(x); setResult(resultOf(x)) } catch (y) { setResult(badResult(errorOf(y))) }
+              try { const x = await checkIn(e, { code }, false, holders); took(x); setResult(resultOf(x)) } catch (y) {
+                if (stopped) return
+                if (y instanceof DoorAsks) { asking.current = true; setResult(null); setAsk({ code, ask: y.ask }) } else setResult(badResult(errorOf(y)))
+              }
             }
           }
           timer = setTimeout(tick, 250)
@@ -218,7 +281,7 @@ export function CheckInScreen({ e, holders, titles, onClose }: { e: CalEvent; ho
       <div className="checkin-count"><b>{inside} of {total}</b> checked in</div>
       <div className="pad-x"><input className="input" type="search" placeholder="Search people" aria-label="Search people" value={q} onChange={(x) => setQ(x.target.value)} /></div>
       <div className="scroll checkin-list">
-        {!list && <div className="empty">{loadError ? CHECK_ERRORS[loadError] : 'Loading…'}</div>}
+        {!list && <div className="empty">{loadError || 'Loading…'}</div>}
         {list && !total && <div className="empty">Nobody has a ticket yet.</div>}
         {shown.map((p) => {
           const at = stateOf(p)
@@ -244,6 +307,10 @@ export function CheckInScreen({ e, holders, titles, onClose }: { e: CalEvent; ho
           )
         })}
       </div>
+      {ask && <DoorSheet key={ask.code} e={e} code={ask.code} ask={ask.ask} onClose={answered} onIn={(x) => {
+        took(x); answered()
+        setResult(x.signedUp ? { kind: 'ok', text: `${x.person.name || displayName(x.person.pubkey)} · checked in`, under: signedUp(e, ask.ask), at: Date.now() } : resultOf(x))
+      }} />}
     </div>
   )
 }
