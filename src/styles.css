@@ -1361,6 +1361,8 @@ body:has(.checkin-screen) .sheet { z-index: 57; }
 .door-ticket { align-items: flex-start; padding: 12px 14px; border: 1.5px solid var(--text); border-radius: 14px; }
 .door-ticket b { font-size: 17px; }
 .door-ticket svg, .door-note svg { flex: none; width: 20px; height: 20px; margin-top: 1px; }
+.door-test { margin-left: 8px; font-size: 14px; font-weight: 600; color: #c2410c; }
+@media (prefers-color-scheme: dark) { .door-test { color: #fdba74; } }
 .door-days { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
 .door-days li { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 99px; background: var(--surface); font-size: 14px; font-weight: 600; }
 .door-days li.used { background: var(--text); color: var(--bg); }
