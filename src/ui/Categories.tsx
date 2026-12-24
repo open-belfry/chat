@@ -165,7 +165,7 @@ export function ChannelsPanel({ wide = false }: { wide?: boolean }) {
       <p className="hint" style={{ fontSize: 14 }}>How the channel list is arranged for everyone. Hold a channel and drag it, or tap it to move it. The town always comes first.</p>
       <div className="pick-head">The town</div>
       <div className="act-group cat-fixed">
-        <div className="act settings-row"><span className="t"><b>Town square, Members, Charter</b><small>Fixed: always at the top</small></span></div>
+        <div className="act settings-row"><span className="t"><b>Town square, Contacts, Charter</b><small>Fixed: always at the top</small></span></div>
       </div>
       <div ref={dnd.ref} className={'chan-sections settings-cats' + (dnd.drag ? ' sorting' : '') + (admin ? ' may' : '')}>
         {shown.map((c) => (

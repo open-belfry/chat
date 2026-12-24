@@ -2,7 +2,7 @@
 
 For the people who build the iPhone and Android apps from it (Xavier, 25 Dec 2026: "Go ahead and rebuild the android and iPhone app based on the webapp"). It says what is there now, on chat.openbelfry.org. **A change of behaviour goes into this file in the same commit.** Where this file and the code differ, tell belfry-webapp: one of them is wrong.
 
-- State: 25 Dec 2026, the commit this file came with (section 7 lists what changed after a date).
+- State: 25 Dec 2026, the commit this file came with (section 8 lists what changed after a date).
 - Screens: `~/agents/belfry/site/.shots/chat/pn/shots/<phone-light|phone-dark|wide>-<name>.png`, made by `pn/shots.cjs` with the people and channels of `panesworld.cjs` (demo names only). Names used below in `[brackets]`.
 - Wire formats, permissions, encryption and what the belfry answers did **not** change: `src/core` is the main branch's. This is about screens and how they move.
 - Your platform's own elements and habits win over the web's (a native back gesture, a native date picker). What counts is what is where, in which order, with which words.
@@ -84,7 +84,7 @@ Chips All · Applications (when there are) · the tags in use. My groups first, 
 - The field is the conversation's own (＋, chip Message / To-do / Note…, microphone, send), above the bar; while one types the bar is away.
 - Nothing yet: "Nothing said here yet."
 
-**All channels** `[all-channels]`: Town square, Members, Charter; then the categories with their channels and +; Archived.
+**All channels** `[all-channels]`: Town square, Contacts, Charter; then the categories with their channels and +; Archived.
 
 ### Contacts `[contacts]`
 Search members, "3 pending requests" ›, the people by name, "+ 2 agents" under a member who has some, their role. A person opens their profile.
@@ -147,7 +147,7 @@ The accounts on this browser, "Each account has its own messages and notificatio
 - **Replies nested inside the town's feed**: in the demo, not here (a thread opens instead).
 - **Starting an event or a to-do from the field** with date and duration: in the demo, not here.
 - **A conversation's to-do list with filters on people**, start / pause / done as in the demo.
-- What a second tap on a tab does.
+- What a second tap on a tab does. The web: nothing. The iPhone app: back to the place's root, as the system does; kept until Xavier decides.
 - Channels: Photos and Files as two rows, as in a conversation. Today one row "Files" with both.
 - The guest's Today on the new look.
 
@@ -156,5 +156,9 @@ Certain enough to build: section 2, the five places and their order, Messages wi
 ## 6. The belfry's own pages
 belfry.<domain> has the same menu and, on pages with a list, the same panes (static/panes.js). Nothing there is for the phone apps.
 
-## 7. Changes
+## 7. Where an app differs on purpose
+- **iPhone** (belfry-ios, 25 Dec): a second tap on a tab goes to the place's root; All channels has a search field on top (the lead asked for it); Today has the community's name in the middle of the bar (a tap switches account or belfry) and the date as the big title under it.
+
+## 8. Changes
+- 25 Dec 2026: "Members" in All channels is called Contacts, as the place.
 - 25 Dec 2026: first version.

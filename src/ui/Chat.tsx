@@ -203,7 +203,7 @@ function TownList({ current, side = false, section, drawer = false, top, fold }:
           {(showCharter || open.length > 0) && <div className="section-title">Open to everyone</div>}
           {showCharter && <TownPlace to="charter" on={section === 'charter'} icon={<DocIcon />} title="Charter" />}
           {open.map((g) => <TownRow key={g.id} g={g} current={current} />)}
-          <p className="hint" style={{ padding: '12px 16px' }}>Read-only for guests. Members also have the Town square, every channel and Members.</p>
+          <p className="hint" style={{ padding: '12px 16px' }}>Read-only for guests. Members also have the Town square, every channel and Contacts.</p>
         </div>
         {side && <SideUser />}
       </div>
@@ -220,7 +220,7 @@ function TownList({ current, side = false, section, drawer = false, top, fold }:
         {brand.cover && <img className="brand-cover" src={brand.cover} alt="" />}
         <div className="section-title">{SECTION_TITLE.town}</div>
         {square && <TownRow g={square} current={current} />}
-        <TownPlace to="members" on={section === 'members' || section === 'requests'} icon={<PeopleIcon />} title={MEMBERS} small={waitingN ? `${waitingN} ${waitingN === 1 ? 'request' : 'requests'} waiting for you` : undefined} n={waitingN} cls="members-row" />
+        <TownPlace to="members" on={section === 'members' || section === 'requests'} icon={<PeopleIcon />} title="Contacts" small={waitingN ? `${waitingN} ${waitingN === 1 ? 'request' : 'requests'} waiting for you` : undefined} n={waitingN} cls="members-row" />
         {showCharter && <TownPlace to="charter" on={section === 'charter'} icon={<DocIcon />} title="Charter" n={fresh} />}
         <div ref={dnd.ref} className={'chan-sections' + (dnd.drag ? ' sorting' : '') + (admin ? ' may' : '')}>
           {shown.map((c) => (
