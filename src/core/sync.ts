@@ -481,7 +481,7 @@ async function sendApi(item: OutboxItem): Promise<NostrEvent> {
   if (d.error && http.said?.[d.error]) throw new Error('error: ' + http.said[d.error])
   if (r.status >= 400 && r.status < 500 && ![401, 408, 429].includes(r.status)) {
     const code = r.status === 404 && !d.error ? 'missing' : String(d.error ?? 'failed')
-    throw new Error('error: ' + (apiErrors[code] ?? (code === 'missing' ? 'This belfry can’t do this yet.' : typeof d.message === 'string' && d.message ? d.message : apiErrors.failed ?? 'That did not work.')))
+    throw new Error('error: ' + (apiErrors[code] ?? (code === 'missing' ? 'This belfry can’t do this yet.' : refusalWords(r.status, d.message) || (apiErrors.failed ?? 'That did not work.'))))
   }
   throw new Error(`timeout: the belfry answered ${r.status}`)
 }
@@ -667,7 +667,7 @@ async function resize(file: File, max: number): Promise<Blob> {
   return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('Could not read the image.'))), 'image/jpeg', 0.85))
 }
 
-import { belfryFetch } from './net'
+import { belfryFetch, refusalWords } from './net'
 export { belfryFetch } from './net'
 
 /** fetch() with a NIP-98 Authorization signed by the member's key (through the session). */

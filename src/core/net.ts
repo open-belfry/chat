@@ -50,3 +50,8 @@ if (typeof window !== 'undefined' && getBackend() === 'demo')
     call: (url: string, ms: number) => belfryFetch(url, {}, ms).then((r) => 'answered ' + r.status, (e) => (e instanceof BelfryUnreachable ? e.why + ': ' : 'other: ') + (e as Error).message),
     plain: (m: string, type?: boolean) => plainError(type ? new TypeError(m) : new Error(m)),
   }
+
+/** The belfry's own words for a refusal (4xx) whose code the app doesn't know: plain text, one line, 300 characters at
+ *  most; '' for anything else, a broken server's (5xx) raw text above all (the lead, 24 Dec). */
+export const refusalWords = (status: number, message: unknown): string =>
+  status >= 400 && status < 500 && typeof message === 'string' ? message.replace(/\s+/g, ' ').trim().slice(0, 300) : ''

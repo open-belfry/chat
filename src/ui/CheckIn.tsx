@@ -116,7 +116,7 @@ function DoorSheet({ e, code, ask: first, onIn, onClose }: { e: CalEvent; code: 
     <Sheet title="Another event’s ticket" hideTitle onClose={onClose}>
       <div className="door-ask">
         <div className="door-who"><Avatar pubkey={person.pubkey} size={52} /><span><b>{name}</b><small>Ticket scanned {fmtTime(at.current)}</small></span></div>
-        <div className="door-ticket"><TicketIcon /><span><b>{from.ticket_title}{from.test ? ' · test ticket' : ''}</b><small>{[from.event_title, limit ? `${used} of ${limit} days used` : dates].filter(Boolean).join(' · ')}</small></span></div>
+        <div className="door-ticket"><TicketIcon /><span><b>{from.ticket_title}{from.test && <span className="door-test">Test ticket</span>}</b><small>{[from.event_title, limit ? `${used} of ${limit} days used` : dates].filter(Boolean).join(' · ')}</small></span></div>
         {!!limit && (days.length > 0 || !usedUp) && (
           <ul className="door-days" aria-label="Days of this pass">
             {days.map((d) => <li key={+d} className="used"><CheckIcon />{day(d)}<span className="sr-only"> used</span></li>)}
@@ -126,7 +126,7 @@ function DoorSheet({ e, code, ask: first, onIn, onClose }: { e: CalEvent; code: 
         {usedUp
           ? <p className="door-note"><CloseIcon />{limit ? `${limit === 1 ? 'The day is' : `All ${limit} days are`} used. Ask them for another ticket.` : ask.message}</p>
           : <p className="door-note"><ClockIcon />Not signed up for {here} yet.{limit && used === limit - 1 ? ' This uses the last day.' : ''}</p>}
-        {ask.full && !usedUp && <p className="door-note"><CloseIcon />No places left for this event. You decide.</p>}
+        {ask.full && !usedUp && <p className="door-note"><CloseIcon />No places left. You can still let them in.</p>}
         {error && <p className="error" role="alert">{error}</p>}
         {!usedUp && <Btn className="btn" onClick={async () => {
           setError('')

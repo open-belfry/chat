@@ -13,6 +13,7 @@
 //   POST /events/<d>/attendees {}                         → {people, going, checked_in}
 //   POST /events/<d>/checkin {code | pubkey, undo?}       → {person, already}
 // Errors are shown in fixed words by code, never the server's text.
+import { refusalWords } from './net'
 import { DOOR, STEWARD } from './places'
 import { sha256 } from '@noble/hashes/sha256'
 import { BELFRY, getBackend } from '../config'
@@ -157,15 +158,15 @@ type DemoDoor = (body: Record<string, unknown>) => { status: number; body: Recor
 const demoDoor = () => (isLocalOnly() ? (window as unknown as { __demoDoor?: DemoDoor }).__demoDoor : undefined)
 
 async function call(path: string, body: unknown): Promise<Record<string, unknown>> {
-  let r: { ok: boolean; json: () => Promise<unknown> }
+  let r: { ok: boolean; status: number; json: () => Promise<unknown> }
   const fake = demoDoor()?.(body as Record<string, unknown>)
-  try { r = fake ? { ok: fake.status < 300, json: async () => fake.body } : await signedFetch(`${BELFRY.api}${path}`, 'POST', body) } catch { throw new CheckFailed('offline') }
+  try { r = fake ? { ok: fake.status < 300, status: fake.status, json: async () => fake.body } : await signedFetch(`${BELFRY.api}${path}`, 'POST', body) } catch { throw new CheckFailed('offline') }
   const d = (await r.json().catch(() => ({}))) as Record<string, unknown>
   if (!r.ok) {
     const ask = d.error === 'sign_up' || d.error === 'requires_used_up' ? doorAsk(d, d.error === 'requires_used_up') : undefined
     if (ask) throw new DoorAsks(ask)
     if (typeof d.error === 'string' && Object.hasOwn(CHECK_ERRORS, d.error)) throw new CheckFailed(d.error as CheckError)
-    throw new CheckFailed('failed', typeof d.message === 'string' ? d.message : undefined)
+    throw new CheckFailed('failed', refusalWords(r.status, d.message))
   }
   return d
 }
