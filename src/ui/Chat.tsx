@@ -203,7 +203,7 @@ function TownList({ current, side = false, section, drawer = false, top, fold }:
           {(showCharter || open.length > 0) && <div className="section-title">Open to everyone</div>}
           {showCharter && <TownPlace to="charter" on={section === 'charter'} icon={<DocIcon />} title="Charter" />}
           {open.map((g) => <TownRow key={g.id} g={g} current={current} />)}
-          <p className="hint" style={{ padding: '12px 16px' }}>Read-only for guests. Members also have the Townsquare, every channel and Members.</p>
+          <p className="hint" style={{ padding: '12px 16px' }}>Read-only for guests. Members also have the Town square, every channel and Members.</p>
         </div>
         {side && <SideUser />}
       </div>
@@ -809,7 +809,7 @@ function hostsLead(id: string): { lead?: ReactNode; empty?: ReactNode } {
   return { empty: null, lead: <div className="app-lead"><AppGroupCard title={e ? `${title} · ${appDay(e.start)}` : title} onEvent={ag.link ? () => go('events/' + encodeURIComponent(ag.link)) : undefined} line={`This group is for the co-hosts of ${title}.`} /></div> }
 }
 
-export function Conversation({ id, events = false, readOnly = false, topic, onTopic, focus, activeThread, empty, placeholder, lead, bar, onAnswer, fromTop }: { /** an event (CH-133): opens at its top, always (LEAD holds what the event is), with a way down to what is new */ fromTop?: boolean; /** an application thread, mine: Answer on a new-question card opens my answers */ onAnswer?: () => void; /** the first item of the list (an application thread: the application card) */ lead?: ReactNode; /** above the composer (Approve · Decline) */ bar?: ReactNode; id: string; events?: boolean; readOnly?: boolean; topic?: string; onTopic?: (t?: string) => void; focus?: string; activeThread?: string; /** what an empty conversation shows instead of "… is new" (the event screen's one line and one button) */ empty?: ReactNode; /** the composer's placeholder ("Message the event") */ placeholder?: string }) {
+export function Conversation({ id, events = false, readOnly = false, topic, onTopic, focus, activeThread, empty, placeholder, lead, bar, onAnswer, fromTop, feed, onSent }: { /** the town square: what is shown instead of this channel's own messages (the composer writes here) */ feed?: ReactNode; onSent?: () => void; /** an event (CH-133): opens at its top, always (LEAD holds what the event is), with a way down to what is new */ fromTop?: boolean; /** an application thread, mine: Answer on a new-question card opens my answers */ onAnswer?: () => void; /** the first item of the list (an application thread: the application card) */ lead?: ReactNode; /** above the composer (Approve · Decline) */ bar?: ReactNode; id: string; events?: boolean; readOnly?: boolean; topic?: string; onTopic?: (t?: string) => void; focus?: string; activeThread?: string; /** what an empty conversation shows instead of "… is new" (the event screen's one line and one button) */ empty?: ReactNode; /** the composer's placeholder ("Message the event") */ placeholder?: string }) {
   const [newEvent, setNewEvent] = useState(false)
   const writingPlace = useMemo<Place>(() => ({ h: id }), [id])
   const [newMeeting, setNewMeeting] = useState(false)
@@ -831,7 +831,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   const [todoFrom, setTodoFrom] = useState<{ text: string; from?: string } | null>(null)
   const inPane = useContext(PaneEl)
   useEffect(() => {
-    const on = (e: Event) => { const d = (e as CustomEvent<{ text: string; from?: string; pane?: HTMLElement | null }>).detail; if (d.pane && d.pane !== inPane) return; setTodoFrom(d); setNewTodo(true) }
+    const on = (e: Event) => { const d = (e as CustomEvent<{ text: string; from?: string; pane?: HTMLElement | null }>).detail; if (feed || (d.pane && d.pane !== inPane)) return; setTodoFrom(d); setNewTodo(true) }
     addEventListener(NEW_TODO_EVENT, on)
     return () => removeEventListener(NEW_TODO_EVENT, on)
   }, [])
@@ -988,12 +988,12 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   const visible = useOnShow(useVisible())
   const newest = channelNewest(id)
   const [atEnd, setAtEnd] = useState(stick.current)
-  useEffect(() => { if (visible && atEnd && !topic && newest) markRead('c', id, newest) }, [id, visible, atEnd, topic, newest])
+  useEffect(() => { if (visible && atEnd && !topic && newest && !feed) markRead('c', id, newest) }, [id, visible, atEnd, topic, newest])
   useEffect(() => watchReceipts(id), [id]) // the ticks under my messages here (receipts.ts)
 
   return (
     <>
-      <div className="scroll chan-feed" data-chat="1" ref={scroller}
+      {feed ?? <div className="scroll chan-feed" data-chat="1" ref={scroller}
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; if (stick.current !== atEnd) setAtEnd(stick.current); if (fresh) freshOnShow() }}>
         {gone && <div className="msg-gone" role="status"><LockIcon /> This message isn’t available</div>}
         <div className="messages">
@@ -1071,7 +1071,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
           })}</InFeed.Provider>
           {!readOnly && <WritingBubble place={writingPlace} />}
         </div>
-      </div>
+      </div>}
       {fresh && <div className="new-below"><button type="button" onClick={toFresh}>↓ {fresh.n} new {fresh.n === 1 ? 'message' : 'messages'}</button></div>}
       {guestReading ? (guestTopic(id) ? <GuestTopicComposer groupId={id} /> : <GuestBar groupId={id} />) : <SaveAccountBar />}
       {!readOnly && only && (
@@ -1091,7 +1091,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
         chip={{ label: 'Message', place: topic && topic !== ANNOUNCE ? `#${topic}` : g && !g.unnamed ? hashName(g) : undefined }}
         onTodoSend={events ? (title, files) => addTask(id, title, undefined, files) : undefined} placeholder={topic && topic !== ANNOUNCE ? `Message #${topic}` : placeholder ?? (g && !g.unnamed ? `Message ${hashName(g)}` : undefined)} canAnnounce={admin} announcing={topic === ANNOUNCE}
         onEditLast={() => { const m = lastEditable(list); if (m) setEditing(m); return !!m }}
-        onSend={(text, files, announce, pv) => { stick.current = true; return postMessage(id, text, files, topic === ANNOUNCE ? undefined : topic, announce, [...eventTags(text), ...pv]) }} prefill={prefill} mention={mention}
+        onSend={(text, files, announce, pv) => { stick.current = true; onSent?.(); return postMessage(id, text, files, topic === ANNOUNCE ? undefined : topic, announce, [...eventTags(text), ...pv]) }} prefill={prefill} mention={mention}
         onEvent={events && !noExtrasHere(id) ? () => setNewEvent(true) : undefined} onMeeting={events && !guestInfo() && !noExtrasHere(id) ? () => setNewMeeting(true) : undefined} onPod={events ? () => setNewPod(true) : undefined} onProposal={events && !noExtrasHere(id) ? () => setNewProp(true) : undefined} onTodo={events ? () => setNewTodo(true) : undefined} />}
       {recording && <RecorderSheet groupId={id} onClose={() => setRecording(false)} />}
       {newMeeting && <MeetingSheet channel={id} onClose={() => setNewMeeting(false)} onCreated={(d) => { const url = `https://${PRIMARY}/events/${d}`; void postMessage(id, url, [], undefined, false, eventTags(url)) }} />} {/* SPEC 19.63: the meeting's URL is sent in the channel at once, not left in the composer */}

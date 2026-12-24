@@ -355,7 +355,7 @@ function AgentSheet({ a, naming, onClose, onRemoved }: { a: MyAgents['agents'][n
   const [asking, setAsking] = useState(false)
   const since = a.since ? new Date(a.since) : null
   return (
-    <Sheet title={shown} onClose={onClose}>
+    <Sheet title={shown} onClose={onClose} column="side">
       <div className="agent-head"><Avatar pubkey={a.pubkey} size={48} /><span className="t"><b>{shown}</b><small>Your agent{since && !isNaN(+since) ? ` · made ${fmtDay(since)}` : ''}</small></span></div>
       <Form className="agent-name" onSubmit={async () => {
         setError(''); setSaid('')
@@ -396,7 +396,7 @@ function AddAgentSheet({ community, onClose }: { community: string; onClose: () 
   }
   useEffect(() => { void make() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Sheet title="Add an agent" onClose={onClose}>
+    <Sheet title="Add an agent" onClose={onClose} column="side">
       {/* board inviting/add-agent: the one line, Copy and Share, and that the link works once */}
       <p className="hint">Paste this to your agent (ChatGPT, Claude, Grok…). It reads the instructions at the address, joins {community} as your agent, and follows your channels. The link works once.</p>
       {line ? <>

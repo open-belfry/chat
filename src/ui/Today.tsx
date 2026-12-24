@@ -13,7 +13,7 @@ import { tag, useVersion } from '../core/store'
 import { me } from '../core/sync'
 import { channelUnread } from '../core/unread'
 import { Avatar, Btn, go, Sheet, useWide } from './common'
-import { ChevronRightIcon, DocIcon, GearIcon, PeopleIcon, PlusIcon, SearchIcon } from './icons'
+import { ChevronDownIcon, ChevronRightIcon, DocIcon, GearIcon, PeopleIcon, PlusIcon, SearchIcon } from './icons'
 import { mentions, isNew, preview } from './Mentions'
 import { ListRow } from './ListRow'
 import { DmRow } from './Messages'
@@ -61,7 +61,7 @@ export function TodayScreen() {
         {adding && <TodoAdd onDone={() => setAdding(false)} />}
         {shown.map((x) => <TodoRow key={x.id} x={x} />)}
         {!todos.length && !adding && <p className="hint pane-none">Nothing on you.</p>}
-        <button type="button" className="pane-line quiet" onClick={() => (todos.length > shown.length ? setAll(true) : go('todos'))}><span className="t">{todos.length > shown.length ? `${todos.length - shown.length} more` : 'All open to-dos'}</span><ChevronRightIcon /></button>
+        <button type="button" className="pane-line quiet" onClick={() => (todos.length > shown.length ? setAll(true) : go('todos'))}><span className="t">{todos.length > shown.length ? `${todos.length - shown.length} more` : 'All open to-dos'}</span>{todos.length > shown.length ? <ChevronDownIcon /> : <ChevronRightIcon />}</button>
         {next.length > 0 && <><h3 className="pane-sec">{today.length ? 'On today' : 'Next'}</h3>{next.map((e) => <EventLine key={e.coord} e={e} />)}</>}
         {feed.length > 0 && <h3 className="pane-sec">New for you</h3>}
         <div className="list-rows">{feed.map((x) => <div key={x.key}>{x.el}</div>)}</div>

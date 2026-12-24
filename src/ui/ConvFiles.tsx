@@ -1,12 +1,15 @@
 // A conversation's pictures and files (its menu's Photos and Files), as a channel has them: pictures as square cells, newest
 // first, a tap opens the viewer; files a row each. They are opened on this device, as in the conversation: a few at a time.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { attachmentsOf, convName, fileUrl, thread, type Conv, type Dm } from '../core/dm'
+import { runByBelfry } from '../core/access'
+import { LockPathScreen } from './LockPath'
+import { readByConv } from './readline'
+import { attachmentsOf, convName, fileUrl, peers, thread, type Conv, type Dm } from '../core/dm'
 import { sizeLabel } from '../core/dmfiles'
 import { displayName, type Media } from '../core/model'
 import { isPicture, pictureType } from '../core/pictures'
 import { useVersion } from '../core/store'
-import { Btn, Lightbox, listWhen, up } from './common'
+import { Btn, go, Lightbox, listWhen, up } from './common'
 import { isNotes } from '../core/dm'
 
 type Item = { key: string; d: Dm; name: string; mime: string; size: number; /** opened: a blob: address */ url: () => Promise<string> }
@@ -23,6 +26,13 @@ export function convMedia(conv: Conv): { photos: Item[]; files: Item[] } {
     } }))
   }
   return { photos, files }
+}
+
+/** Who can read a conversation (its menu's first row). */
+export function ConvReadScreen({ conv }: { conv: Conv }) {
+  useVersion()
+  const ps = peers(conv), parent = 'dm/' + encodeURIComponent(conv)
+  return ps.length === 1 && runByBelfry(ps[0]) ? <LockPathScreen kind="agent" parent={parent} /> : <LockPathScreen kind="e2e" who={readByConv(conv)} parent={parent} onWho={() => go(parent + '/lock')} />
 }
 
 const STEP = 18

@@ -12,7 +12,7 @@ import { discardRefused } from '../core/localcalls'
 import { dropOutbox, outboxItems, useVersion } from '../core/store'
 import { retry, sendStep } from '../core/sync'
 import { useCommunityName } from './community'
-import { BellIcon, CalendarIcon, CheckIcon, ChevronRightIcon, GearIcon, LockIcon, MessageIcon, PencilIcon, PeopleIcon, AtIcon, PersonMinusIcon, PersonPlusIcon, ReplyIcon, SmilePlusIcon, TodoIcon, TrashIcon, VouchIcon, GlobeIcon } from './icons'
+import { BellIcon, CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GearIcon, LockIcon, MessageIcon, PencilIcon, PeopleIcon, AtIcon, PersonMinusIcon, PersonPlusIcon, ReplyIcon, SmilePlusIcon, TodoIcon, TrashIcon, VouchIcon, GlobeIcon } from './icons'
 import { back, fmtTime, go, Sheet, useWide } from './common'
 import { MarkIcon, type Mark } from './Sending'
 
@@ -228,7 +228,7 @@ export function EventDetail({ r, onDone }: { r: BelfryEvent; onDone?: () => void
         <pre className="json">{text}</pre>
         {r.call && <p className="hint">A call to the belfry, not an event yet.</p>}
         {r.sealed && <p className="hint">Encrypted: what it says is never shown here.</p>}
-      </> : <button type="button" className="link raw-link" onClick={() => setRaw(true)}><ChevronRightIcon /> {r.call ? 'Show call payload' : 'Show event payload'}</button>}
+      </> : <button type="button" className="link raw-link" onClick={() => setRaw(true)}><ChevronDownIcon /> {r.call ? 'Show call payload' : 'Show event payload'}</button>}
       {(r.state === 'waiting' || r.state === 'failed') && r.dir === 'out' && <div className="bt">
         {fix ? <button type="button" className="pri" onClick={() => go('me')}>Edit username</button>
           : r.state === 'waiting' && <button type="button" className="pri" onClick={() => void sendNow(r)}>Send now</button>}

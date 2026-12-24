@@ -45,7 +45,8 @@ export function PaneStage({ render, menu, folded, onDepth, children }: {
   const [open, setOpen] = useState<Open[]>([])
   const live = useRef(new Map<HTMLElement, Open>())
   const busy = useRef(false) // the address leads: what the engine tells meanwhile is not a hand's doing
-  const from = useRef<{ el: Element; at: number } | null>(null)
+  // the last tap: which pane it was in, kept from that moment (a menu's row is gone by the time its page opens)
+  const from = useRef<{ pane: HTMLElement | null; menu: boolean; keys: string[]; at: number } | null>(null)
   const depth = useRef(onDepth)
   depth.current = onDepth
 
@@ -71,10 +72,10 @@ export function PaneStage({ render, menu, folded, onDepth, children }: {
     /** The address → the panes. */
     const follow = () => {
       const r = parse(location.hash), kept = (history.state?.strip as string[] | undefined)?.map(parse)
-      const src = from.current && performance.now() - from.current.at < 2500 && from.current.el.isConnected ? strip(p.keysTo(from.current.el)) : []
+      const src = from.current && performance.now() - from.current.at < 2500 ? strip(from.current.keys) : []
       const top = strip(p.keys)
       const steps = kept?.length && keyOf(kept.at(-1)!) === keyOf(r.length ? r : ['home']) ? [...kept.slice(0, -1), r.length ? r : ['home']]
-        : src.length ? stepsFor(r, src) : stepsAlone(r, from.current?.el.closest('.pane-menu') ? [] : top)
+        : src.length ? stepsFor(r, src) : stepsAlone(r, from.current?.menu ? [] : top)
       busy.current = true
       // the same pane, another part of it (a message of this channel, a topic)
       for (const s of steps) for (const o of all.values()) if (o.key === keyOf(s) && write(o.route) !== write(s)) o.route = s
@@ -110,12 +111,17 @@ export function PaneStage({ render, menu, folded, onDepth, children }: {
     engine = p
     const onHash = () => { if (busy.current) return; flushSync(follow) }
     // a tap in a sheet, a menu or the picture viewer comes from the pane that opened it
-    const tap = (e: Event) => { const t = e.target as Element, own = t.closest?.('.pane, .pane-menu, .pane-tabs'); from.current = { el: own || !from.current?.el.isConnected ? t : from.current.el, at: performance.now() } }
+    const tap = (e: Event) => {
+      const t = e.target as Element, own = t.closest?.('.pane, .pane-menu, .pane-tabs')
+      if (!own && from.current) { from.current.at = performance.now(); return }
+      const pane = t.closest?.<HTMLElement>('.pane') ?? null
+      from.current = { pane, menu: !!own && !pane, keys: pane ? p.keysTo(pane) : [], at: performance.now() }
+    }
     for (const t of ['pointerdown', 'keydown', 'click']) document.addEventListener(t, tap, true)
     addEventListener('hashchange', onHash)
     // ‹ in a pane slides that pane back in, wherever it was opened from
     paneHooks.close = () => {
-      const x = from.current && performance.now() - from.current.at < 2500 ? from.current.el.closest<HTMLElement>('.pane') : p.last
+      const x = from.current && performance.now() - from.current.at < 2500 ? from.current.pane : p.last
       if (!x || !live.current.has(x)) return false
       const keys = p.keysTo(x)
       if (keys.length < 2) return false
@@ -156,6 +162,12 @@ export function goPlace(r: Route) {
   else location.hash = '#/' + write(r)
 }
 
+/** On a phone such a pane is one step of the browser's history too: its back gesture slides the pane away, nothing else. */
+type FormState = { pane?: number }
+const inForm = () => !!(history.state as FormState | null)?.pane
+/** ‹ of a form's pane. */
+export const closePane = (done: () => void) => { if (inForm()) history.back(); else done() } // popstate closes it
+
 /** A form that opens as a pane of its own right of what it was opened from (FormColumn.tsx); not part of the address. */
 export function useFormPane(size: PaneSize, onClosed: () => void): HTMLElement | null {
   const eng = useContext(EngineCtx) ?? engine
@@ -166,11 +178,18 @@ export function useFormPane(size: PaneSize, onClosed: () => void): HTMLElement |
     if (!eng) return
     const el = document.createElement('div')
     el.className = 'pane-app pane-form'
-    eng.open(el, { ...size, key: 'form:' + ++nextId, focus: false })
+    const n = ++nextId
+    eng.open(el, { ...size, key: 'form:' + n, focus: false })
     setBox(el)
+    if (eng.one) try { history.pushState({ ...(history.state ?? {}), pane: n }, '') } catch { /* sandboxed */ }
+    const pop = () => { if ((history.state as FormState | null)?.pane !== n) off.current() }
+    addEventListener('popstate', pop)
     const mo = new MutationObserver(() => { if (!el.isConnected) { mo.disconnect(); off.current() } }) // slid away by hand
     if (el.parentElement) mo.observe(el.parentElement, { childList: true })
-    return () => { mo.disconnect(); eng.close(el) }
+    return () => {
+      mo.disconnect(); removeEventListener('popstate', pop); eng.close(el)
+      if ((history.state as FormState | null)?.pane === n) try { history.replaceState({ ...history.state, pane: undefined }, '') } catch { /* sandboxed */ }
+    }
   }, [eng]) // eslint-disable-line react-hooks/exhaustive-deps
   return box
 }

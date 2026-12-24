@@ -69,16 +69,17 @@ export function useBackToMenu(id: string, open: () => void) {
   const f = useRef(open)
   f.current = open
   useEffect(() => {
-    const on = () => { const h = location.hash; if (menuReturn === id && (h === '#/c/' + encodeURIComponent(id) || (menuHome && h === '#/' + menuHome)) && backToMenu(id)) f.current() }
+    const on = () => { const h = location.hash; if (menuReturn === id && (h === '#/c/' + encodeURIComponent(id) || h === '#/town/' + encodeURIComponent(id) || (menuHome && h === '#/' + menuHome)) && backToMenu(id)) f.current() }
     addEventListener('hashchange', on)
     return () => removeEventListener('hashchange', on)
   }, [id])
 }
 if (typeof addEventListener === 'function') addEventListener('hashchange', () => {
-  if (menuReturn && !location.hash.startsWith('#/c/' + encodeURIComponent(menuReturn)) && !(menuHome && location.hash.startsWith('#/' + menuHome))) menuReturn = ''
+  if (menuReturn && location.hash !== '#/town/' + encodeURIComponent(menuReturn) && !location.hash.startsWith('#/c/' + encodeURIComponent(menuReturn)) && !(menuHome && location.hash.startsWith('#/' + menuHome))) menuReturn = ''
 })
 
-export function ChannelHeader({ id, left, topic, onTopic, initialOpen = false, initialMid = false, welcome }: {
+export function ChannelHeader({ id, left, topic, onTopic, initialOpen = false, initialMid = false, welcome, sub }: {
+  /** under the name, instead of its counts (the town: what the channel is about) */ sub?: string
   id: string; left: ReactNode; topic?: string; onTopic: (t?: string) => void
   /** an old link to the channel's info, or back from a screen the menu opened (UI-99): open the menu */
   initialOpen?: boolean
@@ -114,7 +115,7 @@ export function ChannelHeader({ id, left, topic, onTopic, initialOpen = false, i
   }, [id])
   const close = useCallback(() => setOpen(false), [])
   const toggle = () => { setMid(false); setOpen((o) => !o) }
-  const title = g ? <>{g.isPod ? <GroupMark g={g} size={18} /> : !g.isEvent && !g.isProposal && isPublicChannel(g) ? (emojiName(g.name) ? '' : '#') : channelIcon(g)} <GroupName g={g} /></> : nameOf(id)
+  const title = g ? <>{g.isPod ? <GroupMark g={g} size={18} /> : !g.isEvent && !g.isProposal && id === 'general' ? '' : isPublicChannel(g) ? (emojiName(g.name) ? '' : '#') : channelIcon(g)} <GroupName g={g} /></> : nameOf(id)
 
   return (
     <div ref={rootRef} className="chead-wrap">
@@ -126,7 +127,7 @@ export function ChannelHeader({ id, left, topic, onTopic, initialOpen = false, i
           <h1 className="tap" onClick={toggle} aria-expanded={open}>
             {/* a public channel's globe is in the subtitle: one globe, not two (#issues 2026-11-15) */}
             <span className="chead-name">{title}</span>
-            {g && !g.isEvent && <ChannelSubtitle g={g} />}
+            {sub ? <small>{sub}</small> : g && !g.isEvent && <ChannelSubtitle g={g} />}
           </h1>
           {/* encrypted: a private group's lock by the name stays (belfry, 23 Dec); it opens Who can read this */}
           {isPrivateGroup(id) && encOn() && <GroupLock id={id} />}
@@ -238,11 +239,5 @@ export function SaveFailedIcon({ id }: { id: string }) {
 
 /** A private group's lock: the end-to-end path sketch (messages/e2e-lock-sheet), and from it Who can read this. */
 function GroupLock({ id }: { id: string }) {
-  const [sheet, setSheet] = useState(false)
-  return (
-    <>
-      <button className="seal-lock" aria-label={`${readByGroup(id)}: see their devices`} title={readByGroup(id)} onClick={(e) => { e.stopPropagation(); setSheet(true) }}><DoubleLock size={17} /></button>
-      {sheet && <LockPathSheet kind="e2e" who={readByGroup(id)} onClose={() => setSheet(false)} onWho={() => { setSheet(false); go(`c/${encodeURIComponent(id)}/who`) }} />}
-    </>
-  )
+  return <button className="seal-lock" aria-label={`${readByGroup(id)}: see their devices`} title={readByGroup(id)} onClick={(e) => { e.stopPropagation(); go(`c/${encodeURIComponent(id)}/read`) }}><DoubleLock size={17} /></button>
 }

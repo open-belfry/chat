@@ -567,10 +567,10 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
     <div className={'screen todo-screen tc-todo' + (t.done ? ' todo-done' : '')}>
       <TodoWho t={t} on={on} place={where} people={people} acts={acts} ro={ro} onBack={back1} due={extras.due} groupId={groupId}
         top={(close) => <>
-          <MenuRow icon={<PencilIcon />} label="Edit to-do" chev onClick={() => { close(); setEditingAll(true) }} />
+          <MenuRow icon={<PencilIcon />} label="Edit to-do" onClick={() => { close(); setEditingAll(true) }} />
         </>}
         more={(close) => <>
-          <MenuRow icon={<ArrowIcon />} label="Move to…" chev onClick={() => { close(); setMoving(true) }} />
+          <MenuRow icon={<ArrowIcon />} label="Move to…" onClick={() => { close(); setMoving(true) }} />
           <MenuRow icon={<LinkIcon />} label={copied ? 'Link copied' : 'Copy link'} onClick={() => { void navigator.clipboard?.writeText(`${location.origin}${location.pathname}#/c/${encodeURIComponent(groupId)}/todo/${t.id}`).then(() => { setCopied(true); setTimeout(() => { setCopied(false); close() }, 1200) }, () => close()) }} />
           {t.source && <MenuRow icon={<ThreadIcon />} label="Go to the message" chev onClick={() => { close(); go(`c/${encodeURIComponent(groupId)}/thread/${t.source}`) }} />}
           {t.author === me() && <MenuRow icon={<TrashIcon />} label="Delete…" danger onClick={() => { close(); setDeleting(true) }} />}
@@ -581,10 +581,10 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
         <MovedBar t={t} />
         {/* CH-130: who · due · where are the bar's second line now; no line for them under the title */}
         {open && !ro && <div className="tc-kv">
-          <button type="button" onClick={() => setSheet('status')}><span>Status</span><b>{status}</b><ChevronRightIcon /></button>
-          <button type="button" onClick={() => setSheet('who')}><span>On it</span><b>{t.everybody ? 'Everybody' : t.assignee ? <><Avatar pubkey={t.assignee} size={20} />{displayName(t.assignee)}</> : 'Nobody yet'}</b><ChevronRightIcon /></button>
-          <button type="button" onClick={() => setSheet('due')}><span>Due</span><b>{extras.due ? dueLong(extras.due) : 'No due date'}</b><ChevronRightIcon /></button>
-          <button type="button" onClick={() => setMoving(true)}><span>In</span><b>{where}</b><ChevronRightIcon /></button>
+          <button type="button" onClick={() => setSheet('status')}><span>Status</span><b>{status}</b></button>
+          <button type="button" onClick={() => setSheet('who')}><span>On it</span><b>{t.everybody ? 'Everybody' : t.assignee ? <><Avatar pubkey={t.assignee} size={20} />{displayName(t.assignee)}</> : 'Nobody yet'}</b></button>
+          <button type="button" onClick={() => setSheet('due')}><span>Due</span><b>{extras.due ? dueLong(extras.due) : 'No due date'}</b></button>
+          <button type="button" onClick={() => setMoving(true)}><span>In</span><b>{where}</b></button>
         </div>}
         {/* CH-131: the description as text (Show more when long); it and the files change under Edit to-do only */}
         <TodoDesc text={extras.description} />

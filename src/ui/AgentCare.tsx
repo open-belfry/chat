@@ -16,7 +16,7 @@ import {
 } from '../core/agentcare'
 import { usePaneTurn, Avatar, SheetOrPopover, back, go, takeAnchor, type Anchor } from './common'
 import { RenameSheet } from './AgentPrompt'
-import { CameraIcon, ChevronRightIcon, ImageIcon, TrashIcon } from './icons'
+import { CameraIcon, ChevronRightIcon, ImageIcon, PencilIcon, TrashIcon } from './icons'
 import { StewardInstructions, STEWARDS_READ } from './AgentStewardRead'
 
 const nameOf = (pk: string) => agentGivenName(pk) || displayName(pk)
@@ -57,7 +57,7 @@ export function AgentCareCard({ pk }: { pk: string }) {
       {pic && <p className={'hint ac-pic' + (/…$/.test(pic) ? '' : ' error')} role="status">{pic}</p>}
     </div>
     <section className="card ac-card" aria-label={nameOf(pk)}>
-      <button type="button" className="ac-row" onClick={() => setRenaming(true)}><span className="l">Name</span><span className="v">{nameOf(pk)}</span><ChevronRightIcon /></button>
+      <button type="button" className="ac-row" onClick={() => setRenaming(true)}><span className="l">Name</span><span className="v">{nameOf(pk)}</span><PencilIcon /></button>
       <button type="button" className="ac-row tall" onClick={() => go(`u/${npub}/description`)}>
         <span className="t"><span className="l">Description</span><span className={'s' + (desc ? '' : ' ph')}>{desc || `Say in a few words what ${nameOf(pk)} does.`}</span></span><ChevronRightIcon />
       </button>

@@ -117,7 +117,7 @@ export function MailClientScreen() {
         </Sheet>
       )}
       {setup && (
-        <Sheet title={setup === 'made' && made ? `Set up ${made.name}` : 'Setup details'} onClose={forget}>
+        <Sheet title={setup === 'made' && made ? `Set up ${made.name}` : 'Setup details'} onClose={forget} column="side">
           <p>In your mail client, add an account and choose to set it up yourself (“manual”). Fill in:</p>
           <SetupDetails st={st} server={server} justMade={setup === 'made'} />
           <button className="btn" onClick={forget}>Done</button>

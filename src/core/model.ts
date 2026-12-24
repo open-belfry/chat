@@ -287,7 +287,7 @@ export const isPublicChannel = (g?: Group) => { const w = webPage(g); return !!w
 export const emojiName = (name?: string) => !!name && /^\p{Extended_Pictographic}/u.test(name)
 export const channelIcon = (g?: Group) => (g?.isEvent ? '📅' : g?.isPod ? (POD_GLYPH[podSides(g.members.size)] ?? '○') : g?.isProposal ? '📝' : isPublicChannel(g) ? '🌐' : emojiName(g?.name) ? '' : '#')
 /** a channel's name as the web writes it: "#garden", "⚓ Anchor team", a group's or an event's own name */
-export const hashName = (g: Group) => (g.isPod || g.isEvent || g.isProposal || emojiName(g.name) ? g.name : '#' + g.name)
+export const hashName = (g: Group) => (g.id === 'general' || g.isPod || g.isEvent || g.isProposal || emojiName(g.name) ? g.name : '#' + g.name)
 // ---- channel references: a channel picked after "#" in the composer is written as
 // nostr:naddr1… (NIP-19/27: kind 39000, the group's metadata, by the relay's key, d = group id),
 // shown as a "#name" chip that opens the channel. A "#word" typed by hand stays a topic.

@@ -51,24 +51,12 @@ const Chev = () => <Ico size={10}><path d="M9 5l7 7-7 7" /></Ico>
 /** The small lock by the name: the end-to-end path sketch (messages/e2e-lock-sheet), and from it the
  *  Encryption screen (the face and name still open the profile). */
 export function LockButton({ conv }: { conv: Conv }) {
-  const [sheet, setSheet] = useState(false)
-  // one to one with an agent the belfry runs (§31): the single lock, Through your belfry (never the double one)
-  const ps = peers(conv)
-  if (ps.length === 1 && runByBelfry(ps[0])) return (
-    <>
-      <button className="seal-lock outside-lock" aria-label={`${READ_BELFRY}: how this conversation travels`} title={READ_BELFRY} onClick={(e) => { e.stopPropagation(); setSheet(true) }}>
-        <BelfryLock size={15} />
-      </button>
-      {sheet && <LockPathSheet kind="agent" onClose={() => setSheet(false)} />}
-    </>
-  )
+  const ps = peers(conv), agent = ps.length === 1 && runByBelfry(ps[0]) // one to one with an agent the belfry runs (§31): the single lock, never the double one
+  const said = agent ? READ_BELFRY : readByConv(conv)
   return (
-    <>
-      <button className="seal-lock" aria-label={`${readByConv(conv)}: see their devices`} title={readByConv(conv)} onClick={(e) => { e.stopPropagation(); setSheet(true) }}>
-        <DoubleLock size={15} />
-      </button>
-      {sheet && <LockPathSheet kind="e2e" who={readByConv(conv)} onClose={() => setSheet(false)} onWho={() => { setSheet(false); go('dm/' + encConv(conv) + '/lock') }} />}
-    </>
+    <button className={'seal-lock' + (agent ? ' outside-lock' : '')} aria-label={agent ? `${said}: how this conversation travels` : `${said}: see their devices`} title={said} onClick={(e) => { e.stopPropagation(); go('dm/' + encConv(conv) + '/read') }}>
+      {agent ? <BelfryLock size={15} /> : <DoubleLock size={15} />}
+    </button>
   )
 }
 

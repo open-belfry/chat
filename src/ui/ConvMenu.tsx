@@ -3,7 +3,6 @@
 // line who can read it › (what the lock by the name opened: the end-to-end sketch and Encryption, or
 // Through your belfry for an agent the belfry runs), To-dos, and in a one-to-one the person's
 // profile; Photos and Files when there are any (Xavier, 25 Dec). Search, Pinned and notifications for conversations wait for Xavier (ch133-*-more).
-import { useState } from 'react'
 import { isNotes, peers, personalTodoRumors, type Conv } from '../core/dm'
 import { personalTasks } from '../core/model'
 import { isSealed } from '../core/sealed'
@@ -14,14 +13,12 @@ import { dmTasks } from './DmTodos'
 import { FolderIcon, ImageIcon, LockIcon, TodoIcon } from './icons'
 import { convMedia } from './ConvFiles'
 import { firstName } from './firstname'
-import { LockPathSheet } from './LockPath'
 import { openProfile } from './Profile'
 import { READ_BELFRY, readByConv } from './readline'
 import { DoubleLock } from './Sealed'
 import { BelfryLock } from './Outside'
 
 export function ConvMenu({ conv, onPick }: { conv: Conv; onPick: () => void }) {
-  const [sheet, setSheet] = useState(false)
   const notes = isNotes(conv)
   const ps = peers(conv)
   const agent = ps.length === 1 && runByBelfry(ps[0])
@@ -32,14 +29,12 @@ export function ConvMenu({ conv, onPick }: { conv: Conv; onPick: () => void }) {
   const first = ps.length === 1 ? firstName(ps[0], true) : '', media = convMedia(conv)
   return (
     <div className="cmenu conv-menu">
-      {who && <MenuRow className="cmenu-row row-who" icon={agent ? <BelfryLock size={20} /> : sealed ? <DoubleLock size={20} /> : <LockIcon />} label={who} chev onClick={() => setSheet(true)} />}
+      {who && <MenuRow className="cmenu-row row-who" icon={agent ? <BelfryLock size={20} /> : sealed ? <DoubleLock size={20} /> : <LockIcon />} label={who} chev onClick={() => { onPick(); go('dm/' + enc + '/read') }} />}
       {/* Notes to myself: my own to-dos are in To-dos (Mine); a conversation: its To-dos column */}
       <MenuRow className="cmenu-row row-todos" icon={<TodoIcon />} label="To-dos" value={open || undefined} chev onClick={() => { onPick(); go(notes ? 'todos' : 'dm/' + enc + '/todos') }} />
       {media.photos.length > 0 && <MenuRow className="cmenu-row row-photos" icon={<ImageIcon />} label="Photos" value={media.photos.length} chev onClick={() => { onPick(); go('dm/' + enc + '/photos') }} />}
       {media.files.length > 0 && <MenuRow className="cmenu-row row-files" icon={<FolderIcon />} label="Files" value={media.files.length} chev onClick={() => { onPick(); go('dm/' + enc + '/files') }} />}
       {ps.length === 1 && !notes && <MenuRow className="cmenu-row row-profile" icon={<Avatar pubkey={ps[0]} size={22} />} label={`${first}’s profile`} chev onClick={() => { onPick(); openProfile(ps[0]) }} />}
-      {sheet && (agent ? <LockPathSheet kind="agent" onClose={() => setSheet(false)} />
-        : <LockPathSheet kind="e2e" who={readByConv(conv)} onClose={() => setSheet(false)} onWho={() => { setSheet(false); onPick(); go('dm/' + enc + '/lock') }} />)}
     </div>
   )
 }

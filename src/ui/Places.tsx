@@ -325,7 +325,7 @@ function ApplyCard({ st, community }: { st: ApplyStatus | null; community: strin
     <div className="home-card apply-card">
       <div className="pad-card">
         <b>Become a member of {community}</b>
-        <p className="hint">Members see the whole town: the Townsquare, its events and groups.{st?.accept === 'vouches' ? ' Vouches from members or a steward’s yes make you one.' : ' A steward’s yes makes you one.'}</p>
+        <p className="hint">Members see the whole town: the Town square, its events and groups.{st?.accept === 'vouches' ? ' Vouches from members or a steward’s yes make you one.' : ' A steward’s yes makes you one.'}</p>
         <button className="btn" onClick={() => go('apply')}>Apply to become a member</button>
       </div>
     </div>
@@ -680,7 +680,7 @@ async function addMyTodo(groupId: string, title: string) {
 }
 
 /** Xavier 21 Dec: a to-do from Today goes, by default, to the channel or group open beside it, else
- *  the town's channel (Townsquare); a visible picker changes it: the places I was last active in,
+ *  the town's channel (Town square); a visible picker changes it: the places I was last active in,
  *  "Just me" (Notes to myself), then every other place I can add to. */
 function myLastIn(): Map<string, number> {
   const out = new Map<string, number>()

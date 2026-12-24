@@ -262,7 +262,7 @@ export function TodoWho({ t, on, place, people, acts, ro, onBack, due, top, more
             {t.done && !all ? row(<TodoStateIcon state="open" />, 'Open it again', acts.undone)
               : all ? (markedMe && !t.done && row(<TodoStateIcon state="open" />, 'Open it again for you', acts.undone))
               : !mine ? row(<TodoStateIcon state="done" />, 'Mark as done', acts.done) : null}
-            <button type="button" className="act tc-mrow" role="menuitem" onClick={() => { close(); setGiving(true) }}><span className="ico"><PersonPlusIcon /></span><span className="l">Assign to someone…</span><ChevronRightIcon /></button>
+            <button type="button" className="act tc-mrow" role="menuitem" onClick={() => { close(); setGiving(true) }}><span className="ico"><PersonPlusIcon /></span><span className="l">Assign to someone…</span></button>
             {(t.assignee || all) && row(<span className="mav none" aria-hidden="true" />, 'Put it back to Nobody', acts.nobody)}
             {more?.(close)}
           </>
@@ -785,10 +785,10 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
     <div className="screen tcol tc-todo" aria-label="To-do">
       <TodoWho t={t} on={working(t)} place={place} people={[me(), ...peers(conv)]} acts={acts} ro={ro} onBack={onBack} due={t.due}
         top={(close) => <>
-          <MenuRow icon={<PencilIcon />} label="Edit to-do" chev onClick={() => { close(); setEditingAll(true) }} />
+          <MenuRow icon={<PencilIcon />} label="Edit to-do" onClick={() => { close(); setEditingAll(true) }} />
         </>}
         more={(close) => <>
-          <MenuRow icon={<ArrowIcon />} label="Move to…" chev onClick={() => { close(); setMoving(true) }} />
+          <MenuRow icon={<ArrowIcon />} label="Move to…" onClick={() => { close(); setMoving(true) }} />
           <MenuRow icon={<LinkIcon />} label={copied ? 'Link copied' : 'Copy link'} onClick={() => { void navigator.clipboard?.writeText(`${location.origin}${location.pathname}#/dm/${enc(conv)}/todos/${enc(t.id)}`).then(() => { setCopied(true); setTimeout(() => { setCopied(false); close() }, 1200) }, () => close()) }} />
           {t.author === me() && <MenuRow icon={<TrashIcon />} label="Delete…" danger onClick={() => { close(); setDeleting(true) }} />}
         </>} />
@@ -803,10 +803,10 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
         <MovedBar t={t} />
         {/* CH-130: who · due · where are the bar's second line now */}
         {open && !ro && <div className="tc-kv">
-          <button type="button" onClick={() => setSheet('status')}><span>Status</span><b>{status}</b><ChevronRightIcon /></button>
-          <button type="button" onClick={() => setSheet('who')}><span>On it</span><b>{t.assignee ? <><Avatar pubkey={t.assignee} size={20} />{displayName(t.assignee)}</> : 'Nobody yet'}</b><ChevronRightIcon /></button>
-          <button type="button" onClick={() => setSheet('due')}><span>Due</span><b>{t.due ? dueLong(t.due) : 'No due date'}</b><ChevronRightIcon /></button>
-          <button type="button" onClick={() => setMoving(true)}><span>In</span><b>{place}</b><ChevronRightIcon /></button>
+          <button type="button" onClick={() => setSheet('status')}><span>Status</span><b>{status}</b></button>
+          <button type="button" onClick={() => setSheet('who')}><span>On it</span><b>{t.assignee ? <><Avatar pubkey={t.assignee} size={20} />{displayName(t.assignee)}</> : 'Nobody yet'}</b></button>
+          <button type="button" onClick={() => setSheet('due')}><span>Due</span><b>{t.due ? dueLong(t.due) : 'No due date'}</b></button>
+          <button type="button" onClick={() => setMoving(true)}><span>In</span><b>{place}</b></button>
         </div>}
         {/* CH-131: the description as text (Show more when long); it and the files change under Edit to-do only */}
         <TodoDesc text={t.description} />

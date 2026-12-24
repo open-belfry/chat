@@ -19,7 +19,7 @@ import { encOn } from '../core/enc/runtime'
 import { me } from '../core/sync'
 import { useVersion } from '../core/store'
 import { AgentAccess } from './WhoCanRead'
-import { ChevronRightIcon } from './icons'
+import { ChevronRightIcon, PencilIcon } from './icons'
 import { AgentCareCard } from './AgentCare'
 
 export const PROMPT_MAX = 4000
@@ -86,7 +86,7 @@ export function AgentOwnerCard({ pk, st, setSt }: { pk: string; st: PromptState;
       <h2 className="sr-only" id="ap-h">{nameOf(pk)}</h2>
       <div className="ap-row ap-name">
         {wide ? <><span className="t"><small>Name</small><b>{nameOf(pk)}</b></span><button type="button" className="link" onClick={() => setRenaming(true)}>Rename</button></>
-          : <button type="button" className="ap-open" onClick={() => setRenaming(true)}><span className="t"><small>Name</small><b>{nameOf(pk)}</b></span><ChevronRightIcon /></button>}
+          : <button type="button" className="ap-open" onClick={() => setRenaming(true)}><span className="t"><small>Name</small><b>{nameOf(pk)}</b></span><PencilIcon /></button>}
       </div>
       {saved && (wide ? (
         <div className="ap-row ap-prompt">

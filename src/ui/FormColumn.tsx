@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ConfirmSheet, PaneEl } from './common'
-import { useFormPane } from './panes/Panes'
+import { closePane, useFormPane } from './panes/Panes'
 
 /** Forms as columns on wide screens (Branding canvas v14, branding/wide-form-*, note n-wide-form), from 1100 px:
  *  - 'main' (new event, edit event): the form takes the item column's place, 720 (wide-form-edit: it replaces the
@@ -65,7 +65,7 @@ export function FormColumn({ kind, title, onClose, children, action, discard, do
     return () => document.removeEventListener('click', on, true)
   }, [slot])
 
-  const leave = () => { if (dirty.current) setAsk({}); else onClose() }
+  const leave = () => { if (dirty.current) setAsk({}); else closePane(onClose) }
   if (!slot) return null
   return createPortal(
     <section ref={box} className={'col-form ' + kind} role="region" aria-label={title}
@@ -73,11 +73,11 @@ export function FormColumn({ kind, title, onClose, children, action, discard, do
       <header className="fc-head">
         {kind === 'main'
           ? <button type="button" className="fc-btn" onClick={leave}>Cancel</button>
-          : <span className="fc-gap" />}
+          : <button type="button" className="icon-btn" aria-label="Back" onClick={leave}>‹</button>}
         <h2>{title}</h2>
         {kind === 'main' && action
           ? <button type="button" className="fc-btn pri" disabled={sub.disabled || sub.busy} aria-busy={sub.busy || undefined} onClick={() => submit()?.click()}>{action}</button>
-          : kind === 'side' ? (done ? <button type="button" className="fc-btn" onClick={leave}>Done</button> : <button type="button" className="icon-btn fc-x" aria-label="Close" onClick={leave}>✕</button>)
+          : kind === 'side' && done ? <button type="button" className="fc-btn" onClick={leave}>Done</button>
           : <span className="fc-gap" />}
       </header>
       <PaneEl.Provider value={slot}><div className="fc-body">{children}</div></PaneEl.Provider>

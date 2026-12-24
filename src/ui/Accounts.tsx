@@ -141,7 +141,7 @@ function InstallSheet({ done, community, wide, onClose }: { done: boolean; commu
   const where = browserKind()
   const keep = wide && where !== 'ios' && where !== 'firefox'
   return (
-    <Sheet title={done ? 'Installed' : 'Install the app'} onClose={onClose}>
+    <Sheet title={done ? 'Installed' : 'Install the app'} onClose={onClose} column="side">
       <div className="install-how">
         {done ? <p>{community} now opens in its own window.</p>
           : where === 'safari-mac' ? <p>In Safari’s menu bar, choose <b>File › Add to Dock</b>. {community} then opens from the Dock, in its own window.</p>
@@ -181,7 +181,7 @@ function LinkPhoneSheet({ onClose }: { onClose: () => void }) {
   // board messages/encryption-link-qr: the new device scanned this code, so no Allow follows
   if (linked) return <Sheet title="Link your phone" onClose={() => { clearLinked(); onClose() }}><LinkedByScan name={linked.name} onDone={() => { clearLinked(); onClose() }} /></Sheet>
   return (
-    <Sheet title="Link your phone" onClose={onClose}>
+    <Sheet title="Link your phone" onClose={onClose} column="side">
       <div className="link-phone">
         <p>Scan this with the Belfry app to open {community} on your phone as {name} (@{u}).</p>
         <div className="qr-box"><QrImg className="drop-qr" value={url} alt={`QR code of https://chat.${PRIMARY}/login/${u}`} /></div>
@@ -198,7 +198,7 @@ function AddAccountSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (
   const [address, setAddress] = useState('')
   const [error, setError] = useState('')
   if (!other) return (
-    <Sheet title="Add an account" onClose={onClose}>
+    <Sheet title="Add an account" onClose={onClose} column="side">
       <button className="pick-row" onClick={() => addAccount()}>
         <span className="t"><b>Here, with another e-mail</b><small>Another account on {community}. You sign in with its e-mail; this one stays on this browser.</small></span><ChevronRightIcon />
       </button>
@@ -208,7 +208,7 @@ function AddAccountSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (
     </Sheet>
   )
   return (
-    <Sheet title="Another belfry" onClose={onClose}>
+    <Sheet title="Another belfry" onClose={onClose} column="side">
       <Form onSubmit={async (e) => { e.preventDefault(); setError(''); try { await addOtherBelfry(address); onAdded() } catch (x) { setError(plainError(x)) } }}>
         <label className="field"><span>Its address</span>
           <input className="input" autoFocus inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="yourcommunity.tld" value={address} onChange={(e) => { setAddress(e.target.value); setError('') }} /></label>
@@ -276,7 +276,7 @@ function ScanInviteSheet({ onClose }: { onClose: () => void }) {
     return () => { stopped = true; clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()) }
   }, [onClose])
   return (
-    <Sheet title="Scan a QR code" onClose={onClose}>
+    <Sheet title="Scan a QR code" onClose={onClose} column="side">
       <div className={'scan-box ' + (state === 'bad' ? 'on' : state)}>
         <video ref={video} playsInline muted />
         {state === 'starting' && <p className="scan-note">Starting the camera…</p>}

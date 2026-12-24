@@ -55,7 +55,7 @@ export function Shell({ session, onSignOut, children }: { session: Session; onSi
   const steward = THEME === 'belfry' && isBelfryAdmin(me())
   const root = !wide && at.n <= 1
   return (
-    <div className={'pane-shell' + (wide && folded ? ' folded' : '') + (wide ? ' wide' : ' phone') + (root && places ? ' at-root' : '')}>
+    <div className={'pane-shell' + (wide && folded ? ' folded' : '') + (wide ? ' wide' : ' phone') + (root && places ? ' at-root' : '') + (typing ? ' typing' : '')}>
       {/* the menu is there before the panes: they come out from under it */}
       <nav ref={setMenu} className="pane-menu" aria-label="Places" hidden={!wide || !places}>
         <div className="pm-head">

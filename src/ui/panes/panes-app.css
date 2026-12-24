@@ -40,7 +40,7 @@
 
 /* ---- a phone's bar ---- */
 .pane-tabs { position: absolute; z-index: 6; left: 10px; right: 10px; bottom: calc(var(--bottom, 0px) * .6 + 10px); height: 62px; padding: 4px; box-sizing: border-box; display: flex; border-radius: 31px;
-  background: color-mix(in srgb, var(--bg) 66%, transparent); -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8);
+  background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.1); backdrop-filter: blur(24px) saturate(1.1);
   box-shadow: 0 8px 30px rgba(0, 0, 0, .18), 0 0 0 .5px var(--line), inset 0 .5px 0 rgba(255, 255, 255, .35); transition: transform .34s cubic-bezier(.3, 1.1, .5, 1), opacity .2s; }
 .pane-tabs.away { transform: translate3d(0, 120%, 0); opacity: 0; pointer-events: none; visibility: hidden; transition: transform .26s ease-in, opacity .2s .06s, visibility 0s .28s; }
 .pane-tabs button { position: relative; flex: 1; min-width: 0; display: grid; justify-items: center; align-content: center; gap: 1px; font-size: 11px; font-weight: 500; color: var(--text); border-radius: 27px; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
@@ -50,7 +50,7 @@
 .pt-i > .pm-n { position: absolute; left: 14px; top: -6px; min-width: 17px; height: 17px; line-height: 17px; font-size: 11px; padding: 0 5px; }
 .pt-i > .pm-dot { position: absolute; left: 21px; top: 0; }
 .pt-lens { position: absolute; top: 4px; bottom: 4px; left: 0; border-radius: 27px; background: color-mix(in srgb, var(--text) 9%, transparent); transition: transform .38s cubic-bezier(.3, 1.25, .5, 1), width .3s; }
-.phone .pane-app[data-root] > .screen > .scroll, .phone .pane-app[data-root] .dir-main > .scroll { padding-bottom: calc(var(--bottom, 0px) + 92px); }
+.phone .pane-app[data-root] > .screen > .scroll, .phone .pane-app[data-root] .dir-main > .scroll { padding-bottom: calc(var(--bottom, 0px) + 112px); }
 
 /* ---- lists and lines ---- */
 .filters { flex: none; display: flex; gap: 6px; overflow-x: auto; padding: 9px 12px; border-bottom: 1px solid var(--line); scrollbar-width: none; overscroll-behavior-x: contain; }
@@ -99,3 +99,16 @@
 .ev-strip { flex: none; padding: 0 16px; border-bottom: 1px solid var(--line); }
 .ev-strip:not(:has(.ev-control > *)):not(:has(> :not(.ev-control))) { display: none; }
 .ev-strip .ev-control { margin: 0; padding: 8px 0; }
+/* the town: its field stands above the bar; while one types the bar is away and it goes down to the keyboard */
+.phone.at-root:not(.typing) .pane-app[data-root] .town-square { padding-bottom: calc(var(--bottom, 0px) * .6 + 80px); box-sizing: border-box; }
+.phone .pane-app[data-root] > .screen.town-square > .scroll { padding-bottom: 8px; }
+.phone.at-root .town-square .composer { padding-bottom: 8px; }
+.town-feed > .feed { min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+.town-feed .feed-item:last-child { border-bottom: 0; }
+.pane-form .col-form.side > .fc-head { display: flex; gap: 6px; min-height: 60px; padding: 0 8px 0 4px; }
+.pane-form .col-form.side > .fc-head h2 { flex: 1; text-align: left; }
+.pane-form .col-form.side > .fc-head > .fc-gap { display: none; }
+.read-title { font-size: 19px; margin: 8px 0 12px; }
+.notes-pin { color: var(--faint); }
+.notes-pin svg { width: 15px; height: 15px; display: block; }
+.filters { position: relative; }

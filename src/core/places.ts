@@ -10,7 +10,7 @@ import { THEME } from '../config'
 
 // Since 2026-11-17 (Xavier: "Just Townsquare (instead of Square)"): #general alone is renamed;
 // #events, #proposals and #website show their own names (and a new belfry no longer has them).
-export const PLACE_NAMES: Record<string, string> = { general: 'Townsquare' }
+export const PLACE_NAMES: Record<string, string> = { general: 'Town square' }
 export const MEMBERS = 'Members'
 export const STEWARD = 'Steward'
 export const DOOR = 'Door'

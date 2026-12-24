@@ -51,6 +51,8 @@ const NoteView = lazyOf(() => import('./Notes'), 'NoteView')
 const NoteRoute = lazyOf(() => import('./Notes'), 'NoteRoute')
 const ConvTodosColumn = lazyOf(() => import('./TodoColumn'), 'ConvTodosColumn')
 const ConvFilesScreen = lazyOf(() => import('./ConvFiles'), 'ConvFilesScreen')
+const ConvReadScreen = lazyOf(() => import('./ConvFiles'), 'ConvReadScreen')
+const ChannelReadScreen = lazyOf(() => import('./ChannelMenu'), 'ChannelReadScreen')
 const PersonTodosColumn = lazyOf(() => import('./TodoColumn'), 'PersonTodosColumn')
 const BelfryEventsScreen = lazyOf(() => import('./BelfryEvents'), 'BelfryEventsScreen')
 const BelfryEventPane = lazyOf(() => import('./BelfryEvents'), 'BelfryEventPane')
@@ -111,6 +113,7 @@ export function Screen({ route, next, session, onSignOut }: { route: Route; next
     const col = <ConvTodosColumn key={a + (c ?? '')} conv={a} todo={c} />
     view = col
   }
+  else if (section === 'dm' && a && b === 'read') view = <ConvReadScreen conv={a} />
   else if (section === 'dm' && a && (b === 'photos' || b === 'files')) view = <ConvFilesScreen key={a + b} conv={a} kind={b} />
   else if (section === 'dm' && a) view = <MessageThread conv={a} />
   else if (section === 'dm') view = <MessagesList />
@@ -159,7 +162,7 @@ export function Screen({ route, next, session, onSignOut }: { route: Route; next
     else if (b === 'todo' && c) view = <TodoScreen key={c} groupId={id} taskId={c} />
     // CH-93: a note's reading view covers its channel (focus mode); ‹ goes back to it
     else if (b === 'note' && c && d) view = <NoteView key={c + '/' + d} groupId={id} who={c} d={d} />
-    else if (group(id)?.archived && b && b !== 'm' && b !== 't' && b !== 'thread' && b !== 'group') view = <ChannelView id={id} /> // its to-dos, its events: the channel itself, read only
+    else if (group(id)?.archived && b && b !== 'm' && b !== 't' && b !== 'thread' && b !== 'group' && b !== 'read') view = <ChannelView id={id} /> // its to-dos, its events: the channel itself, read only
     else if (evOf && (!b || b === 'm')) view = <EventScreen key={id} coord={evOf.coord} focus={b === 'm' ? c : undefined} activeThread={threadOf(next)} />
     else view = b === 'group' ? <GroupPage key={id} id={id} />
       // the header's menu (ChannelMenu.tsx); old links to the channel's info land on its screens
@@ -168,6 +171,7 @@ export function Screen({ route, next, session, onSignOut }: { route: Route; next
       : b === 'mid' ? <ChannelView id={id} mid />
       // a private group's lock (encrypted/group-who)
       : b === 'who' ? <GroupWho id={id} />
+      : b === 'read' ? <ChannelReadScreen id={id} />
       : b === 'info' ? <ChannelPage key="members" id={id} page="members" />
       : b && OLD_PAGES[b] ? <ChannelPage key={OLD_PAGES[b]} id={id} page={OLD_PAGES[b]} />
       : b === 'unverified' && c ? <UnverifiedRoute key={c} groupId={id} id={c} />

@@ -19,7 +19,7 @@ import { DropHead } from './DropMenu'
 import { ConvMenu } from './ConvMenu'
 import type React from 'react'
 import { openProfile } from './Profile'
-import { ArrowUpIcon, Caret, LockIcon, MailIcon, PlusIcon } from './icons'
+import { ArrowUpIcon, PushPinIcon, Caret, LockIcon, MailIcon, PlusIcon } from './icons'
 import { CompBox } from './CompBox'
 import { Markdown } from './markdown'
 import { RefText } from './Topics'
@@ -173,7 +173,7 @@ function NotesRow({ last }: { last?: Dm }) {
       </span>
       <span className="dm-meta">
         {last && <time>{listWhen(last.at)}</time>}
-        <span className="notes-pin" aria-label="Pinned">📌</span>
+        <span className="notes-pin" role="img" aria-label="Pinned"><PushPinIcon /></span>
       </span>
     </button>
   )

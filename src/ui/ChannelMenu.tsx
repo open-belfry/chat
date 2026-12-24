@@ -28,7 +28,7 @@ import { useCommunityName } from './community'
 import { channelFacts, hiddenPins, hidePin, mayPin } from './ChannelLine'
 import { leftByMenu, visibilityText } from './ChannelHeader'
 import { MenuRow } from './DropMenu'
-import { LockPathSheet } from './LockPath'
+import { LockPathScreen } from './LockPath'
 import { DoubleLock } from './Sealed'
 import { readByGroup } from './readline'
 import { encOn, isPrivateGroup } from '../core/enc/runtime'
@@ -112,14 +112,14 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
         </button>}
       </div>}
       {/* who can read it: a row as the others, its lock in their icon column (Xavier, 25 Dec) */}
-      {whoText && <MenuRow className="cmenu-row row-who" icon={sealed ? <DoubleLock size={20} /> : isPublicChannel(g) ? <GlobeIcon /> : isPrivateGroup(id) || g.closed ? <LockIcon /> : <PeopleIcon />} label={whoText} sub={addr || undefined} chev onClick={() => setSheet(sealed ? 'lock' : 'who')} />}
+      {whoText && <MenuRow className="cmenu-row row-who" icon={sealed ? <DoubleLock size={20} /> : isPublicChannel(g) ? <GlobeIcon /> : isPrivateGroup(id) || g.closed ? <LockIcon /> : <PeopleIcon />} label={whoText} sub={addr || undefined} chev onClick={() => { leftByMenu(id); onPick(); go(`c/${encodeURIComponent(id)}/read`) }} />}
       {/* a belfry steward outside a closed group (MOD-9, ch133/group-menu-belfry-steward): Members, Activity log, then its safety rows */}
       {!outside && <MenuRow className="cmenu-row row-search" icon={<SearchIcon />} label="Search" chev onClick={() => { onPick(); go(`search/${encodeURIComponent(id)}`) }} />}
       {!outside && row({ page: 'todos', icon: <TodoIcon />, title: 'To-dos', n: f.todos.length })}
       {f.pins.length > 0 && row({ page: 'pinned', icon: <PushPinIcon />, title: 'Pinned', n: f.pins.length })}
       {c.photos + c.files > 0 && row({ page: 'files', icon: <FolderIcon />, title: 'Files', n: c.photos + c.files })}
       {content.map(row)}
-      {!guestish && !outside && <MenuRow className="cmenu-row row-notifications" icon={<BellIcon on={notifyRow.value === 'Everything'} />} label="Notifications" value={notifyRow.value} chev onClick={() => setSheet('notify')} />}
+      {!guestish && !outside && <MenuRow className="cmenu-row row-notifications" icon={<BellIcon on={notifyRow.value === 'Everything'} />} label="Notifications" value={notifyRow.value} chev onClick={() => { leftByMenu(id); onPick(); go(`c/${encodeURIComponent(id)}/notifications`) }} />}
       {/* a channel's people are its followers (Xavier, 23 Nov); a group keeps its members */}
       {row({ page: 'members', icon: <PeopleIcon />, title: followsIt(g) ? 'Followers' : 'Members', n: asking ? `${asking} asking to join` : g.members.size })}
       {mayInvite && <MenuRow className="cmenu-row row-invite" icon={<PersonPlusIcon />} label="Invite people" chev onClick={() => setSheet('invite')} />}
@@ -134,12 +134,21 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
           <Btn className="btn danger" onClick={async () => { await leaveGroup(g.id); setLeaving(false); onPick() }}>Leave</Btn>
         </div>
       </div>}
-      {sheet === 'notify' && <NotifySheet channel={id} onClose={() => setSheet('')} />}
       {sheet === 'invite' && <InviteSheet id={id} onClose={() => setSheet('')} />}
-      {sheet === 'lock' && <LockPathSheet kind="e2e" who={readByGroup(id)} onClose={() => setSheet('')} onWho={() => { setSheet(''); onPick(); go(`c/${encodeURIComponent(id)}/who`) }} />}
-      {sheet === 'who' && v && <Sheet title={v.title} onClose={() => setSheet('')}>
-        <div className="pull-vis">{v.lines.map((l) => <p key={l}>{l}</p>)}</div>
-      </Sheet>}
+    </div>
+  )
+}
+
+/** Who can read a channel or a group (its menu's first row): the path of a private one, words for any other. */
+export function ChannelReadScreen({ id }: { id: string }) {
+  useVersion()
+  const g = group(id), parent = 'c/' + encodeURIComponent(id)
+  if (g && isPrivateGroup(id) && encOn()) return <LockPathScreen kind="e2e" who={readByGroup(id)} parent={parent} onWho={() => go(parent + '/who')} />
+  const v = g && visibilityText(g)
+  return (
+    <div className="screen">
+      <div className="topbar"><button className="icon-btn" aria-label="Back" onClick={() => up(parent)}>‹</button><h1>Who can read this<small>{g ? hashName(g) : ''}</small></h1></div>
+      <div className="scroll pad">{v && <><h2 className="read-title">{v.title.replace(/^\S+\s/, '')}</h2><div className="pull-vis">{v.lines.map((l) => <p key={l}>{l}</p>)}</div></>}</div>
     </div>
   )
 }

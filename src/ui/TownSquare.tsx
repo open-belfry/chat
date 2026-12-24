@@ -1,22 +1,27 @@
-// The town square: what is said in every channel of the town, newest first, as one feed; the channels are its filters. A
-// message opens its thread; "Open the channel" is the channel as a chat, with its members, notifications and settings.
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+// The town square: what is said in every channel of the town, as one conversation, the newest at the bottom next to the field;
+// the channels are its filters. With one chosen its name, what it is about and its menu are in the bar, and the field writes
+// there; with All, in the Town square. A message opens its thread.
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { NAME } from '../config'
 import { knownGroupsKey } from '../core/dm'
 import { reading } from '../core/guestmode'
 import { mailThreads } from '../core/mailthreads'
-import { authorOf, displayName, group, groups, hashName, isAnnouncement, messages, profiles, reactions, threadsOf, type Group, type Message } from '../core/model'
+import { authorOf, displayName, group, groups, hashName, isAnnouncement, messages, plainRefs, profiles, reactions, threadsOf, type Group, type Message } from '../core/model'
 import { inOrder } from '../core/order'
-import { markRead } from '../core/readstate'
+import { markRead, readUpTo } from '../core/readstate'
+import { isNew, mentions } from './Mentions'
 import { newQuestionCard } from '../core/applications'
-import { useVersion } from '../core/store'
-import { channelNewest, channelUnread } from '../core/unread'
-import { EditSheet, isCardLine, MessageActions, NewTodoSheet, Row } from './Chat'
+import { tag, useVersion } from '../core/store'
+import { channelUnread } from '../core/unread'
+import { Conversation, EditSheet, isCardLine, MessageActions, NewTodoSheet, Row } from './Chat'
 import { InFeed } from './Buttons'
 import { go, PaneEl } from './common'
 import { useCommunityName } from './community'
 import { Filters } from './Filters'
-import { ChevronRightIcon, PlusIcon, SearchIcon } from './icons'
+import { SearchIcon } from './icons'
+import { ChannelHeader } from './ChannelHeader'
+import { runsGroup } from '../core/access'
+import { me } from '../core/sync'
 import { covered } from './panes/Panes'
 import { NEW_TODO_EVENT } from './TodoField'
 import { isTownChannel } from './Places'
@@ -40,8 +45,10 @@ export function TownSquare({ channel }: { channel?: string }) {
     addEventListener(NEW_TODO_EVENT, f)
     return () => removeEventListener(NEW_TODO_EVENT, f)
   }, [inPane])
+  // as a conversation: the newest at the bottom, next to the field (Xavier, 25 Dec); older ones come as one scrolls up
   const scroller = useRef<HTMLDivElement>(null)
-  useEffect(() => { setMany(PAGE); if (scroller.current) scroller.current.scrollTop = 0 }, [on])
+  const stick = useRef(true), tall = useRef(0)
+  useEffect(() => { setMany(PAGE); stick.current = true }, [on])
 
   const lists = town.filter((g) => !on || g.id === on).map((g) => messages(g.id))
   const feed = useMemo(() => {
@@ -54,55 +61,79 @@ export function TownSquare({ channel }: { channel?: string }) {
     }
     return out.sort((a, b) => b.m.ev.created_at - a.m.ev.created_at)
   }, [on, ...lists]) // eslint-disable-line react-hooks/exhaustive-deps
-  const shown = feed.slice(0, many), ps = profiles()
+  const shown = feed.slice(0, many).reverse(), ps = profiles()
+  // at the end it stays at the end; older ones added above leave what one reads where it is
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    if (stick.current) el.scrollTop = el.scrollHeight
+    else if (tall.current && el.scrollHeight > tall.current && el.scrollTop < 900) el.scrollTop += el.scrollHeight - tall.current
+    tall.current = el.scrollHeight
+  }, [on, shown.length, shown.at(-1)?.m.ev.id])
+  useEffect(() => { // a picture that loads, the keyboard, the bar
+    const el = scroller.current
+    if (!el) return
+    const ro = new ResizeObserver(() => { if (stick.current) el.scrollTop = el.scrollHeight })
+    ro.observe(el); if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => ro.disconnect()
+  }, [])
 
-  // a channel counts as read once its newest message has been on show a moment
+  // what counts as read (the lead, 25 Dec): a channel up to the newest of ITS messages that stood on show for a second, never
+  // past one that names me and wasn't: that one stays in Today until it was seen or opened
+  const shownNow = useRef(new Set<string>())
   useEffect(() => {
     const el = scroller.current
     if (!el || typeof IntersectionObserver !== 'function') return
     const wait = new Map<Element, ReturnType<typeof setTimeout>>()
+    const seen = (id: string) => {
+      if (document.visibilityState !== 'visible' || covered(el)) return
+      const x = feed.find((f) => f.m.ev.id === id)
+      if (!x) return
+      shownNow.current.add(id)
+      let at = x.m.ev.created_at
+      for (const e of mentions(99)) if (e.kind === 9 && tag(e, 'h') === x.g.id && e.created_at <= at && !shownNow.current.has(e.id) && isNew(e)) at = Math.min(at, e.created_at - 1)
+      if (at > readUpTo('c', x.g.id)) markRead('c', x.g.id, at)
+    }
     const io = new IntersectionObserver((l) => {
       for (const e of l) {
-        const id = (e.target as HTMLElement).dataset.newest!
         clearTimeout(wait.get(e.target))
-        if (e.isIntersecting) wait.set(e.target, setTimeout(() => { if (document.visibilityState === 'visible' && !covered(el)) markRead('c', id, channelNewest(id)) }, 1200))
+        // on show: half of it, or half of the screen for a long one
+        if (e.isIntersecting && (e.intersectionRatio >= 0.5 || e.intersectionRect.height >= el.clientHeight / 2)) wait.set(e.target, setTimeout(() => seen((e.target as HTMLElement).dataset.said!), 1000))
       }
-    }, { root: el, threshold: 0.4 })
-    for (const x of el.querySelectorAll('[data-newest]')) io.observe(x)
+    }, { root: el, threshold: [0, 0.25, 0.5, 0.75, 1] })
+    for (const x of el.querySelectorAll('[data-said]')) io.observe(x)
     return () => { io.disconnect(); for (const t of wait.values()) clearTimeout(t) }
   }, [shown.map((x) => x.m.ev.id).join()]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const todoIn = todo && feed.find((x) => x.m.ev.id === todo.from)?.g.id
-  const seen = new Set<string>()
   const here = on ? group(on) : undefined, writeIn = here ?? town.find((g) => g.id === 'general') ?? town[0]
   const open = (x: Said, reply = false) => go(`${c(x.g.id)}/thread/${x.m.ev.id}${reply ? '/reply' : ''}`)
+  const said = (
+    <div className="scroll town-feed" ref={scroller} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; tall.current = el.scrollHeight; if (many < feed.length && el.scrollTop < 700) setMany((n) => n + PAGE) }}>
+      <div className="feed">
+        <InFeed.Provider value={true}>{shown.map((x) => (
+          <div key={x.m.ev.id} className="feed-item" data-said={x.m.ev.id}>
+            <Row m={x.m} head groupId={x.g.id} name={displayName(authorOf(x.m.ev), ps)} reactions={reactions(x.g.id).get(x.m.ev.id) ?? []} announce={isAnnouncement(x.m, x.g)}
+              tag={on ? undefined : <button type="button" className="feed-where" onClick={() => go('town/' + encodeURIComponent(x.g.id))}>{hashName(x.g)}</button>}
+              thread={threadsOf(x.g.id).get(x.m.ev.id)} onThread={() => open(x)} onOpenThread={() => open(x)} onAct={(emoji) => { if (!reading()) setActing({ x, emoji: !!emoji }) }} />
+          </div>
+        ))}</InFeed.Provider>
+        {!feed.length && <div className="empty">{town.length ? 'Nothing said here yet.' : 'No channels yet. They appear here once the relay answers.'}</div>}
+      </div>
+    </div>
+  )
+  const mayWrite = !!writeIn && !(writeIn.closed && !writeIn.members.has(me()) && !runsGroup(writeIn))
   return (
     <div className="screen town-square">
-      <div className="topbar">
-        <h1>Town square<small>{community}</small></h1>
-        <button type="button" className="icon-btn" aria-label="Search" onClick={() => go('search')}><SearchIcon /></button>
-      </div>
+      {here ? <ChannelHeader key={here.id} id={here.id} left={null} onTopic={(t) => go(`${c(here.id)}` + (t ? `/t/${encodeURIComponent(t)}` : ''))} sub={here.about ? plainRefs(here.about, '').replace(/[*_`#>]/g, '').split('\n')[0] : undefined} />
+        : <div className="topbar">
+          <h1>Town square<small>{community}</small></h1>
+          <button type="button" className="icon-btn" aria-label="Search" onClick={() => go('search')}><SearchIcon /></button>
+        </div>}
       <Filters label="Channels" on={on} onPick={(k) => go(k ? 'town/' + encodeURIComponent(k) : 'town')}
         items={[{ k: '', label: 'All' }, ...town.map((g) => ({ k: g.id, label: hashName(g), news: channelUnread(g.id) > 0 }))]}
         end={<button type="button" className="fchip quiet" onClick={() => go('town/channels')}>All channels ›</button>} />
-      <div className="scroll" ref={scroller} onScroll={(e) => { const el = e.currentTarget; if (many < feed.length && el.scrollHeight - el.scrollTop - el.clientHeight < 900) setMany((n) => n + PAGE) }}>
-        {here && <button type="button" className="pane-line" onClick={() => go(c(here.id))}><span className="t">Open the channel<small>{here.about || 'Chat, members, notifications'}</small></span><ChevronRightIcon /></button>}
-        {writeIn && !reading() && <button type="button" className="pane-line new" onClick={() => { go(c(writeIn.id)); setTimeout(() => document.querySelector<HTMLElement>(`.pane:not([inert]) .composer textarea`)?.focus(), 420) }}><span className="plus"><PlusIcon /></span><span className="t">New message in {hashName(writeIn)}</span></button>}
-        <div className="feed">
-          <InFeed.Provider value={true}>{shown.map((x) => {
-            const newest = !seen.has(x.g.id)
-            seen.add(x.g.id)
-            return (
-              <div key={x.m.ev.id} className="feed-item" data-newest={newest ? x.g.id : undefined}>
-                <Row m={x.m} head groupId={x.g.id} name={displayName(authorOf(x.m.ev), ps)} reactions={reactions(x.g.id).get(x.m.ev.id) ?? []} announce={isAnnouncement(x.m, x.g)}
-                  tag={on ? undefined : <button type="button" className="feed-where" onClick={() => go('town/' + encodeURIComponent(x.g.id))}>{hashName(x.g)}</button>}
-                  thread={threadsOf(x.g.id).get(x.m.ev.id)} onThread={() => open(x)} onOpenThread={() => open(x)} onAct={(emoji) => { if (!reading()) setActing({ x, emoji: !!emoji }) }} />
-              </div>
-            )
-          })}</InFeed.Provider>
-          {!feed.length && <div className="empty">{town.length ? 'Nothing said here yet.' : 'No channels yet. They appear here once the relay answers.'}</div>}
-        </div>
-      </div>
+      {writeIn ? <Conversation key={'field:' + writeIn.id + (here ? '' : ':all')} id={writeIn.id} events readOnly={!mayWrite} feed={said} placeholder={here ? undefined : 'Message Town square'} onSent={() => { stick.current = true }} /> : said}
       {acting && <MessageActions m={acting.x.m} groupId={acting.x.g.id} mine={reactions(acting.x.g.id).get(acting.x.m.ev.id) ?? []} emojiOnly={acting.emoji} thread={threadsOf(acting.x.g.id).get(acting.x.m.ev.id)} onClose={() => setActing(null)}
         onReply={() => open(acting.x, true)} onThread={() => open(acting.x)} onEdit={() => setEditing(acting.x)} />}
       {todo && todoIn && <NewTodoSheet groupId={todoIn} initial={todo.text} from={todo.from} onClose={() => setTodo(null)} />}

@@ -6,7 +6,7 @@
 // who can read it, or "Your belfry can read this".
 import type { ReactNode } from 'react'
 import { useCommunityName } from './community'
-import { Sheet } from './common'
+import { Sheet, up } from './common'
 import { BelfryLock } from './Outside'
 import { DoubleLock } from './Sealed'
 import { READ_BELFRY } from './readline'
@@ -52,7 +52,18 @@ function Node({ s }: { s: Stop }) {
 
 const Edge = ({ t }: { t: string }) => <li className="lp-ed" aria-label={t}><span className="lp-ln"><EdgeLock /></span><span className="lp-t" aria-hidden="true">{t}</span></li>
 
-export function LockPathSheet({ kind, who, channel, team, onClose, onWho }: {
+/** The same as a pane, right of its conversation (a row with › opens a pane: Xavier, 25 Dec). */
+export function LockPathScreen(p: { kind: LockKind; who?: string; onWho?: () => void; parent: string }) {
+  return (
+    <div className="screen">
+      <div className="topbar"><button type="button" className="icon-btn" aria-label="Back" onClick={() => up(p.parent)}>‹</button><h1>Who can read this</h1></div>
+      <div className="scroll pad"><LockPathSheet {...p} onClose={() => {}} plain /></div>
+    </div>
+  )
+}
+
+export function LockPathSheet({ kind, who, channel, team, onClose, onWho, plain = false }: {
+  /** its content alone */ plain?: boolean
   kind: LockKind
   /** e2e: UI-89's sentence for this conversation (readByConv, readByGroup) */
   who?: string
@@ -111,14 +122,13 @@ export function LockPathSheet({ kind, who, channel, team, onClose, onWho }: {
     ]
     lines = ['End-to-end encrypted: only their devices open it.', 'Each device has its own key. The belfry holds none.']
   }
-  return (
-    <Sheet title={title} hideTitle onClose={onClose}>
+  const body = (
       <div className={'lockpath ' + kind}>
         <div className="lp-top">{e2e ? <DoubleLock size={34} /> : <BelfryLock size={32} />}<h2>{title}</h2></div>
         <ol className="lp-path">{path.map((s, i) => typeof s === 'string' ? <Edge key={i} t={s} /> : <Node key={i} s={s} />)}</ol>
         <div className="lp-lines"><p>{lines[0]}</p><p className="m">{lines[1]}</p></div>
         {e2e && onWho && <button type="button" className="lp-who" onClick={onWho}><span className="lp-ci"><DevicesIco /></span><b>See who can read it</b><span className="chev" aria-hidden="true">›</span></button>}
       </div>
-    </Sheet>
   )
+  return plain ? body : <Sheet title={title} hideTitle onClose={onClose}>{body}</Sheet>
 }

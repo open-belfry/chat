@@ -89,7 +89,7 @@ export function EventMenu({ e, inside, host, mayCheck, answered, going, guests, 
       {host && e.isNew && (e.status === 'cancelled' ? <Row k="reopen" icon={<CalendarIcon />} label="Reopen the event" on={() => act('reopen')} /> : <Row k="cancel" danger icon={<CloseIcon />} label="Cancel the event…" on={() => act('cancel')} />)}
       {host && e.isNew && e.creator === me() && <Row k="delete" danger icon={<TrashIcon />} label="Delete the event…" on={() => act('delete')} />}
       {sheet === 'notify' && <NotifySheet channel={e.groupId} onClose={() => setSheet('')} />}
-      {sheet === 'who' && <Sheet title="Who can read this chat" onClose={() => setSheet('')}>
+      {sheet === 'who' && <Sheet title="Who can read this chat" onClose={() => setSheet('')} column="side">
         <div className="pull-vis"><p>{closed ? 'The people going and the hosts read and write here. Nobody else sees it.' : 'Every member can read it. The people going and the hosts write here.'}</p></div>
       </Sheet>}
     </div>

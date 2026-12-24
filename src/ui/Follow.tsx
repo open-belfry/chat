@@ -155,7 +155,7 @@ const CHOICES: [Choice, () => JSX.Element, string, string][] = [
 
 /** "Notify me about #x": the pull-down's Notifications row. */
 export function NotifySheet({ channel, onClose }: { channel: string; onClose: () => void }) {
-  return <Sheet title={`Notify me about ${channelLabel(channel)}`} onClose={onClose}><NotifyOptions channel={channel} /></Sheet>
+  return <Sheet title={`Notify me about ${channelLabel(channel)}`} onClose={onClose} column="side"><NotifyOptions channel={channel} /></Sheet>
 }
 
 const channelLabel = (channel: string) => { const g = group(channel); return g ? `${channelIcon(g)}${g.isPod || g.isEvent || g.isProposal ? ' ' : ''}${g.name}` : `#${channel}` }
