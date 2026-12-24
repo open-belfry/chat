@@ -9,6 +9,8 @@ const KEY = 'belfry-community-name'
 let communityName = (() => { try { return localStorage.getItem(KEY) ?? '' } catch { return '' } })()
 let asked = false
 const listeners = new Set<() => void>()
+/** The name as known now ('' : never told). */
+export const communityNow = () => communityName
 export function useCommunityName(fallback: string) {
   const [, bump] = useState(0)
   useEffect(() => {

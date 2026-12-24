@@ -6,6 +6,7 @@
 // toggles mine, a hold or hover says who). A run: the caret at its start (› folded, ⌄ open; a tap
 // on the line does the same), "Dev made 27 to-dos", the time of its last line; folded, the chips
 // of its lines added up, read-only; opened, each line in place with its own chips.
+import { firstName } from './firstname'
 import { useState } from 'react'
 import { react, topEmojis } from '../core/actions'
 import { personActRows, rowRoute, type Activity, type PersonAct } from '../core/activity'
@@ -16,7 +17,7 @@ import { Avatar, fmtTime, go } from './common'
 import { EmojiSheet, ReactionChips, type Chip } from './Reactions'
 import { CalendarIcon, CheckCircleIcon, ChevronRightIcon, MessageIcon, ReplyIcon, SmilePlusIcon } from './icons'
 
-const first = (pk: string) => { const n = displayName(pk); return n.endsWith('’s agent') || n.endsWith("'s agent") ? n : n.split(' ')[0] }
+const first = (pk: string) => firstName(pk)
 const chipsOf = (rx: Reaction[]): Chip[] => rx.map((r) => ({ emoji: r.emoji, who: r.at, mine: !!r.mine }))
 
 /** Where a line's tap goes: the to-do, the event, the proposal. */

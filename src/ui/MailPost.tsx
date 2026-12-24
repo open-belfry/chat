@@ -1,3 +1,4 @@
+import { firstName as firstNameOf } from './firstname'
 import { channelAddress, mailOff } from '../core/mailalias'
 import { BelfryLockButton } from './Outside'
 import { Linkify } from './markdown'
@@ -191,7 +192,7 @@ export function MailThreadHead({ t, groupId, canAct }: { t: MailThread; groupId:
   )
 }
 
-const firstOf = (pk: string) => { const n = displayName(pk); return /’s agent$|'s agent$/.test(n) ? n : n.split(' ')[0] }
+const firstOf = (pk: string) => firstNameOf(pk)
 
 /** "Who has it" on an e-mail thread (boards one-shape/mail-assign-thread, -thread-taken, -laptop): nobody:
  *  Assign to me · Assign to…; someone: their face, since when, who assigned it; Take it over · Reassign…

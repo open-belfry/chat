@@ -1,3 +1,4 @@
+import { firstWord } from './firstname'
 import { nip19 } from 'nostr-tools'
 import { AudioPlayer } from './audio'
 import { FormColumn } from './FormColumn'
@@ -203,7 +204,7 @@ export function Avatar({ pubkey, size = 36, opens = false }: { pubkey: string; s
   const color = COLORS[parseInt(pubkey.slice(0, 6) || '0', 16) % COLORS.length]
   const pic = agentPicture(pubkey) || p?.picture // SRV-142: the picture its member gave an agent comes first
   return (
-    <div className="avatar" title={opens ? (name === 'You' ? 'Open your profile' : `Open ${name.split(' ')[0]}’s profile`) : name} style={{ background: color, width: size, height: size, fontSize: size * 0.42 }}>
+    <div className="avatar" title={opens ? (name === 'You' ? 'Open your profile' : `Open ${firstWord(name)}’s profile`) : name} style={{ background: color, width: size, height: size, fontSize: size * 0.42 }}>
       {pic ? <img key={pic} src={pic} alt="" loading="lazy" /> : (name[0] ?? '?').toUpperCase()}
     </div>
   )

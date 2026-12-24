@@ -604,8 +604,9 @@ const KV_FIRST = 'enc-first-n', KV_ANSWERED = 'enc-answered'
 let firstN = 0 // the n of the first list of mine this device saw: no card for what that list already had (§6.4)
 const answeredHere = new Map<string, { by: string; answer: 'shared' | 'removed' }>() // device → an answer seen
 /** A device of mine that needs the card: added after the first list this device saw, listed after
- *  this device (only older devices answer, §17.6), not answered by any device yet. Readers: their own card (§17.9). */
-export interface AddedDevice { device: string; at: number; reader: boolean; ask?: string; /** §17.7: added and removed again while this device was away */ gone?: boolean }
+ *  this device (only older devices answer, §17.6), not answered by any device yet. One that came and went again while
+ *  this device was away gets none (ENC-111). Readers: their own card (§17.9). */
+export interface AddedDevice { device: string; at: number; reader: boolean; ask?: string }
 export function addedDevices(): AddedDevice[] {
   const c = chainOnly(me())
   if (!c || !device || !firstN) return []
@@ -643,8 +644,6 @@ export function addedDevices(): AddedDevice[] {
         const ask = latestAsk.get(d)
         const reasked = !!ask && ask.at > (latestAnswerAt.get(d) ?? 0) && answeredHere.get(d)?.answer !== 'removed'
         if (!answeredHere.has(d) || reasked) { seenDevs.add(d); out.push({ device: d, at: l.created_at, reader: false, ask: ask?.id }) }
-      } else if (!cur.devices.includes(d) && !answeredHere.has(d) && !goneSeen.has(d)) {
-        seenDevs.add(d); out.push({ device: d, at: l.created_at, reader: false, gone: true })
       }
     }
     for (const d of ch.readersAdded) if (!seenDevs.has(d) && cur.readers.includes(d) && !answeredHere.has(d)) { seenDevs.add(d); out.push({ device: d, at: l.created_at, reader: true }) }
@@ -657,10 +656,6 @@ export function addedDevices(): AddedDevice[] {
   }
   return out
 }
-const goneSeen = new Set<string>()
-/** The "added and removed while you were away" card read (OK). */
-export const goneOk = (d: string) => { goneSeen.add(d); keyListeners.forEach((l) => l()) }
-
 /** §17.7 + the review's P2.5: warnings that don't go by themselves: my lists forked, or an envelope for
  *  my account holds an entry for a key that was never on my lists. */
 const strangeEntries = new Set<string>()

@@ -4,6 +4,7 @@
 // conversation asks first. The old place keeps a bar "Moved to #garden by Lina · 11:02" with Open (or just
 // "Moved by Lina" when the new place is not everyone's to know); the new place's feed starts with
 // "Lina moved this here from …".
+import { firstName as shortOf } from './firstname'
 import { useState } from 'react'
 import { convName, peers, type Conv } from '../core/dm'
 import { displayName, group, type Task } from '../core/model'
@@ -21,7 +22,7 @@ const groupWords = (id: string) => { const g = group(id); return g ? (g.isPod ||
 export const placeWords = (place: string) => (place.startsWith('h:') ? groupWords(place.slice(2)) : '')
 const convWords = (c: Conv) => (peers(c).length > 1 ? convName(c) : displayName(peers(c)[0] ?? ''))
 const whereWords = (w: Where) => (w.k === 'me' ? 'Just me' : w.k === 'conv' ? convWords(w.conv) : groupWords(w.id))
-const firstName = (pk: string) => (pk === me() ? 'You' : displayName(pk).split(' ')[0])
+const firstName = (pk: string) => (pk === me() ? 'You' : shortOf(pk))
 
 /** The old place's bar under the title: moved (with Open when the new place is named and I can read it), or on its way. */
 export function MovedBar({ t }: { t: Task }) {

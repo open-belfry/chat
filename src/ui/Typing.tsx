@@ -1,3 +1,4 @@
+import { firstName } from './firstname'
 import { useEffect, useRef, useState } from 'react'
 import { Avatar } from './common'
 import { all } from '../core/store'
@@ -44,7 +45,7 @@ export function TypingDots() {
 // ---- "Writing, like WhatsApp" (Messages canvas v55 messages/writing-dm, -channel, -channel-several,
 // -list; note n-msgf-1, READY 8 Dec, DMs, private groups and agents too): replaces the grey line.
 
-const first = (pk: string) => displayName(pk).split(' ')[0]
+const first = (pk: string) => firstName(pk)
 /** The header's words: one: "Lina Moreau is writing…"; two: "Lina and Ben are writing…"; three or
  *  more: "3 people are writing…". */
 export function writingWords(who: string[]): string {

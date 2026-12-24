@@ -58,6 +58,6 @@ export function DropHead({ open, onClose, bar, label, right, className, children
 }
 
 /** A row of a drop menu: icon, words, what is on the right (a value, ›) */
-export function MenuRow({ icon, label, value, chev, danger, onClick, className }: { icon: ReactNode; label: string; value?: ReactNode; chev?: boolean; danger?: boolean; onClick: () => void; className?: string }) {
-  return <button type="button" className={'act tc-mrow' + (danger ? ' danger' : '') + (className ? ' ' + className : '')} role="menuitem" onClick={onClick}><span className="ico">{icon}</span><span className="l">{label}</span>{value !== undefined && value !== '' && <span className="v">{value}</span>}{chev && <ChevronRightIcon />}</button>
+export function MenuRow({ icon, label, sub, value, chev, danger, onClick, className }: { icon: ReactNode; label: string; /** a quiet second line */ sub?: string; value?: ReactNode; chev?: boolean; danger?: boolean; onClick: () => void; className?: string }) {
+  return <button type="button" className={'act tc-mrow' + (danger ? ' danger' : '') + (className ? ' ' + className : '')} role="menuitem" onClick={onClick}><span className="ico">{icon}</span><span className="l">{label}{sub && <small>{sub}</small>}</span>{value !== undefined && value !== '' && <span className="v">{value}</span>}{chev && <ChevronRightIcon />}</button>
 }

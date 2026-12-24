@@ -50,6 +50,7 @@ const AgentInstructionsScreen = lazyOf(() => import('./AgentCare'), 'AgentInstru
 const NoteView = lazyOf(() => import('./Notes'), 'NoteView')
 const NoteRoute = lazyOf(() => import('./Notes'), 'NoteRoute')
 const ConvTodosColumn = lazyOf(() => import('./TodoColumn'), 'ConvTodosColumn')
+const ConvFilesScreen = lazyOf(() => import('./ConvFiles'), 'ConvFilesScreen')
 const PersonTodosColumn = lazyOf(() => import('./TodoColumn'), 'PersonTodosColumn')
 const BelfryEventsScreen = lazyOf(() => import('./BelfryEvents'), 'BelfryEventsScreen')
 const BelfryEventPane = lazyOf(() => import('./BelfryEvents'), 'BelfryEventPane')
@@ -110,6 +111,7 @@ export function Screen({ route, next, session, onSignOut }: { route: Route; next
     const col = <ConvTodosColumn key={a + (c ?? '')} conv={a} todo={c} />
     view = col
   }
+  else if (section === 'dm' && a && (b === 'photos' || b === 'files')) view = <ConvFilesScreen key={a + b} conv={a} kind={b} />
   else if (section === 'dm' && a) view = <MessageThread conv={a} />
   else if (section === 'dm') view = <MessagesList />
   else if (section === 'mentions') view = <MentionsScreen />
