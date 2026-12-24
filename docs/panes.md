@@ -1,0 +1,160 @@
+# The panes: what the web app is on the branch `panes`
+
+For the people who build the iPhone and Android apps from it (Xavier, 25 Dec 2026: "Go ahead and rebuild the android and iPhone app based on the webapp"). It says what is there now, on chat.openbelfry.org. **A change of behaviour goes into this file in the same commit.** Where this file and the code differ, tell belfry-webapp: one of them is wrong.
+
+- State: 25 Dec 2026, the commit this file came with (section 7 lists what changed after a date).
+- Screens: `~/agents/belfry/site/.shots/chat/pn/shots/<phone-light|phone-dark|wide>-<name>.png`, made by `pn/shots.cjs` with the people and channels of `panesworld.cjs` (demo names only). Names used below in `[brackets]`.
+- Wire formats, permissions, encryption and what the belfry answers did **not** change: `src/core` is the main branch's. This is about screens and how they move.
+- Your platform's own elements and habits win over the web's (a native back gesture, a native date picker). What counts is what is where, in which order, with which words.
+
+## 1. The places
+
+Five on a phone, in a bar at the bottom, in this order. On a wide screen (from 900 px) a menu on the left holds the same, plus Groups.
+
+| Place | Title / line under it | Top right | On the tab | A guest |
+|---|---|---|---|---|
+| **Today** | "Today" / the date, "Friday, December 25" | search, my picture (opens Accounts) | a number: requests waiting for me + agreements to read + my to-dos + new mentions | has it, its own content (below) |
+| **Calendar** | "Calendar" / the community | + "New event" (not for guests) | a dot: an invitation I haven't seen | has it: chips are "Public events", "Going" |
+| **Messages** | "Messages" / my address | + "New message"; with the chip Groups: "New group" | a number: unread direct messages and e-mail; a red "!" when something of mine was refused | no |
+| **Town** | "Town square" / the community; with a channel chosen: that channel / what it is about | search; with a channel chosen: ⌄, its menu | a dot: a channel has something unread | has it |
+| **Contacts** | "Contacts" / "27 in <community>" | + "Invite someone" (who may) | a number: requests to join waiting for me | no |
+
+- No place has a button at the top left. My picture is at the top right of Today only.
+- A tap on the tab one is on does nothing today. The bar is only there at a place's root: once something opened over it, the bar goes away; it also goes away while one types.
+- The bar is glass over the list. Leave room under the last row.
+- **Wide screen:** the menu is Today, Calendar, Messages, Groups, Town, Contacts, Search; for the belfry's stewards a part "The belfry" with Website (opens belfry.<domain>/website) and Settings; at the bottom my name and address (opens Accounts). It folds to its icons and stays so on that device. Groups has a number: my groups with something unread.
+- An agent signed in as a member's agent sees what a member sees.
+
+### Where the old ☰ menu went
+| Was in ☰ | Is now |
+|---|---|
+| Channels | Town: the chips. The full list, with the categories, their +, and Archived: Town › "All channels ›" |
+| Groups | phone: Messages, chip Groups. Wide: Groups in the menu |
+| Mentions | in Today's "New for you" while new; all of them: Today › "All mentions ›" |
+| My to-dos | Today; "All open to-dos" there |
+| Members | Contacts |
+| Charter, Archived | Town › "All channels ›"; an agreement to read also shows in Today |
+| The belfry's settings | wide: Settings in the menu. Phone: my picture on Today → Accounts → Me → "Settings of the belfry" |
+| My profile, accounts, another belfry | my picture on Today → Accounts → Me |
+
+## 2. The rules
+
+1. **A row with › opens a pane that comes in from the right**, everywhere, on a phone too. (Xavier, 25 Dec: "since it opens a new pane on the right, it shouldn't a drawer. It breaks the expectation.") A sheet from below is only for something short that is done and closed: a choice, a confirmation. Such a row has no ›.
+2. **‹ at the top left** takes a pane away and shows what was under it. Never a ✕ on a pane. A form that makes something has Cancel · title · Create / Save instead; an invite has ‹ · title · Done.
+3. **What was open stays.** Open Anna, then Ben from the same list: Ben lies over Anna; ‹ on Ben shows Anna again. (Xavier, 23 Dec.) On a phone, back goes the same way.
+4. **A phone moves like any iPhone app:** the new screen comes from the right, the one under it moves 30 % to the left and dims a little. Pulled to the right by a finger it goes; that and the system's back do the same as ‹. Changing the place in the bar has no movement and starts at that place's root.
+5. **Wide:** panes stand next to each other from the left, each over the one on its right. Dragged by its title bar to the left a pane goes in under its left neighbour; its right edge resizes it (kept on the device per kind). Pointing at a half-hidden pane brings it out. A place chosen in the menu comes back with what was open there; the menu's place tapped again slides it in or out.
+6. **Widths on a wide screen** (default, smallest, largest): a list 360 / 290 / 560; a conversation, the town, an event 560 / 420 / 860; a thread, a profile, a to-do, a menu's page 420 / 320 / 720; other pages 640 / 440 / 900. The last pane takes the room that is left.
+7. **Esc** closes the top thing only: a menu, a sheet, then a form.
+8. **Typed text is never lost:** a field keeps its draft per conversation; a form with something typed asks before it goes ("Discard this new event?" / "Discard your changes?": Keep editing · Discard).
+9. **An address says which panes are open.** A link opens the place it belongs to, then the thing: a channel → Town, the channel; a group → Messages (wide: Groups), the group; an event → Calendar, the event; a person → Contacts, the profile. Opened from inside another pane it comes right of that one instead. A thread or a profile opened from Town, Today or a profile comes alone, without the whole conversation first.
+10. **Filters are chips**, one picked at a time, "All" first; the picked one tapped again goes back to All; the picked one is scrolled into view. **Parts of one thing are tabs** (an event's Updates, Chat, Attendees, Photos). (Xavier, 24 Dec: "Make sure you reuse components".)
+11. **What counts as read:** a conversation, up to its newest message when one is at its end. In the town a channel is read only up to the newest of its messages that stood on show for a second (half of it, or half the screen for a long one), the app in front. It never goes past a message that names me and wasn't on show: that one stays in Today until seen or opened. A screen that lies under another reads nothing.
+
+## 3. The screens
+
+### Today `[today]`
+From top to bottom; a part with nothing in it isn't there, except the to-dos and the last line.
+1. **Waiting for you**: "3 asking to join" (names) ›, "1 new agreement to read" / "2 new agreements to read" (the title) ›, "Host an event together?" ("Ana asks you") ›.
+2. **Your to-dos**, with + (adds one: the field "A new to-do", where it goes: Recent, "Just me", All channels and groups; default the Town square). A row: a ring that ticks it off, the title, where it lives ("#garden", a group's name, "Just me"); the row opens it. At most five, then "4 more ⌄"; else "All open to-dos ›". None: "Nothing on you."
+   - Phone: a row pulled to the right gives it to someone ("Give to…" → the people of that place); to the left "Delete" when I wrote it, else "Not me". The row then says "Deleted: …" / "No longer yours: …" with Undo for 5 seconds.
+3. **On today** (events of today I'm part of or invited to), or **Next** (the next one within a week).
+4. **New for you**: everything new meant for me in one list, newest first: mentions ("Ana Silva · garden"), unread conversations and e-mails, my groups with something unread. Unread town channels are not here: the dot on Town says it.
+5. "You have read everything meant for you.", or when nothing at all is there: "Nothing needs you now."
+6. "All mentions ›".
+
+A **guest's** Today: "Welcome, <name> · guest until <date>", the card "Become a member of <community>" (Apply to become a member) or the state of their request, "You were invited to" (their channels), Messages, "Open to everyone" (Charter, #issues, #requests when they exist).
+
+### Calendar `[calendar]`
+Chips-like switch "My calendar · Invited · Discover" (guests "Public events · Going"), the week with dots, then Today / This week / Next week / Later; "All events, past ones too". Empty: "Nothing on your calendar yet." "No invitations waiting." "No other events coming up." An event opens right of it. + opens **New event** as a pane `[new-event]`: Cancel · New event · Create. Unchanged fields.
+
+### Messages `[messages]`
+Chips **All · Direct · Groups · Agents** (wide: no Groups). First row "Notes to myself" (All and Direct), a small grey pin; then conversations, e-mails and, on a phone, my groups, all by newest. Groups shows every group I may see, with Join on open ones. Empty: "No messages yet. Members can write to you here, and anyone can e-mail you at <address>." / "No conversations yet." / "No groups yet." / "No conversations with agents yet." At the bottom "＋ New message".
+No card any more for a device that was added and removed again while this one was away (ENC-111).
+
+### Groups, wide only `[wide-groups]`
+Chips All · Applications (when there are) · the tags in use. My groups first, then by newest.
+
+### Town `[town] [town-channel]`
+- All town channels as **one conversation, the newest at the bottom**, next to the field (Xavier, 25 Dec: "Ok for the bottom", "Keep the bottom input for the town square view."). Older ones come as one scrolls up. E-mails of a channel's inbox are not in it, they stay in the channel.
+- Chips: All · every channel in the belfry's order, a dot on one with something unread · "All channels ›".
+- **All:** title "Town square"; each message says its channel after the time ("#garden", a tap chooses that chip); the field says "Message Town square" and writes in the Town square.
+- **A channel chosen:** the bar is that channel: "# garden", what it is about, ⌄ with the channel's menu; the messages without the channel's name; the field says "Message #garden".
+- A message: picture, name, time, words, pictures, reactions, "2 replies · Ana Silva: …". A tap opens its thread. Hold (phone) or ⋯ / right-click (wide): the message menu.
+- The field is the conversation's own (＋, chip Message / To-do / Note…, microphone, send), above the bar; while one types the bar is away.
+- Nothing yet: "Nothing said here yet."
+
+**All channels** `[all-channels]`: Town square, Members, Charter; then the categories with their channels and +; Archived.
+
+### Contacts `[contacts]`
+Search members, "3 pending requests" ›, the people by name, "+ 2 agents" under a member who has some, their role. A person opens their profile.
+
+### A conversation with somebody `[conversation]`
+‹, their picture, name, lock (opens Who can read this), ⌄. **Menu, in this order:**
+1. "Only Lina and you can read this" › (an agent the belfry runs: "Your belfry can read this"; not on an unencrypted conversation)
+2. To-dos (open ones) ›
+3. Photos (how many) ›, only when there are any
+4. Files (how many) ›, only when there are any; voice messages aren't files
+5. "Lina's profile" ›, one to one only
+
+Every icon the same size in one column, the words start at one line. A person is called by their first name; an agent, and a name whose first word is "Belfry" or the community's name, in full ("Belfry Lead", never "Belfry").
+- **Who can read this** `[who-can-read]`: the path from their devices to mine, "See who can read it ›" opens the next pane (their devices).
+- **Photos**: square cells, newest first, opened on the device; a tap opens the viewer ("1 of 12", save, who and when). Empty: "Pictures sent here show up here." **Files**: a row each: name, who · size · when. "Files sent here show up here."
+
+### A channel or a group `[group]`
+‹, name, people and open to-dos as counts, ⌄. **Menu, in this order** (a row with nothing behind it isn't there, except those marked •):
+the description; "Group in Town square · by request" › (a group); who can read it •› with the channel's address under it; Search •; To-dos •; Pinned; Files (pictures and files); Events; Groups; To decide; Topics; Unverified senders (stewards); Notifications • ("Everything" / "For me" / "Nothing"; not for guests); Followers (a channel) or Members (a group) •; Invite people (who may); Activity log •; Settings (who may); "Leave <name>…" in red (a group's member).
+All of them open panes; Leave asks in the menu (Stay · Leave).
+
+### A thread `[thread]`
+‹ "Thread" / "# garden". The message, "2 replies", the replies, the field "Reply in the thread" ("Reply (starts a thread)" when there is none).
+
+### An event `[event] [event-unfolded] [event-attendees]`
+1. ‹, title, "Today, 02:00 PM · place", ⌄.
+2. **One line**: picture, when · where, the first words. A tap unfolds it ("About the event"): picture, when, where, who hosts, the text, tickets, website. Folded when I have answered or host, unfolded else. Choosing a tab folds it.
+3. **My part, always there, folded or not**: Going · Maybe · Can't go; or "You're going" with "Show my ticket"; "You host it"; "Check people in" from two hours before to two hours after; "Get tickets"; the state of an application; an invitation to co-host; "Cancelled · why".
+4. **Tabs Updates · Chat · Attendees (n) · Photos** once I'm in; Chat first. Updates are the hosts' announcements, only they write there ("No announcements yet. Only the admins post them."). A meeting says People instead of Attendees.
+5. The field, "Message <title>".
+
+**Menu:** the description; "Only the people going read this chat" / "Members can read this chat" ›; Search ›; To-dos ›; Photos ›; Files ›; Attendees ›; Notifications ›; Share; Edit event ›, Discount codes › (hosts); Check people in; Change my answer; "Leave the event…"; hosts: "Cancel the event…" / Reopen the event, "Delete the event…".
+**At the door**, a ticket of the parent event: see docs/checkin.md §3 on the server and the boards events/checkin-parent…
+
+### Accounts `[accounts]`
+The accounts on this browser, "Each account has its own messages and notifications. One is open at a time."; Add an account ›, Scan a QR code ›, Me ›, Install the app › (web only), About Belfry ›.
+
+### To-dos `[todos]`
+"On you", "Open · nobody on it yet", "Done today". A to-do's own screen is unchanged; its rows Status, On it, Due, In open a choice and have no ›.
+
+## 4. What changed against the chat of the other belfries
+| Now | Xavier's words |
+|---|---|
+| Panes that slide, everywhere | 23–24 Dec, "it has to feel slick and physical, like sliding panes / doors"; phone: "just make it animate much more like regular iPhone apps" |
+| Today is one list of what needs me; no tiles, no recent activity of channels, no drawing with widgets | 24 Dec: "In today I'd show the todos assigned to you… and then feed of latest messages that need my attention… all intertwined in one feed." |
+| Swipe on my to-dos | the same message: "swipe right to reassign or left to delete" |
+| Town is a feed with channels as chips, not a list of channels | 24 Dec: "channels show up just as tags at the top to filter" |
+| The town's newest at the bottom, the field there too, no row "Open the channel" | 25 Dec: "The open the channel line doesn't make sense. Also I don't like the place to add a new message." |
+| Groups inside Messages on a phone, a place of its own on a wide screen | 24 Dec: "Messages and Groups can be two separated menu items on desktop." |
+| Contacts is a place; "Members" before | 24 Dec: "members should be contact" |
+| No ☰ on a phone | the places and the chips replace it |
+| An event has tabs, folds, and its first tab is Updates; "Attendees", not "People" or "Guests" | 24 Dec: "Those shouldn't be tags, maybe more like tabs… Maybe the first before Chat should be "Updates"… and instead of "People" "Attendees"." |
+| Photos and Files in a conversation's menu; the lock row like the others; who can read it is a pane | 25 Dec: "there should be in the menu an item for photos since there are some… it's weird that the icon of the locks is not aligned with the other icons." |
+| No card for a device that came and went | 25 Dec: "I don't think that that message should exist." |
+
+## 5. Still open: don't build these yet
+- **"Maybe"** as an answer to an event. Xavier dropped it in the demo (24 Dec); the web still has it. Asked.
+- **Switching between communities** (a long press on a place, "All communities" mixed): in the demo, not here. Xavier wants it; it needs the lead's look at mixing several belfries.
+- **The profile** centred, with links, latest to-dos and activity: in the demo, not here.
+- **Replies nested inside the town's feed**: in the demo, not here (a thread opens instead).
+- **Starting an event or a to-do from the field** with date and duration: in the demo, not here.
+- **A conversation's to-do list with filters on people**, start / pause / done as in the demo.
+- What a second tap on a tab does.
+- Channels: Photos and Files as two rows, as in a conversation. Today one row "Files" with both.
+- The guest's Today on the new look.
+
+Certain enough to build: section 2, the five places and their order, Messages with its chips, the menus' order, an event's tabs and fold. Xavier has not said that the whole structure is settled; what he said is quoted above.
+
+## 6. The belfry's own pages
+belfry.<domain> has the same menu and, on pages with a list, the same panes (static/panes.js). Nothing there is for the phone apps.
+
+## 7. Changes
+- 25 Dec 2026: first version.

@@ -66,6 +66,7 @@ export function TodayScreen() {
         {feed.length > 0 && <h3 className="pane-sec">New for you</h3>}
         <div className="list-rows">{feed.map((x) => <div key={x.key}>{x.el}</div>)}</div>
         {!feed.length && <p className="hint pane-none">{calm ? 'Nothing needs you now.' : 'You have read everything meant for you.'}</p>}
+        <button type="button" className="pane-line quiet" onClick={() => go('mentions')}><span className="t">All mentions</span><ChevronRightIcon /></button>
       </div>
     </div>
   )
