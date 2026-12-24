@@ -236,6 +236,9 @@ export function eventChanges(a: EventForm, b: EventForm): { lines: string[]; cha
   if (a.allDay !== b.allDay || a.tz !== b.tz || ymdOf(a.start) !== ymdOf(b.start) || ymdOf(a.end) !== ymdOf(b.end) || hhmm(a.start) !== hhmm(b.start) || hhmm(a.end) !== hhmm(b.end)) {
     changed.add('time')
     if (ymdOf(a.start) !== ymdOf(b.start)) lines.push(`Now on ${fmtDay(new Date(ymdOf(b.start) + 'T12:00'))} (was ${fmtDay(new Date(ymdOf(a.start) + 'T12:00'))})`)
+    // the last day, said when it didn't just move along with a one-day event
+    const oneDay = (f: EventForm) => !f.end || ymdOf(f.end) === ymdOf(f.start), last = (f: EventForm) => fmtDay(new Date(ymdOf(f.end || f.start) + 'T12:00'))
+    if (ymdOf(a.end || a.start) !== ymdOf(b.end || b.start) && !(oneDay(a) && oneDay(b))) lines.push(`Until ${last(b)} (was ${last(a)})`)
     if (!b.allDay && hhmm(a.start) !== hhmm(b.start)) lines.push(`Starts at ${hhmm(b.start)}${a.allDay ? '' : ` (was ${hhmm(a.start)})`}`)
     if (!b.allDay && hhmm(a.end) !== hhmm(b.end) && b.end) lines.push(`Ends at ${hhmm(b.end)}${a.allDay || !a.end ? '' : ` (was ${hhmm(a.end)})`}`)
     if (a.allDay !== b.allDay) lines.push(b.allDay ? 'All day now' : 'Not all day any more')
@@ -251,6 +254,9 @@ export function eventChanges(a: EventForm, b: EventForm): { lines: string[]; cha
   if (a.slug !== b.slug && b.visibility === 'public') { changed.add('page'); lines.push(`Our page: ${PRIMARY}/events/${b.slug}`) }
   // EV-95 (a line only: no `changed` value of its own on the wire)
   if ((a.parent ?? '') !== (b.parent ?? '')) lines.push(b.parent ? `Part of ${eventByCoord(b.parent)?.title ?? 'another event'}` : 'Not part of another event any more')
+  // a change this list has no words for is still a change: never "nothing to save"
+  const said = (f: EventForm) => JSON.stringify([f.title.trim(), f.description, f.allDay, f.start, f.end, f.tz, f.location.trim(), f.online.trim(), f.website?.trim() ?? '', f.visibility, f.slug, f.cover ?? '', f.parent ?? ''])
+  if (!lines.length && said(a) !== said(b)) lines.push('Other details')
   return { lines, changed: [...changed], tell: changed.has('time') || changed.has('place') || changed.has('online') }
 }
 
@@ -266,7 +272,7 @@ export function EventFormSheet({ edit, onClose, onSaved, visibility = 'members',
   const end = new Date(+start + 3600_000)
   const codesWord = useCodesWord(onCodes ? edit : undefined)
   const [opened] = useState(() => (edit ? formOf(edit) : undefined)) // what the host saw: only what differs from it is written
-  const was = useMemo(() => (edit ? formOf(edit) : null), [edit?.ev.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const was = opened ?? null
   // a new event keeps its draft on this device until it is created (one per visibility: #events, #bookings)
   const [n, setN, clearDraft] = useFormDraft<EventForm>(edit ? null : 'event:' + visibility, () => was ?? {
     title: '', description: '', location: THEME === 'belfry' ? '' : 'Commons Hub Brussels', allDay: false,
