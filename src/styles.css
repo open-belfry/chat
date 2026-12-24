@@ -1763,6 +1763,40 @@ select.input, [data-theme] select.input { -webkit-appearance: none; appearance: 
 .price-row .price-date { display: grid; gap: 2px; }
 .price-row .price-date span { font-size: 12px; color: var(--muted); }
 .price-add { justify-self: start; font-size: 14px; }
+/* discount codes (events/codes-*) */
+.dc-who { margin-top: 0; }
+.dc-back { display: block; min-height: 32px; margin: -6px 0 4px; padding: 0; font-size: 15px; }
+.dc-h { margin: 20px 2px 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+.dc-h + .act-group { margin-top: 8px; }
+.dc-code { font-family: ui-monospace, 'JetBrains Mono', monospace; font-weight: 600; letter-spacing: .01em; overflow-wrap: anywhere; }
+.dc-row .t, .dc-use .t, .dc-pick .t { flex: 1; min-width: 0; }
+.dc-row > svg { flex: none; color: var(--muted); }
+.dc-top, .dc-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dc-head .dc-code { font-size: 24px; }
+.dc-head .icon-btn { margin-left: auto; }
+.dc-head + .hint { margin-top: 2px; }
+.dc-state { flex: none; padding: 2px 9px; border-radius: 99px; background: var(--surface-2); font-size: 12px; font-weight: 600; color: var(--muted); }
+.dc-state.on { color: var(--green, #15803d); }
+.dc-state.paused { color: var(--orange); }
+.dc-bar { display: block; height: 4px; margin-top: 7px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.dc-bar i { display: block; height: 100%; border-radius: 4px; background: var(--text); }
+.dc-bar.near i { background: var(--orange); }
+.dc-none { display: grid; justify-items: center; gap: 4px; padding: 20px 8px 8px; text-align: center; }
+.dc-none .btn { margin-top: 8px; }
+.dc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); gap: 8px; margin: 12px 0 8px; }
+.dc-tiles > div { padding: 10px; border-radius: 10px; background: var(--surface-2); }
+.dc-tiles b { display: block; font-size: 20px; font-weight: 600; }
+.dc-tiles small { color: var(--muted); font-size: 12px; }
+.dc-use { cursor: default; }
+.dc-use .avatar { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-2); font-size: 14px; font-weight: 600; color: var(--muted); flex: none; }
+.dc-line { display: flex; align-items: center; gap: 8px; }
+.dc-line .input { flex: 1; min-width: 0; margin: 0; }
+.dc-line .btn { flex: none; width: auto; }
+.dc-off { margin-top: 8px; }
+.dc-form .hint, .dc-form .error { margin: 6px 0 0; }
+.dc-form > .btn { margin-top: 14px; }
+.dc-pick { max-height: 300px; overflow-y: auto; }
+.dc-pick .act input { width: 20px; height: 20px; flex: none; }
 .price-off { margin: -4px 0 12px; font-weight: 600; color: var(--orange); }
 .vat-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; }
 .vat-rate { display: inline-flex; align-items: center; gap: 6px; }

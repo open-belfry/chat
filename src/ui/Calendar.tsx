@@ -1,5 +1,6 @@
 // Events in lists and cards, and the form that makes or edits one (Belfry events,
 // work/events-design/PROTOCOL.md). The event's own screen is in Events.tsx.
+import { useCodesWord } from './EventCodes'
 import { queueSlug } from '../core/localcalls'
 import { plainError } from '../core/net'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -257,12 +258,13 @@ export function eventChanges(a: EventForm, b: EventForm): { lines: string[]; cha
  *  Top to bottom: Event website (paste it and the belfry fills in the rest), cover, title, when, where (In
  *  person / Online / Both → Place, Join online), description, who sees it, (public only) our page, tickets,
  *  co-hosts, Create. Editing marks changed fields and asks before saving, with "Tell the N people going". */
-export function EventFormSheet({ edit, onClose, onSaved, visibility = 'members', postedIn, going = 0, onTickets, onCohosts, onQuestions }: { edit?: CalEvent; onClose: () => void; onSaved?: (link: string) => void; /** made from a channel: its card goes there */ postedIn?: string; /** a new event's: #events (members) or #bookings */ visibility?: Visibility
-  /** editing: how many people are going (the switch on save) */ going?: number; /** editing: the existing Tickets and Co-hosts screens */ onTickets?: () => void; onCohosts?: () => void; /** editing, a threaded belfry: the hosts' questions (D) */ onQuestions?: () => void }) {
+export function EventFormSheet({ edit, onClose, onSaved, visibility = 'members', postedIn, going = 0, onTickets, onCodes, onCohosts, onQuestions }: { edit?: CalEvent; onClose: () => void; onSaved?: (link: string) => void; /** made from a channel: its card goes there */ postedIn?: string; /** a new event's: #events (members) or #bookings */ visibility?: Visibility
+  /** editing: how many people are going (the switch on save) */ going?: number; /** editing: the existing Tickets and Co-hosts screens */ onTickets?: () => void; onCodes?: () => void; onCohosts?: () => void; /** editing, a threaded belfry: the hosts' questions (D) */ onQuestions?: () => void }) {
   const community = useCommunityName(NAME)
   const start = new Date()
   start.setHours(start.getHours() + 1, 0, 0, 0)
   const end = new Date(+start + 3600_000)
+  const codesWord = useCodesWord(onCodes ? edit : undefined)
   const [opened] = useState(() => (edit ? formOf(edit) : undefined)) // what the host saw: only what differs from it is written
   const was = useMemo(() => (edit ? formOf(edit) : null), [edit?.ev.id]) // eslint-disable-line react-hooks/exhaustive-deps
   // a new event keeps its draft on this device until it is created (one per visibility: #events, #bookings)
@@ -473,8 +475,9 @@ export function EventFormSheet({ edit, onClose, onSaved, visibility = 'members',
             {slugState.free === false && slugState.suggestion && <p className="hint">{slugState.suggestion} is free · <button type="button" className="link" onClick={() => { setSlugEdited(true); set({ slug: slugState.suggestion! }) }}>Use it</button></p>}
             {!pick && <p className="hint">From the title, with 4 random characters at the end: the belfry’s admins choose plain addresses.</p>}
           </div>}
-          {edit && (onTickets || onCohosts || onQuestions) && <div className="act-group evf-rows">
+          {edit && (onTickets || onCodes || onCohosts || onQuestions) && <div className="act-group evf-rows">
             {onTickets && <button type="button" className="act" onClick={onTickets}><span>Tickets</span><small>{tickets(edit).length ? `${tickets(edit).length} ${tickets(edit).length === 1 ? 'ticket' : 'tickets'}` : 'Free RSVP'} ›</small></button>}
+            {onCodes && <button type="button" className="act" onClick={onCodes}><span>Discount codes</span><small>{codesWord} ›</small></button>}
             {onQuestions && <button type="button" className="act" onClick={onQuestions}><span>Questions</span><small>{questionsWord(edit)} ›</small></button>}
             {onCohosts && <button type="button" className="act" onClick={onCohosts}><span>Co-hosts</span><small>{[...edit.hosts].filter((k) => k !== edit.creator).map((k) => displayName(k)).join(', ') || 'Invite one'} ›</small></button>}
           </div>}

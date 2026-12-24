@@ -13,7 +13,7 @@ import { group, type CalEvent } from '../core/model'
 import { isGuest } from '../core/invite'
 import { me } from '../core/sync'
 import { reading } from '../core/guestmode'
-import { BellIcon, CalendarIcon, CheckCircleIcon, ChevronRightIcon, CloseIcon, FolderIcon, ImageIcon, PencilIcon, PeopleIcon, PersonMinusIcon, ScanIcon, SearchIcon, ShareIcon, TicketIcon, TodoIcon, TrashIcon } from './icons'
+import { TagIcon, BellIcon, CalendarIcon, CheckCircleIcon, ChevronRightIcon, CloseIcon, FolderIcon, ImageIcon, PencilIcon, PeopleIcon, PersonMinusIcon, ScanIcon, SearchIcon, ShareIcon, TicketIcon, TodoIcon, TrashIcon } from './icons'
 
 const DAY = 864e5
 const day0 = (t: number) => new Date(t).setHours(0, 0, 0, 0)
@@ -51,7 +51,7 @@ export function OnNowLine({ e, now, top, onTicket, onCheckIn }: { e: CalEvent; n
   )
 }
 
-export type EventAct = 'edit' | 'qr' | 'cancel' | 'delete' | 'checkin' | 'myanswer' | 'leave' | 'reopen'
+export type EventAct = 'edit' | 'qr' | 'cancel' | 'delete' | 'checkin' | 'myanswer' | 'leave' | 'reopen' | 'codes'
 /** ev133-host-menu: the description and who reads the chat; Search, To-dos, Photos, Files, Guests, Notifications, Share;
  *  a host's Edit event and Check people in; someone going: Change my answer, Leave the event. A row with nothing
  *  behind it isn't shown. A host's Cancel / Reopen / Delete stay, last. */
@@ -82,6 +82,7 @@ export function EventMenu({ e, inside, host, mayCheck, answered, going, guests, 
       {inside && !reading() && !isGuest(me()) && <Row k="notifications" icon={<BellIcon on={notify.value === 'Everything'} />} label="Notifications" value={notify.value} chev on={() => setSheet('notify')} />}
       <Row k="share" icon={<ShareIcon />} label="Share" on={() => act('qr')} />
       {host && e.isNew && <Row k="edit" icon={<PencilIcon />} label="Edit event" chev on={() => act('edit')} />}
+      {host && e.isNew && !e.meeting && <Row k="codes" icon={<TagIcon />} label="Discount codes" chev on={() => act('codes')} />}
       {mayCheck && <Row k="checkin" icon={<ScanIcon />} label="Check people in" chev on={() => act('checkin')} />}
       {answered && <Row k="answer" icon={<CheckCircleIcon />} label="Change my answer" chev on={() => act('myanswer')} />}
       {going && !host && <Row k="leave" danger icon={<PersonMinusIcon />} label="Leave the event…" on={() => act('leave')} />}

@@ -1,6 +1,7 @@
 // An event's own screen (#/events/<link>): the channel header's pattern (one line, pulled down
 // for the rest), the event's chat under it, RSVP or apply in one tap, the guest list for hosts.
 // And the screen someone with no account sees when they open an event's URL in the chat.
+import { EventCodes } from './EventCodes'
 import { answeredHere, answerInvite, cohostError, ignoredInvites, ignoreInvite, setAnswered } from '../core/cohost'
 import { CodeHelp } from './CodeHelp'
 import { b64json } from '../core/b64'
@@ -111,7 +112,7 @@ function HostAppScreen({ e, api: given, thread }: { e: CalEvent; api?: ApiEvent;
   )
 }
 
-type ESheet = '' | 'answer' | 'withdraw' | 'people' | 'edit' | 'tickets' | 'guests' | 'qr' | 'cohost' | 'cancel' | 'take' | 'delete' | 'ticket' | 'checkin' | 'questions' | 'myanswer' | 'leave'
+type ESheet = '' | 'codes' | 'editcodes' | 'answer' | 'withdraw' | 'people' | 'edit' | 'tickets' | 'guests' | 'qr' | 'cohost' | 'cancel' | 'take' | 'delete' | 'ticket' | 'checkin' | 'questions' | 'myanswer' | 'leave'
 
 /** The event screen (CH-133, boards events/ev133-*; docs/checkin.md §4): the bar (its name over day · place, the caret)
  *  brings down the menu (EventTop.tsx); the facts (cover, when, where, who hosts and goes, my answer, the description)
@@ -275,8 +276,9 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
   const sheets = <>
       {sheet === 'people' && <PeopleSheet e={e} host={host} hostKeys={hostKeys} going={going} maybe={maybe} onInvite={() => setSheet('qr')} onClose={() => setSheet('')} />}
       {sheet === 'questions' && <QuestionsBuilder e={e} onClose={() => setSheet('edit')} onTickets={() => setSheet('tickets')} />}
-      {sheet === 'edit' && <EventFormSheet edit={e} going={going.length} onTickets={() => setSheet('tickets')} onCohosts={() => setSheet('cohost')} onQuestions={threaded && e.isNew ? () => setSheet('questions') : undefined} onClose={() => setSheet('')} onSaved={(l) => { if (l !== eventLinkOf(e)) replaceHash('#/events/' + encodeURIComponent(l)) }} />}
+      {sheet === 'edit' && <EventFormSheet edit={e} going={going.length} onTickets={() => setSheet('tickets')} onCodes={e.meeting ? undefined : () => setSheet('editcodes')} onCohosts={() => setSheet('cohost')} onQuestions={threaded && e.isNew ? () => setSheet('questions') : undefined} onClose={() => setSheet('')} onSaved={(l) => { if (l !== eventLinkOf(e)) replaceHash('#/events/' + encodeURIComponent(l)) }} />}
       {sheet === 'tickets' && <TicketsSheet e={e} onClose={() => setSheet('')} />}
+      {(sheet === 'codes' || sheet === 'editcodes') && <EventCodes e={e} onClose={() => setSheet(sheet === 'codes' ? '' : 'edit')} />}
       {sheet === 'guests' && <GuestList e={e} onClose={() => setSheet('')} onOpenApp={threaded ? (r) => { setSheet(''); go('events/' + encodeURIComponent(link) + '/app/' + r.thread) } : undefined} />}
       {sheet === 'answer' && rec && <AnswerSheet e={e} rec={rec} ticket={tks.find((t) => t.d === rec.ticket) ?? null} title={rec.kind === 'holder' ? 'The hosts’ questions' : 'Edit my answers'} onClose={() => setSheet('')} />}
       {sheet === 'withdraw' && <WithdrawSheet e={e} onClose={() => setSheet('')} />}
