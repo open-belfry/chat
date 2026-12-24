@@ -15,6 +15,7 @@ export class Panes {
   readonly list: { key: string; el: HTMLElement; tucked: boolean }[]
   keysTo(el: Element): string[]
   has(key: string): boolean
+  isPlace(key: string): boolean
   to(steps: PaneStep[], make: (step: PaneStep) => HTMLElement, o?: { back?: boolean }): void
   go(key: string, build: () => HTMLElement, size?: PaneSize): void
   open(el: HTMLElement, o?: PaneSize & { key?: string; after?: HTMLElement | null; focus?: boolean }): void

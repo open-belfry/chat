@@ -167,6 +167,7 @@ class Panes {
   get keys() { return this.list.map((p) => p.key) }
   /** The keys from its place up to the pane EL is in. */
   keysTo(el) { const l = []; for (let p = this.by.get(el?.closest?.('.pane')); p; p = p.up) l.unshift(p.key); return l }
+  isPlace(key) { return this.roots.some((p) => p.key === key && !p.out) }
   has(key) { for (const p of this.by.values()) if (p.key === key && !p.out) return true; return false }
   /** Bring the strip to STEPS [{ key, size }], moving no more than that takes: what is the same stays, what lies underneath
    *  comes out again, the rest is built (MAKE(step) → its element). BACK: a step back, what is on top slides away. */

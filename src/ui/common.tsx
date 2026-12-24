@@ -489,6 +489,10 @@ export function Sheet({ title, onClose, children, hideTitle = false, column, act
 }) {
   const wide = useWide()
   const xl = wide
+  // the pane it was opened from went under another (the browser's back): it goes with it
+  const shown = useOnShow(true), off = useRef(onClose)
+  off.current = onClose
+  useEffect(() => { if (!shown) off.current() }, [shown])
   if (column && xl) return <FormColumn kind={column} title={title} onClose={onClose} action={action} discard={discard} done={done}>{children}</FormColumn>
   if (wide) return <Modal title={title} hideTitle={hideTitle} onClose={onClose}>{children}</Modal>
   return <Suspense fallback={null}><MobileDrawer title={title} hideTitle={hideTitle} onClose={onClose}>{children}</MobileDrawer></Suspense>

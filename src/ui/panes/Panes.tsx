@@ -146,9 +146,11 @@ const ids = new WeakMap<HTMLElement, number>()
 let nextId = 0
 const idOf = (el: HTMLElement) => { let n = ids.get(el); if (!n) ids.set(el, (n = ++nextId)); return n }
 
-/** A menu's place tapped: out over the rest; again, back in (the engine's go). */
+/** A menu's place tapped: out over the rest, with what was open there; again, back in (the engine's go). A phone's tabs: the place itself. */
 export function goPlace(r: Route) {
-  if (location.hash === '#/' + write(r) && engine && !engine.one) { const f = engine.list[0]; if (f) engine.tuck(!f.tucked) } else location.hash = '#/' + write(r)
+  const key = keyOf(r)
+  if (engine && !engine.one && engine.isPlace(key)) engine.go(key, () => document.createElement('div'))
+  else location.hash = '#/' + write(r)
 }
 
 /** A form that opens as a pane of its own right of what it was opened from (FormColumn.tsx); not part of the address. */

@@ -39,7 +39,7 @@ import { OrderSheet } from './OrderSheet'
 import { DropHead } from './DropMenu'
 import { PartTabs } from './Filters'
 import { EventMenu, OnNowLine, whenWords, type EventAct } from './EventTop'
-import { backToMenu } from './ChannelHeader'
+import { backToMenu, useBackToMenu } from './ChannelHeader'
 import { Markdown } from './markdown'
 import { ShareIcon, CheckIcon, CalendarIcon, CheckCircleIcon, ExternalIcon, CloseIcon, CopyIcon, QrIcon, DocIcon, GlobeIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, TrashIcon, Caret, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, ImageIcon, MessageIcon, PersonPlusIcon, PinIcon, ScanIcon, TicketIcon } from './icons'
 import { EventFormSheet, EventRow, DateChip, when, LABEL, severalDays, spanWords } from './Calendar'
@@ -124,6 +124,7 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
   const community = useCommunityName(NAME)
   const [menu, setMenu] = useState(() => !page && backToMenu(e.groupId))
   const closeMenu = useCallback(() => setMenu(false), [])
+  useBackToMenu(e.groupId, () => setMenu(true))
   // back from one of its own pages (Guests, Photos: the same component): the menu again (UI-99)
   const wasPage = useRef(page)
   useLayoutEffect(() => { if (wasPage.current && !page) setMenu(backToMenu(e.groupId)); wasPage.current = page }, [page, e.groupId])

@@ -64,6 +64,16 @@ export const backToMenu = (id: string) => {
   if (menuReturn === id) menuReturn = ''
   return yes
 }
+/** The same for a screen that stayed there underneath (panes/): its menu is open again when what it opened is gone. */
+export function useBackToMenu(id: string, open: () => void) {
+  const f = useRef(open)
+  f.current = open
+  useEffect(() => {
+    const on = () => { const h = location.hash; if (menuReturn === id && (h === '#/c/' + encodeURIComponent(id) || (menuHome && h === '#/' + menuHome)) && backToMenu(id)) f.current() }
+    addEventListener('hashchange', on)
+    return () => removeEventListener('hashchange', on)
+  }, [id])
+}
 if (typeof addEventListener === 'function') addEventListener('hashchange', () => {
   if (menuReturn && !location.hash.startsWith('#/c/' + encodeURIComponent(menuReturn)) && !(menuHome && location.hash.startsWith('#/' + menuHome))) menuReturn = ''
 })
@@ -82,6 +92,7 @@ export function ChannelHeader({ id, left, topic, onTopic, initialOpen = false, i
   const g = group(id)
   const [open, setOpen] = useState(() => initialOpen || backToMenu(id))
   const [mid, setMid] = useState(initialMid && !initialOpen)
+  useBackToMenu(id, () => setOpen(true))
   const rootRef = useRef<HTMLDivElement>(null)
 
   const was = useRef(id + '|' + initialOpen)

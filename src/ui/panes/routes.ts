@@ -70,20 +70,19 @@ export function chainOf(r: Route): Route[] {
 export function stepsFor(r: Route, from: Route[]): Route[] {
   const chain = chainOf(r)
   if (!from.length || isPlace(r)) return chain
-  const keys = from.map(keyOf)
-  // a part of a conversation (a thread, somebody's profile) opened from elsewhere: that part, not the whole conversation first
-  const own = ['c', 'dm', 'events'].includes(r[0]) && r.length > 2
-  for (let i = chain.length - 1; i >= 0; i--) { // already on the way there: on from it (the thread of a channel that is open)
-    const at = keys.indexOf(keyOf(chain[i])), rest = chain.slice(i + 1)
-    if (at >= 0) return [...from.slice(0, at), ...(i === chain.length - 1 ? [r] : [from[at], ...(own && i === 0 ? rest.slice(-1) : rest)])]
-  }
-  return [...from, ...(chain.length > 1 ? (own ? chain.slice(-1) : chain.slice(1)) : chain)]
+  const keys = from.map(keyOf), key = keyOf(r), open = keys.indexOf(key)
+  if (open >= 0) return [...from.slice(0, open), r] // on the way there already
+  // the next steps of the pane it was opened from (Settings → one of them), else that thing itself: a thread or somebody's
+  // profile opened from elsewhere comes alone, not with the whole conversation it belongs to
+  const at = chain.map(keyOf).lastIndexOf(keys.at(-1)!), own = ['c', 'dm', 'events'].includes(r[0]) && r.length > 2
+  return [...from, ...(at >= 0 && !own ? chain.slice(at + 1) : [r])]
 }
 /** The same with nobody's tap to go by (a notification, a link from outside): beside what it belongs to when that is on show,
  *  else its own place. */
 export const stepsAlone = (r: Route, top: Route[]): Route[] => {
-  const keys = top.map(keyOf)
-  return chainOf(r).slice(1).some((x) => keys.includes(keyOf(x))) ? stepsFor(r, top) : chainOf(r)
+  const chain = chainOf(r)
+  for (let i = chain.length - 1; i > 0; i--) { const at = top.findIndex((x) => keyOf(x) === keyOf(chain[i])); if (at >= 0) return stepsFor(r, top.slice(0, at + 1)) }
+  return chain
 }
 
 // ---- how wide ---------------------------------------------------------------------------------------------------------------

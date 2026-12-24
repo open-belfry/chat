@@ -42,7 +42,7 @@
 .pane-tabs { position: absolute; z-index: 6; left: 10px; right: 10px; bottom: calc(var(--bottom, 0px) * .6 + 10px); height: 62px; padding: 4px; box-sizing: border-box; display: flex; border-radius: 31px;
   background: color-mix(in srgb, var(--bg) 66%, transparent); -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8);
   box-shadow: 0 8px 30px rgba(0, 0, 0, .18), 0 0 0 .5px var(--line), inset 0 .5px 0 rgba(255, 255, 255, .35); transition: transform .34s cubic-bezier(.3, 1.1, .5, 1), opacity .2s; }
-.pane-tabs.away { transform: translate3d(0, 120%, 0); opacity: 0; pointer-events: none; transition: transform .26s ease-in, opacity .2s .06s; }
+.pane-tabs.away { transform: translate3d(0, 120%, 0); opacity: 0; pointer-events: none; visibility: hidden; transition: transform .26s ease-in, opacity .2s .06s, visibility 0s .28s; }
 .pane-tabs button { position: relative; flex: 1; min-width: 0; display: grid; justify-items: center; align-content: center; gap: 1px; font-size: 11px; font-weight: 500; color: var(--text); border-radius: 27px; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .pane-tabs button[aria-current] { font-weight: 650; }
 .pt-i { position: relative; display: grid; height: 26px; place-items: center; }
