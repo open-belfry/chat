@@ -3,7 +3,7 @@
 // an encrypted conversation. It can't know which conversation a message it can't open belongs to
 // (the alias hides it: the lead's ruling), so it speaks generally.
 import { useEffect, useState } from 'react'
-import { addedDevices, answerDevice, goneOk, listWarnings, askForEarlier, askedNow, canAskForEarlier, olderDevices, sharedByNow, shareWith, unresolvedCount, type AddedDevice } from '../core/enc/runtime'
+import { addedDevices, answerDevice, listWarnings, askForEarlier, askedNow, canAskForEarlier, olderDevices, sharedByNow, shareWith, unresolvedCount, type AddedDevice } from '../core/enc/runtime'
 import { displayName } from '../core/model'
 import { RemoveSheet } from './WhoCanRead'
 import { missingLetterboxes, mySessions, type SessionRow } from '../core/sealedrt'
@@ -80,11 +80,7 @@ function AddedCard({ a, name, bunker, onSaid }: { a: AddedDevice; name: string; 
   const at = fmtDay(when) + ' ' + fmtTime(a.at)
   return (
     <div className="enc-card" role="region" aria-label={`${name} was added`}>
-      {a.gone ? <>
-        <b>{name} was added and removed while you were away</b>
-        <p>If you didn’t add it, someone used a code sent to your e-mail: change your e-mail password.</p>
-        <button className="btn" onClick={() => goneOk(a.device)}>OK</button>
-      </> : a.reader ? <>
+      {a.reader ? <>
         <b>{name} can now read your private messages</b>
         <button className="btn" onClick={async () => { await answerDevice(a, 'shared'); onSaid(`${name} reads your private messages from now on.`) }}>OK</button>
         <button className="link danger" onClick={() => setRemoving(true)}>Remove</button>

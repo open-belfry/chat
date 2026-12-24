@@ -81,6 +81,7 @@ const AgentInstructionsScreen = lazyOf(() => import('./AgentCare'), 'AgentInstru
 const NoteView = lazyOf(() => import('./Notes'), 'NoteView')
 const NoteRoute = lazyOf(() => import('./Notes'), 'NoteRoute')
 const ConvTodosColumn = lazyOf(() => import('./TodoColumn'), 'ConvTodosColumn')
+const ConvFilesScreen = lazyOf(() => import('./ConvFiles'), 'ConvFilesScreen')
 const PersonTodosColumn = lazyOf(() => import('./TodoColumn'), 'PersonTodosColumn')
 const BelfryEventsScreen = lazyOf(() => import('./BelfryEvents'), 'BelfryEventsScreen')
 const BelfryEventPane = lazyOf(() => import('./BelfryEvents'), 'BelfryEventPane')
@@ -495,6 +496,10 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
     const col = <ConvTodosColumn key={a + (c ?? '')} conv={a} todo={c} />
     if (wide && three) { view = <MessageThread conv={a} />; pane = col } else view = col
   }
+  else if (section === 'dm' && a && (b === 'photos' || b === 'files')) { // its menu's Photos and Files
+    const col = <ConvFilesScreen key={a + b} conv={a} kind={b} />
+    if (wide && three) { view = <MessageThread conv={a} />; pane = col } else view = col
+  }
   else if (section === 'dm' && a) view = <MessageThread conv={a} />
   else if (section === 'dm') view = <MessagesList />
   else if (section === 'mentions') view = <MentionsScreen />
@@ -601,7 +606,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
           {list && <Col kind="list" className="col-list" label="List" region="list" sized={xl}><Suspense fallback={<div className="screen" />}>{list}</Suspense></Col>}
           {!todayAlone && <Col kind={section === 'c' && b === 'todo' ? 'todo' : section === 'belfry' ? 'log' : 'main'} as="main" className={'main screen col-main' + (section === 'c' && b === 'todo' ? ' col-todo' : '') + (section === 'belfry' ? ' col-log' : '')} region="main" sized={xl}>{content}</Col>}
           {xl && <div id="form-slot-main" className="form-slot" />}
-          {pane && <Col kind={b === 'u' ? 'profile' : 'pane'} as="aside" className={'thread-pane col-thread' + (b === 'u' ? ' col-profile' : '')} label={section === 'belfry' ? 'Event' : b === 'u' ? (d === 'todos' ? 'To-dos' : 'Profile') : b === 'todos' ? 'To-dos' : 'Thread'} region="pane" sized={xl}><Suspense fallback={<div className="screen" />}>{pane}</Suspense></Col>}
+          {pane && <Col kind={b === 'u' ? 'profile' : 'pane'} as="aside" className={'thread-pane col-thread' + (b === 'u' ? ' col-profile' : '')} label={section === 'belfry' ? 'Event' : b === 'u' ? (d === 'todos' ? 'To-dos' : 'Profile') : b === 'todos' ? 'To-dos' : b === 'photos' ? 'Photos' : b === 'files' ? 'Files' : 'Thread'} region="pane" sized={xl}><Suspense fallback={<div className="screen" />}>{pane}</Suspense></Col>}
           {xl && <div id="form-slot-side" className="form-slot" />}
         </div>
         {xl && member && (room || todayAlone) && <aside className="wgs-wrap" aria-label="Today" onPointerDownCapture={tapIn('widgets')} onClickCapture={tapIn('widgets')} onKeyDownCapture={tapIn('widgets')}><TodayWidgets /></aside>}

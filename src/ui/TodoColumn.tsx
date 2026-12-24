@@ -6,6 +6,7 @@
 // pictures, files, audio onto the to-do itself (CH-101). A row opens the to-do in place of the list
 // (todo-column/todo): its details, pictures and files, one feed (what happened, the comments), a
 // composer to comment. Anyone who may do it changes it (CH-106: 1010 edits, ✎ lines).
+import { firstName } from './firstname'
 import { DropHead, MenuRow } from './DropMenu'
 import { getBackend } from '../config'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -32,7 +33,7 @@ import { movingTo } from '../core/todomove'
 
 type T = Task & { due?: number; files?: string[][]; edits?: TodoEdit[]; description?: string }
 const enc = encodeURIComponent
-const first = (pk: string) => (pk === me() ? 'You' : displayName(pk).split(' ')[0])
+const first = (pk: string) => (pk === me() ? 'You' : firstName(pk))
 
 // ---- state of a to-do -----------------------------------------------------------------------------
 /** On it now: its assignee started it and hasn't stopped (an agent: its heartbeat is fresh). */

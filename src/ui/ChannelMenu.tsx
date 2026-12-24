@@ -105,15 +105,14 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
   return (
     <div className="cmenu">
       {outside && !g.archived && <StewardNone g={g} />}
-      {(g.about || whoText || parent) && <div className="drop-top">
+      {(g.about || ((g.isPod || g.isProposal) && parent)) && <div className="drop-top">
         {g.about && <Markdown className="drop-about" text={g.about} />}
-        {whoText && <button type="button" className="drop-who" onClick={() => setSheet(sealed ? 'lock' : 'who')}>
-          <span className="w">{sealed ? <DoubleLock size={13} /> : isPublicChannel(g) ? <GlobeIcon /> : null}<span>{whoText}{addr && <> · <span className="a">{addr}</span></>}</span></span><ChevronRightIcon />
-        </button>}
         {(g.isPod || g.isProposal) && parent && <button type="button" className="drop-who drop-parent" onClick={() => { onPick(); go('c/' + encodeURIComponent(parent.id)) }}>
           <span className="w"><span>{g.isProposal ? 'Proposal' : 'Group'} in {hashName(parent)}{g.isPod ? (g.inviteOnly ? ' · private' : g.closed ? ' · by request' : ' · open') : ''}</span></span><ChevronRightIcon />
         </button>}
       </div>}
+      {/* who can read it: a row as the others, its lock in their icon column (Xavier, 25 Dec) */}
+      {whoText && <MenuRow className="cmenu-row row-who" icon={sealed ? <DoubleLock size={20} /> : isPublicChannel(g) ? <GlobeIcon /> : isPrivateGroup(id) || g.closed ? <LockIcon /> : <PeopleIcon />} label={whoText} sub={addr || undefined} chev onClick={() => setSheet(sealed ? 'lock' : 'who')} />}
       {/* a belfry steward outside a closed group (MOD-9, ch133/group-menu-belfry-steward): Members, Activity log, then its safety rows */}
       {!outside && <MenuRow className="cmenu-row row-search" icon={<SearchIcon />} label="Search" chev onClick={() => { onPick(); go(`search/${encodeURIComponent(id)}`) }} />}
       {!outside && row({ page: 'todos', icon: <TodoIcon />, title: 'To-dos', n: f.todos.length })}

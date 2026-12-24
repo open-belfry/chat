@@ -3,6 +3,7 @@
 // to-do icon and the open count (blue when one is on me); an agent: done today / given today with a
 // ring. It opens the list: pulled down under the header on a phone, a 420 column on a laptop
 // (#/dm/<conv>/todos). The feed shows a card when one is made and a line for each step.
+import { firstName } from './firstname'
 import { useState } from 'react'
 import { dmTodoRumors, dmTodos, peers, sendConvTodo, type Conv } from '../core/dm'
 import { BEAT_FRESH, displayName, doneBy, doneToday, personalTasks, type Task } from '../core/model'
@@ -15,7 +16,7 @@ import { TodoStateIcon } from './Activity'
 import { placeWords } from './TodoMove'
 
 const enc = (c: Conv) => encodeURIComponent(c)
-const short = (pk: string) => (pk === me() ? 'You' : displayName(pk).split(' ')[0])
+const short = (pk: string) => (pk === me() ? 'You' : firstName(pk))
 
 /** The conversation's to-dos as the channel's rows know them (their history, heartbeats, comments),
  *  who is on each and whether it is done as the shared rule says (convtodos.ts, vectors/dm-todos.json). */
@@ -89,7 +90,7 @@ export function TodoHeadLine({ conv }: { conv: Conv }) {
 /** Who's on it: Me, each person, Nobody, as one segmented choice while they fit (4 with Nobody), else a list. */
 function WhoPick({ conv, value, onChange }: { conv: Conv; value: string; onChange: (v: string) => void }) {
   const people = [me(), ...peers(conv)]
-  const opts = [...people.map((p) => ({ v: p, label: p === me() ? 'Me' : displayName(p).split(' ')[0], p })), { v: '', label: 'Nobody', p: '' }]
+  const opts = [...people.map((p) => ({ v: p, label: p === me() ? 'Me' : firstName(p), p })), { v: '', label: 'Nobody', p: '' }]
   if (opts.length > 4) return (
     <div className="dmt-pick" role="radiogroup" aria-label="Who's on it">
       {opts.map((o) => <button key={o.v || 'none'} type="button" role="radio" aria-checked={value === o.v} className={'dmt-pick-row' + (value === o.v ? ' on' : '')} onClick={() => onChange(o.v)}>

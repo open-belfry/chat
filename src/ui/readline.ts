@@ -4,13 +4,14 @@
 // to end (an agent the belfry runs, e-mail, Nostr). The details (devices, keys, who joins later) stay
 // below it. No other wording for the same thing.
 import { peers, type Conv } from '../core/dm'
-import { displayName, group, realName } from '../core/model'
+import { group } from '../core/model'
 import { me } from '../core/sync'
+import { firstName } from './firstname'
 
 export const READ_BELFRY = 'Your belfry can read this'
 export const READ_MEMBERS = 'Only members can read this'
 const only = (who: string) => `Only ${who} can read this`
-const first = (k: string) => (realName(k) || displayName(k)).split(' ')[0]
+const first = (k: string) => firstName(k, true)
 /** the people of a conversation, me among them: "you", "Lina and you", "the 3 people here" */
 export function readByPeople(keys: Iterable<string>): string {
   const all = new Set(keys); all.add(me())

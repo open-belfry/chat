@@ -1,3 +1,4 @@
+import { firstName } from './firstname'
 import { plainError } from '../core/net'
 import { readByConv } from './readline'
 import { readReceiptsOff } from '../core/settings'
@@ -520,7 +521,7 @@ export function dmMarkInfo(d: Dm, r?: ReturnType<typeof report>, group?: Dm[]): 
   const others = peers(d.conv).filter((p) => p !== me())
   const to = mail ? (convName(d.conv) || mailAddress(d.conv)) : others.length === 1 ? displayName(others[0]) : convName(d.conv)
   const what = (note ? 'Note to myself' : mail ? `E-mail to ${to}` : `Message to ${to}`) + ' · ' + dayOf(sent)
-  const first = others.length === 1 && !mail ? displayName(others[0]).split(' ')[0] : ''
+  const first = others.length === 1 && !mail ? firstName(others[0]) : ''
   const toWho = mail ? ` to ${to}` : first ? ` to ${first}` : ''
   const byWho = mail ? ` by ${to}` : first ? ` by ${first}` : ''
   const sentRow: StepRow = { label: 'Sent', at: sent, done: true }

@@ -2,6 +2,7 @@
 // v19: a trash icon on each of my own devices and my agent). Format 3 (docs/encrypted.md): my own
 // devices by name (from my /api/me/sessions), this device marked; everyone else only as a person
 // with a count of devices, never which (Xavier, 23 Nov). The header lock opens it.
+import { firstName } from './firstname'
 import { MailPasswordsSection } from './MailClient'
 import { useEffect, useState } from 'react'
 import { BELFRY } from '../config'
@@ -47,7 +48,7 @@ export function WhoCanRead({ conv }: { conv: Conv }) {
   const mail = isMail(conv)
   const others = peers(conv).filter((p) => p !== me()).sort((a, b) => displayName(a).localeCompare(displayName(b)))
   const mine = devicesOf(me())
-  const firstNames = others.map((p) => (realName(p) || displayName(p)).split(' ')[0])
+  const firstNames = others.map((p) => firstName(p, true))
   // UI-89: the one sentence first, the devices below it
   const lead = mail ? READ_BELFRY : readByConv(conv)
   const detail = mail ? 'It reads a mail as it passes. Once stored, only your devices open it.'

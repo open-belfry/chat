@@ -1,6 +1,7 @@
 // Sealed conversations, the screens (canvas "Messages · encryption", approved 20 Nov). Data:
 // core/sealed.ts (demo only until the lead's docs/sealed.md). Never a key, npub or id as text;
 // only my own devices are named.
+import { firstName } from './firstname'
 import { MailPasswordsSection } from './MailClient'
 import { plainError } from '../core/net'
 import { devicesOf, encConvHere, encOn, encOnlyDevice } from '../core/enc/runtime'
@@ -76,7 +77,7 @@ export function LockButton({ conv }: { conv: Conv }) {
  *  history sheet; the others the Encryption screen. Once shared, it reads "<name> added a device". */
 export function DeviceLineRow({ conv, l, onShare }: { conv: Conv; l: DeviceLine; onShare: (l: DeviceLine) => void }) {
   const mine = l.who === me()
-  const first = mine ? 'You' : displayName(l.who).split(' ')[0]
+  const first = mine ? 'You' : firstName(l.who)
   const amber = l.what === 'new-locked' && !l.shared && !mine
   const what = l.what === 'removed' ? 'removed a device' : 'added a device'
   return (
@@ -421,7 +422,7 @@ export function LinkedByScan({ name, onDone }: { name: string; onDone: () => voi
 /** Board messages/encryption-share-history: from the amber line. Any member may share, by this tap. */
 export function ShareHistorySheet({ conv, l, onClose }: { conv: Conv; l: DeviceLine; onClose: () => void }) {
   const { busy, error, run } = usePair()
-  const first = displayName(l.who).split(' ')[0]
+  const first = firstName(l.who)
   const group = peers(conv).filter((p) => p !== me()).length > 1
   const kind = l.kind ?? 'device' // outside the demo: "A new device" (canvas v88)
   const t = new Date(l.at)
@@ -465,7 +466,7 @@ const ShareIco = () => <Ico><path d="M12 15V3M7 8l5-5 5 5" /><path d="M5 12v7a2 
 /** Board messages/encryption-shared-history: on the device that received a shared history, one
  *  grey line above each sharer's block. Not tappable (Messages v41: shared-history-why superseded). */
 export function SharedByLine({ who }: { who: string }) {
-  const first = displayName(who).split(' ')[0]
+  const first = firstName(who)
   return <div className="seal-line seal-shby" role="note"><ShareIco /><span>Shared by {first}</span></div>
 }
 
