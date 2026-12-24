@@ -287,7 +287,7 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
       {sheet === 'cancel' && <CancelSheet e={e} onClose={() => setSheet('')} />}
       {sheet === 'delete' && <DeleteSheet e={e} onClose={() => setSheet('')} />}
       {sheet === 'take' && <TakeSheet e={e} tks={tks} p={p} t={ticketFor} threaded={threaded} onPick={setTicketFor} onClose={() => { setSheet(''); setTicketFor(null) }} />}
-      {sheet === 'ticket' && ticketUrl && <TicketScreen e={e} url={ticketUrl} ticketTitle={myTicket && !myTicket.implicit ? myTicket.title : ''} checkedIn={checkedMine} onClose={() => setSheet('')} />}
+      {sheet === 'ticket' && ticketUrl && <TicketScreen e={e} url={ticketUrl} ticketTitle={myTicket && !myTicket.implicit ? myTicket.title : ''} checkedIn={checkedMine} wallet={v?.wallet} onClose={() => setSheet('')} />}
       {sheet === 'checkin' && <CheckInScreen e={e} holders={holders} titles={titles} onClose={() => setSheet('')} />}
       {sheet === 'myanswer' && <Sheet title="Your answer" onClose={() => setSheet('')}><div className="ev-control">{answers}</div></Sheet>}
       {sheet === 'leave' && <Sheet title={`Leave ${e.title}?`} onClose={() => setSheet('')}>

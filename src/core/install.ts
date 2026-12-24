@@ -35,6 +35,12 @@ export async function promptInstall(): Promise<boolean> {
   return outcome === 'accepted'
 }
 
+/** Whose phone or computer this is, for what only one of them can open. */
+export function madeBy(): 'apple' | 'android' | 'other' {
+  const ua = navigator.userAgent
+  return /iPhone|iPad|iPod|Macintosh/.test(ua) ? 'apple' : /Android/.test(ua) ? 'android' : 'other'
+}
+
 export type Where = 'safari-mac' | 'ios' | 'firefox' | 'chromium' | 'other'
 /** Which browser's menu to point to when there is no prompt. */
 export function browserKind(): Where {

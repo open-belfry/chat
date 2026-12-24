@@ -10,6 +10,8 @@ import { displayName, profiles, type CalEvent } from '../core/model'
 import { attendees, checkedLive, checkIn, CheckFailed, CHECK_ERRORS, codeFromScan, type Attendee, type CheckError } from '../core/checkin'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
+import { madeBy } from '../core/install'
+import type { ApiViewer } from '../core/events'
 import { Avatar, Btn, fmtTime } from './common'
 import { CloseIcon } from './icons'
 import { when } from './Calendar'
@@ -27,7 +29,29 @@ function useWakeLock() {
   }, [])
 }
 
-export function TicketScreen({ e, url, ticketTitle, checkedIn, onClose }: { e: CalEvent; url: string; ticketTitle: string; checkedIn?: number | null; onClose: () => void }) {
+/** The official badges, once we may use them (docs/wallet.md §3: Apple's licence is the owner's to accept): their address,
+ *  e.g. https://belfry.<domain>/brand/wallet/add-to-apple-wallet.svg. Until then our own button in words, never a home-made badge. */
+const BADGE: { apple: string; google: string } = { apple: '', google: '' }
+/** Under the QR code (events/wallet-ticket-web, -none; EV-111…): Apple's card on Apple devices, Google's on Android, both
+ *  elsewhere; what the belfry can't make isn't there. A plain link, opened as it is: Safari shows Apple's own sheet. */
+function WalletLinks({ wallet }: { wallet?: ApiViewer['wallet'] }) {
+  const here = madeBy()
+  const ok = (u?: string | null) => (typeof u === 'string' && /^https:\/\/[^\s/?#@]+\/api\/v1\/events\/[^\s?#]+\/(ticket\.pkpass|google)$/.test(u) ? u : '')
+  const apple = here !== 'android' && ok(wallet?.apple), google = here !== 'apple' && ok(wallet?.google)
+  if (!apple && !google) return null
+  const link = (which: 'apple' | 'google', href: string, words: string, tab: boolean) => (
+    <a className={BADGE[which] ? 'wallet-badge' : 'btn ghost wallet-link'} href={href} rel="noopener noreferrer" {...(tab ? { target: '_blank' } : {})}>{BADGE[which] ? <img src={BADGE[which]} alt={words} /> : words}</a>
+  )
+  return (
+    <div className="wallet-links">
+      {apple && link('apple', apple, 'Add to Apple Wallet', false)}
+      {google && link('google', google, 'Add to Google Wallet', true)}
+      {google && <p className="wallet-note">Google keeps the ticket on its servers.</p>}
+    </div>
+  )
+}
+
+export function TicketScreen({ e, url, ticketTitle, checkedIn, wallet, onClose }: { e: CalEvent; url: string; ticketTitle: string; checkedIn?: number | null; wallet?: ApiViewer['wallet']; onClose: () => void }) {
   useWakeLock()
   useEffect(() => {
     const k = (x: KeyboardEvent) => { if (x.key === 'Escape') onClose() }
@@ -40,6 +64,7 @@ export function TicketScreen({ e, url, ticketTitle, checkedIn, onClose }: { e: C
       <button className="icon-btn ticket-close" aria-label="Close" onClick={onClose}><CloseIcon /></button>
       <div className="ticket-card">
         <QrImg className="ticket-qr" value={url} cellSize={8} alt="The ticket's QR code" />
+        <WalletLinks wallet={wallet} />
         {name && <div className="ticket-name">{name}</div>}
         {ticketTitle && <div className="ticket-type">{ticketTitle}</div>}
         <div className="ticket-event"><b>{e.title}</b><span>{when(e)}</span></div>

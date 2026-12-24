@@ -52,6 +52,7 @@ export interface ApiViewer {
   host: boolean; ticket: string | null; applied: boolean; waitlist: boolean; declined: boolean; rsvp: Rsvp | null; member: boolean
   /** check-in (docs/checkin.md): my ticket's code and the URL its QR holds, when I hold one */
   ticket_code?: string | null; ticket_url?: string | null; checked_in?: number | null
+  /** docs/wallet.md: my ticket as a card for my phone; whoever has the link has the ticket, as with ticket_url: never logged */ wallet?: { apple?: string | null; google?: string | null } | null
   roles?: ('host' | 'cohost' | 'steward')[]; may_check_in?: boolean
   /** a pending co-host invitation for me (docs/checkin.md "Co-host invitations"), else null */
   cohost_invite?: { id: string; by?: { name?: string; slug?: string; picture?: string } | null; at?: string | number } | null
