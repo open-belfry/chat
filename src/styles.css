@@ -1763,6 +1763,7 @@ select.input, [data-theme] select.input { -webkit-appearance: none; appearance: 
 .price-row .price-date { display: grid; gap: 2px; }
 .price-row .price-date span { font-size: 12px; color: var(--muted); }
 .price-add { justify-self: start; font-size: 14px; }
+.price-off { margin: -4px 0 12px; font-weight: 600; color: var(--orange); }
 .vat-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; }
 .vat-rate { display: inline-flex; align-items: center; gap: 6px; }
 .vat-rate .input { width: 80px; }

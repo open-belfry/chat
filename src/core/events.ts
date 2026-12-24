@@ -164,7 +164,9 @@ export function eventByLink(link: string): { e?: CalEvent; api?: ApiEvent; error
 // ---- tickets and the people of an event ---------------------------------------------------
 
 export * from './prices'
-import { isMoney, PRICE_AMOUNT, PRICE_LABEL, pricesOf, VAT_RATE, type Price, type PriceRow } from './prices'
+export * from './zones'
+import { utcToZoned, zonedToUtc } from './zones'
+import { formPriceTags, pricesOf, type Price, type PriceForm, type PriceRow } from './prices'
 /** EV-95 / checkin.md "Tickets that need another ticket": the one `requires` tag. `event`: as written (a coordinate or a d);
  *  `ticket`: a d or an id; `bad`: unreadable (several tags, an empty value): nobody qualifies. From the belfry: the titles and the link. */
 export interface Requires { event: string; ticket?: string; bad?: boolean; eventLink?: string; eventTitle?: string; ticketTitle?: string }
@@ -388,33 +390,6 @@ export interface EventForm {
   closed?: boolean
 }
 
-/** The UTC timestamp of a wall-clock time LOCAL (YYYY-MM-DDTHH:mm) in time zone TZ. */
-export function zonedToUtc(local: string, tz: string): number {
-  const [d, t = '00:00'] = local.split('T')
-  const [y, mo, da] = d.split('-').map(Number)
-  const [h, mi] = t.split(':').map(Number)
-  const guess = Date.UTC(y, mo - 1, da, h, mi)
-  const offset = (at: number) => {
-    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
-      .formatToParts(new Date(at)).map((p) => [p.type, p.value]))
-    return Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second) - at
-  }
-  try {
-    let ts = guess - offset(guess)
-    ts = guess - offset(ts) // across a DST change
-    return Math.floor(ts / 1000)
-  } catch { return Math.floor(new Date(local).getTime() / 1000) }
-}
-/** The wall-clock time of DATE in TZ, as an input's value. */
-export function utcToZoned(date: Date, tz: string): string {
-  try {
-    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(date).map((x) => [x.type, x.value]))
-    return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`
-  } catch {
-    const z = (n: number) => String(n).padStart(2, '0')
-    return `${date.getFullYear()}-${z(date.getMonth() + 1)}-${z(date.getDate())}T${z(date.getHours())}:${z(date.getMinutes())}`
-  }
-}
 // ---- when an event is over (lead 2026-11-20, a member in #website: "Upcoming events show events of
 // the current day that have already passed"): an event is upcoming until its END, then past. No end:
 // start + 1 h. All day: until the end of its last day (its end date, as the chat writes it: the last
@@ -583,31 +558,7 @@ export async function setStatus(e: CalEvent, status: 'cancelled' | 'scheduled', 
   await enqueue('main', { kind: e.ev.kind, content: e.ev.content, tags: status === 'cancelled' ? [...tags, ['status', 'cancelled']] : tags })
 }
 
-/** A price row of the sheet: an amount, and optional dates (YYYY-MM-DD, this device's time zone). */
-export interface FormPrice { amount: string; from: string; until: string }
-export interface TicketForm { /** EV-95: the one `requires` tag (event as written; ticket: a d, '' = any ticket); null / absent: none */ requires?: { event: string; ticket: string } | null; id?: string; title: string; summary: string; quantity: string; closed: boolean; prompt: string; members: boolean; position: number
-  /** empty amounts: free */ prices: FormPrice[]; /** EUR, HOUR, or the host's label */ currency: string; /** money only; empty: no VAT */ vat: string; vatIncluded: boolean }
-const dayStart = (s: string) => (s ? Math.floor(new Date(s + 'T00:00:00').getTime() / 1000) : undefined)
-export const dayInput = (t?: number) => { if (!t) return ''; const d = new Date(t * 1000); const z = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}` }
-/** The form's price tags, or why they can't be written (the sheet shows it). Free: no tags. */
-export function formPriceTags(t: Pick<TicketForm, 'prices' | 'currency' | 'vat' | 'vatIncluded'>): { tags: string[][]; error?: string } {
-  const currency = t.currency.trim()
-  const rows = t.prices.map((r) => ({ ...r, amount: r.amount.trim().replace(',', '.') })).filter((r) => r.amount)
-  if (!rows.length) return { tags: [] }
-  if (rows.some((r) => !PRICE_AMOUNT.test(r.amount) || !(Number(r.amount) > 0))) return { tags: [], error: 'A price like 15 or 7.50' }
-  if (!PRICE_LABEL.test(currency)) return { tags: [], error: 'Say what it is paid in' }
-  const plain = rows.filter((r) => !r.from && !r.until)
-  if (plain.length > 1) return { tags: [], error: 'Only one price without dates' }
-  if (rows.some((r) => r.from && r.until && r.until <= r.from)) return { tags: [], error: 'A price ends after it starts' }
-  const tags: string[][] = []
-  for (const r of rows.filter((x) => x.from || x.until)) tags.push(['price_at', String(Number(r.amount)), currency, String(dayStart(r.from) ?? ''), String(dayStart(r.until) ?? '')])
-  if (plain[0]) tags.push(['price', String(Number(plain[0].amount)), currency])
-  const rate = t.vat.trim().replace(',', '.')
-  if (isMoney(currency) && rate) {
-    if (!VAT_RATE.test(rate)) return { tags: [], error: 'A VAT rate like 21 or 5.5' }
-    if (Number(rate) > 0) tags.push(t.vatIncluded ? ['vat', String(Number(rate)), 'included'] : ['vat', String(Number(rate))])
-  }
-  return { tags }
+export interface TicketForm extends PriceForm { /** EV-95: the one `requires` tag (event as written; ticket: a d, '' = any ticket); null / absent: none */ requires?: { event: string; ticket: string } | null; id?: string; title: string; summary: string; quantity: string; closed: boolean; prompt: string; members: boolean; position: number
 }
 /** Save a ticket type (NIP-99 30402, with its `price` when it has one). */
 export async function saveTicket(e: CalEvent, t: TicketForm) {
@@ -618,7 +569,7 @@ export async function saveTicket(e: CalEvent, t: TicketForm) {
   if (t.closed) tags.push(['closed'], ['prompt', t.prompt.trim() || 'Why would you like to come?'])
   if (t.members) tags.push(['members'])
   if (t.requires?.event) tags.push(t.requires.ticket ? ['requires', t.requires.event, t.requires.ticket] : ['requires', t.requires.event])
-  const money = formPriceTags(t)
+  const money = formPriceTags(t, e.tz)
   if (money.error) throw new Error(money.error)
   tags.push(...money.tags)
   const price = money.tags.length > 0

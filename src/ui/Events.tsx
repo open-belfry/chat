@@ -18,7 +18,7 @@ import { reading } from '../core/guestmode'
 import { CHECK_ERRORS, CheckFailed, checkedLive, demoCode, eventRoles, mayCheckIn, onTheDay, roleWord, setGroupRole } from '../core/checkin'
 import { postMessage } from '../core/actions'
 import { CheckInScreen, TicketCard, TicketScreen } from './CheckIn'
-import { needs as ticketNeeds, requiredEvent, requiresWords, addCoHost, askVersions, eventEnd, eventStart, isPastEvent, apiTicket, refreshEvent, hiddenHost, withSales, applyFor, asks, dayInput, formPriceTags, pricesOf, isMoney, priceLabel, priceLine, type FormPrice, type Price, coHostLink, decide, eventByLink, eventLinkOf, goingList, isHost, localTz, myState, people, placesLeft, remoteEvent, rsvp, saveTicket, deleteTicket, setStatus, stillGoing, takeTicket, tickets, withdraw, fetchEvent, setPendingApplication, setUnsentApplication, setWelcomeBack, APPLY_REFUSED, unsentApplication, sendUnsentApplication, type ApiEvent, type People, type Ticket, type TicketForm } from '../core/events'
+import { needs as ticketNeeds, requiredEvent, requiresWords, addCoHost, askVersions, eventEnd, eventStart, isPastEvent, apiTicket, refreshEvent, hiddenHost, withSales, applyFor, asks, dayInput, daysOff, formPriceTags, lastDayInput, pricesOf, isMoney, priceLabel, priceLine, type FormPrice, type Price, coHostLink, decide, eventByLink, eventLinkOf, goingList, isHost, localTz, myState, people, placesLeft, remoteEvent, rsvp, saveTicket, deleteTicket, setStatus, stillGoing, takeTicket, tickets, withdraw, fetchEvent, setPendingApplication, setUnsentApplication, setWelcomeBack, APPLY_REFUSED, unsentApplication, sendUnsentApplication, type ApiEvent, type People, type Ticket, type TicketForm } from '../core/events'
 import { deleteEvent } from '../core/actions'
 import { isAgent, isGuest } from '../core/invite'
 import { agentOwner } from '../core/access'
@@ -60,13 +60,13 @@ const ended = (e: CalEvent) => isPastEvent(e)
 /** The button that takes a ticket: "Ask for a ticket · €15", "Apply" or "RSVP". */
 const pickWord = (t: { closed: boolean; price?: Price | null; priced?: boolean; onSale?: boolean }) => t.priced && t.onSale === false ? 'Not on sale now' : t.price ? `Ask for a ticket · ${priceLabel(t.price)}` : t.closed ? 'Apply' : 'RSVP'
 /** A ticket's prices back in the sheet: its rows, currency and VAT (from its tags). */
-const formOfPrices = (t: Ticket) => {
+const formOfPrices = (t: Ticket, tz: string | undefined) => {
   const vat = t.ev?.tags.find((x) => x[0] === 'vat')
-  const rows = (t.prices ?? []).map((r) => ({ amount: r.amount, from: dayInput(r.from), until: dayInput(r.until) }))
+  const rows = (t.prices ?? []).map((r) => ({ amount: r.amount, from: dayInput(r.from, tz), until: lastDayInput(r.until, tz) }))
   return { prices: rows.length ? rows : [{ amount: '', from: '', until: '' }], currency: t.prices?.[0]?.currency ?? 'EUR', vat: vat ? vat[1] : t.prices?.length ? '' : '21', vatIncluded: vat?.[2] === 'included' }
 }
-/** What a ticket is: its price now ("€50 + 21% VAT · until 1 January 2027"), and/or how it is taken. */
-const ticketSub = (t: Ticket, open = 'Free') => { const p = priceLine(t); return p ? p + (t.closed ? ' · By application' : '') : t.closed ? 'By application' : open }
+/** What a ticket is: its price now ("€50 + 21% VAT · until 31 December 2026"), and/or how it is taken. */
+const ticketSub = (t: Ticket, tz: string | undefined, open = 'Free') => { const p = priceLine(t, tz); return p ? p + (t.closed ? ' · By application' : '') : t.closed ? 'By application' : open }
 const STATE_LINE: Record<string, string> = { ticket: 'You’re going', maybe: 'Maybe', cant: 'Can’t go', applied: 'Application sent: the hosts will answer', waitlist: 'On the waitlist: the hosts will tell you', declined: 'The hosts could not give you a place' }
 
 /** The event by its URL's last part, or (older ones) by coordinate. */
@@ -263,7 +263,7 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
               {e.website && <div className="evr"><span className="evr-t"><b>Event website</b><small>{e.website.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '')}</small></span>
                 <a className="icon-btn evr-ic" href={e.website} target="_blank" rel="noopener noreferrer" aria-label="Open the event website"><ExternalIcon /></a></div>}
             </div>
-      {!plain && <section><h3>Tickets</h3>{tks.map((t) => <TicketRow key={t.d} t={t} p={p} onPick={open && st === 'none' && !host ? () => pick(t) : undefined} />)}</section>}
+      {!plain && <section><h3>Tickets</h3>{tks.map((t) => <TicketRow tz={e.tz} key={t.d} t={t} p={p} onPick={open && st === 'none' && !host ? () => pick(t) : undefined} />)}</section>}
       {parts.length > 0 && <section className="ev-parts"><h3>Events in {e.title}</h3><div className="ev-list">{parts.map((c) => <EventRow key={c.coord} e={c} />)}</div></section>}
     </div>
   )
@@ -550,14 +550,14 @@ function NeedsLine({ t }: { t: Ticket }) {
   return <span className="t-needs">For people with {n.ticket || 'a ticket'} to <a href={'#/events/' + encodeURIComponent(n.link)} onClick={(x) => x.stopPropagation()}>{n.title}</a></span>
 }
 
-function TicketRow({ t, p, onPick: pickIt }: { t: Ticket; p: People; onPick?: () => void }) {
+function TicketRow({ t, tz, p, onPick: pickIt }: { t: Ticket; /** the event's */ tz?: string; p: People; onPick?: () => void }) {
   const left = placesLeft(t, p)
   const full = left === 0
   const onPick = ticketNeeds(t) ? undefined : pickIt // no Get / Buy / Apply for someone without the ticket it needs
   return (
     <div className="ticket-row">
       <div className="t"><b>{t.title}</b>
-        <small>{ticketSub(t)}{t.members ? ' · Members only' : ''}{left !== undefined ? ` · ${left} left` : ''}</small>
+        <small>{ticketSub(t, tz)}{t.members ? ' · Members only' : ''}{left !== undefined ? ` · ${left} left` : ''}</small>
         {t.summary && <small>{t.summary}</small>}
         {ticketNeeds(t) && <small><NeedsLine t={t} /></small>}
       </div>
@@ -578,7 +578,7 @@ function TakeSheet({ e, tks, p, t, threaded, onPick, onClose }: { e: CalEvent; t
   if (!t)
     return (
       <Sheet title="Pick a ticket" onClose={onClose}>
-        {tks.map((x) => <TicketRow key={x.d} t={x} p={p} onPick={() => onPick(x)} />)}
+        {tks.map((x) => <TicketRow tz={e.tz} key={x.d} t={x} p={p} onPick={() => onPick(x)} />)}
       </Sheet>
     )
   const left = placesLeft(t, p)
@@ -594,7 +594,7 @@ function TakeSheet({ e, tks, p, t, threaded, onPick, onClose }: { e: CalEvent; t
     const form = askedFor(e, t)
     return (
       <Sheet title={joined ? 'The hosts’ questions' : waitlist ? `Waitlist: ${t.title}` : `Apply: ${t.title}`} onClose={onClose}>
-        {!joined && <button type="button" className="row qf-ticket" onClick={() => onPick(null as unknown as Ticket)}><span className="t"><b>{t.title}</b><small>{t.price ? priceLine(t) : t.summary || 'A free place'}</small></span>{tks.length > 1 && <span className="link">Change</span>}</button>}
+        {!joined && <button type="button" className="row qf-ticket" onClick={() => onPick(null as unknown as Ticket)}><span className="t"><b>{t.title}</b><small>{t.price ? priceLine(t, e.tz) : t.summary || 'A free place'}</small></span>{tks.length > 1 && <span className="link">Change</span>}</button>}
         {waitlist && <p className="hint">It is full. The hosts may make an exception.</p>}
         <QuestionsForm form={form} lock="Only the hosts can read your answers. Encrypted end to end." submit={joined ? 'Send my answers' : waitlist ? 'Join the waitlist' : 'Send my application'}
           onSubmit={async (v) => {
@@ -621,7 +621,7 @@ function TakeSheet({ e, tks, p, t, threaded, onPick, onClose }: { e: CalEvent; t
       }}>
         {t.closed && !waitlist && <p className="apply-q">{t.prompt || 'Why would you like to come?'}</p>}
         {waitlist && <p className="hint">It is full. Leave a word for the hosts: they may make an exception.</p>}
-        {t.price && !waitlist && <p className="ticket-price"><b>{priceLine(t)}</b> · you pay the hosts; once they confirm your payment, the place is yours.</p>}
+        {t.price && !waitlist && <p className="ticket-price"><b>{priceLine(t, e.tz)}</b> · you pay the hosts; once they confirm your payment, the place is yours.</p>}
         {needs && <textarea className="input" rows={4} autoFocus value={answer} maxLength={2000} placeholder={waitlist || !t.closed ? 'A word for the hosts (optional)' : 'Your answer'} onChange={(x) => setAnswer(x.target.value)} />}
         {!needs && <p>{t.summary || 'A free place.'}{left !== undefined ? ` ${left} left.` : ''}</p>}
         {error && <p className="error" role="alert">{error}</p>}
@@ -698,8 +698,9 @@ function TicketsSheet({ e, onClose }: { e: CalEvent; onClose: () => void }) {
   useVersion()
   const list = tickets(e).filter((t) => !t.implicit)
   const [editing, setEditing] = useState<TicketForm | null>(null)
-  const money = editing ? formPriceTags(editing) : { tags: [] as string[][] }
-  const shown = editing && !money.error ? priceLine(pricesOf(money.tags)) : ''
+  const money = editing ? formPriceTags(editing, e.tz) : { tags: [] as string[][] }
+  const shown = editing && !money.error ? priceLine(pricesOf(money.tags), e.tz) : ''
+  const off = editing && !money.error ? daysOff(pricesOf(money.tags).prices, e.tz) : []
   // EV-95: "Only for people with a ticket to <parent>" (the event's parent; a condition on another event stays as it is)
   const parent = e.parent ? eventByCoord(e.parent) : undefined
   const req = editing?.requires ?? null
@@ -743,6 +744,7 @@ function TicketsSheet({ e, onClose }: { e: CalEvent; onClose: () => void }) {
         )}
         {money.error && <p className="error" style={{ marginTop: -4 }}>{money.error}</p>}
         {!money.error && money.tags.length > 0 && <p className="hint" style={{ marginTop: -4 }}>{shown ? <><b>{shown}</b> · </> : null}People ask for it; they pay you, and you mark them paid to give them their place.{editing.prices.some((r) => r.amount && (r.from || r.until)) && !editing.prices.some((r) => r.amount && !r.from && !r.until) ? ' Outside its dates it is not on sale.' : ''}</p>}
+        {off.length > 0 && <p className="price-off" role="status">Not on sale {off.map((d) => (d.includes(' to ') ? 'from ' : 'on ') + d).join(', ')}.</p>}
         <div className="choice" style={{ marginTop: 4 }}>
           <button type="button" className={!editing.closed ? 'on' : ''} onClick={() => setEditing({ ...editing, closed: false })}><b>Open</b><small>{money.tags.length ? 'Anyone can ask for it' : 'One tap and you’re in'}</small></button>
           <button type="button" className={editing.closed ? 'on' : ''} onClick={() => setEditing({ ...editing, closed: true })}><b>Needs an application</b><small>Hosts approve</small></button>
@@ -763,8 +765,8 @@ function TicketsSheet({ e, onClose }: { e: CalEvent; onClose: () => void }) {
       {list.length === 0 && <p className="hint">No tickets: anyone who may see the event RSVPs in one tap, without a limit. Add a ticket for a limit, an application or a members-only place.</p>}
       {list.map((t) => (
         <div key={t.d} className="ticket-row">
-          <div className="t"><b>{t.title}</b><small>{ticketSub(t, 'Open')}{t.members ? ' · Members only' : ''}{t.quantity !== undefined ? ` · ${t.quantity} places` : ''}{t.requires ? ` · With a ticket to ${requiredEvent(t.requires)?.title ?? 'another event'}` : ''}</small></div>
-          <button className="icon-btn" aria-label={`Edit ${t.title}`} onClick={() => setEditing({ requires: formOfRequires(t), id: t.id, title: t.title, summary: t.summary, quantity: t.quantity === undefined ? '' : String(t.quantity), closed: t.closed, prompt: t.prompt, members: t.members, position: t.position, ...formOfPrices(t) })}><PencilIcon /></button>
+          <div className="t"><b>{t.title}</b><small>{ticketSub(t, e.tz, 'Open')}{t.members ? ' · Members only' : ''}{t.quantity !== undefined ? ` · ${t.quantity} places` : ''}{t.requires ? ` · With a ticket to ${requiredEvent(t.requires)?.title ?? 'another event'}` : ''}</small></div>
+          <button className="icon-btn" aria-label={`Edit ${t.title}`} onClick={() => setEditing({ requires: formOfRequires(t), id: t.id, title: t.title, summary: t.summary, quantity: t.quantity === undefined ? '' : String(t.quantity), closed: t.closed, prompt: t.prompt, members: t.members, position: t.position, ...formOfPrices(t, e.tz) })}><PencilIcon /></button>
           <Btn className="icon-btn" aria-label={`Delete ${t.title}`} onClick={() => deleteTicket(e, t)}><TrashIcon /></Btn>
         </div>
       ))}
@@ -1021,16 +1023,16 @@ export function EventJoinScreen({ link, backend, onJoined, onSignIn, onApply, on
         <div className="ev-tickets">
           {ev.tickets.map(apiTicket).map((x) => ticketNeeds(x) ? (
             <div key={x.d} className="ticket-row">
-              <div className="t"><b>{x.title}</b><small>{ticketSub(x)}</small><small><NeedsLine t={x} /></small></div>
+              <div className="t"><b>{x.title}</b><small>{ticketSub(x, ev.tz)}</small><small><NeedsLine t={x} /></small></div>
             </div>
           ) : x.checkout && x.left !== 0 && !x.members ? (
             <div key={x.d} className="ticket-row">
-              <div className="t"><b>{x.title}</b><small>{ticketSub(x)}{x.left !== null ? ` · ${x.left} left` : ''}</small></div>
+              <div className="t"><b>{x.title}</b><small>{ticketSub(x, ev.tz)}{x.left !== null ? ` · ${x.left} left` : ''}</small></div>
               <BuyLink href={x.checkout} />
             </div>
           ) : (
             <button key={x.d} className="ticket-row" onClick={() => x.members ? onSignIn() : setT(x)}>
-              <div className="t"><b>{x.implicit ? 'RSVP' : x.title}</b><small>{ticketSub(x)}{x.members ? ' · Members only: sign in' : ''}{x.left !== null ? ` · ${x.left} left` : ''}</small></div>
+              <div className="t"><b>{x.implicit ? 'RSVP' : x.title}</b><small>{ticketSub(x, ev.tz)}{x.members ? ' · Members only: sign in' : ''}{x.left !== null ? ` · ${x.left} left` : ''}</small></div>
               <span className="btn small">{x.left === 0 ? 'Waitlist' : x.priced && x.onSale === false ? 'Not on sale' : x.price ? 'Ask' : pickWord(x)}</span>
             </button>
           ))}
@@ -1040,7 +1042,7 @@ export function EventJoinScreen({ link, backend, onJoined, onSignIn, onApply, on
         <Form onSubmit={submit}>
           <h3 style={{ margin: '8px 0' }}>{t.implicit ? 'RSVP' : t.title}</h3>
           {t.closed && left(t) !== 0 && <p className="apply-q">{t.prompt || 'Why would you like to come?'}</p>}
-          {t.price && left(t) !== 0 && <p className="ticket-price"><b>{priceLine(t)}</b> · you pay the hosts; once they confirm your payment, the place is yours.</p>}
+          {t.price && left(t) !== 0 && <p className="ticket-price"><b>{priceLine(t, ev.tz)}</b> · you pay the hosts; once they confirm your payment, the place is yours.</p>}
           {needs && <>
             {/* events/apply-newcomer: who reads the answer and how long it is */}
             <p className="hint apply-help">Only the hosts read your answer. A few sentences is enough.</p>
