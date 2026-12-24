@@ -11,7 +11,7 @@ import { addTrace } from '../core/conn'
 import { displayName } from '../core/model'
 import { agentGivenName } from '../core/access'
 import { nameMyAgent } from '../core/invite'
-import { Btn, ConfirmSheet, Form, Sheet, back, go, useWide } from './common'
+import { usePaneTurn, Btn, ConfirmSheet, Form, Sheet, back, go, useWide } from './common'
 import { agentOwner } from '../core/access'
 import { setMyAgent } from '../core/invite'
 import { plainError } from '../core/net'
@@ -48,7 +48,8 @@ const failWords = (e: unknown) => (e instanceof PromptFailed && e.message ? e.me
 /** Its prompt: asked once per profile view, kept for this page's life (never stored). */
 export function useAgentPrompt(pk: string): [PromptState, (s: PromptState) => void] {
   const [st, setSt] = useState<PromptState>(cache.get(pk) ?? null)
-  useEffect(() => { if (!pk) return; let on = true; promptCall(pk).then((r) => { if (on) setSt(r) }, () => { if (on && !cache.has(pk)) setSt('error') }); return () => { on = false } }, [pk])
+  const turn = usePaneTurn()
+  useEffect(() => { if (!pk) return; let on = true; promptCall(pk).then((r) => { if (on) setSt(r) }, () => { if (on && !cache.has(pk)) setSt('error') }); return () => { on = false } }, [pk, turn])
   return [st, setSt]
 }
 

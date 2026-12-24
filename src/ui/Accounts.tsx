@@ -17,7 +17,7 @@ import { useVersion } from '../core/store'
 import { signerCalls, signerCallsIn } from '../core/auth'
 import { lastCatchUp, me } from '../core/sync'
 import { allSocks, sendTraces } from '../core/conn'
-import { Avatar, back, Btn, Form, go, Sheet, useWide } from './common'
+import { usePaneTurn, Avatar, back, Btn, Form, go, Sheet, useWide } from './common'
 import { useCommunityName } from './community'
 import { CheckIcon, ChevronRightIcon, CloseIcon, GlobeIcon, PeopleIcon, KeyIcon, PhoneIcon, QrIcon } from './icons'
 import { Arms } from './Login'
@@ -46,7 +46,8 @@ export function AccountsScreen({ link = false }: { link?: boolean } = {}) {
   const [, setTick] = useState(0)
   // how many other Nostr apps are connected (the row's count; unknown or none: no count)
   const [appCount, setAppCount] = useState(0)
-  useEffect(() => { if (remoteAppsOn() && !isGuest(me()) && !agentOwner(me())) listApps().then((l) => setAppCount(l.filter((a) => a.state === 'connected').length), () => { /* no count */ }) }, [])
+  const turn = usePaneTurn()
+  useEffect(() => { if (remoteAppsOn() && !isGuest(me()) && !agentOwner(me())) listApps().then((l) => setAppCount(l.filter((a) => a.state === 'connected').length), () => { /* no count */ }) }, [turn])
   const cur = activeId()
   const mine = accounts().filter((a) => a.pubkey)
   const list: Account[] = mine.some((a) => a.id === cur) ? mine : [{ id: cur, db: '', pubkey: me() }, ...mine]

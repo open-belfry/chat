@@ -11,7 +11,7 @@ import { PROMPT, type Field, type Render } from '../core/forms'
 import type { CalEvent } from '../core/model'
 import { plainError } from '../core/net'
 import { useVersion } from '../core/store'
-import { ConfirmSheet, Form, Sheet, useWide } from './common'
+import { ConfirmSheet, Form, Sheet, usePaneWide } from './common'
 import { ChevronRightIcon, GripIcon, PlusIcon } from './icons'
 
 const MAX_LABEL = 500, MAX_CHOICES = 50, MAX_FIELDS = 50
@@ -98,7 +98,7 @@ function QuestionEdit({ f, onDone, onCancel, onRemove, inPlace }: { f: Field; on
 
 export function QuestionsBuilder({ e, onClose, onTickets }: { e: CalEvent; onClose: () => void; onTickets?: () => void }) {
   useVersion()
-  const wide = useWide('(min-width: 1100px)')
+  const wide = usePaneWide(560)
   const [before] = useState<Field[]>(() => eventForm(e)?.fields.filter((f) => f.id !== PROMPT) ?? [])
   const [qs, setQs] = useState<Field[]>(before)
   const [open, setOpen] = useState<string | null>(null) // a field id, or 'new:<id>' for one being added

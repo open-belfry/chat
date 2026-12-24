@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { replaceHash } from '../core/nav'
 import { NAME } from '../config'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
@@ -385,13 +386,13 @@ export function NoteView({ groupId, who, d }: { groupId: string; who: string; d:
       </>}
     </div>
   )
-  if (!note || note.h !== groupId) return createPortal(
+  if (!note || note.h !== groupId) return (
     <div className="note-view" role="main" aria-label="Note">{bar}
       <div className="nv-col"><p className="empty">{gone ? 'This note was deleted.' : author === null || late || (note && note.h !== groupId) ? 'This note isn’t here. It may have been deleted, or you can’t read it.' : 'Loading the note…'}</p></div>
-    </div>, document.body)
+    </div>)
   const rx = reactions(groupId).get(note.addr) ?? []
   const replies = threadReplies(groupId, note.addr)
-  return createPortal(
+  return (
     <div className="note-view" role="main" aria-label={note.title}>
       {bar}
       <article className="nv-col">
@@ -422,7 +423,7 @@ export function NoteView({ groupId, who, d }: { groupId: string; who: string; d:
       </article>
       {acting && <NoteActions note={note} emojiOnly={acting === 'emoji'} onClose={() => setActing(null)} onEdit={() => setEditing(true)} />}
       {editing && <NoteEditor groupId={groupId} note={note} onClose={() => setEditing(false)} />}
-    </div>, document.body)
+    </div>)
 }
 
 /** #/note/<username|npub>/<d>: a link without the channel (the web pages' "Open in the chat": a group's id
@@ -433,7 +434,7 @@ export function NoteRoute({ who, d }: { who: string; d: string }) {
   const note = author ? noteOf(author, d) : undefined
   const [late, setLate] = useState(false)
   useEffect(() => { const t = setTimeout(() => setLate(true), 8000); return () => clearTimeout(t) }, [])
-  useEffect(() => { if (note) location.replace('#/' + `c/${encodeURIComponent(note.h)}/note/${who}/${d}`) }, [note, who, d])
+  useEffect(() => { if (note) replaceHash('#/' + `c/${encodeURIComponent(note.h)}/note/${who}/${d}`) }, [note, who, d])
   const gone = !!author && noteDeleted(`30023:${author}:${d}`)
   return <div className="screen"><div className="nv-col"><p className="empty">{note ? 'Opening the note…' : gone ? 'This note was deleted.' : author === null || late ? 'This note isn’t here. It may have been deleted, or you can’t read it.' : 'Loading the note…'}</p></div></div>
 }

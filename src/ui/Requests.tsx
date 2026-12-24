@@ -271,7 +271,7 @@ export function Swipe({ enabled, onAccept, onDecline, children, labels = ['Accep
   const FAR = 110
   if (!enabled) return <>{children}</>
   return (
-    <div className="swr"
+    <div className="swr" data-no-drag
       onPointerDown={(e) => { if (e.pointerType !== 'touch' || e.clientX < 24) return; /* the screen's left edge stays Safari's back-swipe (the lead) */ st.current = { x: e.clientX, y: e.clientY, id: e.pointerId, locked: false }; moved.current = false }}
       onPointerMove={(e) => {
         const s = st.current

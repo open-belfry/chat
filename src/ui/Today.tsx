@@ -1,6 +1,8 @@
 // Today: my to-dos, what is on today, what waits for my word, then everything new that is meant for me, newest first,
 // whatever it is (a mention, a conversation, a group).
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { giveTodo, taskAction } from '../core/actions'
+import { Swipe } from './Requests'
 import { charter, toAgree } from '../core/charter'
 import { threads } from '../core/dm'
 import { cohostInvites, loadCohostInvites } from '../core/cohost'
@@ -10,7 +12,7 @@ import { isBelfryAdmin } from '../core/people'
 import { tag, useVersion } from '../core/store'
 import { me } from '../core/sync'
 import { channelUnread } from '../core/unread'
-import { Avatar, Btn, go, useWide } from './common'
+import { Avatar, Btn, go, Sheet, useWide } from './common'
 import { ChevronRightIcon, DocIcon, GearIcon, PeopleIcon, PlusIcon, SearchIcon } from './icons'
 import { mentions, isNew, preview } from './Mentions'
 import { ListRow } from './ListRow'
@@ -69,13 +71,34 @@ export function TodayScreen() {
   )
 }
 
-/** One to-do: the ring ticks it off, the row opens it. */
+/** One to-do: the ring ticks it off, the row opens it. A finger: to the right gives it to someone, to the left takes it off me
+ *  (deletes it, when I wrote it), with a few seconds to change one's mind. */
 function TodoRow({ x }: { x: MyTodo }) {
-  const [gone, setGone] = useState(false)
+  const wide = useWide()
+  const [state, setState] = useState<'' | 'done' | 'off'>('')
+  const [giving, setGiving] = useState(false)
+  const wait = useRef<{ t: ReturnType<typeof setTimeout>; go: () => void } | null>(null)
+  useEffect(() => () => { if (wait.current) { clearTimeout(wait.current.t); wait.current.go() } }, []) // left meanwhile: it goes
+  const mine = x.t.author === me(), g = x.g
+  const off = () => {
+    if (!g) return
+    const run = () => { wait.current = null; void (mine ? taskAction(g.id, x.id, 'delete') : giveTodo(g.id, x.t, 'nobody')) }
+    setState('off'); wait.current = { t: setTimeout(run, 5000), go: run }
+  }
+  if (state === 'off') return <div className="home-row todo-row"><span className="t"><small>{mine ? 'Deleted' : 'No longer yours'}: {x.title}</small></span><button type="button" className="link" onClick={() => { if (wait.current) clearTimeout(wait.current.t); wait.current = null; setState('') }}>Undo</button></div>
+  const people = g ? [...new Set([...g.admins, ...g.members])].filter((k) => k !== me()) : []
   return (
-    <div className={'home-row todo-row' + (gone ? ' done' : '')}>
-      <Btn className={'check' + (x.t.assignee ? ' claimed' : '')} aria-label={`Mark “${x.title}” as done`} onClick={async () => { setGone(true); try { await todoDone(x) } catch (e) { setGone(false); throw e } }}>{gone ? '✓' : ''}</Btn>
-      <button type="button" className="todo-open" onClick={() => go(todoPath(x))}><span className="t"><b>{x.title}</b><small>{todoPlace(x)}</small></span><ChevronRightIcon /></button>
-    </div>
+    <>
+      <Swipe enabled={!wide && !!g} labels={['Give to…', mine ? 'Delete' : 'Not me']} onAccept={() => setGiving(true)} onDecline={off}>
+        <div className={'home-row todo-row' + (state === 'done' ? ' done' : '')}>
+          <Btn className={'check' + (x.t.assignee ? ' claimed' : '')} aria-label={`Mark “${x.title}” as done`} onClick={async () => { setState('done'); try { await todoDone(x) } catch (e) { setState(''); throw e } }}>{state === 'done' ? '✓' : ''}</Btn>
+          <button type="button" className="todo-open" onClick={() => go(todoPath(x))}><span className="t"><b>{x.title}</b><small>{todoPlace(x)}</small></span><ChevronRightIcon /></button>
+        </div>
+      </Swipe>
+      {giving && g && <Sheet title="Give it to" onClose={() => setGiving(false)}>
+        {!people.length && <p className="hint">Nobody else is in {todoPlace(x)} yet.</p>}
+        {people.map((k) => <Btn key={k} className="act" onClick={async () => { await giveTodo(g.id, x.t, k); setGiving(false) }}><Avatar pubkey={k} size={28} />{displayName(k)}</Btn>)}
+      </Sheet>}
+    </>
   )
 }

@@ -14,7 +14,7 @@ import {
   DESC_MAX, cachedInstructions, draftOf, failWords, getInstructions, oneParagraph, saveAgentCare, saveInstructions, setAgentPicture, setDraft,
   type Instructions,
 } from '../core/agentcare'
-import { Avatar, SheetOrPopover, back, go, takeAnchor, type Anchor } from './common'
+import { usePaneTurn, Avatar, SheetOrPopover, back, go, takeAnchor, type Anchor } from './common'
 import { RenameSheet } from './AgentPrompt'
 import { CameraIcon, ChevronRightIcon, ImageIcon, TrashIcon } from './icons'
 import { StewardInstructions, STEWARDS_READ } from './AgentStewardRead'
@@ -26,7 +26,8 @@ const count = (n: number, max: number) => `${n.toLocaleString('en')} / ${max.toL
 /** Its instructions, asked once per page view (kept in memory only). */
 export function useInstructions(pk: string): [Instructions | 'here' | 'none' | 'error' | null, (v: Instructions) => void] {
   const [st, setSt] = useState<Instructions | 'here' | 'none' | 'error' | null>(cachedInstructions(pk) ?? null)
-  useEffect(() => { if (!pk) return; let on = true; getInstructions(pk).then((r) => { if (on) setSt(r) }, () => { if (on && !cachedInstructions(pk)) setSt('error') }); return () => { on = false } }, [pk])
+  const turn = usePaneTurn()
+  useEffect(() => { if (!pk) return; let on = true; getInstructions(pk).then((r) => { if (on) setSt(r) }, () => { if (on && !cachedInstructions(pk)) setSt('error') }); return () => { on = false } }, [pk, turn])
   return [st, setSt]
 }
 

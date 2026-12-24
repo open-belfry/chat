@@ -91,7 +91,8 @@ export function kindOf(r: Route): Kind {
   const [s, a, b] = r
   if (isPlace(r) || ['mentions', 'todos', 'requests', 'archived', 'settings', 'me', 'accounts'].includes(keyOf(r)) || keyOf(r) === 'town' || write(r) === 'town/channels') return s === 'town' && a !== 'channels' ? 'talk' : 'list'
   if ((s === 'c' || s === 'dm') && a && (keyOf(r) === write([s, a]))) return 'talk'
-  if (s === 'events' && a && (!b || b === 'm' || b === 't')) return 'talk'
+  if (b === 'note') return 'page'
+  if (s === 'events' && a && (!b || b === 'm' || b === 't' || b === 'app')) return 'talk'
   if (s === 'c' || s === 'dm' || s === 'u' || s === 'request' || s === 'events') return 'side'
   return 'page'
 }
@@ -99,7 +100,7 @@ const SIZE: Record<Kind, PaneSize> = {
   list: { width: 360, min: 290, max: 560 },
   talk: { width: 560, min: 420, max: 860, grow: true },
   side: { width: 420, min: 320, max: 720 },
-  page: { width: 620, min: 360, max: 900, grow: true },
+  page: { width: 640, min: 440, max: 900, grow: true },
 }
 const wKey = (k: Kind) => 'belfry-pane-w:' + k
 export function sizeOf(r: Route): PaneSize {

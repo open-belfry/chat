@@ -191,7 +191,7 @@ function TownList({ current, side = false, section, drawer = false, top, fold }:
     return (
       <div className="screen town-list">
         <div className="topbar">
-          {drawer && <button className="icon-btn menu-btn drawer-close" aria-label="Close the town" aria-expanded="true" onClick={() => closeDrawer()}><MenuIcon /></button>}
+          <button className="icon-btn" aria-label="Back" onClick={() => back('town')}>‹</button>
           <h1 style={{ paddingLeft: drawer ? 0 : 8 }}>{brand.logo && <img className="brand-logo" src={brand.logo} alt="" />}{community}<small>{st?.until ? `Guest until ${new Date(st.until * 1000).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'long' })}` : 'Guest'}</small></h1>
         </div>
         <div className="scroll">
@@ -212,18 +212,12 @@ function TownList({ current, side = false, section, drawer = false, top, fold }:
   return (
     <div className="screen town-list">
       <div className="topbar">
-        {drawer && <button className="icon-btn menu-btn drawer-close" aria-label="Close the town" aria-expanded="true" onClick={() => closeDrawer()}><MenuIcon /></button>}
-        <h1 style={{ paddingLeft: drawer ? 0 : 8 }}>{brand.logo ? <img className="brand-logo" src={brand.logo} alt="" /> : side ? <span className="brand-mark" aria-hidden="true">{community.trim().charAt(0).toUpperCase() || 'B'}</span> : null}<span className="belfry-title">{community}</span><small>{members ? `${members} ${members === 1 ? 'member' : 'members'}` : ''}</small></h1>
-        {fold}
-        {/* no Create sheet any more (Xavier, 2026-11-22): each thing is made where it lives (the
-            composer's +, Calendar's +, Groups' +, a section's +, Messages' +) */}
-        {/* the belfry's settings (its admins), where the + used to be (the owner, 2026-11-17) */}
-        {steward && <button className={'icon-btn settings-gear' + (section === 'settings' ? ' on' : '')} aria-label="Belfry settings" onClick={() => closeDrawer('settings')}><GearIcon /></button>}
+        <button className="icon-btn" aria-label="Back" onClick={() => back('town')}>‹</button>
+        <h1>All channels<small>{community}</small></h1>
       </div>
       <div className="scroll">
         {top}
         {brand.cover && <img className="brand-cover" src={brand.cover} alt="" />}
-        {today}
         <div className="section-title">{SECTION_TITLE.town}</div>
         {square && <TownRow g={square} current={current} />}
         <TownPlace to="members" on={section === 'members' || section === 'requests'} icon={<PeopleIcon />} title={MEMBERS} small={waitingN ? `${waitingN} ${waitingN === 1 ? 'request' : 'requests'} waiting for you` : undefined} n={waitingN} cls="members-row" />

@@ -8,7 +8,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { Panes, type PaneSize } from './engine.js'
 import './panes.css'
 import './panes-app.css'
-import { Guard, PaneEl, paneHooks, PaneRoute, wentBack } from '../common'
+import { Guard, PaneEl, PaneTurn, paneHooks, PaneRoute, wentBack } from '../common'
 import { replaceHash } from '../../core/nav'
 import { keepSize, keyOf, parse, sizeOf, stepsAlone, stepsFor, write, type Route } from './routes'
 
@@ -23,12 +23,15 @@ const isForm = (k: string) => k.startsWith('form:')
 
 /** A pane's content is drawn again when its own address changes, or by itself: not each time another pane moves. */
 const Body = memo(function Body({ route, render, next, el }: { el: HTMLElement; route: string; render: (r: Route, next?: Route) => ReactNode; next?: string }) {
+  const turn = useRef(0), had = useRef(next)
+  if (had.current && !next) turn.current++
+  had.current = next
   return (
-    <PaneEl.Provider value={el}><PaneRoute.Provider value={route}>
+    <PaneEl.Provider value={el}><PaneRoute.Provider value={route}><PaneTurn.Provider value={turn.current}>
       <Guard fallback={<div className="screen"><div className="empty">This can’t be shown.</div></div>}>
         <Suspense fallback={<div className="screen" />}>{render(parse(route), next ? parse(next) : undefined)}</Suspense>
       </Guard>
-    </PaneRoute.Provider></PaneEl.Provider>
+    </PaneTurn.Provider></PaneRoute.Provider></PaneEl.Provider>
   )
 })
 
@@ -81,7 +84,7 @@ export function PaneStage({ render, menu, folded, onDepth, children }: {
     }
 
     const p = new Panes(el, {
-      menu, folded, bar: '.topbar, .place-head, .fc-head, .chead-bar', oneBelow: 900, peek: 26, deep: 5, menuW: { wide: 232, narrow: 60 },
+      menu, folded, bar: '.topbar, .place-head, .fc-head, .chead-bar, .nv-bar', oneBelow: 900, peek: 26, deep: 5, menuW: { wide: 232, narrow: 60 },
       on: {
         closed: (x) => { all.delete(x); draw() },
         rest: () => dispatchEvent(new Event('belfry-panes-rest')),

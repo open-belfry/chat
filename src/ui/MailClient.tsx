@@ -8,7 +8,7 @@ import { allGroups, mailLocal, profiles } from '../core/model'
 import { me } from '../core/sync'
 import { whenOf } from '../core/sealedcore'
 import { seenLine } from './DeviceRow'
-import { ConfirmSheet, Form, Sheet, SwitchRow, fmtDay, go, up, useWide } from './common'
+import { ConfirmSheet, Form, Sheet, SwitchRow, fmtDay, go, up, usePaneWide } from './common'
 import { agentOwner, mailClientsOn } from '../core/access'
 import { isAgent, isGuest } from '../core/invite'
 import { CheckIcon, CopyIcon, TrashIcon } from './icons'
@@ -48,7 +48,7 @@ function SetupDetails({ st, server, justMade }: { st: ImapStatus; server: ImapSe
 }
 
 export function MailClientScreen() {
-  const wide = useWide()
+  const wide = usePaneWide(760)
   const [st, setSt] = useState<ImapStatus | null>(null)
   const [err, setErr] = useState('')
   const [again, setAgain] = useState(0)

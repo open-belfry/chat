@@ -255,12 +255,10 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
       <div className="ev-fact"><CalendarIcon /><span className="t"><b className="ev-when">{severalDays(e) ? spanWords(e) : <>{fmtDay(e.start)}{e.allDay ? '' : `, ${when(e)}`}</>}{tz}</b><small>{whenWords(e, nowS * 1000)}</small></span></div>
       {e.location ? <a className="ev-fact ev-where" href={mapsUrl} target="_blank" rel="noreferrer"><PinIcon /><span className="t"><b>{e.location}</b><small>{online ? 'and online · ' : ''}{community}</small></span></a>
         : online && <div className="ev-fact ev-where"><LinkIcon /><span className="t"><b>Online</b><small>{community}</small></span></div>}
-      <CohostBanner e={e} invite={v?.cohost_invite ?? null} />
       <button type="button" className="ev-fact ev-hosts" onClick={() => setSheet('people')} aria-label="Who hosts and who is going">
         {faces([...hostOrder, ...others].slice(0, 3))}
         <span className="t"><span>Hosted by {hostLine}</span><small>{[going.length ? `${going.length} going` : '', maybe.length ? `${maybe.length} maybe` : ''].filter(Boolean).join(' · ') || 'Nobody has answered yet'}</small></span>
       </button>
-      {control}
       {e.description && <EventAbout text={e.description} />}
       <div className="evr-rows">
               {parent && <button className="evr evr-partof" onClick={() => go('events/' + encodeURIComponent(linkOfEvent(parent)))}><span className="evr-t"><b>Part of {parent.title}</b><small>{fmtDay(parent.start)}</small></span><span aria-hidden="true">›</span></button>}
@@ -333,13 +331,15 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
       <OnNowLine e={e} now={nowS * 1000} top={factsRef} onCheckIn={may && onIt ? () => setSheet('checkin') : undefined} onTicket={ticketBtn ? () => setSheet('ticket') : undefined} />
       {card && may && <TicketCard e={e} code={card} holders={holders} titles={titles} onDone={() => setCard('')} />}
       {(inside || peek) && g ? <div className="ev-content">
+        {/* my answer, my ticket, the door: always in reach, folded or not */}
+        <div className="ev-strip"><CohostBanner e={e} invite={v?.cohost_invite ?? null} />{control}</div>
         {open_ && <div className="scroll ev-unfolded" ref={openRef}>{facts}</div>}
         {inside && !peek && <PartTabs label="The event" on={part} onPick={(k) => { setPart(k); if (unfolded) setUnfolded(false) }}
           items={[{ k: 'updates', label: 'Updates', n: messages(e.groupId).filter((m) => isAnnouncement(m, g)).length }, { k: 'chat', label: 'Chat' }, { k: 'people', label: e.meeting ? 'People' : 'Attendees', n: going.length }, { k: 'photos', label: 'Photos' }]} />}
         {part === 'photos' && inside ? <EventPhotos groupId={e.groupId} readOnly={readOnly || reading()} /> : part === 'people' && inside ? peopleBody
           : <Conversation key={part} id={e.groupId} topic={part === 'updates' && inside ? ANNOUNCE : undefined} focus={focus} readOnly={peek || readOnly || e.remote === true && !p.holders.has(me())} activeThread={activeThread} empty={emptyChat} placeholder={e.meeting ? undefined : `Message ${e.title}`} />}
-      </div> : rec && !host ? <div className="ev-content"><MyApplication e={e} rec={rec} tks={tks} top={facts} onEdit={() => setSheet('answer')} onApplyAgain={take} /></div>
-        : <div className="scroll">{facts}<div className="empty ev-closed">
+      </div> : rec && !host ? <div className="ev-content"><MyApplication e={e} rec={rec} tks={tks} top={<>{facts}<div className="ev-strip"><CohostBanner e={e} invite={v?.cohost_invite ?? null} />{control}</div></>} onEdit={() => setSheet('answer')} onApplyAgain={take} /></div>
+        : <div className="scroll">{facts}<div className="ev-strip"><CohostBanner e={e} invite={v?.cohost_invite ?? null} />{control}</div><div className="empty ev-closed">
           {st === 'applied' || st === 'waitlist' ? 'The event’s chat opens once the hosts give you a place.' : e.status === 'cancelled' ? 'This event is cancelled.' : 'The chat, photos and people open once you have a place.'}
         </div></div>}
       {sheets}

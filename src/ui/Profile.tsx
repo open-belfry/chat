@@ -31,7 +31,7 @@ import { isAgent, isGuest, LINK_ERRORS, LinkFailed, makeInviteLink, myAgents, na
 import { guestTags, loadGuestTags } from '../core/requests'
 import { useVersion } from '../core/store'
 import { isLocalOnly, me, setAvatar } from '../core/sync'
-import { Avatar, back, fmtDay, go, openProfile, profileHref, Sheet, Form, Btn } from './common'
+import { usePaneTurn, Avatar, back, fmtDay, go, openProfile, profileHref, Sheet, Form, Btn } from './common'
 export { openProfile, profileHref }
 import { Markdown } from './markdown'
 import { ProfileActivity } from './Activity'
@@ -104,7 +104,8 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
   // a guest's tags come from whois (they have no kind 30078 here): asked once per guest
   useEffect(() => { if (pk && isGuest(pk)) void loadGuestTags(pk) }, [pk])
   // SRV-142: a member's agent: the description and picture its member keeps at the belfry (whois, once)
-  useEffect(() => { if (pk && agentOwner(pk)) void loadAgentCare(pk) }, [pk])
+  const turn = usePaneTurn()
+  useEffect(() => { if (pk && agentOwner(pk)) void loadAgentCare(pk) }, [pk, turn])
   // my agent (Xavier 16 Dec; boards home/agent-prompt-*): Name and, when this belfry runs it, its Prompt (a hook: before any return)
   const paneOf = useContext(PaneOf)
   if (!pk) return <div className="screen"><div className="topbar"><ProfileBack /><h1>Profile</h1></div><div className="empty">This link doesn't point to a person.</div></div>

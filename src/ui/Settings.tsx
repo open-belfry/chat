@@ -17,7 +17,7 @@ import { ADMIN, MEMBER, holders, loadRoles, memberKeys, otherCounts, roleById, r
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
 import { useBranding } from '../core/branding'
-import { back, go, up, useWide } from './common'
+import { back, go, up, usePaneWide } from './common'
 import { BrandingScreen } from './Branding'
 import { useCommunityName } from './community'
 import { ChevronRightIcon, GlobeIcon, HashIcon, ImageIcon, InboxIcon, LinkIcon, MailIcon, PeopleIcon, GearIcon, ShieldIcon } from './icons'
@@ -55,7 +55,7 @@ const BUILT = new Set(['branding', 'roles', 'membership', 'channels'])
 /** #/settings[/<section>[/<role id>|new]] */
 export function SettingsScreen({ section, id }: { section?: string; id?: string }) {
   useVersion()
-  const wide = useWide()
+  const wide = usePaneWide(760)
   const community = useCommunityName(NAME)
   useEffect(() => { void loadRoles(); void loadMembership() }, [])
   if (!isBelfryAdmin(me())) {

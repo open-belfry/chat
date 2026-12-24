@@ -96,3 +96,6 @@
 .pane-form .col-form { flex: 1; min-height: 0; display: flex; flex-direction: column; width: auto; box-shadow: none; border: 0; }
 .pane-form .fc-body { flex: 1; min-height: 0; overflow-y: auto; }
 .pane-app .place-bar { position: sticky; top: 0; z-index: 3; background: var(--bg); }
+.ev-strip { flex: none; padding: 0 16px; border-bottom: 1px solid var(--line); }
+.ev-strip:not(:has(.ev-control > *)):not(:has(> :not(.ev-control))) { display: none; }
+.ev-strip .ev-control { margin: 0; padding: 8px 0; }

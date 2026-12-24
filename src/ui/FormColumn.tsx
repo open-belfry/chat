@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ConfirmSheet } from './common'
+import { ConfirmSheet, PaneEl } from './common'
 import { useFormPane } from './panes/Panes'
 
 /** Forms as columns on wide screens (Branding canvas v14, branding/wide-form-*, note n-wide-form), from 1100 px:
@@ -80,7 +80,7 @@ export function FormColumn({ kind, title, onClose, children, action, discard, do
           : kind === 'side' ? (done ? <button type="button" className="fc-btn" onClick={leave}>Done</button> : <button type="button" className="icon-btn fc-x" aria-label="Close" onClick={leave}>✕</button>)
           : <span className="fc-gap" />}
       </header>
-      <div className="fc-body">{children}</div>
+      <PaneEl.Provider value={slot}><div className="fc-body">{children}</div></PaneEl.Provider>
       {ask && (
         <ConfirmSheet title={discard ?? 'Discard your changes?'} cancelLabel="Keep editing" confirmLabel="Discard" danger onClose={() => setAsk(null)}
           onConfirm={() => { const then = ask.then; dirty.current = false; setAsk(null); closeRef.current(); if (then) setTimeout(() => { if (then.isConnected) then.click() }, 0) }} />

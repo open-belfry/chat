@@ -139,8 +139,25 @@ const replaceWith = (path: string) => replaceHash('#/' + path) // keeps this ent
 /** ‹ on a screen with no fixed parent (a profile, Me, an event): back to where you were, or
  *  FALLBACK when this is where the tab started. */
 // (never "back" onto an entry with this same address: that is how a ‹ goes round in a loop)
+/** Counts how often what was opened from this pane went away again: what may have been changed there is asked for again. */
+export const PaneTurn = createContext(0)
+export const usePaneTurn = () => useContext(PaneTurn)
 /** The pane a component is in. */
 export const PaneEl = createContext<HTMLElement | null>(null)
+/** Is the pane at least PX wide? What a screen lays side by side depends on its own room, not on the window's. */
+export function usePaneWide(px: number): boolean {
+  const el = useContext(PaneEl)
+  const now = () => (el ? el.offsetWidth : innerWidth) >= px
+  const [on, set] = useState(now)
+  useEffect(() => {
+    const f = () => set(now())
+    f()
+    const ro = new ResizeObserver(f)
+    ro.observe(el ?? document.documentElement)
+    return () => ro.disconnect()
+  }, [el, px]) // eslint-disable-line react-hooks/exhaustive-deps
+  return on
+}
 /** SEEN, unless the pane lies wholly under others: what is written there meanwhile stays unread. */
 export function useOnShow(seen: boolean): boolean {
   const el = useContext(PaneEl)

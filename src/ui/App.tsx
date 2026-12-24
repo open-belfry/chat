@@ -8,7 +8,7 @@ import { loadRelaySelf, relaySelf } from '../core/relayself'
 import { startNames } from '../core/names'
 import { typingStats, watchDms } from '../core/typing'
 import { replaceHash } from '../core/nav'
-import { startAppGroups } from '../core/appgroups'
+import { appGroupPath, startAppGroups } from '../core/appgroups'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { belfrySignOut, endSession, revokeWith, forgetDevice, clearSession, demoSession, finishSignIn, openAfterSignIn, pendingInvite, setOpenAfterSignIn, setPendingInvite, startSignIn, takeInviteFromUrl, loadSession, makeSigner, signerCalls, signerCallsIn, saveSession, setGuestInfo, guestInfo, type Session } from '../core/auth'
 import { closeJoin, openingNow, reading, setOpening, useGuestMode } from '../core/guestmode'
@@ -308,6 +308,9 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   const [card, setCard] = useState(cardNow)
   // a card's address opened while the app runs (a link in a message, the address bar)
   useEffect(() => { if (route[0] === 'g' && route[1]) { const c = takeCardFromUrl(); if (c) setCard(c) } }, [route[0], route[1]])
+  // EV-94: an application's group opens as the application, from anywhere (never the plain group)
+  const appPath = (route[0] ?? 'c') === 'c' && route[1] && !route[2] ? appGroupPath(route[1]) : undefined
+  useEffect(() => { if (appPath) replaceHash('#/' + appPath) }, [appPath])
   // an event's chat has the event's own address: its slug when it has one (Xavier, 2026-11-18:
   // "Always use the custom slug if one is set as a general rule"), never #/c/ev-<d>
   // (older events too, lead 2026-11-20); an old #/cal/<coord> address moves to the event's link

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import qrcode from 'qrcode-generator'
 import { NAME } from '../config'
 import { appName, cleanCode, FAIL_HEAD, RemoteFailed, connectCode, disconnect, listApps, looksLikeCode, makeLink, maskLink, on, previewCode, setSwitches, type Preview, type RemoteApp, type Switches } from '../core/remoteapps'
-import { back, Btn, ConfirmSheet, go, Sheet, SwitchRow } from './common'
+import { usePaneTurn, back, Btn, ConfirmSheet, go, Sheet, SwitchRow } from './common'
 import { useCommunityName } from './community'
 import { ChevronRightIcon, CopyIcon, LinkIcon, TrashIcon } from './icons'
 
@@ -60,7 +60,8 @@ function useApps(): [RemoteApp[] | null, string, () => Promise<void>] {
   const [apps, setApps] = useState<RemoteApp[] | null>(null)
   const [error, setError] = useState('')
   const load = async () => { try { setApps(await listApps()); setError('') } catch (e) { setError(errText(e)); setApps((a) => a ?? []) } }
-  useEffect(() => { void load() }, [])
+  const turn = usePaneTurn()
+  useEffect(() => { void load() }, [turn])
   return [apps, error, load]
 }
 

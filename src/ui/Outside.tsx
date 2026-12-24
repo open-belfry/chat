@@ -161,7 +161,7 @@ function RequestRow({ t }: { t: Thread }) {
         <Btn className="act delete" onClick={() => decideOutside(pk, 'deleted', t.last.at)}>Delete</Btn>
         <button className="act block" onClick={() => setBlocking(true)}>Block</button>
       </div>
-      <button className="chan dm-row" style={{ transform: dx ? `translateX(${dx}px)` : undefined }}
+      <button data-no-drag className="chan dm-row" style={{ transform: dx ? `translateX(${dx}px)` : undefined }}
         onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
         onClick={() => { if (moved.current || dx) { setDx(0); moved.current = false; return } go('dm/' + enc(t.conv)) }}>
         <OutsideFace pk={pk} size={36} />
