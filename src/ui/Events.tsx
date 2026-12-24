@@ -302,7 +302,7 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
   if (page && inside && g) return (
     <div key={page} className="screen ev-page">
       <div className="topbar"><button className="icon-btn" aria-label="Back to the event" onClick={() => up(base)}>‹</button>
-        <h1>{page === 'photos' ? 'Photos' : e.meeting ? 'People' : 'Guests'}<small>{e.title}</small></h1>
+        <h1>{page === 'photos' ? 'Photos' : e.meeting ? 'People' : 'Attendees'}<small>{e.title}</small></h1>
         {page === 'people' && host && !e.meeting && <button type="button" className="btn small ghost ev-guestlist" onClick={() => setSheet('guests')}>Guest list</button>}
       </div>
       <div className="ev-content">{page === 'photos' ? <EventPhotos groupId={e.groupId} readOnly={readOnly || reading()} /> : peopleBody}</div>

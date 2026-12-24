@@ -63,7 +63,8 @@ export function PaneStage({ render, menu, folded, onDepth, children }: {
       all.set(box, { el: box, key: keyOf(r), route: r })
       return box
     }
-    const remember = (steps: Route[]) => { try { history.replaceState({ ...(history.state ?? {}), strip: steps.map(write) }, '') } catch { /* sandboxed */ } }
+    let known: Route[] = [] // the strip the address stands for; a form's pane that goes away changes nothing about it
+    const remember = (steps: Route[]) => { known = steps; try { history.replaceState({ ...(history.state ?? {}), strip: steps.map(write) }, '') } catch { /* sandboxed */ } }
     const tell = () => {
       for (const o of all.values()) o.el.toggleAttribute('data-root', p.keysTo(o.el).length < 2)
       const l = strip(p.keys); depth.current(p.list.length, l[0] ?? ['home'])
@@ -95,11 +96,11 @@ export function PaneStage({ render, menu, folded, onDepth, children }: {
           if (busy.current) return
           const now = strip(p.keys)
           if (!now.length) return
-          const was = (history.state?.strip as string[] | undefined)?.map(parse) ?? []
+          const was = known
           if (!same(now, was)) {
             const to = '#/' + write(now.at(-1)!), shorter = now.length < was.length || p.one
             busy.current = true
-            if (shorter && paneHooks.before() === to) { busy.current = false; paneHooks.stepBack(); return } // the entry before is it: one step back, no new one
+            if (shorter && paneHooks.before() === to) { known = now; busy.current = false; paneHooks.stepBack(); return } // the entry before is it: one step back, no new one
             if (to !== location.hash) { if (shorter) replaceHash(to); else location.hash = to }
             remember(now)
             busy.current = false

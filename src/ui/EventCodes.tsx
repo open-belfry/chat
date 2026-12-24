@@ -45,7 +45,7 @@ export function EventCodes({ e, onClose }: { e: CalEvent; onClose: () => void })
   const fresh = <button type="button" className="act dc-new" onClick={() => setView('new')}><PlusIcon /><span>New code</span></button>
   const on = list?.filter((c) => !codeOver(c)) ?? [], over = list?.filter(codeOver) ?? []
   return (
-    <Sheet title="Discount codes" onClose={onClose}>
+    <Sheet title="Discount codes" onClose={onClose} column="side">
       <p className="hint dc-who">Only the hosts see these{hosts.length ? `: ${hosts.length < 3 ? hosts.join(' and ') : hosts.slice(0, -1).join(', ') + ' and ' + hosts.at(-1)}` : ''}.</p>
       {error && <p className="error" role="alert">{error}</p>}
       {!list ? !read && <p className="hint">Loading…</p>
@@ -66,7 +66,7 @@ function OneCode({ e, code, onClose }: { e: CalEvent; code: string; onClose: () 
   const [copied, setCopied] = useState(false)
   useEffect(() => { loadUses(e, code).then(setUses, () => setUses(null)) }, [e.d, code]) // eslint-disable-line react-hooks/exhaustive-deps
   const c = codesHere(e)?.find((x) => x.code === code)
-  if (!c) return <Sheet title="Discount code" onClose={onClose}><Back on={onClose} /><p className="hint">{CODE_ERRORS.unknown_code}</p></Sheet>
+  if (!c) return <Sheet title="Discount code" onClose={onClose} column="side"><Back on={onClose} /><p className="hint">{CODE_ERRORS.unknown_code}</p></Sheet>
   if (asking) return (
     <ConfirmSheet title={`Delete ${c.code}?`} danger confirmLabel="Delete" error={error} onClose={() => { setAsking(false); setError('') }}
       onConfirm={async () => { try { await deleteCode(e, c); onClose() } catch (x) { setError((x as Error).message) } }}><p>{deleteWords(c.orders)}</p></ConfirmSheet>
@@ -74,7 +74,7 @@ function OneCode({ e, code, onClose }: { e: CalEvent; code: string; onClose: () 
   const pause = async (on: boolean) => { try { setError(''); await pauseCode(e, c, on) } catch (x) { setError((x as Error).message) } }
   const cur = c.currency
   return (
-    <Sheet title="Discount code" onClose={onClose}>
+    <Sheet title="Discount code" onClose={onClose} column="side">
       <Back on={onClose} />
       <div className="dc-head"><b className="dc-code">{c.code}</b><State c={c} />
         <button type="button" className="icon-btn" aria-label={copied ? 'Copied' : `Copy ${c.code}`} onClick={async () => { await copyText(c.code); setCopied(true); setTimeout(() => setCopied(false), 1500) }}>{copied ? '✓' : <CopyIcon />}</button></div>
@@ -124,7 +124,7 @@ function NewCode({ e, onClose, onMade }: { e: CalEvent; onClose: () => void; onM
     } finally { setBusy(false) }
   }
   return (
-    <Sheet title="New code" onClose={onClose}>
+    <Sheet title="New code" onClose={onClose} column="side">
       <Back on={onClose} />
       <Form className="dc-form" onSubmit={(x) => { x.preventDefault(); return save() }}>
         <div className="field"><label htmlFor="dc-code">Code</label>
