@@ -164,6 +164,7 @@ export function eventByLink(link: string): { e?: CalEvent; api?: ApiEvent; error
 // ---- tickets and the people of an event ---------------------------------------------------
 
 export * from './prices'
+import { keepTags, ONCE } from './keeptags'
 export * from './zones'
 import { utcToZoned, zonedToUtc } from './zones'
 import { formPriceTags, pricesOf, type Price, type PriceForm, type PriceRow } from './prices'
@@ -453,14 +454,17 @@ export async function createEvent(n: EventForm, extra: string[][] = []): Promise
   return d
 }
 
-/** A host's new version (rule B: any host's newest counts; the coordinate stays the creator's). */
-export async function editEvent(e: CalEvent, n: EventForm, extra: string[][] = [], uninvite: string[] = []) {
-  // a meeting's own tags stay (core/meetings.ts): what it is, where it was made, who is invited
-  // (UNINVITE: people removed, SPEC 19.63)
-  // …and its other `a` tags (never the parent's: the form writes that one, EV-95)
-  const keep = e.ev.tags.filter((t) => (t[0] === 't' && t[1] === 'meeting') || t[0] === 'channel' || (t[0] === 'p' && t[3] === 'invited' && !uninvite.includes(t[1])) || (t[0] === 'a' && t[1] !== e.parent && t[3] !== 'parent'))
-  const v = versionTags(e.d, n, [...keep.filter((k) => !extra.some((x) => x.join() === k.join())), ...extra, ...(e.status === 'cancelled' ? [['status', 'cancelled']] : [])])
-  await enqueue('main', { kind: v.kind, content: n.description, tags: v.tags })
+/** A host's new version (rule B: any host's newest counts; the coordinate stays the creator's): the newest version's
+ *  tags with only what the host changed in the form (WAS: the form as it opened). So what the form doesn't show stays: tags
+ *  written by others or by a later version, a second link or place, the event's time zone or its having none.
+ *  UNINVITE: people removed from a meeting (SPEC 19.63). */
+export async function editEvent(e: CalEvent, n: EventForm, extra: string[][] = [], uninvite: string[] = [], was: EventForm = formOf(e)) {
+  const cur = eventByCoord(e.coord) ?? e
+  const v = versionTags(e.d, n)
+  const kept = keepTags(cur.ev.tags, versionTags(e.d, was).tags, v.tags, ['a', 'r', 'location'])
+    .filter((t) => !(t[0] === 'p' && t[3] === 'invited' && uninvite.includes(t[1])) && !(t[0] === 'status' && t[1] === 'cancelled'))
+  const tags = [...kept, ...extra.filter((x) => !kept.some((k) => k.join() === x.join())), ...(cur.status === 'cancelled' ? [['status', 'cancelled']] : [])]
+  await enqueue('main', { kind: v.kind, content: n.description === was.description ? cur.ev.content : n.description, tags })
   const g = group(e.groupId)
   if (g && (g.name !== n.title.trim() || (n.cover && g.picture !== n.cover)))
     await editGroupMeta(e.groupId, [['name', n.title.trim()], ['about', g.about], ...(n.cover ? [['picture', n.cover]] : [])], { name: n.title.trim(), ...(n.cover ? { picture: n.cover } : {}) })
@@ -554,15 +558,14 @@ export async function slugFree(name: string, d = ''): Promise<{ free: boolean; s
 /** Cancel (with a line to the guests) or reopen: a label in the group and a new version. */
 export async function setStatus(e: CalEvent, status: 'cancelled' | 'scheduled', reason = '') {
   await enqueue('groups', { kind: 1985, content: reason.slice(0, 500), tags: [['h', e.groupId], ['L', EVENT_STATUS_NS], ['l', status, EVENT_STATUS_NS], ['a', e.coord]] })
-  const tags = e.ev.tags.filter((t) => t[0] !== 'status')
+  const tags = e.ev.tags.filter((t) => t[0] !== 'status' && !ONCE.includes(t[0]))
   await enqueue('main', { kind: e.ev.kind, content: e.ev.content, tags: status === 'cancelled' ? [...tags, ['status', 'cancelled']] : tags })
 }
 
 export interface TicketForm extends PriceForm { /** EV-95: the one `requires` tag (event as written; ticket: a d, '' = any ticket); null / absent: none */ requires?: { event: string; ticket: string } | null; id?: string; title: string; summary: string; quantity: string; closed: boolean; prompt: string; members: boolean; position: number
 }
-/** Save a ticket type (NIP-99 30402, with its `price` when it has one). */
-export async function saveTicket(e: CalEvent, t: TicketForm) {
-  const id = t.id || newId(3)
+/** The tags the ticket sheet writes for T, or why it can't. */
+function ticketTags(e: CalEvent, id: string, t: TicketForm): { tags: string[][]; priced: boolean; error?: string } {
   const tags: string[][] = [['d', `${e.d}:${id}`], ['a', e.coord, BELFRY.mainRelay], ['h', e.groupId], ['title', t.title.trim() || 'Ticket'], ['t', 'ticket'], ['position', String(t.position)]]
   if (t.summary.trim()) tags.push(['summary', t.summary.trim()])
   if (/^\d+$/.test(t.quantity.trim())) tags.push(['quantity', t.quantity.trim()])
@@ -570,10 +573,17 @@ export async function saveTicket(e: CalEvent, t: TicketForm) {
   if (t.members) tags.push(['members'])
   if (t.requires?.event) tags.push(t.requires.ticket ? ['requires', t.requires.event, t.requires.ticket] : ['requires', t.requires.event])
   const money = formPriceTags(t, e.tz)
-  if (money.error) throw new Error(money.error)
-  tags.push(...money.tags)
-  const price = money.tags.length > 0
-  await enqueue('main', { kind: 30402, content: t.summary.trim(), tags })
+  return { tags: [...tags, ...money.tags], priced: money.tags.length > 0, error: money.error }
+}
+/** Save a ticket type (NIP-99 30402, with its `price` when it has one). One that exists: its newest version's tags with
+ *  only what the host changed (WAS: the sheet as it opened), so whatever else they say stays. */
+export async function saveTicket(e: CalEvent, t: TicketForm, was?: TicketForm) {
+  const id = t.id || newId(3)
+  const now = ticketTags(e, id, t), had = t.id && was ? tickets(e).find((x) => x.id === t.id)?.ev : undefined
+  if (now.error) throw new Error(now.error)
+  const price = now.priced
+  const tags = had && was ? keepTags(had.tags, ticketTags(e, id, was).tags, now.tags, ['a', 't'], [['price', 'price_at', 'vat']]) : now.tags
+  await enqueue('main', { kind: 30402, content: had && was && t.summary === was.summary ? had.content : t.summary.trim(), tags })
   // any ticket that takes an application closes the event's group (NIP-29 `closed`)
   const closing = t.closed || price || tickets(e).some((x) => asks(x) && x.id !== id)
   const g = group(e.groupId)

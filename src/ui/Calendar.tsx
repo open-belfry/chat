@@ -263,6 +263,7 @@ export function EventFormSheet({ edit, onClose, onSaved, visibility = 'members',
   const start = new Date()
   start.setHours(start.getHours() + 1, 0, 0, 0)
   const end = new Date(+start + 3600_000)
+  const [opened] = useState(() => (edit ? formOf(edit) : undefined)) // what the host saw: only what differs from it is written
   const was = useMemo(() => (edit ? formOf(edit) : null), [edit?.ev.id]) // eslint-disable-line react-hooks/exhaustive-deps
   // a new event keeps its draft on this device until it is created (one per visibility: #events, #bookings)
   const [n, setN, clearDraft] = useFormDraft<EventForm>(edit ? null : 'event:' + visibility, () => was ?? {
@@ -350,7 +351,7 @@ export function EventFormSheet({ edit, onClose, onSaved, visibility = 'members',
     setError('')
     try {
       if (edit) {
-        await editEvent(edit, form, extra)
+        await editEvent(edit, form, extra, [], opened)
         // UI-73: the new address is claimed from the outbox after the edit is saved (never lost offline)
         if (form.slug && form.slug !== edit.slug) await queueSlug(edit.d, form.slug)
         if (line) await postMessage(edit.groupId, line, []) // the chat line (the server mails people going: notify=1)

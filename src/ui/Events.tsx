@@ -698,6 +698,7 @@ function TicketsSheet({ e, onClose }: { e: CalEvent; onClose: () => void }) {
   useVersion()
   const list = tickets(e).filter((t) => !t.implicit)
   const [editing, setEditing] = useState<TicketForm | null>(null)
+  const [before, setBefore] = useState<TicketForm>() // as the sheet opened: only what differs is written
   const money = editing ? formPriceTags(editing, e.tz) : { tags: [] as string[][] }
   const shown = editing && !money.error ? priceLine(pricesOf(money.tags), e.tz) : ''
   const off = editing && !money.error ? daysOff(pricesOf(money.tags).prices, e.tz) : []
@@ -710,7 +711,7 @@ function TicketsSheet({ e, onClose }: { e: CalEvent; onClose: () => void }) {
   const formOfRequires = (t: Ticket) => (t.requires?.event ? { event: t.requires.event, ticket: t.requires.ticket ?? '' } : null)
   if (editing) return (
     <Sheet title={editing.id ? 'Edit the ticket' : 'New ticket'} onClose={onClose}>
-      <Form onSubmit={async (x) => { x.preventDefault(); await saveTicket(e, editing); setEditing(null) }}>
+      <Form onSubmit={async (x) => { x.preventDefault(); await saveTicket(e, editing, before); setEditing(null) }}>
         <label className="field"><span>Name</span><input className="input" autoFocus value={editing.title} maxLength={120} placeholder="e.g. Standard, Speaker, Volunteer" onChange={(x) => setEditing({ ...editing, title: x.target.value })} /></label>
         <label className="field"><span>Summary</span><input className="input" value={editing.summary} maxLength={300} onChange={(x) => setEditing({ ...editing, summary: x.target.value })} /></label>
         <label className="field"><span>How many places</span><input className="input" inputMode="numeric" placeholder="No limit" value={editing.quantity} onChange={(x) => setEditing({ ...editing, quantity: x.target.value.replace(/\D/g, '') })} /></label>
@@ -766,7 +767,7 @@ function TicketsSheet({ e, onClose }: { e: CalEvent; onClose: () => void }) {
       {list.map((t) => (
         <div key={t.d} className="ticket-row">
           <div className="t"><b>{t.title}</b><small>{ticketSub(t, e.tz, 'Open')}{t.members ? ' · Members only' : ''}{t.quantity !== undefined ? ` · ${t.quantity} places` : ''}{t.requires ? ` · With a ticket to ${requiredEvent(t.requires)?.title ?? 'another event'}` : ''}</small></div>
-          <button className="icon-btn" aria-label={`Edit ${t.title}`} onClick={() => setEditing({ requires: formOfRequires(t), id: t.id, title: t.title, summary: t.summary, quantity: t.quantity === undefined ? '' : String(t.quantity), closed: t.closed, prompt: t.prompt, members: t.members, position: t.position, ...formOfPrices(t, e.tz) })}><PencilIcon /></button>
+          <button className="icon-btn" aria-label={`Edit ${t.title}`} onClick={() => { const f: TicketForm = { requires: formOfRequires(t), id: t.id, title: t.title, summary: t.summary, quantity: t.quantity === undefined ? '' : String(t.quantity), closed: t.closed, prompt: t.prompt, members: t.members, position: t.position, ...formOfPrices(t, e.tz) }; setBefore(f); setEditing(f) }}><PencilIcon /></button>
           <Btn className="icon-btn" aria-label={`Delete ${t.title}`} onClick={() => deleteTicket(e, t)}><TrashIcon /></Btn>
         </div>
       ))}

@@ -27,7 +27,7 @@ async function photo(hue: number, label: string): Promise<string> {
 }
 
 export type DemoAs = 'host' | 'cohost' | 'steward' | 'attendee' | 'outsider'
-export async function demoEvent(opts: { as?: DemoAs; today?: boolean; plain?: boolean; d?: string; slug?: string; title?: string; photos?: boolean; /** the same people every time (tests) */ seed?: string; /** no messages or photos in its chat */ quiet?: boolean; /** more tags on the Standard ticket, e.g. [['price','10','EUR']] (tests) */ ticketTags?: string[][] } = {}): Promise<string> {
+export async function demoEvent(opts: { as?: DemoAs; today?: boolean; plain?: boolean; d?: string; slug?: string; title?: string; photos?: boolean; /** the same people every time (tests) */ seed?: string; /** no messages or photos in its chat */ quiet?: boolean; /** more tags on the Standard ticket, e.g. [['price','10','EUR']] (tests) */ ticketTags?: string[][]; /** more tags on the event, and its zone ('': none) (tests) */ eventTags?: string[][]; tz?: string } = {}): Promise<string> {
   const { as = 'host', today = true, plain = false, slug = 'garden-day', title = 'Garden day', photos = true } = opts
   const d = opts.d ?? hex(3)
   const group = 'ev-' + d
@@ -56,8 +56,8 @@ export async function demoEvent(opts: { as?: DemoAs; today?: boolean; plain?: bo
     { id: hex(32), pubkey: relay, sig: hex(64), kind: 39000, created_at: now - 2890, tags: [['d', group], ['name', title]], content: '' },
     { id: hex(32), pubkey: relay, sig: hex(64), kind: 39001, created_at: now - 2890, tags: [['d', group], ['p', creator]], content: '' },
     { id: hex(32), pubkey: creator, sig: hex(64), kind: 31923, created_at: now - 2880, content: 'We plant **beans**, share lunch and fix the shed.\n\nBring gloves and a cup.',
-      tags: [['d', d], ['title', title], ['start', String(Math.floor(+start / 1000))], ['end', String(Math.floor(+end / 1000))], ['start_tzid', 'Europe/Brussels'],
-        ['location', 'The community garden, Rue Haute 12'], ['h', group, BELFRY.groupsRelay], ['visibility', 'public'], ['slug', slug], ...(cover ? [['image', cover]] : [])] },
+      tags: [['d', d], ['title', title], ['start', String(Math.floor(+start / 1000))], ['end', String(Math.floor(+end / 1000))], ...(opts.tz === '' ? [] : [['start_tzid', opts.tz ?? 'Europe/Brussels']]),
+        ['location', 'The community garden, Rue Haute 12'], ['h', group, BELFRY.groupsRelay], ['visibility', 'public'], ['slug', slug], ...(cover ? [['image', cover]] : []), ...(opts.eventTags ?? [])] },
     // the co-host: put in with the admin role by the groups key (POST /group-roles)
     { id: hex(32), pubkey: gk, sig: hex(64), kind: 9000, created_at: now - 2800, tags: [['h', group], ['p', cohost, 'admin'], ['role', 'admin'], ['by', creator]], content: '' },
   ]
