@@ -50,7 +50,7 @@ export function MembersDirectory({ pending = false }: { pending?: boolean }) {
     .sort((x, y) => x.name.localeCompare(y.name))
   // from 1100 px the column framework (Stage.tsx): this list is a column, the person or the request opens as the next one
   // (their own routes); 900–1100 px keeps the two halves; a phone opens the screen
-  const xl = useWide(XL)
+  const xl = wide
   const split = wide && !xl
   const openPerson = (pk: string) => (split ? setSel({ pk }) : openProfile(pk))
   const openReq = split ? (r: Req) => setSel({ req: r.route }) : undefined
@@ -70,7 +70,7 @@ export function MembersDirectory({ pending = false }: { pending?: boolean }) {
       </> : <>
       <div className="topbar">
         <button className="icon-btn" aria-label="Back" onClick={() => back(placesOn() ? 'home' : 'c')}>‹</button>
-        <h1>{membersName()}<small>{directory() ? `${directory()!.length} in ${community}` : community}</small></h1>
+        <h1>Contacts<small>{directory() ? `${directory()!.length} in ${community}` : community}</small></h1>
         {mayInviteMembers() && inviteIn && <button className="icon-btn round invite-btn" aria-label="Invite someone" title="Invite someone" onClick={() => setInviting(true)}><PlusIcon /></button>}
       </div>
       {inviting && inviteIn && <InviteSheet id={inviteIn} preset="member" onClose={() => setInviting(false)} />}

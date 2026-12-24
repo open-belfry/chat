@@ -26,7 +26,7 @@ import { isLocalOnly, joinWithAccount, me, retry, sendStep, signedFetch } from '
 import { isBelfryAdmin } from '../core/people'
 import { useFold, FoldRule } from './Fold'
 import { foldHead } from '../lib/fold'
-import { Guard, Avatar, useMailAlias, back, fmtDay, fmtTime, go, MediaGrid, openProfile, Sheet, SyncDot, Btn, Form, up, useFormDraft, useNow, WorkRing, PersonName, SheetOrPopover, takeAnchor } from './common'
+import { Guard, PaneEl, useOnShow, Avatar, useMailAlias, back, fmtDay, fmtTime, go, MediaGrid, openProfile, Sheet, SyncDot, Btn, Form, up, useFormDraft, useNow, WorkRing, PersonName, SheetOrPopover, takeAnchor } from './common'
 import { EventCard, NewEventSheet } from './Calendar'
 import { RefPreview } from './Refs'
 import { ADD_FILES } from './drop'
@@ -118,7 +118,7 @@ export { useCommunityName }
 
 /** Who is signed in, at the bottom of the Town drawer (and bottom left on a laptop): opens
  *  Accounts (board home/accounts), which leads to Me. */
-function SideUser() {
+export function SideUser() {
   useVersion()
   const p = profiles().get(me())
   return (
@@ -488,7 +488,7 @@ function NewThreadSheet({ groupId, onClose, onSent }: { groupId: string; onClose
   )
 }
 
-function NewChannel({ onClose, category }: { onClose: () => void; /** made from a category's + (Categories.tsx) */ category?: string }) {
+export function NewChannel({ onClose, category }: { onClose: () => void; /** made from a category's + (Categories.tsx) */ category?: string }) {
   const [d, setD, clearDraft] = useFormDraft('channel', () => ({ name: '', about: '', address: '' }))
   const { name, about } = d
   const setName = (v: string) => setD((x) => ({ ...x, name: v }))
@@ -801,24 +801,8 @@ function AddPeople({ id, onDone }: { id: string; onDone: () => void }) {
 /** Left of a channel's name: ☰ (the Town drawer) in a town channel; ‹ back in a group, a
  *  proposal or an event's chat, which open over the places (Groups, the Assembly, Calendar). */
 function LeftButton({ id }: { id: string }) {
-  if (!placesOn() || isTownChannel(id)) return <MenuButton />
   const g = group(id)
-  const parent = g?.isPod ? 'groups' : g?.parent ? 'c/' + encodeURIComponent(g.parent) : 'home'
-  return <button className="icon-btn" aria-label="Back" onClick={() => back(parent)}>‹</button>
-}
-
-export function MenuButton() {
-  // the Town's ☰ counts the town's unread channels only (groups have their own place)
-  const unread = placesOn() ? groups().filter((g) => isTownChannel(g.id)).reduce((n, g) => n + (channelUnread(g.id) > 0 ? 1 : 0), 0) : unreadTotal()
-  const asks = requestCount() // requests waiting for me (Requests at the top of the list)
-  const n = unread + asks
-  const said = [unread ? `${unread} unread messages` : '', asks ? `${asks} ${asks === 1 ? 'request' : 'requests'} waiting` : ''].filter(Boolean).join(', ')
-  return (
-    <button className="icon-btn menu-btn" aria-label={said ? `Channels · ${said}` : 'Channels'} aria-expanded="false" onClick={toggleDrawer}>
-      <MenuIcon />
-      {n > 0 && <span className={'count' + (asks ? ' asks' : '')} aria-hidden="true">{n > 99 ? '99+' : n}</span>}
-    </button>
-  )
+  return <button className="icon-btn" aria-label="Back" onClick={() => back(g?.isPod ? 'groups' : g?.parent ? 'c/' + encodeURIComponent(g.parent) : 'town')}>‹</button>
 }
 
 /** CH-129 + EV-96: the hosts' group of an event opens on its card (events/hosts-group-open): "<event> · <day>",
@@ -851,8 +835,9 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   const [noteBody, setNoteBody] = useState<string | null>(null)
   // Turn into a to-do with a message too long for one: New to-do opens with its text (never cut)
   const [todoFrom, setTodoFrom] = useState<{ text: string; from?: string } | null>(null)
+  const inPane = useContext(PaneEl)
   useEffect(() => {
-    const on = (e: Event) => { const d = (e as CustomEvent<{ text: string; from?: string }>).detail; setTodoFrom(d); setNewTodo(true) }
+    const on = (e: Event) => { const d = (e as CustomEvent<{ text: string; from?: string; pane?: HTMLElement | null }>).detail; if (d.pane && d.pane !== inPane) return; setTodoFrom(d); setNewTodo(true) }
     addEventListener(NEW_TODO_EVENT, on)
     return () => removeEventListener(NEW_TODO_EVENT, on)
   }, [])
@@ -1006,7 +991,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
     return () => { el?.removeEventListener('wheel', off); el?.removeEventListener('touchmove', off) }
   }, [gone])
   // on screen at the newest message: read up to it (readstate.ts, shared with my other devices)
-  const visible = useVisible()
+  const visible = useOnShow(useVisible())
   const newest = channelNewest(id)
   const [atEnd, setAtEnd] = useState(stick.current)
   useEffect(() => { if (visible && atEnd && !topic && newest) markRead('c', id, newest) }, [id, visible, atEnd, topic, newest])
@@ -1178,9 +1163,9 @@ function ThreadBody({ groupId, rootId: asked, pane = false, replying = false, fo
     ...(mailT ? mailT.assigns.map((as): Flow => ({ at: as.at, as })) : []), // CH-92: "Lina assigned it to Ana"
   ].sort((a, b) => a.at - b.at || (a.m ? -1 : 0) - (b.m ? -1 : 0))
   const [todoFrom, setTodoFrom] = useState<{ text: string; from?: string } | null>(null)
+  const inPane = useContext(PaneEl)
   useEffect(() => {
-    if (pane) return // Conversation already handles NEW_TODO_EVENT when thread is in the side pane
-    const on = (e: Event) => setTodoFrom((e as CustomEvent<{ text: string; from?: string }>).detail)
+    const on = (e: Event) => { const d = (e as CustomEvent<{ text: string; from?: string; pane?: HTMLElement | null }>).detail; if (!d.pane || d.pane === inPane) setTodoFrom(d) }
     addEventListener(NEW_TODO_EVENT, on)
     return () => removeEventListener(NEW_TODO_EVENT, on)
   }, [pane])
@@ -1197,7 +1182,7 @@ function ThreadBody({ groupId, rootId: asked, pane = false, replying = false, fo
     if (!focused.current) el.scrollTop = el.scrollHeight
   }, [flow.length, focus, resolvedFocus])
   // on screen: its replies are read (readstate.ts), up to the newest (the message itself when none)
-  const visible = useVisible()
+  const visible = useOnShow(useVisible())
   const newestReply = threadNewest(rootId) || root?.ev.created_at || 0
   useEffect(() => {
     if (!visible) return
@@ -1211,9 +1196,8 @@ function ThreadBody({ groupId, rootId: asked, pane = false, replying = false, fo
   return (
     <div className="screen">
       <div className="topbar">
-        {!pane && <button className="icon-btn" aria-label={`Back to ${groupName(groupId)}`} onClick={back}>‹</button>}
+        <button className="icon-btn" aria-label="Back" onClick={back}>‹</button>
         <h1>{mailT ? mailT.subject || '(no subject)' : 'Thread'}<small>{channelIcon(g)} {groupName(groupId)}</small></h1>
-        {pane && <button className="icon-btn" aria-label="Close the thread" onClick={back}><CloseIcon /></button>}
       </div>
       {mailT && <MailThreadHead t={mailT} groupId={groupId} canAct={!frozen && !reading() && !guestInfo()} />}
       <div className="scroll" ref={scroller}>
@@ -1340,7 +1324,7 @@ function useHold(open: () => void, off = false) {
 
 /** One message. A row that throws while rendering shows one line in its place: it never takes the
  *  conversation (or the app) down with it. */
-function Row(props: Parameters<typeof MessageRow>[0]) {
+export function Row(props: Parameters<typeof MessageRow>[0]) {
   return <Guard fallback={<div className="msg-row bad-row" data-id={props.m.ev.id}><p className="hint">This message can’t be shown.</p></div>}><MessageRow {...props} /></Guard>
 }
 function MessageRow({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topic, onTopic, announce, thread, onThread, onOpenThread, threadOpen = false, head, active = false, tag }: { /** a small tag after the name (e-mail threads: "team only") */ tag?: ReactNode; active?: boolean; todo?: Task; onOpenThread?: () => void; /** when the item above it in the feed came (a row that is not a message: an e-mail thread, a join) */ prevAt?: number; head?: boolean; m: Message; prev?: Message; name: string; groupId: string; reactions: Reaction[]; onAct: (emoji?: boolean) => void; topic?: string; onTopic?: (t?: string) => void; announce: boolean; thread?: ThreadInfo; onThread?: () => void; threadOpen?: boolean }) {
@@ -1469,7 +1453,8 @@ function lastEditable(list: Message[]): Message | undefined {
   return undefined
 }
 
-function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, onEdit, onPropose, onProposeSite, emojiOnly = false, noReact = false }: { /** read only here (not in this closed group): no emojis, nothing written (groups/steward-outside-hold) */ noReact?: boolean; m: Message; groupId: string; mine: Reaction[]; onClose: () => void; thread?: ThreadInfo; onThread?: () => void; onReply?: () => void; onEdit?: () => void; /** #requests: a member turns it into a proposal */ onPropose?: () => void; /** a version of the website: propose it (#issues 2026-11-13) */ onProposeSite?: () => void; emojiOnly?: boolean }) {
+export function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, onEdit, onPropose, onProposeSite, emojiOnly = false, noReact = false }: { /** read only here (not in this closed group): no emojis, nothing written (groups/steward-outside-hold) */ noReact?: boolean; m: Message; groupId: string; mine: Reaction[]; onClose: () => void; thread?: ThreadInfo; onThread?: () => void; onReply?: () => void; onEdit?: () => void; /** #requests: a member turns it into a proposal */ onPropose?: () => void; /** a version of the website: propose it (#issues 2026-11-13) */ onProposeSite?: () => void; emojiOnly?: boolean }) {
+  const inPane = useContext(PaneEl)
   // your own plain message or reply can be edited (not a card, an event, a pod, a proposal or an e-mail)
   const canEdit = !!onEdit && canEditMsg(m)
   // long press / right-click / "More": one line of emojis, then what you can do (Discord's menu).
@@ -1559,7 +1544,7 @@ function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, 
             {m.text && <Item icon={<CopyIcon />} label={copied === 'text' ? 'Copied' : 'Copy text'} onClick={() => void copy('text', m.text)} />}
             <Item icon={<LinkIcon />} label={copied === 'link' ? 'Copied' : 'Copy link'} onClick={() => void copy('link', link)} />
             {onPropose && !noReact && !m.ev.pending && <Item icon={<DocIcon />} label="Turn into a proposal" onClick={() => { onClose(); onPropose() }} />}
-            {todoTitle && !noReact && !isTodo && !m.ev.pending && <Item icon={<TodoIcon />} label={copied === 'todo' ? 'Added to the to-dos' : 'Turn into a to-do'} onClick={() => { if (copied === 'todo') return; if (todoOver(todoTitle)) { onClose(); openNewTodo(todoTitle, m.ev.id); return } setCopied('todo'); void addTask(groupId, todoTitle, m.ev.id); setTimeout(onClose, 700) }} />}
+            {todoTitle && !noReact && !isTodo && !m.ev.pending && <Item icon={<TodoIcon />} label={copied === 'todo' ? 'Added to the to-dos' : 'Turn into a to-do'} onClick={() => { if (copied === 'todo') return; if (todoOver(todoTitle)) { onClose(); openNewTodo(todoTitle, m.ev.id, inPane); return } setCopied('todo'); void addTask(groupId, todoTitle, m.ev.id); setTimeout(onClose, 700) }} />}
             {runsGroup(g) && !m.ev.pending && m.ev.kind === 9 && <Item icon={<PushPinIcon />} label={isPinned ? 'Unpin from the channel' : 'Pin to the channel'} onClick={() => { onClose(); void pinMessage(groupId, m.ev.id, !isPinned) }} />}
             {onProposeSite && nsiteRef(m.text) && !m.ev.pending && <Item icon={<GlobeIcon />} label="Propose as the website" onClick={() => { onClose(); onProposeSite() }} />}
           </div>
@@ -1918,7 +1903,7 @@ export function Composer({ onNote, noteDraft = false, chip, onTodoSend, voice = 
 }
 
 /** A new to-do for the channel (the ＋ menu). */
-function NewTodoSheet({ groupId, onClose, initial, from }: { groupId: string; onClose: () => void; /** a message's text (Turn into a to-do, too long) */ initial?: string; from?: string }) {
+export function NewTodoSheet({ groupId, onClose, initial, from }: { groupId: string; onClose: () => void; /** a message's text (Turn into a to-do, too long) */ initial?: string; from?: string }) {
   const [d, setD, clearDraft] = useFormDraft(initial !== undefined ? null : 'todo:' + groupId, () => ({ title: initial ?? '' }))
   const title = d.title
   const setTitle = (t: string) => setD(() => ({ title: t }))
@@ -1997,7 +1982,7 @@ function NewQuestionCard({ m, groupId, onAnswer }: { m: Message; groupId: string
 }
 
 /** The groups key's kind 9 tagged ["card", "1"] (cards server): who started this group or topic from a printed card. */
-const isCardLine = (m: Message) => m.ev.pubkey === belfryGroupsKey() && m.ev.tags.some((t) => t[0] === 'card' && t[1] === '1')
+export const isCardLine = (m: Message) => m.ev.pubkey === belfryGroupsKey() && m.ev.tags.some((t) => t[0] === 'card' && t[1] === '1')
 /** "<name> started this group from a printed card" (our words; never the event's text, never the card's id). */
 function CardLine({ m, groupId }: { m: Message; groupId: string }) {
   const who = m.ev.tags.find((t) => t[0] === 'p' && /^[0-9a-f]{64}$/.test(t[1] ?? ''))?.[1]
@@ -2025,7 +2010,7 @@ function JoinLine({ j }: { j: GuestJoin }) {
 }
 
 /** Edit your own message: its text, with mentions shown as @Name. Saved as an edit event. */
-function EditSheet({ m, groupId, onClose }: { m: Message; groupId: string; onClose: () => void }) {
+export function EditSheet({ m, groupId, onClose }: { m: Message; groupId: string; onClose: () => void }) {
   const names = useMemo(() => {
     const out = new Map<string, string>() // "@Name" → nostr:npub…
     for (const x of m.text.matchAll(/nostr:(npub1[02-9ac-hj-np-z]{58})/g)) {

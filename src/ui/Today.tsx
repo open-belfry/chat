@@ -1,0 +1,81 @@
+// Today: my to-dos, what is on today, what waits for my word, then everything new that is meant for me, newest first,
+// whatever it is (a mention, a conversation, a group).
+import { useEffect, useState } from 'react'
+import { charter, toAgree } from '../core/charter'
+import { threads } from '../core/dm'
+import { cohostInvites, loadCohostInvites } from '../core/cohost'
+import { displayName, group, groups, hiddenFromMe } from '../core/model'
+import { agentRequests, belfryRequests, groupRequests, requestCount, startRequests } from '../core/requests'
+import { isBelfryAdmin } from '../core/people'
+import { tag, useVersion } from '../core/store'
+import { me } from '../core/sync'
+import { channelUnread } from '../core/unread'
+import { Avatar, Btn, go, useWide } from './common'
+import { ChevronRightIcon, DocIcon, GearIcon, PeopleIcon, PlusIcon, SearchIcon } from './icons'
+import { mentions, isNew, preview } from './Mentions'
+import { ListRow } from './ListRow'
+import { DmRow } from './Messages'
+import { MyFace } from './Pending'
+import { amGuest, comingUp, EventLine, GroupRow, GuestHome, homeTitle, lastLine, myTodos, TodoAdd, todoDone, todoPath, todoPlace, type MyTodo } from './Places'
+
+export function TodayScreen() {
+  useVersion()
+  const wide = useWide()
+  const [adding, setAdding] = useState(false)
+  const [all, setAll] = useState(false)
+  useEffect(() => { startRequests(); void loadCohostInvites() }, [])
+  if (amGuest()) return <GuestHome />
+  const todos = myTodos().mine
+  const asks = requestCount(), names = [...belfryRequests().map((p) => p.name), ...(isBelfryAdmin(me()) ? agentRequests().map((a) => `${a.name}, an agent`) : []), ...groupRequests().flatMap(({ list }) => list.map((a) => displayName(a.pubkey)))]
+  const rules = charter().length ? toAgree() : [], co = cohostInvites()
+  const soon = comingUp(), today = soon.filter((e) => e.start.toDateString() === new Date().toDateString() || +e.start < Date.now())
+  const next = today.length ? today : soon.slice(0, 1)
+  // everything new, in one line of time
+  const seen = new Set<string>()
+  const feed: { at: number; key: string; el: JSX.Element }[] = []
+  for (const e of mentions(99).filter((x) => isNew(x))) {
+    const h = tag(e, 'h')!, g = group(h)
+    seen.add(h)
+    feed.push({ at: e.created_at, key: e.id, el: <ListRow path={e.kind === 1111 ? `c/${encodeURIComponent(h)}/thread/${tag(e, 'E') || tag(e, 'e')}` : `c/${encodeURIComponent(h)}/m/${e.id}`} under=" " face={<Avatar pubkey={e.pubkey} size={36} />} name={`${displayName(e.pubkey)} · ${g?.name ?? h}`} line={<small>{preview(e.content || '') || 'a photo'}</small>} at={e.created_at} unread={1} /> })
+  }
+  for (const t of threads().filter((x) => x.unread)) feed.push({ at: t.last.at, key: t.conv, el: <DmRow t={t} /> })
+  for (const g of groups()) if (g.isPod && !seen.has(g.id) && !hiddenFromMe(g) && (g.members.has(me()) || g.admins.has(me())) && channelUnread(g.id) > 0) feed.push({ at: lastLine(g.id)?.at ?? 0, key: g.id, el: <GroupRow g={g} /> })
+  feed.sort((a, b) => b.at - a.at)
+  const shown = all ? todos : todos.slice(0, 5)
+  const calm = !todos.length && !asks && !rules.length && !co.length && !feed.length && !next.length
+  return (
+    <div className="screen today">
+      <div className="topbar">
+        <h1>Today<small>{homeTitle()}</small></h1>
+        {!wide && <button type="button" className="icon-btn" aria-label="Search" onClick={() => go('search')}><SearchIcon /></button>}
+        {!wide && <button type="button" className="icon-btn" aria-label="Your account" onClick={() => go('accounts')}>{me() ? <MyFace size={30} /> : <GearIcon />}</button>}
+      </div>
+      <div className="scroll">
+        {(asks > 0 || rules.length > 0 || co.length > 0) && <h3 className="pane-sec">Waiting for you</h3>}
+        {asks > 0 && <button type="button" className="pane-line" onClick={() => go('requests')}><PeopleIcon /><span className="t">{asks} asking to join<small>{names.slice(0, 3).join(' · ')}</small></span><i className="pm-n">{asks}</i><ChevronRightIcon /></button>}
+        {rules.length > 0 && <button type="button" className="pane-line" onClick={() => go('charter')}><DocIcon /><span className="t">{rules.length === 1 ? '1 new agreement to read' : `${rules.length} new agreements to read`}<small>{rules[0].title}</small></span><ChevronRightIcon /></button>}
+        {co.map((x) => <button key={x.id} type="button" className="pane-line" onClick={() => go('events/' + encodeURIComponent(x.link))}><PeopleIcon /><span className="t">Host an event together?<small>{x.by?.name || 'Somebody'} asks you</small></span><ChevronRightIcon /></button>)}
+        <div className="pane-sec with"><h3>Your to-dos</h3><button type="button" className="icon-btn" aria-label="Add a to-do" aria-pressed={adding} onClick={() => setAdding(!adding)}><PlusIcon /></button></div>
+        {adding && <TodoAdd onDone={() => setAdding(false)} />}
+        {shown.map((x) => <TodoRow key={x.id} x={x} />)}
+        {!todos.length && !adding && <p className="hint pane-none">Nothing on you.</p>}
+        <button type="button" className="pane-line quiet" onClick={() => (todos.length > shown.length ? setAll(true) : go('todos'))}><span className="t">{todos.length > shown.length ? `${todos.length - shown.length} more` : 'All open to-dos'}</span><ChevronRightIcon /></button>
+        {next.length > 0 && <><h3 className="pane-sec">{today.length ? 'On today' : 'Next'}</h3>{next.map((e) => <EventLine key={e.coord} e={e} />)}</>}
+        {feed.length > 0 && <h3 className="pane-sec">New for you</h3>}
+        <div className="list-rows">{feed.map((x) => <div key={x.key}>{x.el}</div>)}</div>
+        {!feed.length && <p className="hint pane-none">{calm ? 'Nothing needs you now.' : 'You have read everything meant for you.'}</p>}
+      </div>
+    </div>
+  )
+}
+
+/** One to-do: the ring ticks it off, the row opens it. */
+function TodoRow({ x }: { x: MyTodo }) {
+  const [gone, setGone] = useState(false)
+  return (
+    <div className={'home-row todo-row' + (gone ? ' done' : '')}>
+      <Btn className={'check' + (x.t.assignee ? ' claimed' : '')} aria-label={`Mark “${x.title}” as done`} onClick={async () => { setGone(true); try { await todoDone(x) } catch (e) { setGone(false); throw e } }}>{gone ? '✓' : ''}</Btn>
+      <button type="button" className="todo-open" onClick={() => go(todoPath(x))}><span className="t"><b>{x.title}</b><small>{todoPlace(x)}</small></span><ChevronRightIcon /></button>
+    </div>
+  )
+}

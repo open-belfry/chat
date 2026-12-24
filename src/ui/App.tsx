@@ -1,23 +1,15 @@
-import { OutsidePrivacy, RequestsScreen } from './Outside'
-import { outsideHere } from '../core/outside'
 import { startPrivReceipts } from '../core/privsend'
-import { readReceipts, setReadReceipts, startSettings } from '../core/settings'
-import { MyFace } from './Pending'
+import { startSettings } from '../core/settings'
 import { dismissNotice, notices } from '../core/notice'
 import { plainError } from '../core/net'
 import { startReceipts } from '../core/receipts'
 import { refreshMyRole } from '../core/myrole'
 import { loadRelaySelf, relaySelf } from '../core/relayself'
 import { startNames } from '../core/names'
-import { setShowMyTyping, showMyTyping, typingStats, watchDms } from '../core/typing'
+import { typingStats, watchDms } from '../core/typing'
 import { replaceHash } from '../core/nav'
-import { appGroupPath, startAppGroups } from '../core/appgroups'
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { useTownBack, useTownFull } from './Town'
-import { Backdrop, Col, isListRoute, tapIn, useColumnWheel, useListColumn, useRail, useRoomRight, useScrollToEnd } from './Stage'
-import { branding } from '../core/branding'
-import { closeDrawer, useDrawer } from './drawer'
-import { Phone } from './Phone'
+import { startAppGroups } from '../core/appgroups'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { belfrySignOut, endSession, revokeWith, forgetDevice, clearSession, demoSession, finishSignIn, openAfterSignIn, pendingInvite, setOpenAfterSignIn, setPendingInvite, startSignIn, takeInviteFromUrl, loadSession, makeSigner, signerCalls, signerCallsIn, saveSession, setGuestInfo, guestInfo, type Session } from '../core/auth'
 import { closeJoin, openingNow, reading, setOpening, useGuestMode } from '../core/guestmode'
 import { GuestJoinHost, MemberInviteScreen, MemberNameScreen, OpeningScreen } from './GuestJoin'
@@ -25,82 +17,39 @@ import { nameNext } from '../core/guestjoin'
 import { SIGNED_IN_AS, startAt, takeSignedInAs } from '../core/signedin'
 import { releaseApplicantKey } from '../core/direct'
 import type { SignedIn } from '../core/guestjoin'
-import { CheckIcon, FoldLeftIcon, FoldRightIcon } from './icons'
-import { accessState, agentOwner, isAdmin, loadAccessInfo, myGrant, onAccessInfo, remoteAppsOn, mailClientsOn } from '../core/access'
-import { isAgent, isGuest } from '../core/invite'
+import { CheckIcon } from './icons'
+import { loadAccessInfo, onAccessInfo } from '../core/access'
 import { wipe } from '../core/db'
-import { accounts, activeId, allAccounts, discardActiveFor, dropActive, dropSlot, forgetAll, noteAccount, outboxCountOf, readOf, slotAge, takeAlready } from '../core/accounts'
+import { accounts, activeId, discardActiveFor, dropActive, dropSlot, noteAccount, outboxCountOf, readOf, slotAge, takeAlready } from '../core/accounts'
 import { roleBadge } from '../core/roles'
-import { replyRoot, deletedGroup, displayName, group, groups, profiles, nameOf, eventByCoord, eventOfGroup, setEncryptedHere } from '../core/model'
+import { displayName, profiles, nameOf, eventByCoord, eventOfGroup, setEncryptedHere } from '../core/model'
 import { createChannel, createPod } from '../core/actions'
-import { hasEvent, loadAll, outboxItems, status, useVersion } from '../core/store'
+import { hasEvent, loadAll, status, useVersion } from '../core/store'
 import { all as allEvents } from '../core/store'
 import { testAllowHttpFiles } from '../core/convtodos'
-import { enqueue, isLocalOnly, unsentItems, joinWithAccount, me, setAvatar, start, stop } from '../core/sync'
-import { BELFRY, NAME, PLACE, TEST_RELAYS, THEME, getBackend, PRIMARY, ownOrigin } from '../config'
-import { useGroupState } from '../core/groupstate'
+import { enqueue, isLocalOnly, unsentItems, joinWithAccount, me, start, stop } from '../core/sync'
+import { BELFRY, PLACE, TEST_RELAYS, THEME, getBackend, PRIMARY, ownOrigin } from '../config'
 import { startRequests } from '../core/requests'
 import { loadRoles } from '../core/roles'
 import { addedNotices as sealedNotices, askNow, testSignRoster, chainOf, deviceIn, devicePub, expectSealed, freshStart, keyCount, isSealedConv, readyChain, setSealedUsername, startSealed, takeLinkSecret } from '../core/sealedrt'
-import { itWasMe, onlyDevice } from '../core/sealed'
-import { isBelfryAdmin } from '../core/people'
+import { itWasMe } from '../core/sealed'
 import { eventLinkFromUrl, pendingApplication, setPendingApplication, ticketLinkFromUrl, sendUnsentApplication, takeWelcomeBack, unsentApplication } from '../core/events'
-import { ChannelList, ChannelView, ThreadView } from './Chat'
 import { groupsKey, setMyAddress, startDms } from '../core/dm'
 import { startReadState } from '../core/readstate'
-import { Guard, back, Btn, devMode, fmtDay, fmtTime, go, openProfile, setDevMode, SwitchRow, Topbar, useRoute, useWide, WIDE3, XL } from './common'
+import { fmtDay, fmtTime, go, useRoute } from './common'
 import { dropCode, OpenInvite, MembershipScreen, WelcomeScreen } from './Login'
-import { ApplyScreen, CalendarPlace, GroupsScreen, HomeScreen, SidePlaces, TabBar, TodayWidgets, TodosScreen, noteRecent, placeOf, placesOn, townPath } from './Places'
+import { placesOn } from './Places'
 import { cardNow, hashtagSlug, setDemoMake, takeCardFromUrl } from '../core/cards'
-import { encProbe, encTest, encWhy, typingWhy, messageIdFor, onRemoved, removedNow, startEnc } from '../core/enc/runtime'
+import { encProbe, encTest, encWhy, typingWhy, onRemoved, removedNow, startEnc } from '../core/enc/runtime'
 import { testFormat3 } from '../core/access'
-import { RequestScreen, UndoBar } from './Requests'
-import { AllowPrompt, DevicesScreen, EncryptionScreen, FreshElsewherePrompt, OnlyDeviceAlert, ShowHowScreen } from './Sealed'
-import { EventsScreen } from './Calendar'
-import { ArchivedScreen, DeletedGroup, GroupPage } from './GroupPage'
-import { MentionsScreen } from './Mentions'
-import { UnverifiedRoute } from './Unverified'
+import { UndoBar } from './Requests'
+import { AllowPrompt, FreshElsewherePrompt } from './Sealed'
 import { CardScreen } from './Card'
-import { GroupWho } from './WhoCanRead'
-import { CharterScreen, WelcomeFlow, welcomeDue } from './Charter'
+import { Shell } from './panes/Shell'
+import { welcomeDue } from './Charter'
 
-// Route-level code splitting: secondary screens load on demand instead of inflating the initial bundle.
-const lazyOf = <K extends string, M extends Record<K, ComponentType<any>>>(load: () => Promise<M>, k: K) =>
-  lazy(() => load().then((m) => ({ default: m[k] })))
-
-const Admin = lazyOf(() => import('./Admin'), 'Admin')
-const AboutBelfry = lazyOf(() => import('./Accounts'), 'AboutBelfry')
-const AccountsScreen = lazyOf(() => import('./Accounts'), 'AccountsScreen')
-const Diagnostics = lazyOf(() => import('./Accounts'), 'Diagnostics')
-const RemoteAppsScreen = lazyOf(() => import('./RemoteApps'), 'RemoteAppsScreen')
-const MailClientScreen = lazyOf(() => import('./MailClient'), 'MailClientScreen')
-const AgentPromptScreen = lazyOf(() => import('./AgentPrompt'), 'AgentPromptScreen')
-const AgentEditScreen = lazyOf(() => import('./AgentPrompt'), 'AgentEditScreen')
-const AgentDescriptionScreen = lazyOf(() => import('./AgentCare'), 'AgentDescriptionScreen')
-const AgentInstructionsScreen = lazyOf(() => import('./AgentCare'), 'AgentInstructionsScreen')
-const NoteView = lazyOf(() => import('./Notes'), 'NoteView')
-const NoteRoute = lazyOf(() => import('./Notes'), 'NoteRoute')
-const ConvTodosColumn = lazyOf(() => import('./TodoColumn'), 'ConvTodosColumn')
-const PersonTodosColumn = lazyOf(() => import('./TodoColumn'), 'PersonTodosColumn')
-const BelfryEventsScreen = lazyOf(() => import('./BelfryEvents'), 'BelfryEventsScreen')
-const BelfryEventPane = lazyOf(() => import('./BelfryEvents'), 'BelfryEventPane')
-const BrandingScreen = lazyOf(() => import('./Branding'), 'BrandingScreen')
-const ChannelInfo = lazyOf(() => import('./ChannelInfo'), 'ChannelInfo')
-const TodoScreen = lazyOf(() => import('./ChannelInfo'), 'TodoScreen')
-const ChannelPage = lazyOf(() => import('./ChannelMenu'), 'ChannelPage')
-const Connections = lazyOf(() => import('./Connections'), 'Connections')
-const MembersDirectory = lazyOf(() => import('./Directory'), 'MembersDirectory')
-const EventJoinScreen = lazyOf(() => import('./Events'), 'EventJoinScreen')
-const EventScreen = lazyOf(() => import('./Events'), 'EventScreen')
-const EventWaitScreen = lazyOf(() => import('./Events'), 'EventWaitScreen')
-const MessagesList = lazyOf(() => import('./Messages'), 'MessagesList')
-const MessageThread = lazyOf(() => import('./Messages'), 'MessageThread')
-const ProfileView = lazyOf(() => import('./Profile'), 'ProfileView')
-const SearchView = lazyOf(() => import('./Search'), 'SearchView')
-const SettingsScreen = lazyOf(() => import('./Settings'), 'SettingsScreen')
-const SignInMethods = lazyOf(() => import('./SignInMethods'), 'SignInMethods')
-
-const CHANNEL_PAGES = new Set(['pinned', 'proposals', 'todos', 'photos', 'files', 'groups', 'topics', 'members', 'notifications', 'settings', 'log', 'unverified'])
+const EventJoinScreen = lazy(() => import('./Events').then((m) => ({ default: m.EventJoinScreen })))
+const EventWaitScreen = lazy(() => import('./Events').then((m) => ({ default: m.EventWaitScreen })))
 const eventPath = (e: { d: string; slug?: string }) => 'events/' + encodeURIComponent(e.slug || e.d)
 
 // demo: a card's claim makes its group or topic here, as the belfry's groups key would
@@ -359,30 +308,6 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   const [card, setCard] = useState(cardNow)
   // a card's address opened while the app runs (a link in a message, the address bar)
   useEffect(() => { if (route[0] === 'g' && route[1]) { const c = takeCardFromUrl(); if (c) setCard(c) } }, [route[0], route[1]])
-  const wide = useWide()
-  const three = useWide(WIDE3)
-  // from 1100 px (Branding canvas, branding/wide-*): the columns on the drawing, Today's widgets
-  const xl = useWide(XL)
-  const [rail, setRail] = useRail()
-  const townOn = xl && branding().background !== 'none'
-  useTownBack(townOn, route.join('/'))
-  const wholeTown = useTownFull()
-  const listCol = useListColumn(route)
-  useEffect(() => { noteRecent(route) }, [route.join('/')]) // eslint-disable-line react-hooks/exhaustive-deps
-  const stageRef = useRef<HTMLDivElement>(null), colsRef = useRef<HTMLDivElement>(null)
-  const stageKey = [route.join('/'), listCol, ready, wide, xl].join('|')
-  useScrollToEnd(colsRef, stageKey)
-  useColumnWheel()
-  const room = useRoomRight(stageRef, colsRef, stageKey)
-  const drawer = useDrawer()
-  useEffect(() => { if (wide) closeDrawer() }, [wide])
-  // the channel or group the address names (c/<id>/…), and whether it is still there: a deleted
-  // one shows that, whatever the link was to (groupstate.ts asks the relay when nothing is known)
-  const chanId = route[1] ?? lastChannel() ?? groups()[0]?.id ?? 'general'
-  const chanState = useGroupState((route[0] ?? 'c') === 'c' && route[1] ? chanId : undefined)
-  // EV-94: an application's group opens as the application, from anywhere (never the plain group)
-  const appPath = (route[0] ?? 'c') === 'c' && route[1] && !route[2] ? appGroupPath(route[1]) : undefined
-  useEffect(() => { if (appPath) location.replace('#/' + appPath) }, [appPath])
   // an event's chat has the event's own address: its slug when it has one (Xavier, 2026-11-18:
   // "Always use the custom slug if one is set as a general rule"), never #/c/ev-<d>
   // (older events too, lead 2026-11-20); an old #/cal/<coord> address moves to the event's link
@@ -461,332 +386,22 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
 
   // the places (Places.tsx): the app starts on Home; #/town opens the town channel I was in
   const places = placesOn()
-  if (places && route[0] === 'town') { replaceHash('#/' + townPath()); return null }
   // chat.<domain>/login/<username> opened while signed in: nothing to do, stay where I was
   if (route[0] === 'login') { replaceHash('#/home'); return null }
   // a member link just used: their name and username first (board onboarding/member-link-name)
   if (places && askName && !reading()) return <MemberNameScreen email={askName.email} onDone={() => nameTick((x) => x + 1)} />
   if (places && welcomeDue() && route[0] !== 'welcome' && !card) { replaceHash('#/welcome'); return null }
-  const [section = places ? 'home' : 'c', a, b, c, d, e] = route
-  let view
-  let pane // a large screen: an open thread in a third column, its channel stays in the middle
-  if (card) view = <CardScreen id={card} signedIn={profiles().get(me())?.name || session.email || displayName(me())} signedEmail={session.email || profiles().get(me())?.nip05 || undefined} onSignOut={onSignOut} onIn={() => {}}
-    onInvite={(g) => { setCard(''); go('c/' + encodeURIComponent(g)) }} onStarted={(g) => { setCard(''); go('c/' + encodeURIComponent(g)) }} onClose={() => setCard('')} />
-  else if (places && section === 'home') view = <HomeScreen />
-  else if (places && section === 'calendar') view = <CalendarPlace />
-  else if (places && section === 'groups') view = <GroupsScreen />
-  else if (places && section === 'todos') view = <TodosScreen />
-  else if (places && section === 'apply') view = <ApplyScreen />
-  else if (section === 'charter') view = <CharterScreen sub={a} id={b} />
-  else if (section === 'welcome') view = <WelcomeFlow />
-  else if (section === 'channels' && !wide) view = <ChannelList />
-  else if (section === 'dm' && a === 'unlock') view = <ShowHowScreen />
-  else if (section === 'dm' && a === 'requests') view = <RequestsScreen />
-  else if (section === 'dm' && a && b === 'lock') view = <EncryptionScreen conv={a} />
-  else if (section === 'dm' && a && b === 'u' && c && d === 'todos') { // its To-dos (todo-column/one-person): in the profile's place, ‹ back to it
-    const col = <PersonTodosColumn key={c} id={c} backTo={'dm/' + encodeURIComponent(a) + '/u/' + c} />
-    if (wide && three) { view = <MessageThread conv={a} />; pane = col } else view = col
-  }
-  else if (section === 'dm' && a && b === 'u' && c) { // a profile opened from the conversation: a column right of it with room (openProfile)
-    const prof = <ProfileView key={c + (d === 'in' ? e : '')} id={c} inGroup={d === 'in' ? e : undefined} pane={wide && three ? 'dm/' + encodeURIComponent(a) : undefined} />
-    if (wide && three) { view = <MessageThread conv={a} />; pane = prof } else view = prof
-  }
-  else if (section === 'dm' && a && b === 'todos') { // CH-103: the conversation's To-dos column (todo-column/*): right of it with room, else its own screen; /todos/<id>: one to-do in its place
-    const col = <ConvTodosColumn key={a + (c ?? '')} conv={a} todo={c} />
-    if (wide && three) { view = <MessageThread conv={a} />; pane = col } else view = col
-  }
-  else if (section === 'dm' && a) view = <MessageThread conv={a} />
-  else if (section === 'dm') view = <MessagesList />
-  else if (section === 'mentions') view = <MentionsScreen />
-  else if (section === 'events' && a) view = <EventScreen key={a + (b === 'app' && c ? '/' + c : '')} link={a} page={b === 'people' || b === 'photos' ? b : undefined} focus={b === 'm' && c ? c : undefined} ticket={b === 't' ? c : undefined} app={b === 'app' && c && /^pod-apply-[a-z0-9-]{1,80}$/.test(c) ? c : undefined} />
-  else if (section === 'events' || section === 'cal' && !a) view = <EventsScreen />
-  else if (section === 'cal' && a) view = <EventScreen key={a} coord={a} />
-  else if (section === 'me' && a === 'connections') view = <Connections session={session} />
-  else if (section === 'me' && a === 'devices') view = <DevicesScreen />
-  else if (section === 'me' && a === 'signin') view = <SignInMethods />
-  else if (section === 'me' && a === 'privacy') view = <Privacy />
-  else if (section === 'me' && a === 'mail' && mailClientsOn() && !isGuest(me()) && !agentOwner(me()) && !isAgent(me())) view = <MailClientScreen />
-  else if (section === 'me' && a === 'branding' && THEME === 'belfry') view = <BrandingScreen />
-  else if (section === 'me') view = <Me session={session} onSignOut={onSignOut} />
-  else if (section === 'accounts' && a === 'apps' && remoteAppsOn() && !isGuest(me()) && !agentOwner(me())) view = <RemoteAppsScreen key={b ?? ''} id={b ? decodeURIComponent(b) : undefined} />
-  else if (section === 'accounts') view = <AccountsScreen link={a === 'link'} />
-  else if (section === 'about' && a === 'diagnostics') view = <Diagnostics />
-  else if (section === 'about') view = <AboutBelfry />
-  else if (section === 'settings' && THEME === 'belfry') view = <SettingsScreen section={a} id={b} />
-  else if (section === 'archived') view = <ArchivedScreen />
-  else if (section === 'requests') view = <MembersDirectory key="requests" pending />
-  else if (section === 'belfry') { // its list is a column; an event's steps and payload open right of it, on a click (Stage.tsx: the column framework)
-    view = <BelfryEventsScreen id={a} />
-    if (wide && a) pane = <BelfryEventPane key={a} id={a} />
-  }
-  else if (section === 'request' && a) view = <RequestScreen key={a} route={(() => { try { return decodeURIComponent(a) } catch { return a } })()} />
-  else if (section === 'members') view = <MembersDirectory />
-  else if (section === 'admin') view = <Admin sub={a} id={b} />
-  else if (section === 'search') view = <SearchView channel={a} />
-  else if (section === 'note' && a && b) view = <NoteRoute key={a + '/' + b} who={a} d={b} /> // CH-93: a link without the channel
-  else if (section === 'u' && a && b === 'prompt') view = <AgentPromptScreen key={a} id={a} />
-  else if (section === 'u' && a && b === 'edit') view = <AgentEditScreen key={a} id={a} />
-  else if (section === 'u' && a && b === 'description') view = <AgentDescriptionScreen key={a} id={a} />
-  else if (section === 'u' && a && b === 'instructions') view = <AgentInstructionsScreen key={a} id={a} />
-  else if (section === 'u' && a && b === 'todos') view = <PersonTodosColumn key={a} id={a} backTo={'u/' + a} />
-  else if (section === 'u') view = <ProfileView key={a + (b === 'in' ? c : '')} id={a} inGroup={b === 'in' ? c : undefined} />
-  else if (chanState === 'deleted' && !eventOfGroup(chanId)) view = <DeletedGroup /> // whatever the link was to: its chat, page, a thread, a message
-  else {
-    const id = chanId
-    const evOf = eventOfGroup(id) // an event's chat opens as the event
-    if (b === 'u' && c && d === 'todos') { // a person's To-dos from their profile beside the channel
-      const col = <PersonTodosColumn key={c} id={c} backTo={'c/' + encodeURIComponent(id) + '/u/' + c} />
-      if (wide && three) { view = evOf ? <EventScreen key={id} coord={evOf.coord} /> : <ChannelView id={id} />; pane = col } else view = col
-    } else if (b === 'u' && c) { // a profile opened from the channel: a column right of it with room (openProfile)
-      const prof = <ProfileView key={c + (d === 'in' ? e : '')} id={c} inGroup={d === 'in' ? e : undefined} pane={wide && three ? 'c/' + encodeURIComponent(id) : undefined} />
-      if (wide && three) { view = evOf ? <EventScreen key={id} coord={evOf.coord} /> : <ChannelView id={id} />; pane = prof } else view = prof
-    } else if (group(id)?.archived && b && ARCHIVED_READS.has(b)) view = <ChannelInfo key={b} id={id} initial={b === 'info' ? (c === 'members' ? 'members' : 'about') : INFO_PAGES[b] === 'tasks' ? 'about' : INFO_PAGES[b]} />
-    else if (b === 'todo' && c) view = <TodoScreen key={c} groupId={id} taskId={c} />
-    // CH-93: a note's reading view covers its channel (focus mode); ‹ goes back to it
-    else if (b === 'note' && c && d) view = <>{evOf ? <EventScreen key={id} coord={evOf.coord} /> : <ChannelView id={id} />}<NoteView key={c + '/' + d} groupId={id} who={c} d={d} /></>
-    else if (group(id)?.archived && b && b !== 'm' && b !== 't' && b !== 'thread' && b !== 'group') view = <ChannelView id={id} /> // its to-dos, its events: the channel itself, read only
-    else if (evOf && (!b || b === 'm' || (b === 'thread' && wide && three && c))) {
-      view = <EventScreen key={id} coord={evOf.coord} focus={b === 'm' ? c : undefined} activeThread={b === 'thread' ? c : undefined} />
-      if (b === 'thread' && c) pane = <ThreadView key={c} groupId={id} rootId={c} pane replying={d === 'reply'} />
-    } else if (wide && three && b === 'thread' && c) {
-      view = <ChannelView id={id} activeThread={c} />
-      pane = <ThreadView key={c} groupId={id} rootId={c} pane replying={d === 'reply'} />
-    } else if (xl && b === 'settings' && !evOf) {
-      // its settings as a 420 column right of the conversation (branding/wide-form-settings)
-      view = <ChannelView id={id} />
-      pane = <ChannelPage key="settings" id={id} page="settings" pane />
-    } else view = b === 'group' ? <GroupPage key={id} id={id} />
-      // the header's menu (ChannelMenu.tsx); old links to the channel's info land on its screens
-      : (b === 'info' || b === 'about') && c !== 'members' ? <ChannelView id={id} menu />
-      // the first open from a card: half pulled down (cards canvas; not linked from anywhere yet)
-      : b === 'mid' ? <ChannelView id={id} mid />
-      // a private group's lock (encrypted/group-who)
-      : b === 'who' ? <GroupWho id={id} />
-      : b === 'info' ? <ChannelPage key="members" id={id} page="members" />
-      : b && OLD_PAGES[b] ? <ChannelPage key={OLD_PAGES[b]} id={id} page={OLD_PAGES[b]} />
-      : b === 'unverified' && c ? <UnverifiedRoute key={c} groupId={id} id={c} />
-      : b && CHANNEL_PAGES.has(b) ? <ChannelPage key={b} id={id} page={b} />
-      : b === 'events' ? <EventsScreen channel={id} /> : b === 'thread' && c ? <ThreadView groupId={id} rootId={messageIdFor(c)} replying={d === 'reply'} />
-      // a link to a thread reply: the thread, that reply centred and flashed (board channels/message-link)
-      : b === 'm' && c && replyRoot(id, messageIdFor(c)) ? <ThreadView key={c} groupId={id} rootId={replyRoot(id, messageIdFor(c))!} focus={messageIdFor(c)} />
-      : <ChannelView id={id} topic={b === 't' ? c : undefined} focus={b === 'm' ? c : undefined} />
-  }
-  // phone: no tab bar: channels in a drawer behind ☰ (☰ again closes it), Me behind your avatar (top right), events under each
-  // channel's name. Laptop: the channel list stays on the left, you at its bottom (like WhatsApp).
-  const current = section === 'c' ? chanId : section === 'events' ? a : undefined
-  const place = places ? placeOf(route) : undefined
-  const content = <Suspense fallback={<div className="screen" />}>{view}</Suspense>
-  if (!wide) return <><Phone at={route.join('/')} current={current} section={section} open={drawer} bar={place ? <TabBar place={place} /> : undefined}>{content}</Phone>{toast}<AllowPrompt /><FreshElsewherePrompt email={session.email} /></>
-  // the list a thing was opened from stays as a 380 column on its left (Stage.tsx, branding/wide-split)
-  const listOf = (r: string[]): ReactNode => {
-    const [s = '', x] = r
-    return s === 'calendar' ? <CalendarPlace /> : s === 'groups' ? <GroupsScreen /> : s === 'todos' ? <TodosScreen /> : s === 'mentions' ? <MentionsScreen />
-      : s === 'dm' && !x ? <MessagesList /> : s === 'events' && !x ? <EventsScreen /> : s === 'members' ? <MembersDirectory /> : s === 'requests' ? <MembersDirectory key="requests" pending /> : null
-  }
-  const list = xl && listCol ? listOf(listCol.split('/')) : null
-  const member = !!places && !reading() && !isGuest(me())
-  // Today on a wide screen: no column, the widgets on the drawing (branding/wide-today-0; Today stays in the sidebar)
-  const todayAlone = xl && member && section === 'home' && !card
+  if (card) return <>{toast}<Suspense fallback={<div className="screen" />}><CardScreen id={card} signedIn={profiles().get(me())?.name || session.email || displayName(me())} signedEmail={session.email || profiles().get(me())?.nip05 || undefined} onSignOut={onSignOut} onIn={() => {}}
+    onInvite={(g) => { setCard(''); go('c/' + encodeURIComponent(g)) }} onStarted={(g) => { setCard(''); go('c/' + encodeURIComponent(g)) }} onClose={() => setCard('')} /></Suspense></>
   return (
-    <div className={'layout wide' + (xl ? ' xl' : '')}>
-      <aside className={'side' + (xl && rail ? ' rail' : '')} aria-label="Channels" onPointerDownCapture={tapIn('side')} onClickCapture={tapIn('side')} onKeyDownCapture={tapIn('side')}
-        onMouseLeave={(e) => { if (rail) (e.currentTarget.querySelector(':focus') as HTMLElement | null)?.blur() }}>
-        <ChannelList side current={current} section={section} top={places ? <SidePlaces place={place} /> : undefined}
-          fold={!xl ? undefined : !rail ? <button type="button" className="icon-btn rail-fold" aria-label="Fold the menu" title="Fold the menu" onClick={() => setRail(true)}><FoldLeftIcon /></button>
-            : <button type="button" className="icon-btn rail-fold" aria-label="Keep the menu open" title="Keep the menu open" onClick={() => setRail(false)}><FoldRightIcon /></button>} />
-      </aside>
-      <div className={'stage' + (townOn && wholeTown ? ' town-full' : '')} ref={stageRef}>
-        {xl && branding().background !== 'none' && <Guard fallback={null}><Backdrop faces={todayAlone} /></Guard>}
-        <div className={'cols' + (isListRoute(route) ? ' on-list' : '')} ref={colsRef}>
-          {list && <Col kind="list" className="col-list" label="List" region="list" sized={xl}><Suspense fallback={<div className="screen" />}>{list}</Suspense></Col>}
-          {!todayAlone && <Col kind={section === 'c' && b === 'todo' ? 'todo' : section === 'belfry' ? 'log' : 'main'} as="main" className={'main screen col-main' + (section === 'c' && b === 'todo' ? ' col-todo' : '') + (section === 'belfry' ? ' col-log' : '')} region="main" sized={xl}>{content}</Col>}
-          {xl && <div id="form-slot-main" className="form-slot" />}
-          {pane && <Col kind={b === 'u' ? 'profile' : 'pane'} as="aside" className={'thread-pane col-thread' + (b === 'u' ? ' col-profile' : '')} label={section === 'belfry' ? 'Event' : b === 'u' ? (d === 'todos' ? 'To-dos' : 'Profile') : b === 'todos' ? 'To-dos' : 'Thread'} region="pane" sized={xl}><Suspense fallback={<div className="screen" />}>{pane}</Suspense></Col>}
-          {xl && <div id="form-slot-side" className="form-slot" />}
-        </div>
-        {xl && member && (room || todayAlone) && <aside className="wgs-wrap" aria-label="Today" onPointerDownCapture={tapIn('widgets')} onClickCapture={tapIn('widgets')} onKeyDownCapture={tapIn('widgets')}><TodayWidgets /></aside>}
-      </div>
+    <Shell session={session} onSignOut={onSignOut}>
       {toast}
       <AllowPrompt />
       <FreshElsewherePrompt email={session.email} />
-    </div>
+    </Shell>
   )
 }
-
-/** c/<id>/members, /photos, /files, /todos, /log: a channel's full lists (Xavier, 2026-11-12). */
-/** What of an archived group's pages stays open: reading. */
-const ARCHIVED_READS = new Set(['info', 'about', 'members', 'images', 'photos', 'files', 'log'])
-const OLD_PAGES: Record<string, string> = { images: 'photos' }
-const INFO_PAGES: Record<string, 'members' | 'files' | 'tasks' | 'log' | 'about'> = { members: 'members', images: 'files', photos: 'files', files: 'files', todos: 'tasks', log: 'log', about: 'about' }
 
 const EVENT_KEY = 'belfry-event-open'
 const pendingEvent = () => { try { return localStorage.getItem(EVENT_KEY) ?? '' } catch { return '' } }
 const setPendingEvent = (link: string) => { try { if (link) localStorage.setItem(EVENT_KEY, link); else localStorage.removeItem(EVENT_KEY) } catch { /* private mode */ } }
-
-/** Me → Privacy (canvas v110 messages/typing-setting): this browser's own settings. */
-function Privacy() {
-  useVersion()
-  const [on, setOn] = useState(showMyTyping())
-  return (
-    <div className="screen privacy">
-      <Topbar onBack={() => back('me')} title="Privacy" />
-      <div className="scroll" style={{ padding: 16 }}>
-        {/* docs/receipts.md §5 (PRIV-37): kept on all my devices (a guest: this browser only) */}
-        <SwitchRow title="Read receipts" style={{ width: '100%' }} checked={readReceipts()} onChange={(v) => void setReadReceipts(v)} />
-        <p className="hint">{readReceipts()
-          ? 'People see when you have read their messages, and your e-mails tell you when they were opened. You see the same for your own messages.'
-          : 'Nobody sees when you have read their messages, and you don’t see when yours were read: your messages stop at two grey ticks.'} This applies on all your devices.</p>
-        <h3 className="privacy-sec">This browser</h3>
-        <SwitchRow title="Show others when I'm typing" style={{ width: '100%' }} checked={on} onChange={(v) => { setShowMyTyping(v); setOn(v) }} />
-        <p className="hint">When this is off, this browser doesn't tell anyone you're typing. You still see when others are.</p>
-        {outsideHere() && <OutsidePrivacy />}
-      </div>
-    </div>
-  )
-}
-
-/** Admins: show the raw Nostr events (a channel's Log links to them). */
-function DevModeRow() {
-  const [on, setOn] = useState(devMode())
-  return <SwitchRow title="Developer mode" sub="A channel's Log links each item to its Nostr event" style={{ width: '100%' }} checked={on} onChange={(v) => { setDevMode(v); setOn(v) }} />
-}
-
-function lastChannel() {
-  const m = /#\/c\/([^/]+)/.exec(sessionStorage.getItem('osv-last-channel') ?? '')
-  const id = m ? decodeURIComponent(m[1]) : undefined
-  // the app opens where you were, unless that was deleted or archived since
-  return id && (deletedGroup(id) || group(id)?.archived) ? undefined : id
-}
-addEventListener('hashchange', () => {
-  if (location.hash.startsWith('#/c/')) try { sessionStorage.setItem('osv-last-channel', location.hash) } catch { /* ignore */ }
-})
-
-function Me({ session, onSignOut }: { session: Session; onSignOut: () => void | Promise<void> }) {
-  // canvas v117: this browser is the only device for sealed conversations: asked first
-  const [onlyAsk, setOnlyAsk] = useState<'sign out' | 'forget' | null>(null)
-  const m = session.membership
-  const g = myGrant()
-  const waiting = isAdmin() ? accessState().pending.length : 0
-  const p = profiles().get(me())
-  const [avatarBusy, setAvatarBusy] = useState(false)
-  const [avatarError, setAvatarError] = useState('')
-  return (
-    <div className="screen">
-      <div className="topbar">
-        <button className="icon-btn" aria-label="Back" onClick={() => back('c')}>‹</button>
-        <h1>Me</h1>
-      </div>
-      <div className="scroll pad">
-        <div className="card row" style={{ gap: 12 }}>
-          <label className="avatar-edit" aria-label="Change your picture">
-            <MyFace size={56} />
-            <span className="avatar-badge" aria-hidden="true">{avatarBusy ? '…' : '✎'}</span>
-            <input type="file" accept="image/*" hidden disabled={avatarBusy} onChange={async (e) => {
-              const f = e.target.files?.[0]
-              e.target.value = ''
-              if (!f) return
-              setAvatarBusy(true); setAvatarError('')
-              try { await setAvatar(f) } catch (x) { setAvatarError(plainError(x)) } finally { setAvatarBusy(false) }
-            }} />
-          </label>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontWeight: 650 }}>{p?.name ?? session.email ?? (THEME === 'belfry' ? 'Member' : 'Villager')}</div>
-            <div className="hint" style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{m.nip05 ?? p?.nip05 ?? ''}</div>
-            {avatarError && <div className="error" style={{ margin: '4px 0 0' }}>{avatarError}</div>}
-          </div>
-          <button className="btn small ghost" onClick={() => openProfile(me())}>Your profile</button>
-        </div>
-        {THEME !== 'belfry' && (
-        <div className="card">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <div>
-              <div className="hint">{g ? 'Access' : 'Pass'}</div>
-              <div style={{ fontWeight: 600 }}>
-                {g ? `${g.role}${g.until ? ' · until ' + new Date(g.until * 1000).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : ''}` : m.pass ?? NAME}
-              </div>
-            </div>
-            <span className="badge lime">{status.access === 'ok' || m.status === 'active' ? 'Active' : 'Checking…'}</span>
-          </div>
-          {!g && <a className="btn ghost" style={{ marginTop: 12, textDecoration: 'none' }} href={`${BELFRY.pass}/me`} target="_blank" rel="noreferrer">Show my pass at the door</a>}
-        </div>
-        )}
-        {isAdmin() && (
-          <button className="card row" style={{ width: '100%', textAlign: 'left', justifyContent: 'space-between' }} onClick={() => go('admin')}>
-            <div>
-              <div style={{ fontWeight: 600 }}>Admin</div>
-              <div className="hint" style={{ fontSize: 14 }}>Requests, members and invite codes</div>
-            </div>
-            {waiting > 0 && <span className="badge orange">{waiting} waiting</span>}
-          </button>
-        )}
-        {THEME === 'belfry' && isBelfryAdmin(me()) && (
-          <button className="card row" style={{ width: '100%', textAlign: 'left', justifyContent: 'space-between' }} onClick={() => go('settings')}>
-            <div>
-              <div style={{ fontWeight: 600 }}>Settings of the belfry</div>
-              <div className="hint" style={{ fontSize: 14 }}>Branding, roles, members, e-mail and more</div>
-            </div>
-            <span className="hint" aria-hidden="true">›</span>
-          </button>
-        )}
-        {(isAdmin() || (THEME === 'belfry' && isBelfryAdmin(me()))) && <DevModeRow />}
-        {!guestInfo() && <button className="card row" style={{ width: '100%', textAlign: 'left', justifyContent: 'space-between' }} onClick={() => go('me/signin')}>
-          <div>
-            <div style={{ fontWeight: 600 }}>Sign-in methods</div>
-            <div className="hint" style={{ fontSize: 14 }}>E-mail code and passkeys</div>
-          </div>
-          <span className="hint" aria-hidden="true">›</span>
-        </button>}
-        {/* canvas v88: always (every member has a list of where they're signed in) */}
-        {<button className="card row me-devices" style={{ width: '100%', textAlign: 'left', justifyContent: 'space-between' }} onClick={() => go('me/devices')}>
-          <div>
-            <div style={{ fontWeight: 600 }}>Devices</div>
-            <div className="hint" style={{ fontSize: 14 }}>Where you’re signed in</div>
-          </div>
-          <span className="hint" aria-hidden="true">›</span>
-        </button>}
-        {/* board home/mail-client-account: members only, where the belfry offers mail clients (belfry.json "imap") */}
-        {mailClientsOn() && !guestInfo() && !isGuest(me()) && !agentOwner(me()) && !isAgent(me()) && <button className="card row me-mail" style={{ width: '100%', textAlign: 'left', justifyContent: 'space-between' }} onClick={() => go('me/mail')}>
-          <div>
-            <div style={{ fontWeight: 600 }}>Mail client</div>
-            <div className="hint" style={{ fontSize: 14 }}>Thunderbird, Apple Mail, Outlook…</div>
-          </div>
-          <span className="hint" aria-hidden="true">›</span>
-        </button>}
-        <button className="card row" style={{ width: '100%', textAlign: 'left', justifyContent: 'space-between' }} onClick={() => go('me/privacy')}>
-          <div>
-            <div style={{ fontWeight: 600 }}>Privacy</div>
-            <div className="hint" style={{ fontSize: 14 }}>What this browser tells others</div>
-          </div>
-          <span className="hint" aria-hidden="true">›</span>
-        </button>
-        <button className="card row" style={{ width: '100%', textAlign: 'left', justifyContent: 'space-between' }} onClick={() => go('me/connections')}>
-          <div>
-            <div style={{ fontWeight: 600 }}>Connections</div>
-            <div className="hint" style={{ fontSize: 14 }}>Your key and the apps signed in as you</div>
-          </div>
-          <span className="hint" aria-hidden="true">›</span>
-        </button>
-        <button className="link sign-out" onClick={() => (onlyDevice() ? setOnlyAsk('sign out') : void onSignOut())}>Sign out{accounts().filter((a) => a.pubkey).length > 1 ? ' of this account' : ''}</button>
-        <Btn className="link sign-out forget-device" onClick={async () => {
-          if (onlyDevice()) { setOnlyAsk('forget'); return }
-          if (!confirm('Sign out of every account on this browser and forget them all?')) return
-          await forgetDeviceNow(session)
-        }}>Forget this device</Btn>
-        {onlyAsk && <OnlyDeviceAlert verb={onlyAsk} onClose={() => setOnlyAsk(null)} onGo={async () => { if (onlyAsk === 'forget') await forgetDeviceNow(session); else await onSignOut() }} />}
-      </div>
-    </div>
-  )
-}
-
-/** Forget this device: every account's session ends in the signer, each signed with its own key,
- *  then everything goes (the letterbox keys too). */
-async function forgetDeviceNow(session: Session) {
-  stop()
-  for (const a of allAccounts()) {
-    const s = a.id === activeId() ? session : await readOf<Session>(a, 'session')
-    if (s) await revokeWith(s)
-  }
-  await forgetAll()
-  location.hash = ''
-  location.reload()
-}

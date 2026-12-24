@@ -273,7 +273,7 @@ export function ChannelPage({ id, page, pane = false }: { id: string; page: stri
   return (
     <div className="screen chan-page">
       <div className="topbar">
-        {pane ? null : <button className="icon-btn" aria-label="Back" onClick={() => up(parent)}>‹</button>}
+        <button className="icon-btn" aria-label="Back" onClick={() => up(parent)}>‹</button>
         <h1>{page === 'members' && followsIt(g) ? 'Followers' : TITLES[page] ?? page}<small>{name}</small></h1>
         {/* "add one" is an icon top right, like Groups' + (Xavier, 2026-11-22; canvas v185) */}
         {page === 'members' && mayInvite && <button className="icon-btn round invite-btn" aria-label="Invite someone" title="Invite someone" onClick={() => setInviting(true)}><PlusIcon /></button>}
@@ -281,7 +281,6 @@ export function ChannelPage({ id, page, pane = false }: { id: string; page: stri
         {(page === 'files' || page === 'photos') && g && !g.archived && !reading() && (
           <button className="icon-btn" aria-label="More" aria-haspopup="menu" onClick={(e) => { const el = e.currentTarget; setMore({ rect: () => el.getBoundingClientRect(), el }) }}><MoreIcon /></button>
         )}
-        {pane && <button className="icon-btn" aria-label="Close" onClick={() => up(parent)}>✕</button>}
       </div>
       <div className="scroll">{body}</div>
       {inviting && <InviteSheet id={id} onClose={() => setInviting(false)} />}

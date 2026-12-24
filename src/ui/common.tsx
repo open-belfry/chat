@@ -6,7 +6,7 @@ import { nameLoading } from '../core/names'
 import { isPicture, pictureBadge } from '../core/pictures'
 import { sizeLabel } from '../core/dmfiles'
 import { replaceHash } from '../core/nav'
-import { Component, lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type FormHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
+import { Component, createContext, lazy, Suspense, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type FormHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 const MobileDrawer = lazy(() => import('./MobileDrawer'))
@@ -48,14 +48,17 @@ import { loadMailAlias, mailAlias, onMailAlias } from '../core/mailalias'
  *  the address is PATH, or under it (an event's thread, a group's page). */
 export const isOpen = (path: string) => { const h = location.hash.replace(/^#\/?/, ''); return h === path || h.startsWith(path + '/') }
 
+/** The address of the pane a component is in (panes/Panes.tsx); '' outside them: the page's own. */
+export const PaneRoute = createContext('')
 export function useRoute(): string[] {
+  const own = useContext(PaneRoute)
   const [h, setH] = useState(location.hash)
   useEffect(() => {
     const on = () => setH(location.hash)
     addEventListener('hashchange', on)
     return () => removeEventListener('hashchange', on)
   }, [])
-  return h.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent)
+  return (own || h).replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent)
 }
 
 export const go = (path: string) => { location.hash = '#/' + path }
@@ -72,21 +75,13 @@ export function besideOf(hash = location.hash): string {
   const [s = '', a = ''] = hash.replace(/^#\/?/, '').split('/')
   return a && (s === 'c' || (s === 'dm' && a !== 'requests' && a !== 'unlock')) ? `${s}/${a}` : ''
 }
-/** Room on the stage for a 420 column beside the columns already there (an open profile or thread
- *  column aside), without sliding the conversation under the sidebar. */
-function roomBeside(): boolean {
-  const stage = document.querySelector<HTMLElement>('.layout.wide .stage')
-  if (!stage) return false
-  const used = [...stage.querySelectorAll<HTMLElement>('.cols > .col:not(.col-thread)')].reduce((n, c) => n + c.offsetWidth, 0)
-  return stage.clientWidth - used >= 420
-}
 /** A person's profile. From a conversation on a screen with room (≥1100 px, as a thread), it opens as
  *  a column right of it (Xavier, 16 Dec: "open another column to the right if there is enough space");
  *  else as its own screen. */
 export const openProfile = (pubkey: string, inGroup?: string) => {
   const base = besideOf()
   const tail = (inGroup ? '/in/' + encodeURIComponent(inGroup) : '')
-  if (base && window.matchMedia(WIDE3).matches && roomBeside()) go(base + '/' + profileHref(pubkey) + tail)
+  if (base && window.matchMedia('(min-width: 900px)').matches) go(base + '/' + profileHref(pubkey) + tail)
   else go(profileHref(pubkey) + tail)
 }
 
@@ -144,12 +139,27 @@ const replaceWith = (path: string) => replaceHash('#/' + path) // keeps this ent
 /** ‹ on a screen with no fixed parent (a profile, Me, an event): back to where you were, or
  *  FALLBACK when this is where the tab started. */
 // (never "back" onto an entry with this same address: that is how a ‹ goes round in a loop)
-export const back = (fallback: string) => { ourBack = true; return cur > 0 && trail[cur - 1] !== undefined && trail[cur - 1] !== location.hash ? history.back() : replaceWith(fallback) }
+/** The pane a component is in. */
+export const PaneEl = createContext<HTMLElement | null>(null)
+/** SEEN, unless the pane lies wholly under others: what is written there meanwhile stays unread. */
+export function useOnShow(seen: boolean): boolean {
+  const el = useContext(PaneEl)
+  const now = () => !el || !(el.inert || el.style.contentVisibility === 'hidden')
+  const [on, set] = useState(now)
+  useEffect(() => { const f = () => set(now()); f(); addEventListener('belfry-panes-rest', f); return () => removeEventListener('belfry-panes-rest', f) }, [el]) // eslint-disable-line react-hooks/exhaustive-deps
+  return seen && on
+}
+
+/** The panes' part in going back (panes/Panes.tsx): close = the pane whose ‹ was tapped slides back in (false: there is
+ *  nothing under it). */
+export const paneHooks = { close: () => false as boolean, before: () => (cur > 0 ? trail[cur - 1] : undefined), stepBack: () => { ourBack = true; history.back() } }
+export const back = (fallback: string) => { if (paneHooks.close()) return; ourBack = true; return cur > 0 && trail[cur - 1] !== undefined && trail[cur - 1] !== location.hash ? history.back() : replaceWith(fallback) }
 
 /** ‹ on a screen under PARENT (a conversation under Messages, a thread under its channel): one
  *  step back when that is the parent, else the parent takes this screen's place. A one-word
  *  parent ("c", "dm") matches any screen of that section. */
 export function up(parent: string) {
+  if (paneHooks.close()) return
   const prev = trail[cur - 1]
   const same = prev !== undefined && cur > 0 && prev !== location.hash && (parent.includes('/') ? prev === '#/' + parent : first(prev) === parent && (parent !== 'dm' || prev === '#/dm'))
   ourBack = true
@@ -478,7 +488,7 @@ export function Sheet({ title, onClose, children, hideTitle = false, column, act
   column?: 'main' | 'side'; action?: string; discard?: string; done?: boolean
 }) {
   const wide = useWide()
-  const xl = useWide(XL)
+  const xl = wide
   if (column && xl) return <FormColumn kind={column} title={title} onClose={onClose} action={action} discard={discard} done={done}>{children}</FormColumn>
   if (wide) return <Modal title={title} hideTitle={hideTitle} onClose={onClose}>{children}</Modal>
   return <Suspense fallback={null}><MobileDrawer title={title} hideTitle={hideTitle} onClose={onClose}>{children}</MobileDrawer></Suspense>

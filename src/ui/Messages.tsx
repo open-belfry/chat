@@ -40,7 +40,7 @@ import { MAX_FILE, MAX_FILE_GUEST, bubbles, tooLarge } from '../core/dmfiles'
 import { isGuest } from '../core/invite'
 import { AttachSheet, DmRecordSheet, FilesBody } from './DmFiles'
 import { EmojiSheet, ReactionChips } from './Reactions'
-import { displayName, plainRefs, profiles, personalTasks, type Media, type Task } from '../core/model'
+import { displayName, groups, hiddenFromMe, plainRefs, profiles, personalTasks, type Media, type Task } from '../core/model'
 import { isPicture, pictureType } from '../core/pictures'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
@@ -49,8 +49,10 @@ import { BELFRY, isOwnDomain, PRIMARY } from '../config'
 import { refreshChains } from '../core/sealedrt'
 import { LOCKED_LINE, outOfHead, waitingForSibling, anyLockedHere, deviceLines, isSealed, lockedHere, lockedMsg, sealedAt, sharedBy, type DeviceLine, myDevices } from '../core/sealed'
 import { AddedBanner, DeviceLineRow, LockButton, LockedBanner, LockedBlock, LockedHereText, ShareHistorySheet, SharedByLine, DoubleLock } from './Sealed'
-import { back, Avatar, Btn, up, fmtDay, fmtTime, go, listWhen, isOpen, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
-import { placesOn } from './Places'
+import { useOnShow, useWide, back, Avatar, Btn, up, fmtDay, fmtTime, go, listWhen, isOpen, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
+import { GroupRow, groupsUnread, lastLine, placesOn } from './Places'
+import { NewPod } from './Chat'
+import { Filters } from './Filters'
 import { useCommunityName } from './community'
 import { MarkButton, dayOf, receiptsPart, sendPart, timeOf, type MarkInfo, type StepRow } from './Sending'
 import { markFor, notesDevices } from '../core/receiptscore'
@@ -86,13 +88,34 @@ function typingNow(conv: Conv): string[] {
   return place ? typingIn(place, (pk) => thread(conv).reduce((m, d) => (d.from === pk && d.at > m ? d.at : m), 0)) : []
 }
 
+/** One conversation in a list (Messages, Today). */
+export function DmRow({ t }: { t: ReturnType<typeof threads>[number] }) {
+  return (
+    <ListRow path={'dm/' + enc(t.conv)} face={<Who conv={t.conv} size={36} />} name={isMail(t.conv) ? threadName(t.conv) : convName(t.conv)} at={t.last.at} unread={t.unread}
+            line={lockedHere(t.conv) ? <small><LockedHereText /></small>
+              : typingNow(t.conv).length ? <small className="typing-row writing-text">{writingListWords(typingNow(t.conv), peers(t.conv).length > 1)}</small>
+              : <small>{isMail(t.conv) ? `${convName(t.conv)} · ` : ''}{t.last.mine ? 'You: ' : ''}{plainRefs(previewOf(t.last)).split('\n')[0]}</small>} />
+  )
+}
+
+type Aud = 'all' | 'direct' | 'groups' | 'agents'
+const AUD = 'belfry-inbox'
 export function MessagesList() {
   useVersion()
   const [, tick] = useState(0)
   useEffect(() => onTyping(() => tick((n) => n + 1)), [])
   const [creating, setCreating] = useState(false)
   const all = threads()
-  const list = all.filter((t) => !isNotes(t.conv))
+  // who with: everybody, people, groups (a wide screen has them in a place of their own), agents
+  const wide = useWide()
+  const [aud, setAudState] = useState<Aud>(() => { try { return (sessionStorage.getItem(AUD) as Aud) || 'all' } catch { return 'all' } })
+  const setAud = (k: Aud) => { setAudState(k); try { sessionStorage.setItem(AUD, k) } catch { /* private mode */ } }
+  const on: Aud = wide && aud === 'groups' ? 'all' : aud
+  const withAgent = (c: Conv) => !isMail(c) && !isOutside(c) && peers(c).some((k) => k !== me() && isAgent(k))
+  const list = all.filter((t) => !isNotes(t.conv) && (on === 'all' || (on === 'agents' ? withAgent(t.conv) : on === 'direct' && !withAgent(t.conv))))
+  const pods = wide || (on !== 'all' && on !== 'groups') ? [] : groups().filter((g) => g.isPod && !hiddenFromMe(g) && (on === 'groups' || g.members.has(me()) || g.admins.has(me())))
+  const rows = [...list.map((t) => ({ at: t.last.at, key: t.conv, el: <DmRow t={t} /> })), ...pods.map((g) => ({ at: lastLine(g.id)?.at ?? g.lastActivity, key: g.id, el: <GroupRow g={g} /> }))].sort((a, b) => b.at - a.at)
+  const [newGroup, setNewGroup] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
   const { revealed, pull } = usePullToReveal(scroller)
   return (
@@ -101,8 +124,9 @@ export function MessagesList() {
         {/* a place of its own in the Belfry look (the bottom bar's Messages, the left column's row): no ‹ */}
         {!placesOn() && <button className="icon-btn" aria-label="Back" onClick={() => up('c')}>‹</button>}
         <h1>Messages{address() && <small>{address()}</small>}</h1>
-        <button className="icon-btn" aria-label="New message" onClick={() => setCreating(true)}>＋</button>
+        <button className="icon-btn" aria-label={on === 'groups' ? 'New group' : 'New message'} onClick={() => (on === 'groups' ? setNewGroup(true) : setCreating(true))}><PlusIcon /></button>
       </div>
+      <Filters label="Show" on={on} onPick={setAud} items={[{ k: 'all', label: 'All' }, { k: 'direct', label: 'Direct' }, ...(wide ? [] : [{ k: 'groups' as Aud, label: 'Groups', news: groupsUnread() > 0 }]), { k: 'agents', label: 'Agents' }]} />
       <div className="scroll" ref={scroller}>
         <PullHint pull={pull} />
         {/* your belfry (UI-75): hidden above the list until pulled; pinned while something waits */}
@@ -110,20 +134,15 @@ export function MessagesList() {
         <AddedBanner />
         <AddedCards />
         {anyLockedHere() && <LockedBanner />}
-        <NotesRow last={all.find((t) => isNotes(t.conv))?.last} />
+        {(on === 'all' || on === 'direct') && <NotesRow last={all.find((t) => isNotes(t.conv))?.last} />}
         {outsideHere() && <RequestsRow />}
-        {list.length === 0 && (
+        {rows.length === 0 && (on !== 'all' ? <div className="empty">{on === 'groups' ? 'No groups yet.' : on === 'agents' ? 'No conversations with agents yet.' : 'No conversations yet.'}</div> : (
           <div className="empty">
             No messages yet.<br />
             Members can write to you here, and anyone can e-mail you at <b>{address() || `you@${PRIMARY}`}</b>.
           </div>
-        )}
-        {list.map((t) => (
-          <ListRow key={t.conv} path={'dm/' + enc(t.conv)} face={<Who conv={t.conv} size={36} />} name={isMail(t.conv) ? threadName(t.conv) : convName(t.conv)} at={t.last.at} unread={t.unread}
-            line={lockedHere(t.conv) ? <small><LockedHereText /></small>
-              : typingNow(t.conv).length ? <small className="typing-row writing-text">{writingListWords(typingNow(t.conv), peers(t.conv).length > 1)}</small>
-              : <small>{isMail(t.conv) ? `${convName(t.conv)} · ` : ''}{t.last.mine ? 'You: ' : ''}{plainRefs(previewOf(t.last)).split('\n')[0]}</small>} />
         ))}
+        {rows.map((x) => <Fragment key={x.key}>{x.el}</Fragment>)}
         {/* encrypted/new-list: at the bottom, where the oldest conversations are (Xavier, 23 Nov) */}
         <EarlierLine where="list" />
         <div style={{ padding: 16 }}>
@@ -131,6 +150,7 @@ export function MessagesList() {
         </div>
       </div>
       {creating && <NewMessage onClose={() => setCreating(false)} />}
+      {newGroup && <NewPod onClose={() => setNewGroup(false)} />}
     </div>
   )
 }
@@ -227,7 +247,7 @@ export function MessageThread({ conv }: { conv: Conv }) {
   let notBeforeShown = false
   const mail = isMail(conv)
   const scroller = useRef<HTMLDivElement>(null)
-  const visible = useVisible()
+  const visible = useOnShow(useVisible())
   useEffect(() => { if (visible) markRead(conv) }, [conv, list.length, visible])
   useEffect(() => { if (mail || isOutside(conv)) void checkReports() }, [conv])
   const outside = isOutside(conv)

@@ -1,0 +1,171 @@
+// The sliding panes with React in them (Xavier, 24 Dec). engine.js owns where every pane is and how it moves; React draws
+// what is in each (a portal per pane). The address and the panes say the same thing, always:
+//   the address changes (a tap, a link, back and forward) → routes.ts says which panes that is → the engine goes there;
+//   a pane is slid away by hand or closed with its ‹      → the address becomes what is on top.
+// Every history entry keeps the strip it was (history.state.strip), so back, forward and a reload find the same panes.
+import { createContext, memo, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal, flushSync } from 'react-dom'
+import { Panes, type PaneSize } from './engine.js'
+import './panes.css'
+import './panes-app.css'
+import { Guard, PaneEl, paneHooks, PaneRoute, wentBack } from '../common'
+import { replaceHash } from '../../core/nav'
+import { keepSize, keyOf, parse, sizeOf, stepsAlone, stepsFor, write, type Route } from './routes'
+
+type Open = { el: HTMLElement; key: string; route: Route }
+const EngineCtx = createContext<Panes | null>(null)
+let engine: Panes | null = null
+/** Is NODE in a pane nobody sees now (wholly under others, a phone's screen underneath)? What is read or seen there isn't. */
+export const covered = (node: Element | null | undefined) => { const p = node?.closest<HTMLElement>('.pane'); return !!p && (p.inert || p.style.contentVisibility === 'hidden') }
+
+const same = (a: Route[], b: Route[]) => a.length === b.length && a.every((r, i) => keyOf(r) === keyOf(b[i]))
+const isForm = (k: string) => k.startsWith('form:')
+
+/** A pane's content is drawn again when its own address changes, or by itself: not each time another pane moves. */
+const Body = memo(function Body({ route, render, next, el }: { el: HTMLElement; route: string; render: (r: Route, next?: Route) => ReactNode; next?: string }) {
+  return (
+    <PaneEl.Provider value={el}><PaneRoute.Provider value={route}>
+      <Guard fallback={<div className="screen"><div className="empty">This can’t be shown.</div></div>}>
+        <Suspense fallback={<div className="screen" />}>{render(parse(route), next ? parse(next) : undefined)}</Suspense>
+      </Guard>
+    </PaneRoute.Provider></PaneEl.Provider>
+  )
+})
+
+export function PaneStage({ render, menu, folded, onDepth, children }: {
+  render: (r: Route, next?: Route) => ReactNode; menu: HTMLElement | null; folded: boolean
+  /** how many panes are on top, and the place they belong to */ onDepth: (n: number, place: Route) => void
+  children?: ReactNode
+}) {
+  const stage = useRef<HTMLDivElement>(null)
+  const [eng, setEng] = useState<Panes | null>(null)
+  const [open, setOpen] = useState<Open[]>([])
+  const live = useRef(new Map<HTMLElement, Open>())
+  const busy = useRef(false) // the address leads: what the engine tells meanwhile is not a hand's doing
+  const from = useRef<{ el: Element; at: number } | null>(null)
+  const depth = useRef(onDepth)
+  depth.current = onDepth
+
+  useLayoutEffect(() => {
+    const el = stage.current
+    if (!el) return
+    const all = live.current
+    const draw = () => setOpen([...all.values()])
+    const routeOf = (key: string) => [...all.values()].reverse().find((o) => o.key === key)?.route ?? parse(key)
+    const strip = (keys: string[]) => keys.filter((k) => k && !isForm(k)).map(routeOf)
+    const make = (r: Route) => {
+      const box = document.createElement('div')
+      box.className = 'pane-app'
+      all.set(box, { el: box, key: keyOf(r), route: r })
+      return box
+    }
+    const remember = (steps: Route[]) => { try { history.replaceState({ ...(history.state ?? {}), strip: steps.map(write) }, '') } catch { /* sandboxed */ } }
+    const tell = () => {
+      for (const o of all.values()) o.el.toggleAttribute('data-root', p.keysTo(o.el).length < 2)
+      const l = strip(p.keys); depth.current(p.list.length, l[0] ?? ['home'])
+    }
+
+    /** The address → the panes. */
+    const follow = () => {
+      const r = parse(location.hash), kept = (history.state?.strip as string[] | undefined)?.map(parse)
+      const src = from.current && performance.now() - from.current.at < 2500 && from.current.el.isConnected ? strip(p.keysTo(from.current.el)) : []
+      const top = strip(p.keys)
+      const steps = kept?.length && keyOf(kept.at(-1)!) === keyOf(r.length ? r : ['home']) ? [...kept.slice(0, -1), r.length ? r : ['home']]
+        : src.length ? stepsFor(r, src) : stepsAlone(r, from.current?.el.closest('.pane-menu') ? [] : top)
+      busy.current = true
+      // the same pane, another part of it (a message of this channel, a topic)
+      for (const s of steps) for (const o of all.values()) if (o.key === keyOf(s) && write(o.route) !== write(s)) o.route = s
+      p.to(steps.map((s) => ({ key: keyOf(s), size: sizeOf(s) })), (st) => make(steps.find((s) => keyOf(s) === st.key)!), { back: wentBack() })
+      busy.current = false
+      remember(steps); draw(); tell()
+    }
+
+    const p = new Panes(el, {
+      menu, folded, bar: '.topbar, .place-head, .fc-head, .chead-bar', oneBelow: 900, peek: 26, deep: 5, menuW: { wide: 232, narrow: 60 },
+      on: {
+        closed: (x) => { all.delete(x); draw() },
+        rest: () => dispatchEvent(new Event('belfry-panes-rest')),
+        sized: (x, w) => { const o = all.get(x); if (o) keepSize(o.route, w) },
+        /** The panes → the address: one was slid away, or a place came out from the menu. */
+        change: () => {
+          if (busy.current) return
+          const now = strip(p.keys)
+          if (!now.length) return
+          const was = (history.state?.strip as string[] | undefined)?.map(parse) ?? []
+          if (!same(now, was)) {
+            const to = '#/' + write(now.at(-1)!), shorter = now.length < was.length || p.one
+            busy.current = true
+            if (shorter && paneHooks.before() === to) { busy.current = false; paneHooks.stepBack(); return } // the entry before is it: one step back, no new one
+            if (to !== location.hash) { if (shorter) replaceHash(to); else location.hash = to }
+            remember(now)
+            busy.current = false
+          }
+          draw(); tell()
+        },
+      },
+    })
+    engine = p
+    const onHash = () => { if (busy.current) return; flushSync(follow) }
+    // a tap in a sheet, a menu or the picture viewer comes from the pane that opened it
+    const tap = (e: Event) => { const t = e.target as Element, own = t.closest?.('.pane, .pane-menu, .pane-tabs'); from.current = { el: own || !from.current?.el.isConnected ? t : from.current.el, at: performance.now() } }
+    for (const t of ['pointerdown', 'keydown', 'click']) document.addEventListener(t, tap, true)
+    addEventListener('hashchange', onHash)
+    // ‹ in a pane slides that pane back in, wherever it was opened from
+    paneHooks.close = () => {
+      const x = from.current && performance.now() - from.current.at < 2500 ? from.current.el.closest<HTMLElement>('.pane') : p.last
+      if (!x || !live.current.has(x)) return false
+      const keys = p.keysTo(x)
+      if (keys.length < 2) return false
+      p.close(x)
+      return true
+    }
+    follow()
+    setEng(p)
+    return () => {
+      for (const t of ['pointerdown', 'keydown', 'click']) document.removeEventListener(t, tap, true)
+      removeEventListener('hashchange', onHash)
+      paneHooks.close = () => false
+      p.destroy(); all.clear(); if (engine === p) engine = null
+    }
+  }, [menu]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (eng && eng.folded !== folded) eng.fold(folded) }, [eng, folded])
+
+  const top = eng ? eng.keys : []
+  return (
+    <EngineCtx.Provider value={eng}>
+      <div ref={stage} className="pane-stage" />
+      {open.map((o) => {
+        const i = top.indexOf(o.key), n = i >= 0 ? open.find((x) => x.key === top[i + 1]) : undefined
+        return createPortal(<Body el={o.el} route={write(o.route)} next={n && write(n.route)} render={render} />, o.el, o.key + ':' + idOf(o.el))
+      })}
+      {children}
+    </EngineCtx.Provider>
+  )
+}
+const ids = new WeakMap<HTMLElement, number>()
+let nextId = 0
+const idOf = (el: HTMLElement) => { let n = ids.get(el); if (!n) ids.set(el, (n = ++nextId)); return n }
+
+/** A menu's place tapped: out over the rest; again, back in (the engine's go). */
+export function goPlace(r: Route) {
+  if (location.hash === '#/' + write(r) && engine && !engine.one) { const f = engine.list[0]; if (f) engine.tuck(!f.tucked) } else location.hash = '#/' + write(r)
+}
+
+/** A form that opens as a pane of its own right of what it was opened from (FormColumn.tsx); not part of the address. */
+export function useFormPane(size: PaneSize, onClosed: () => void): HTMLElement | null {
+  const eng = useContext(EngineCtx) ?? engine
+  const [box, setBox] = useState<HTMLElement | null>(null)
+  const off = useRef(onClosed)
+  off.current = onClosed
+  useLayoutEffect(() => {
+    if (!eng) return
+    const el = document.createElement('div')
+    el.className = 'pane-app pane-form'
+    eng.open(el, { ...size, key: 'form:' + ++nextId, focus: false })
+    setBox(el)
+    const mo = new MutationObserver(() => { if (!el.isConnected) { mo.disconnect(); off.current() } }) // slid away by hand
+    if (el.parentElement) mo.observe(el.parentElement, { childList: true })
+    return () => { mo.disconnect(); eng.close(el) }
+  }, [eng]) // eslint-disable-line react-hooks/exhaustive-deps
+  return box
+}

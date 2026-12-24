@@ -12,7 +12,7 @@ import { replaceHash } from '../core/nav'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BELFRY, NAME, type Backend, PRIMARY } from '../config'
 import { QrImg } from './QrCode'
-import { calendar, displayName, eventByCoord, eventUrl, group, messages, profiles, type CalEvent, type Media, type Rsvp } from '../core/model'
+import { ANNOUNCE, calendar, displayName, isAnnouncement, plainRefs, eventByCoord, eventUrl, group, messages, profiles, type CalEvent, type Media, type Rsvp } from '../core/model'
 import { useVersion } from '../core/store'
 import { isLocalOnly, me } from '../core/sync'
 import { reading } from '../core/guestmode'
@@ -37,6 +37,7 @@ import { threadedApplications } from '../core/access'
 import { ordersHere } from '../core/orders'
 import { OrderSheet } from './OrderSheet'
 import { DropHead } from './DropMenu'
+import { PartTabs } from './Filters'
 import { EventMenu, OnNowLine, whenWords, type EventAct } from './EventTop'
 import { backToMenu } from './ChannelHeader'
 import { Markdown } from './markdown'
@@ -127,6 +128,9 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
   const wasPage = useRef(page)
   useLayoutEffect(() => { if (wasPage.current && !page) setMenu(backToMenu(e.groupId)); wasPage.current = page }, [page, e.groupId])
   const factsRef = useRef<HTMLDivElement>(null)
+  // its parts, and what it is folded to one line so the chat has the room (Xavier, 24 Dec); null: folded once I answered
+  const [part, setPart] = useState<'updates' | 'chat' | 'people' | 'photos'>('chat')
+  const [unfolded, setUnfolded] = useState<boolean | null>(null)
   const [sheet, setSheet] = useState<ESheet>('')
   const [ticketFor, setTicketFor] = useState<Ticket | null>(null)
   const [card, setCard] = useState(ticketCode ?? '')
@@ -155,6 +159,7 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
   const host = answeredHere(e.d) === 'accepted' || (v ? v.host : isHost(e))
   // §5 "The first key": a host's app asks for the hosts group (its device then makes key n = 1)
   useEffect(() => { if (threaded && host && e.isNew) ensureHostsGroup(e.d) }, [threaded, host, e.d, e.isNew])
+  const openRef = useRef<HTMLDivElement>(null)
   const nowS = useNow(30_000)
   const g = group(e.groupId)
   const plain = tks.length === 1 && tks[0].implicit
@@ -307,6 +312,7 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
   )
   // someone who hasn't answered reads an open event's chat; writing comes with an answer
   const peek = !!g && plain && !g.closed && !inside && !e.remote
+  const open_ = unfolded ?? !(host || holds || st === 'ticket' || st === 'cant')
   const bar = (
     <div className="topbar">
       <button className="icon-btn" aria-label="Back" onClick={() => back('events')}>‹</button>
@@ -319,10 +325,18 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
       <DropHead open={menu} onClose={closeMenu} right className="ev-drop" label="Event menu" bar={bar}>
         <EventMenu e={e} inside={inside} host={host} mayCheck={may && onIt} answered={open && (st === 'ticket' || st === 'maybe' || st === 'cant')} going={open && st === 'ticket'} guests={going.length} asking={asking} open={act} onPick={closeMenu} />
       </DropHead>
+      {(inside || peek) && g && <button type="button" className="ev-foldline" aria-expanded={open_} onClick={() => setUnfolded(!open_)}>
+        {!open_ && e.cover && <CoverThumb url={e.cover} />}
+        <span className="t">{open_ ? 'About the event' : <><b>{[`${severalDays(e) ? spanWords(e) : `${fmtDay(e.start)}${e.allDay ? '' : `, ${when(e)}`}`}`, e.location || (online ? 'Online' : '')].filter(Boolean).join(' · ')}</b>{e.description && <small>{plainRefs(e.description, '').replace(/[*_#>`]/g, '').split('\n')[0]}</small>}</>}</span><Caret open={open_} />
+      </button>}
       <OnNowLine e={e} now={nowS * 1000} top={factsRef} onCheckIn={may && onIt ? () => setSheet('checkin') : undefined} onTicket={ticketBtn ? () => setSheet('ticket') : undefined} />
       {card && may && <TicketCard e={e} code={card} holders={holders} titles={titles} onDone={() => setCard('')} />}
       {(inside || peek) && g ? <div className="ev-content">
-        <Conversation id={e.groupId} fromTop focus={focus} lead={facts} readOnly={peek || readOnly || e.remote === true && !p.holders.has(me())} activeThread={activeThread} empty={emptyChat} placeholder={e.meeting ? undefined : `Message ${e.title}`} />
+        {open_ && <div className="scroll ev-unfolded" ref={openRef}>{facts}</div>}
+        {inside && !peek && <PartTabs label="The event" on={part} onPick={(k) => { setPart(k); if (unfolded) setUnfolded(false) }}
+          items={[{ k: 'updates', label: 'Updates', n: messages(e.groupId).filter((m) => isAnnouncement(m, g)).length }, { k: 'chat', label: 'Chat' }, { k: 'people', label: e.meeting ? 'People' : 'Attendees', n: going.length }, { k: 'photos', label: 'Photos' }]} />}
+        {part === 'photos' && inside ? <EventPhotos groupId={e.groupId} readOnly={readOnly || reading()} /> : part === 'people' && inside ? peopleBody
+          : <Conversation key={part} id={e.groupId} topic={part === 'updates' && inside ? ANNOUNCE : undefined} focus={focus} readOnly={peek || readOnly || e.remote === true && !p.holders.has(me())} activeThread={activeThread} empty={emptyChat} placeholder={e.meeting ? undefined : `Message ${e.title}`} />}
       </div> : rec && !host ? <div className="ev-content"><MyApplication e={e} rec={rec} tks={tks} top={facts} onEdit={() => setSheet('answer')} onApplyAgain={take} /></div>
         : <div className="scroll">{facts}<div className="empty ev-closed">
           {st === 'applied' || st === 'waitlist' ? 'The event’s chat opens once the hosts give you a place.' : e.status === 'cancelled' ? 'This event is cancelled.' : 'The chat, photos and people open once you have a place.'}
@@ -363,6 +377,10 @@ function Cover({ url }: { url: string }) {
 
 
 /** The event's photos, newest first; "Add photos" for everyone in the group. */
+function CoverThumb({ url }: { url: string }) {
+  const src = useMediaUrl(url)
+  return src ? <img className="ev-thumb" src={src} alt="" /> : null
+}
 function EventPhotos({ groupId, readOnly }: { groupId: string; readOnly: boolean }) {
   useVersion()
   const images = messages(groupId).flatMap((m) => m.media).filter(isPictureMedia).reverse()

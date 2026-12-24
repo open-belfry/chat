@@ -12,7 +12,8 @@ export const todoOver = (t: string) => Math.max(0, todoCount(t) - TODO_MAX)
 
 /** Opens New to-do with TEXT in the channel on screen (Turn into a to-do with a long message). */
 export const NEW_TODO_EVENT = 'belfry-new-todo'
-export const openNewTodo = (text: string, from?: string) => dispatchEvent(new CustomEvent(NEW_TODO_EVENT, { detail: { text, from } }))
+/** PANE: where it was asked for; only what is in that pane answers (several conversations are on screen at once). */
+export const openNewTodo = (text: string, from?: string, pane?: HTMLElement | null) => dispatchEvent(new CustomEvent(NEW_TODO_EVENT, { detail: { text, from, pane } }))
 
 export function TodoField({ value, onChange, placeholder, autoFocus, label }: { value: string; onChange: (v: string) => void; placeholder?: string; autoFocus?: boolean; label?: string }) {
   const ta = useRef<HTMLTextAreaElement>(null)

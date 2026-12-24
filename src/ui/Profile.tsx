@@ -52,9 +52,7 @@ const USERNAME = /^[a-z0-9](?:[a-z0-9._-]{0,28}[a-z0-9])?$/
 const PaneOf = createContext<string>('')
 function ProfileBack() {
   const pane = useContext(PaneOf)
-  return pane
-    ? <button className="icon-btn" aria-label="Close the profile" onClick={() => back(pane)}><CloseIcon /></button>
-    : <button className="icon-btn" aria-label="Back" onClick={() => back('c')}>‹</button>
+  return <button className="icon-btn" aria-label="Back" onClick={() => back(pane || 'members')}>‹</button>
 }
 
 /** The owner's own name ("Xavier", never "You"): the agent's line says whose it is. */
