@@ -35,13 +35,13 @@ import { me } from '../core/sync'
 import { channelNewest, channelUnread, unverifiedMail } from '../core/unread'
 import { addTask, joinGroup, taskAction } from '../core/actions'
 import { all } from '../core/store'
-import { todoOver } from './TodoField'
+import { TodoField, todoOver } from './TodoField'
 import { isBelfryAdmin } from '../core/people'
 import { inOrder } from '../core/order'
 import { Avatar, Btn, Form, fmtTime, go, listWhen, isOpen, Sheet, back, useNow, useWide, WorkRing } from './common'
 import { useCommunityName } from './community'
 import { whoSees } from './readline'
-import { ChevronRightIcon, DocIcon, MessageIcon, PlusIcon, ArchiveIcon, CheckCircleIcon } from './icons'
+import { ChevronDownIcon, ChevronRightIcon, DocIcon, MessageIcon, PlusIcon, ArchiveIcon, CheckCircleIcon } from './icons'
 import { mentions, isNew as isNewMention, preview } from './Mentions'
 import { eventPath, NewEventSheet } from './Calendar'
 import { Arms } from './Login'
@@ -122,7 +122,7 @@ const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
  *  in my channels and groups. */
 export type MyTodo = { /** none: a personal to-do, "Just me" (CH-102) */ g?: Group; title: string; id: string; t: Task }
 /** Where a to-do lives, in words: #channel, the group's name, or "Just me". */
-export const todoPlace = (x: MyTodo) => (!x.g ? 'Just me' : x.g.isPod || x.g.closed ? x.g.name || x.g.id : hashName(x.g))
+export const todoPlace = (x: Pick<MyTodo, 'g'>) => (!x.g ? 'Just me' : x.g.isPod || x.g.closed ? x.g.name || x.g.id : hashName(x.g))
 /** Where it opens: the channel's to-do, or Notes to myself (where a personal one shows as a card). */
 export const todoPath = (x: MyTodo) => (x.g ? `c/${encodeURIComponent(x.g.id)}/todo/${encodeURIComponent(x.id)}` : 'dm/' + encodeURIComponent(notesConv()))
 /** Tick it back on. */
@@ -692,28 +692,48 @@ function myLastIn(): Map<string, number> {
   }
   return out
 }
-export function TodoAdd({ onDone, here }: { onDone: () => void; /** the channel or group open beside Today */ here?: string }) {
-  const [title, setTitle] = useState('')
+/** The words being typed stay when one leaves Today and comes back (rule 8: typed text is never lost). */
+let todoDraft = { who: '', title: '', where: '' }
+export type NewTodo = { title: string; g?: Group }
+/** Today's first to-do, always an empty one (UI-111, Xavier 24 Dec: "Have always a first empty todo with placeholder so that I
+ *  can immediate start typing a todo where it will be"): a row like the others, its words a field, its place a choice.
+ *  ONADD: what was added, and when it is on me. */
+export function TodoNew({ onAdd }: { onAdd: (t: NewTodo, sent: Promise<unknown>) => void }) {
+  const kept = todoDraft.who === me() ? todoDraft : undefined
+  const [title, setTitle] = useState(kept?.title ?? '')
   const all_ = todoPlaces(), community = useCommunityName(NAME)
-  const start = (here && all_.some((g) => g.id === here) ? here : undefined) ?? all_.find((g) => g.id === 'general')?.id ?? all_.find((g) => isTownChannel(g.id))?.id ?? JUST_ME
-  const [where, setWhere] = useState(start)
-  useEffect(() => { setWhere(start) }, [start]) // another place opened beside Today: it becomes the default
+  const start = all_.find((g) => g.id === 'general')?.id ?? all_.find((g) => isTownChannel(g.id))?.id ?? JUST_ME
+  const [picked, setPicked] = useState(kept?.where ?? '')
+  const g = all_.find((x) => x.id === (picked || start))
+  const where = picked === JUST_ME ? JUST_ME : g?.id ?? start
+  useEffect(() => { todoDraft = { who: me(), title, where: picked } }, [title, picked])
   const last = myLastIn()
-  const recent = all_.filter((g) => last.has(g.id) || g.id === start).sort((a, b) => (a.id === start ? -1 : b.id === start ? 1 : (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0))).slice(0, 6)
-  const rest = all_.filter((g) => !recent.includes(g))
-  const label = (g: (typeof all_)[number]) => (isTownChannel(g.id) || !(g.isPod || g.closed) ? hashName(g) : g.name || g.id)
+  const recent = all_.filter((x) => last.has(x.id) || x.id === start).sort((a, b) => (a.id === start ? -1 : b.id === start ? 1 : (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0))).slice(0, 6)
+  const rest = all_.filter((x) => !recent.includes(x))
+  const label = (x: Group) => (isTownChannel(x.id) || !(x.isPod || x.closed) ? hashName(x) : x.name || x.id)
+  const add = () => {
+    const t = title.trim()
+    if (!t || todoOver(t)) return
+    onAdd({ title: t, g: where === JUST_ME ? undefined : g }, where === JUST_ME ? Promise.resolve(sendPersonalTodo(2100, [], t)) : addMyTodo(where, t))
+    setTitle('')
+  }
   return (
-    <form className="wd-add" onSubmit={(e) => { e.preventDefault(); const t = title.trim(); if (!t || todoOver(t) || !where) return; if (where === JUST_ME) void sendPersonalTodo(2100, [], t); else void addMyTodo(where, t); setTitle('') }}>
-      <span className="tdin"><i aria-hidden="true" /><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="A new to-do" aria-label="A new to-do"
-        onKeyDown={(e) => { if (e.key === 'Escape') onDone() }} onBlur={(e) => { if (!title.trim() && !e.currentTarget.form?.contains(e.relatedTarget as Node)) onDone() }} /></span>
-      <p className="tdh">
-        <select className="wd-pick" value={where} onChange={(e) => setWhere(e.target.value)} aria-label="Where the to-do goes">
-          {recent.length > 0 && <optgroup label="Recent">{recent.map((g) => <option key={g.id} value={g.id}>{label(g)}</option>)}</optgroup>}
-          <option value={JUST_ME}>Just me</option>
-          {rest.length > 0 && <optgroup label="All channels and groups">{rest.map((g) => <option key={g.id} value={g.id}>{label(g)}</option>)}</optgroup>}
-        </select>
-        <span className="wd-say">{where === JUST_ME ? 'Only you see it.' : `${whoSees(all_.find((g) => g.id === where), community)} Yours; open it to assign it.`}</span>
-      </p>
+    <form className={'home-row todo-row todo-new' + (title.trim() ? ' typed' : '')} onSubmit={(e) => { e.preventDefault(); add() }}>
+      <span className="check" aria-hidden="true" />
+      <div className="tn-t">
+        <TodoField value={title} onChange={setTitle} placeholder="A new to-do" label="A new to-do" />
+        <p className="tn-in">
+          <span className="tn-where">{where === JUST_ME ? 'Just me' : g ? label(g) : ''}<ChevronDownIcon />
+            <select className="wd-pick" value={where} onChange={(e) => setPicked(e.target.value)} aria-label="Where the to-do goes">
+              {recent.length > 0 && <optgroup label="Recent">{recent.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</optgroup>}
+              <option value={JUST_ME}>Just me</option>
+              {rest.length > 0 && <optgroup label="All channels and groups">{rest.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</optgroup>}
+            </select>
+          </span>
+          <span className="wd-say">{where === JUST_ME ? 'Only you see it.' : whoSees(g, community)}</span>
+        </p>
+      </div>
+      <button type="submit" className="tn-add" disabled={!title.trim() || todoOver(title) > 0}>Add</button>
     </form>
   )
 }

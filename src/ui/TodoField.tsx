@@ -45,7 +45,7 @@ export function TodoField({ value, onChange, placeholder, autoFocus, label }: { 
     <div className={'todo-field' + (over > 0 ? ' over' : '')}>
       <div className="todo-input">
         <div className="todo-marks" ref={marks} aria-hidden="true">{value.slice(0, cut)}{over > 0 && <mark>{value.slice(cut)}</mark>}{'​'}</div>
-        <textarea ref={ta} rows={1} className="input" aria-label={label} autoFocus={autoFocus} placeholder={placeholder} value={value}
+        <textarea ref={ta} rows={1} className="input" enterKeyHint="done" aria-label={label} autoFocus={autoFocus} placeholder={placeholder} value={value}
           aria-invalid={over > 0 || undefined} aria-describedby={showHint ? hintId : undefined}
           onChange={(e) => onChange(e.target.value)}
           onScroll={(e) => { if (marks.current) marks.current.scrollTop = e.currentTarget.scrollTop }}

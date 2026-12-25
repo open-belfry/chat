@@ -1,3 +1,4 @@
+import { fillScreen } from './ui/viewport'
 import { createRoot } from 'react-dom/client'
 import './core/perf' // UI-108: every tap timed from the first one
 import { watchBuilds } from './core/freshbuild'
@@ -36,6 +37,7 @@ if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIn
 // once, and nothing here writes layout or scrolls while a field has focus. Pinning them fought
 // Safari's own scroll-into-view: each visualViewport scroll moved the app and scrolled back to
 // the top, Safari scrolled again (Xavier's iPhone, "Start a topic" on a card, 28 Nov).
+fillScreen() // a home-screen app on an iPhone: the page is as high as the screen
 const vv = window.visualViewport
 if (vv) {
   const root = document.documentElement

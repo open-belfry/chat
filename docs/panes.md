@@ -56,7 +56,7 @@ Five on a phone, in a bar at the bottom, in this order. On a wide screen (from 9
 ### Today `[today]`
 From top to bottom; a part with nothing in it isn't there, except the to-dos and the last line.
 1. **Waiting for you**: "3 asking to join" (names) ›, "1 new agreement to read" / "2 new agreements to read" (the title) ›, "Host an event together?" ("Ana asks you") ›.
-2. **Your to-dos**, with + (adds one: the field "A new to-do", where it goes: Recent, "Just me", All channels and groups; default the Town square). A row: a ring that ticks it off, the title, where it lives ("#garden", a group's name, "Just me"); the row opens it. At most five, then "4 more ⌄"; else "All open to-dos ›". None: "Nothing on you."
+2. **Your to-dos**. The first row is always an **empty to-do**, in place, looking like the others (Xavier, 24 Dec; UI-111): the open ring, the words "A new to-do" as the field, under them the place with a small ⌄ ("Town square"; a tap chooses: Recent, "Just me", All channels and groups). No +, no separate form, no box around the field. While one types: who sees it, after the place ("Every member of <community> can see it."), and "Add" at the right; the return key adds too. The new one stands right under the empty row at once, fainter until the belfry has it; the empty row keeps the keyboard for the next one. Words not added yet stay when one leaves Today and comes back. A row: a ring that ticks it off, the title, where it lives ("#garden", a group's name, "Just me"); the row opens it. At most five, then "4 more ⌄"; else "All open to-dos ›".
    - Phone: a row pulled to the right gives it to someone ("Give to…" → the people of that place); to the left "Delete" when I wrote it, else "Not me". The row then says "Deleted: …" / "No longer yours: …" with Undo for 5 seconds.
 3. **On today** (events of today I'm part of or invited to), or **Next** (the next one within a week).
 4. **New for you**: everything new meant for me in one list, newest first: mentions ("Ana Silva · garden"), unread conversations and e-mails, my groups with something unread. Unread town channels are not here: the dot on Town says it.
@@ -159,7 +159,11 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 ## 7. Where an app differs on purpose
 - **iPhone** (belfry-ios, 25 Dec): a second tap on a tab goes to the place's root; All channels has a search field on top (the lead asked for it); Today has the community's name in the middle of the bar (a tap switches account or belfry) and the date as the big title under it.
 
+- **Web, opened from an iPhone's home screen** (UI-115): iOS makes the page one status bar shorter than the screen there; the web makes up for it (ui/viewport.ts). With the keyboard up nothing keeps the home bar's room: the field stands right on the keyboard. Nothing to build in an app, only the result: the room the phone asks for at the bottom, once.
+
 ## 8. Changes
+- 25 Dec 2026: **Today's first to-do is an empty one**, in place of the + and its form (UI-111); its place says "Town square", never "#Townsquare".
+- 25 Dec 2026: from the home screen of an iPhone the web app fills the screen, and the field stands on the keyboard (UI-115).
 - 25 Dec 2026: **a link into a closed group opens** for every member (the group, a message, a thread, a to-do, a note): read only, "Ask to join" where the field would be, ticks and reactions there do nothing. Unchanged, shut: a private group ("a closed group", no name), anything closed for a guest, and an event's chat (Xavier decides about those).
 - 25 Dec 2026: a comment under an e-mail is tagged "Not e-mailed", without a lock ("team only" with the lock in a private group only); the lock sheet of an e-mail in a channel: "Every member's devices", "Comments never leave the belfry; every member can read them."
 - 25 Dec 2026: the lock icon is for private places only, everything else has the people icon. A new to-do says who sees it, following the place chosen: "Every member of <community> can see it." / "Everyone in <group> sees it." (private) / "Only you see it." (Just me).

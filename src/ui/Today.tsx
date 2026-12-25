@@ -13,21 +13,23 @@ import { tag, useVersion } from '../core/store'
 import { me } from '../core/sync'
 import { channelUnread } from '../core/unread'
 import { Avatar, Btn, go, Sheet, useWide } from './common'
-import { ChevronDownIcon, ChevronRightIcon, DocIcon, GearIcon, PeopleIcon, PlusIcon, SearchIcon } from './icons'
+import { ChevronDownIcon, ChevronRightIcon, DocIcon, GearIcon, PeopleIcon, SearchIcon } from './icons'
 import { mentions, isNew, preview } from './Mentions'
 import { ListRow } from './ListRow'
 import { DmRow } from './Messages'
 import { MyFace } from './Pending'
-import { amGuest, comingUp, EventLine, GroupRow, GuestHome, homeTitle, lastLine, myTodos, TodoAdd, todoDone, todoPath, todoPlace, type MyTodo } from './Places'
+import { amGuest, comingUp, EventLine, GroupRow, GuestHome, homeTitle, lastLine, myTodos, TodoNew, todoDone, todoPath, todoPlace, type MyTodo, type NewTodo } from './Places'
 
 export function TodayScreen() {
   useVersion()
   const wide = useWide()
-  const [adding, setAdding] = useState(false)
+  const [added, setAdded] = useState<NewTodo[]>([]) // typed here just now: on top, also while they are still on their way
   const [all, setAll] = useState(false)
   useEffect(() => { startRequests(); void loadCohostInvites() }, [])
   if (amGuest()) return <GuestHome />
-  const todos = myTodos().mine
+  const isNew_ = (x: MyTodo, a: NewTodo) => x.title === a.title && x.g?.id === a.g?.id
+  const mine = myTodos().mine, fresh = added.flatMap((a) => mine.find((x) => isNew_(x, a)) ?? []), coming = added.filter((a) => !mine.some((x) => isNew_(x, a)))
+  const todos = [...new Set([...fresh, ...mine])]
   const asks = requestCount(), names = [...belfryRequests().map((p) => p.name), ...(isBelfryAdmin(me()) ? agentRequests().map((a) => `${a.name}, an agent`) : []), ...groupRequests().flatMap(({ list }) => list.map((a) => displayName(a.pubkey)))]
   const rules = charter().length ? toAgree() : [], co = cohostInvites()
   const soon = comingUp(), today = soon.filter((e) => e.start.toDateString() === new Date().toDateString() || +e.start < Date.now())
@@ -57,10 +59,10 @@ export function TodayScreen() {
         {asks > 0 && <button type="button" className="pane-line" onClick={() => go('requests')}><PeopleIcon /><span className="t">{asks} asking to join<small>{names.slice(0, 3).join(' · ')}</small></span><i className="pm-n">{asks}</i><ChevronRightIcon /></button>}
         {rules.length > 0 && <button type="button" className="pane-line" onClick={() => go('charter')}><DocIcon /><span className="t">{rules.length === 1 ? '1 new agreement to read' : `${rules.length} new agreements to read`}<small>{rules[0].title}</small></span><ChevronRightIcon /></button>}
         {co.map((x) => <button key={x.id} type="button" className="pane-line" onClick={() => go('events/' + encodeURIComponent(x.link))}><PeopleIcon /><span className="t">Host an event together?<small>{x.by?.name || 'Somebody'} asks you</small></span><ChevronRightIcon /></button>)}
-        <div className="pane-sec with"><h3>Your to-dos</h3><button type="button" className="icon-btn" aria-label="Add a to-do" aria-pressed={adding} onClick={() => setAdding(!adding)}><PlusIcon /></button></div>
-        {adding && <TodoAdd onDone={() => setAdding(false)} />}
+        <h3 className="pane-sec">Your to-dos</h3>
+        <TodoNew onAdd={(t, sent) => { setAdded((l) => [t, ...l.filter((a) => a.title !== t.title || a.g?.id !== t.g?.id)]); void sent.catch(() => setAdded((l) => l.filter((a) => a !== t))) }} />
+        {coming.map((a) => <div key={'new:' + a.g?.id + a.title} className="home-row todo-row coming"><span className="check claimed" aria-hidden="true" /><span className="todo-open"><span className="t"><b>{a.title}</b><small>{todoPlace(a)}</small></span></span></div>)}
         {shown.map((x) => <TodoRow key={x.id} x={x} />)}
-        {!todos.length && !adding && <p className="hint pane-none">Nothing on you.</p>}
         <button type="button" className="pane-line quiet" onClick={() => (todos.length > shown.length ? setAll(true) : go('todos'))}><span className="t">{todos.length > shown.length ? `${todos.length - shown.length} more` : 'All open to-dos'}</span>{todos.length > shown.length ? <ChevronDownIcon /> : <ChevronRightIcon />}</button>
         {next.length > 0 && <><h3 className="pane-sec">{today.length ? 'On today' : 'Next'}</h3>{next.map((e) => <EventLine key={e.coord} e={e} />)}</>}
         {feed.length > 0 && <h3 className="pane-sec">New for you</h3>}
