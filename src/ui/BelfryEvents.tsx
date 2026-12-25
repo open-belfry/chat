@@ -13,7 +13,7 @@ import { dropOutbox, outboxItems, useVersion } from '../core/store'
 import { retry, sendStep } from '../core/sync'
 import { useCommunityName } from './community'
 import { BellIcon, CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GearIcon, LockIcon, MessageIcon, PencilIcon, PeopleIcon, AtIcon, PersonMinusIcon, PersonPlusIcon, ReplyIcon, SmilePlusIcon, TodoIcon, TrashIcon, VouchIcon, GlobeIcon } from './icons'
-import { back, fmtTime, go, Sheet, useWide } from './common'
+import { back, fmtTime, go, useWide } from './common'
 import { MarkIcon, type Mark } from './Sending'
 
 const hm = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -132,21 +132,19 @@ export function BelfryEventsScreen({ id }: { id?: string }) {
       </div>
     </div>
   )
-  // a wide screen: the list is one column; the event opens as the next column, on a click (App.tsx: BelfryEventPane)
-  if (wide) return list
-  return <>{list}{sel && <Sheet title={titleOf(sel)} hideTitle onClose={() => back('belfry')}><EventDetail r={sel} onDone={() => back('belfry')} /></Sheet>}</>
+  return list // the event is the next pane, on a phone too (BelfryEventPane): a sheet drawn here lies under it and closes itself, and the person was back in the settings
 }
 
 // ---- one event --------------------------------------------------------------------------------
 
-/** A wide screen: the event's steps and payload as the column right of the list (✕ closes it). */
+/** One event's steps and payload: the pane right of the list (‹ slides it back). */
 export function BelfryEventPane({ id }: { id: string }) {
   useVersion()
   const key = (() => { try { return decodeURIComponent(id) } catch { return id } })()
   const r = belfryEvent(key) ?? belfrySummary().failed.find((x) => x.id === key)
   return (
     <div className="screen belfry-pane">
-      <div className="topbar"><h1>{r ? titleOf(r) : 'Event'}</h1><button className="icon-btn" aria-label="Close" title="Close" onClick={() => back('belfry')}>✕</button></div>
+      <div className="topbar"><button className="icon-btn" aria-label="Back" onClick={() => back('belfry')}>‹</button><h1>{r ? titleOf(r) : 'Event'}</h1></div>
       <div className="scroll">{r ? <EventDetail r={r} onDone={() => back('belfry')} /> : <div className="empty">This event isn’t here any more.</div>}</div>
     </div>
   )

@@ -139,7 +139,7 @@ export function Screen({ route, next, session, onSignOut }: { route: Route; next
   else if (section === 'archived') view = <ArchivedScreen />
   else if (section === 'requests') view = <MembersDirectory key="requests" pending />
   else if (section === 'belfry') { // its list is a column; an event's steps and payload open right of it, on a click (Stage.tsx: the column framework)
-    view = a && wide ? <BelfryEventPane key={a} id={a} /> : <BelfryEventsScreen id={a ?? (next?.[0] === 'belfry' ? next[1] : undefined)} />
+    view = a ? <BelfryEventPane key={a} id={a} /> : <BelfryEventsScreen id={a ?? (next?.[0] === 'belfry' ? next[1] : undefined)} />
   }
   else if (section === 'request' && a) view = <RequestScreen key={a} route={(() => { try { return decodeURIComponent(a) } catch { return a } })()} />
   else if (section === 'members') view = <MembersDirectory />
