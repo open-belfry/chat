@@ -6,7 +6,7 @@
 // count says how many people a message will actually reach.
 import { PLACE_NAMES } from '../core/places'
 import { channelAddress, mailOff } from '../core/mailalias'
-import { READ_MEMBERS, readByGroup } from './readline'
+import { groupThrough, READ_MEMBERS, readByGroup } from './readline'
 import { runsGroup } from '../core/access'
 import { GroupName, GroupMark } from './GroupName'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -28,7 +28,7 @@ import { useTyping, writingWords } from './Typing'
 import { PeopleIcon, TodoIcon, BellIcon, Caret, ChevronDownIcon, ChevronUpIcon, GlobeIcon, ImageIcon, LockIcon, PodShape } from './icons'
 import { encOn, isPrivateGroup } from '../core/enc/runtime'
 import { LockPathSheet } from './LockPath'
-import { DoubleLock } from './Sealed'
+import { ReadLock } from './Sealed'
 
 const ChannelMenu = lazy(() => import('./ChannelMenu').then((m) => ({ default: m.ChannelMenu })))
 
@@ -240,5 +240,5 @@ export function SaveFailedIcon({ id }: { id: string }) {
 
 /** A private group's lock: the end-to-end path sketch (messages/e2e-lock-sheet), and from it Who can read this. */
 function GroupLock({ id }: { id: string }) {
-  return <button className="seal-lock" aria-label={`${readByGroup(id)}: see their devices`} title={readByGroup(id)} onClick={(e) => { e.stopPropagation(); go(`c/${encodeURIComponent(id)}/read`) }}><DoubleLock size={17} /></button>
+  return <button className="seal-lock" aria-label={`${readByGroup(id)}: see their devices`} title={readByGroup(id)} onClick={(e) => { e.stopPropagation(); go(`c/${encodeURIComponent(id)}/read`) }}><ReadLock through={groupThrough(id).length > 0} size={17} /></button>
 }

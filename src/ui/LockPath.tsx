@@ -10,6 +10,10 @@ import { Sheet, up } from './common'
 import { BelfryLock } from './Outside'
 import { DoubleLock } from './Sealed'
 import { READ_BELFRY } from './readline'
+import { agentModel } from '../core/access'
+import { firstName } from './firstname'
+
+const listOf = (l: string[]) => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l.at(-1))
 
 export type LockKind = 'nostr' | 'e2e' | 'mail-channel' | 'mail-sealed' | 'agent'
 
@@ -53,7 +57,7 @@ function Node({ s }: { s: Stop }) {
 const Edge = ({ t }: { t: string }) => <li className="lp-ed" aria-label={t}><span className="lp-ln"><EdgeLock /></span><span className="lp-t" aria-hidden="true">{t}</span></li>
 
 /** The same as a pane, right of its conversation (a row with › opens a pane: Xavier, 25 Dec). */
-export function LockPathScreen(p: { kind: LockKind; who?: string; onWho?: () => void; parent: string }) {
+export function LockPathScreen(p: { kind: LockKind; who?: string; onWho?: () => void; parent: string; agents?: string[]; many?: boolean }) {
   return (
     <div className="screen">
       <div className="topbar"><button type="button" className="icon-btn" aria-label="Back" onClick={() => up(p.parent)}>‹</button><h1>Who can read this</h1></div>
@@ -62,8 +66,10 @@ export function LockPathScreen(p: { kind: LockKind; who?: string; onWho?: () => 
   )
 }
 
-export function LockPathSheet({ kind, who, channel, team, onClose, onWho, plain = false }: {
+export function LockPathSheet({ kind, who, channel, team, agents = [], many = false, onClose, onWho, plain = false }: {
   /** its content alone */ plain?: boolean
+  /** agent: the ones the belfry runs, among the people here */ agents?: string[]
+  /** agent: more people than the agent and me */ many?: boolean
   kind: LockKind
   /** e2e: UI-89's sentence for this conversation (readByConv, readByGroup) */
   who?: string
@@ -106,14 +112,15 @@ export function LockPathSheet({ kind, who, channel, team, onClose, onWho, plain 
     ]
     lines = ['Like any e-mail, it’s not end-to-end encrypted.', team ? 'Comments for the team never leave the belfry.' : 'Messages between members are.']
   } else if (kind === 'agent') {
-    // an agent the belfry runs (docs/belfry-agents.md §13, encrypted.md §31): the belfry holds its key
-    // and sends the conversation to the model provider
+    // agents the belfry runs (docs/belfry-agents.md §13, MSG-110; board messages/agent-dm-lock): it holds their device keys. The
+    // readers are the people, the belfry and each agent by its name, its model and provider under it, never readers of their own
+    const names = listOf(agents.map((k) => firstName(k, true)))
     path = [
-      mine, 'Encrypted',
-      { icon: <BellIco />, name: belfry, hot: true, sub: <><span className="lp-k"><KeyIco />Holds the agent’s key.</span> Opens it and sends it to the agent’s model.</>, pill: ['rd', 'Reads it'] }, 'Sent over HTTPS',
-      { icon: <BotIco />, name: 'OpenRouter', sub: 'The model provider: runs the agent’s model', pill: ['rd', 'Reads it'] },
+      many ? { icon: <DevicesIco />, name: 'The devices of the people here' } : mine, 'Encrypted',
+      { icon: <BellIco />, name: belfry, hot: true, sub: <><span className="lp-k"><KeyIco />Runs {names}</span> and passes {many ? 'the' : 'your'} messages to {agents.length > 1 ? 'them' : 'it'}.</>, pill: ['rd', 'Reads it as it passes'] }, 'Encrypted on the way (HTTPS)',
+      ...agents.map((k): Stop => { const m = agentModel(k); return { icon: <BotIco />, name: firstName(k, true), sub: m ? (m.provider ? `${m.model} through ${m.provider}` : m.model) : undefined, pill: ['rd', many ? 'Can read it' : 'Reads it to answer'] } }),
     ]
-    lines = ['A conversation with an agent your belfry runs isn’t end-to-end encrypted.', 'Messages between members are.']
+    lines = many ? [`Not end-to-end encrypted: ${names} ${agents.length > 1 ? 'are' : 'is'} here too.`, 'Only the people here see this conversation.'] : [`Not end-to-end encrypted: ${names} has to read it to answer.`, 'No other member sees this conversation.']
   } else {
     path = [
       { icon: <DevicesIco />, name: 'Their devices' }, 'Encrypted on their device',
@@ -127,7 +134,7 @@ export function LockPathSheet({ kind, who, channel, team, onClose, onWho, plain 
         <div className="lp-top">{e2e ? <DoubleLock size={34} /> : <BelfryLock size={32} />}<h2>{title}</h2></div>
         <ol className="lp-path">{path.map((s, i) => typeof s === 'string' ? <Edge key={i} t={s} /> : <Node key={i} s={s} />)}</ol>
         <div className="lp-lines"><p>{lines[0]}</p><p className="m">{lines[1]}</p></div>
-        {e2e && onWho && <button type="button" className="lp-who" onClick={onWho}><span className="lp-ci"><DevicesIco /></span><b>See who can read it</b><span className="chev" aria-hidden="true">›</span></button>}
+        {(e2e || many) && onWho && <button type="button" className="lp-who" onClick={onWho}><span className="lp-ci"><DevicesIco /></span><b>See who can read it</b><span className="chev" aria-hidden="true">›</span></button>}
       </div>
   )
   return plain ? body : <Sheet title={title} hideTitle onClose={onClose}>{body}</Sheet>

@@ -91,14 +91,14 @@ Search members, "3 pending requests" ›, the people by name, "+ 2 agents" under
 
 ### A conversation with somebody `[conversation]`
 ‹, their picture, name, lock (opens Who can read this), ⌄. **Menu, in this order:**
-1. "Only Lina and you can read this" › (an agent the belfry runs: "Your belfry can read this"; not on an unencrypted conversation)
+1. "Only Lina and you can read this" › (not on an unencrypted conversation). With an agent the belfry runs among the people, here and in a private group: "Your belfry can read this" and the **single** lock everywhere, never the double one (MSG-110); while the belfry hasn't said which agents it runs, any agent counts
 2. To-dos (open ones) ›
 3. Photos (how many) ›, only when there are any
 4. Files (how many) ›, only when there are any; voice messages aren't files
 5. "Lina's profile" ›, one to one only
 
 Every icon the same size in one column, the words start at one line. A person is called by their first name; an agent, and a name whose first word is "Belfry" or the community's name, in full ("Belfry Lead", never "Belfry").
-- **Who can read this** `[who-can-read]`: the path from their devices to mine, "See who can read it ›" opens the next pane (their devices).
+- **Who can read this** `[who-can-read]`: the path from their devices to mine (with such an agent: the devices, then "<Community> Belfry · Runs Lou and passes your messages to it. · Reads it as it passes", then "Lou · Claude Sonnet 5.5 through OpenRouter · Reads it to answer", in a group "Can read it"; the provider is never a reader of its own), "See who can read it ›" opens the next pane (their devices).
 - **Photos**: square cells, newest first, opened on the device; a tap opens the viewer ("1 of 12", save, who and when). Empty: "Pictures sent here show up here." **Files**: a row each: name, who · size · when. "Files sent here show up here."
 
 ### A channel or a group `[group]`
@@ -160,6 +160,7 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 - **iPhone** (belfry-ios, 25 Dec): a second tap on a tab goes to the place's root; All channels has a search field on top (the lead asked for it); Today has the community's name in the middle of the bar (a tap switches account or belfry) and the date as the big title under it.
 
 ## 8. Changes
+- 25 Dec 2026: the single lock wherever an agent the belfry runs is among the people (MSG-110).
 - 25 Dec 2026: the town's main channel is "Town square", two words and without #, while the group `general` has its default name (vectors/placenames.json, eb92ac6d; the older "Townsquare" counts as the default). A name a community chose stays, with its #. Only what is shown changes: never the id, the address or what is sent.
 - 25 Dec 2026: "Members" in All channels is called Contacts, as the place.
 - 25 Dec 2026: first version.

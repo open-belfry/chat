@@ -10,6 +10,7 @@ import './panes.css'
 import './panes-app.css'
 import { Guard, PaneEl, PaneTurn, paneHooks, PaneRoute, wentBack } from '../common'
 import { replaceHash } from '../../core/nav'
+import { onAccessInfo } from '../../core/access'
 import { keepSize, keyOf, parse, sizeOf, stepsAlone, stepsFor, write, type Route } from './routes'
 
 type Open = { el: HTMLElement; key: string; route: Route }
@@ -24,6 +25,8 @@ const isForm = (k: string) => k.startsWith('form:')
 /** A pane's content is drawn again when its own address changes, or by itself: not each time another pane moves. */
 const Body = memo(function Body({ route, render, next, el }: { el: HTMLElement; route: string; render: (r: Route, next?: Route) => ReactNode; next?: string }) {
   const turn = useRef(0), had = useRef(next)
+  const [, said] = useState(0) // belfry.json read again: who is an agent, an admin
+  useEffect(() => onAccessInfo(() => said((n) => n + 1)), [])
   if (had.current && !next) turn.current++
   had.current = next
   return (

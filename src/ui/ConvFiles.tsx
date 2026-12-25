@@ -1,9 +1,8 @@
 // A conversation's pictures and files (its menu's Photos and Files), as a channel has them: pictures as square cells, newest
 // first, a tap opens the viewer; files a row each. They are opened on this device, as in the conversation: a few at a time.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { runByBelfry } from '../core/access'
 import { LockPathScreen } from './LockPath'
-import { readByConv } from './readline'
+import { convThrough, readByConv } from './readline'
 import { attachmentsOf, convName, fileUrl, peers, thread, type Conv, type Dm } from '../core/dm'
 import { sizeLabel } from '../core/dmfiles'
 import { displayName, type Media } from '../core/model'
@@ -31,8 +30,8 @@ export function convMedia(conv: Conv): { photos: Item[]; files: Item[] } {
 /** Who can read a conversation (its menu's first row). */
 export function ConvReadScreen({ conv }: { conv: Conv }) {
   useVersion()
-  const ps = peers(conv), parent = 'dm/' + encodeURIComponent(conv)
-  return ps.length === 1 && runByBelfry(ps[0]) ? <LockPathScreen kind="agent" parent={parent} /> : <LockPathScreen kind="e2e" who={readByConv(conv)} parent={parent} onWho={() => go(parent + '/lock')} />
+  const agents = convThrough(conv), parent = 'dm/' + encodeURIComponent(conv)
+  return <LockPathScreen kind={agents.length ? 'agent' : 'e2e'} agents={agents} many={peers(conv).length > 1} who={readByConv(conv)} parent={parent} onWho={() => go(parent + '/lock')} />
 }
 
 const STEP = 18

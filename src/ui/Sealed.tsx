@@ -10,7 +10,7 @@ import { DeviceRow, deviceName } from './DeviceRow'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { convName, isMail, mailAddress, peers, type Conv } from '../core/dm'
 import { displayName, realName } from '../core/model'
-import { READ_BELFRY, readByConv } from './readline'
+import { convThrough, readByConv } from './readline'
 import { touch, useVersion } from '../core/store'
 import { FULL, PENDING_OTHER, active as sealedOn, loadKeptSessions, mySessions, sessionsShown } from '../core/sealedrt'
 import { isLocalOnly, me } from '../core/sync'
@@ -20,7 +20,6 @@ import { answerElsewhere, freshElsewhere, signOutOthers, canStartFresh, startFre
 import { MailIcon } from './icons'
 import { LockPathSheet } from './LockPath'
 import { BelfryLock } from './Outside'
-import { runByBelfry } from '../core/access'
 import { Avatar, Sheet, go, up } from './common'
 
 export const encConv = (c: Conv) => encodeURIComponent(c)
@@ -51,14 +50,16 @@ const Chev = () => <Ico size={10}><path d="M9 5l7 7-7 7" /></Ico>
 /** The small lock by the name: the end-to-end path sketch (messages/e2e-lock-sheet), and from it the
  *  Encryption screen (the face and name still open the profile). */
 export function LockButton({ conv }: { conv: Conv }) {
-  const ps = peers(conv), agent = ps.length === 1 && runByBelfry(ps[0]) // one to one with an agent the belfry runs (§31): the single lock, never the double one
-  const said = agent ? READ_BELFRY : readByConv(conv)
+  const agents = convThrough(conv), said = readByConv(conv)
   return (
-    <button className={'seal-lock' + (agent ? ' outside-lock' : '')} aria-label={agent ? `${said}: how this conversation travels` : `${said}: see their devices`} title={said} onClick={(e) => { e.stopPropagation(); go('dm/' + encConv(conv) + '/read') }}>
-      {agent ? <BelfryLock size={15} /> : <DoubleLock size={15} />}
+    <button className={'seal-lock' + (agents.length ? ' outside-lock' : '')} aria-label={agents.length ? `${said}: how this conversation travels` : `${said}: see their devices`} title={said} onClick={(e) => { e.stopPropagation(); go('dm/' + encConv(conv) + '/read') }}>
+      <ReadLock through={agents.length > 0} size={15} />
     </button>
   )
 }
+/** The one lock of a conversation or a private group: double when it is end to end, single as soon as an agent the belfry runs
+ *  is among its people (MSG-110; readline.ts throughBelfry). */
+export const ReadLock = ({ through, size }: { through: boolean; size: number }) => (through ? <BelfryLock size={size} /> : <DoubleLock size={size} />)
 
 /** A device line, in the style of a channel's join line. Mine name the device; other people's
  *  never do. The amber one (a new device that can't read earlier messages yet) opens the Share
@@ -198,7 +199,7 @@ export function EncryptionScreen({ conv }: { conv: Conv }) {
       <div className="topbar"><button className="icon-btn" aria-label="Back to the conversation" onClick={() => up('dm/' + encConv(conv))}>‹</button><h1>Encryption</h1></div>
       <div className="scroll pad">
         <div className="seal-hero">
-          <span className="seal-shield"><DoubleLock size={28} /></span>
+          <span className="seal-shield"><ReadLock through={convThrough(conv).length > 0} size={28} /></span>
           <h2>{readByConv(conv)}</h2>
           {group && <span className="seal-sum">{others.length + 1} people · {devicesWord(total)}</span>}
         </div>

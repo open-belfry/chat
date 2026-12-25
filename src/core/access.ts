@@ -4,7 +4,7 @@ import { setMailFrom } from './mailfrom'
 import { BELFRY as BELFRY_WK, DISCOVERY_SET } from '../config'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
-import { ACCESS, DISCOVERY, PLACE, setCommunityRelay, setConsole, setDomains } from '../config'
+import { ACCESS, DISCOVERY, getBackend, PLACE, setCommunityRelay, setConsole, setDomains } from '../config'
 import { kvGet, kvSet } from './db'
 import { setBranding } from './branding'
 import { all, touch, type Ev } from './store'
@@ -37,7 +37,8 @@ export async function loadAccessInfo(): Promise<AccessInfo | null> {
   info ??= (await kvGet<AccessInfo>('access-info')) ?? null
   if (!belfryAdmins.length) belfryAdmins = (await kvGet<string[]>('belfry-admins')) ?? []
   if (!Object.keys(belfryAgents).length) belfryAgents = (await kvGet<Record<string, string>>('belfry-agents')) ?? {}
-  if (!agentsRun.size) agentsRun = new Set((await kvGet<string[]>('belfry-agents-run')) ?? [])
+  if (!agentsRun.size) { const kept = await kvGet<string[]>('belfry-agents-run'); if (kept) { agentsRun = new Set(kept); agentsRunKnown = true } }
+  if (!Object.keys(agentsModel).length) agentsModel = (await kvGet<Record<string, AgentModel>>('belfry-agents-model')) ?? {}
   threadApps ||= (await kvGet<boolean>('belfry-thread-apps').catch(() => false)) === true
   if (!handlerKeys.length) handlerKeys = (await kvGet<string[]>('belfry-handler-keys')) ?? []
   nostrKey ||= (await kvGet<string>('belfry-nostr-key')) ?? ''
@@ -101,7 +102,10 @@ export async function loadAccessInfo(): Promise<AccessInfo | null> {
       // sends their conversations to the model provider: a single lock, never the double one
       const ar = (doc as { agents_run?: unknown }).agents_run
       agentsRun = new Set(Array.isArray(ar) ? ar.filter((k): k is string => typeof k === 'string' && /^[0-9a-f]{64}$/.test(k)) : [])
+      agentsRunKnown = true
       await kvSet('belfry-agents-run', [...agentsRun])
+      agentsModel = modelMap((doc as { agents_run_models?: unknown }).agents_run_models)
+      await kvSet('belfry-agents-model', agentsModel)
       // applications with an encrypted thread (docs/event-applications.md, belfry 17 Dec): present = this belfry
       // takes POST /apply without a 9021 and the answers go in the thread; absent = the old path
       threadApps = (doc as { event_applications?: unknown }).event_applications === 'thread'
@@ -181,8 +185,23 @@ export function demoSetThreadApps(on: boolean) { threadApps = on; listeners.forE
 let agentsRun = new Set<string>()
 /** An agent this belfry runs (belfry.json "agents_run"): its conversations go through the belfry to the model provider. */
 export const runByBelfry = (pubkey: string) => agentsRun.has(pubkey)
+/** belfry.json has said which agents it runs (this time or before): until then nobody can tell. */
+let agentsRunKnown = getBackend() === 'demo'
+export const knowsAgentsRun = () => agentsRunKnown
+/** What an agent the belfry runs answers with (belfry.json "agents_run_models"): the name people read, and through whom. */
+export interface AgentModel { model: string; provider: string }
+let agentsModel: Record<string, AgentModel> = {}
+function modelMap(x: unknown): Record<string, AgentModel> {
+  const out: Record<string, AgentModel> = {}, word = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 60) : '')
+  if (x && typeof x === 'object') for (const [k, v] of Object.entries(x as Record<string, { model?: unknown; model_name?: unknown; provider?: unknown }>)) {
+    const model = word(v?.model_name) || word(v?.model)
+    if (/^[0-9a-f]{64}$/.test(k) && model) out[k] = { model, provider: word(v?.provider) }
+  }
+  return out
+}
+export const agentModel = (pubkey: string): AgentModel | undefined => agentsModel[pubkey]
 /** Demo mode only (tests): the agents this belfry runs. */
-export function demoSetAgentsRun(keys: string[]) { agentsRun = new Set(keys); listeners.forEach((l) => l()) }
+export function demoSetAgentsRun(keys: string[], models?: unknown, known = true) { agentsRun = new Set(keys); agentsModel = modelMap(models); agentsRunKnown = known; listeners.forEach((l) => l()) }
 /** Every member's own agent → its member (belfry.json "agents"). */
 export const agentOwners = (): Record<string, string> => ({ ...belfryAgents })
 const REMOTE_KEY = 'belfry-remote-apps'
