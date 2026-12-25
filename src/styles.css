@@ -1898,6 +1898,22 @@ select.input, [data-theme] select.input { -webkit-appearance: none; appearance: 
 .todo-acts { margin: 0 12px; }
 .todo-acts .home-row.danger { color: var(--danger); }
 .todo-acts .assign-list { padding: 4px 12px 8px; }
+/* CH-134/135: a comment is reacted to and linked as a message; one opened by its link flashes */
+.cm-more { width: 28px; height: 22px; margin-left: 4px; display: inline-grid; place-items: center; vertical-align: middle; color: var(--faint); border-radius: 6px; }
+.cm-more svg { width: 16px; height: 16px; }
+.cm-more:hover { color: var(--text); background: var(--surface-2); }
+.todo-comment, .tc-cm { flex-wrap: wrap; }
+.todo-comment > .reactions, .tc-cm > .reactions { flex: 0 0 100%; padding-left: 38px; box-sizing: border-box; margin-top: 0; }
+[data-item].flash { animation: flash 2.2s ease-out; border-radius: 12px; }
+/* a link into a private conversation: its words wrap */
+.ref-pv.dm-off .t1 { white-space: normal; }
+/* CH-136: how a to-do stands, in any feed */
+.todo-now { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 13px; font-weight: 400; font-style: normal; vertical-align: middle; }
+.todo-now.on { color: var(--writing, #0A5FC4); }
+.ptodo button.t { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; flex: 1; }
+.dmt-open { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+.dmt-open small { display: block; }
+.item-link-off { max-width: 420px; margin: 0 auto; }
 .todo-comment { display: flex; gap: 10px; margin: 8px 16px; }
 .todo-comment .b { flex: 1; min-width: 0; background: var(--surface); border-radius: 14px; padding: 7px 12px; font-size: 15px; overflow-wrap: anywhere; }
 .todo-comment .b b { display: block; font-size: 14px; }
@@ -3475,6 +3491,8 @@ html:not(:has(.screen.login)), html:not(:has(.screen.login)) body { overflow: hi
 .tc-cm .tc-extras > * { margin-left: 0; margin-right: 0; }
 /* MSG-111: a message folded at its `---` line: Show more after its pictures; open: a thin rule, then the rest */
 .fold-more { display: block; margin: 4px 0 2px; padding: 2px 0; background: none; border: 0; font: inherit; font-size: 15px; font-weight: 600; color: var(--writing, #0A5FC4); cursor: pointer; }
+/* a long one (MSG-92): eight lines, the last fading out */
+.fold-cut { max-height: calc(8 * 1.4em); overflow: hidden; -webkit-mask-image: linear-gradient(#000 calc(100% - 1.6em), transparent); mask-image: linear-gradient(#000 calc(100% - 1.6em), transparent); }
 .fold-rule { border: 0; border-top: 1px solid var(--line, #e5e5e5); margin: 8px 0; }
 
 /* my agent's profile (Xavier 21 Dec): its face with its owner's face on its corner; "<Owner>'s agent" */

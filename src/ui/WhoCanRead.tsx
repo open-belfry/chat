@@ -10,7 +10,7 @@ import { devicesOf, encDevice, groupCantCheck } from '../core/enc/runtime'
 import { displayName, group, realName } from '../core/model'
 import { convLock, groupLock, READ_BELFRY, readByConv, readByGroup, unknownWords, type ReadKind } from './readline'
 import { agentModel } from '../core/access'
-import { loadKeptSessions, mySessions, sessionsShown, type SessionRow } from '../core/sealedrt'
+import { loadKeptDeviceRows, myDeviceRows, deviceRowsShown, type SessionRow } from '../core/sealedrt'
 import { useVersion } from '../core/store'
 import { me, signedFetch } from '../core/sync'
 import { isMail, mailAddress, convName, peers, type Conv } from '../core/dm'
@@ -53,10 +53,10 @@ type Removing = { kind: 'device'; key: string; name: string; bunker?: string } |
 
 export function WhoCanRead({ conv }: { conv: Conv }) {
   useVersion()
-  const [rows, setRows] = useState<SessionRow[] | null>(sessionsShown() ?? null)
+  const [rows, setRows] = useState<SessionRow[] | null>(deviceRowsShown() ?? null)
   const [removing, setRemoving] = useState<Removing | null>(null)
   const [done, setDone] = useState('')
-  useEffect(() => { void loadKeptSessions().then((k) => setRows((r) => r ?? k ?? null)); void mySessions().then((r) => setRows(r ?? sessionsShown() ?? [])) }, [])
+  useEffect(() => { void loadKeptDeviceRows().then((k) => setRows((r) => r ?? k ?? null)); void myDeviceRows().then((r) => setRows(r ?? deviceRowsShown() ?? [])) }, [])
   const mail = isMail(conv)
   const others = peers(conv).filter((p) => p !== me()).sort((a, b) => displayName(a).localeCompare(displayName(b)))
   const { kind, agents } = mail ? { kind: 'e2e' as const, agents: [] } : convLock(conv)
@@ -111,7 +111,7 @@ export function WhoCanRead({ conv }: { conv: Conv }) {
           </>}
         </div>
       </div>
-      {removing && <RemoveSheet r={removing} onClose={() => setRemoving(null)} onDone={(t) => { setRemoving(null); setDone(t); void mySessions(0).then((r) => setRows(r ?? [])) }} />}
+      {removing && <RemoveSheet r={removing} onClose={() => setRemoving(null)} onDone={(t) => { setRemoving(null); setDone(t); void myDeviceRows(0).then((r) => setRows(r ?? [])) }} />}
     </div>
   )
 }
@@ -148,10 +148,10 @@ export function RemoveSheet({ r, onClose, onDone }: { r: Removing; onClose: () =
  *  the one row, this one first; my agent when it may read. No detail screen behind a click. */
 export function EncDevicesScreen() {
   useVersion()
-  const [rows, setRows] = useState<SessionRow[] | null>(sessionsShown() ?? null)
+  const [rows, setRows] = useState<SessionRow[] | null>(deviceRowsShown() ?? null)
   const [removing, setRemoving] = useState<Removing | null>(null)
   const [done, setDone] = useState('')
-  useEffect(() => { void loadKeptSessions().then((k) => setRows((r) => r ?? k ?? null)); void mySessions(0).then((r) => setRows(r ?? sessionsShown() ?? [])) }, [])
+  useEffect(() => { void loadKeptDeviceRows().then((k) => setRows((r) => r ?? k ?? null)); void myDeviceRows(0).then((r) => setRows(r ?? deviceRowsShown() ?? [])) }, [])
   const agent = (devicesOf(me())?.readers.length ?? 0) > 0
   return (
     <div className="screen seal-screen enc-devices">
@@ -165,7 +165,7 @@ export function EncDevicesScreen() {
         {done && <p className="hint" role="status">{done}</p>}
         <MailPasswordsSection />
       </div>
-      {removing && <RemoveSheet r={removing} onClose={() => setRemoving(null)} onDone={(t) => { setRemoving(null); setDone(t); void mySessions(0).then((r) => setRows(r ?? [])) }} />}
+      {removing && <RemoveSheet r={removing} onClose={() => setRemoving(null)} onDone={(t) => { setRemoving(null); setDone(t); void myDeviceRows(0).then((r) => setRows(r ?? [])) }} />}
     </div>
   )
 }
@@ -212,10 +212,10 @@ export function AgentAccess({ agent }: { agent: string }) {
  *  then each other member with a count only; when the entries seen don't add up, "Can't check". */
 export function GroupWho({ id, onBack, role }: { id: string; /** opened over another screen (an application thread) */ onBack?: () => void; /** a word under a name: Applicant, Host, Agent */ role?: (pk: string) => string }) {
   useVersion()
-  const [rows, setRows] = useState<SessionRow[] | null>(sessionsShown() ?? null)
+  const [rows, setRows] = useState<SessionRow[] | null>(deviceRowsShown() ?? null)
   const [removing, setRemoving] = useState<Removing | null>(null)
   const [done, setDone] = useState('')
-  useEffect(() => { void loadKeptSessions().then((k) => setRows((r) => r ?? k ?? null)); void mySessions().then((r) => setRows(r ?? sessionsShown() ?? [])) }, [])
+  useEffect(() => { void loadKeptDeviceRows().then((k) => setRows((r) => r ?? k ?? null)); void myDeviceRows().then((r) => setRows(r ?? deviceRowsShown() ?? [])) }, [])
   const g = group(id)
   const people = [...(g?.members ?? [])]
   const others = people.filter((p) => p !== me()).sort((a, b) => displayName(a).localeCompare(displayName(b)))
@@ -256,7 +256,7 @@ export function GroupWho({ id, onBack, role }: { id: string; /** opened over ano
           <p>Each device has its own key, made when it signs in, that never leaves it. When a device is added or removed, the next message uses a new lock, so a removed device can’t read anything new.</p>
         </div>
       </div>
-      {removing && <RemoveSheet r={removing} onClose={() => setRemoving(null)} onDone={(t) => { setRemoving(null); setDone(t); void mySessions(0).then((r) => setRows(r ?? [])) }} />}
+      {removing && <RemoveSheet r={removing} onClose={() => setRemoving(null)} onDone={(t) => { setRemoving(null); setDone(t); void myDeviceRows(0).then((r) => setRows(r ?? [])) }} />}
     </div>
   )
 }

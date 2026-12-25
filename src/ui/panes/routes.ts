@@ -44,7 +44,7 @@ export function chainOf(r: Route): Route[] {
     return [...place, base, r]
   }
   if (s === 'dm' && a) {
-    if (a === 'requests' || a === 'unlock' || !b) return [['dm'], r]
+    if (a === 'requests' || a === 'unlock' || a === 'm' || a === 'todo' || !b) return [['dm'], r] // (m, todo: a link to one thing there, links.tsx)
     if (b === 'u' && d === 'todos') return [['dm'], ['dm', a], ['dm', a, 'u', c], r]
     if (b === 'todos' && c) return [['dm'], ['dm', a], ['dm', a, 'todos'], r]
     return [['dm'], ['dm', a], r]

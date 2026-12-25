@@ -186,7 +186,9 @@ function readSince(what: string, account: string): boolean {
 }
 /** WHAT can't be accepted by the lists of ACCOUNT held here. 'wait': read again (asked for here), or the lists have a gap;
  *  'final': a read since names no such device, refused; 'none': a read since finds no list at all: nothing more is asked for it, and it
- *  isn't stored as refused (a list that comes, or the next start, judges it again). */
+ *  isn't stored as refused (a list that comes, or the next start, judges it again).
+ *  Asked in the same synchronous stretch in which the lists were looked at, never after an await: a read that ends in between would count
+ *  for a judgement made on the older lists, and the message would be lost (the iPhone's race, 25 Dec). */
 function verdictOf(what: string, account: string): 'wait' | 'final' | 'none' {
   if (chainFor(account) === E.SERVICE) return 'final' // the belfry's own keys: no list to read
   if (!readSince(what, account)) return 'wait'
@@ -606,7 +608,7 @@ export function unresolvedCount(): number {
 export function olderDevices(): string[] {
   const c = chainOnly(me())
   if (!c || !device) return []
-  return E.current(c).devices.filter((d) => d !== device!.pub && E.listedBefore(c, d, device!.pub))
+  return E.current(c).devices.filter((d) => d !== device!.pub && !websiteKeys.has(d) && E.listedBefore(c, d, device!.pub)) // (a sign-in on the website has nothing to share)
 }
 interface Asked { at: number; devices: string[]; id: string }
 let asked: Asked | null = null
@@ -678,6 +680,14 @@ async function takePacks(): Promise<boolean> {
 
 // ---- §7 on my other devices: the card, Share, Remove (part 7) -------------------------------
 
+/** ENC-112: what a key of mine is, by a fresh GET /api/me/sessions: a device or app I'm signed in on, my sign-in on the community's
+ *  website, or one neither list names; null: couldn't be asked. */
+export type KeyKind = 'app' | 'website' | 'unknown'
+let keyKind: (key: string) => Promise<KeyKind | null> = async () => null
+export const setKeyKinds = (f: typeof keyKind) => { keyKind = f }
+let websiteKeys = new Set<string>()
+/** The keys known to be website sign-ins: no card. */
+export const noteWebsiteKeys = (keys: string[]) => { websiteKeys = new Set(keys) }
 let v1Provider: () => { lb: string; secret: string }[] = () => []
 /** dm.ts: where this device's version-1 letterbox secrets come from (sealedrt), for Share. */
 export const setV1Provider = (f: typeof v1Provider) => { v1Provider = f }
@@ -720,7 +730,7 @@ export function addedDevices(): AddedDevice[] {
     if (ch.n <= firstN) continue
     const l = c.lists.find((x) => x.id === ch.list)!
     for (const d of ch.added) {
-      if (d === device.pub || seenDevs.has(d)) continue
+      if (d === device.pub || seenDevs.has(d) || websiteKeys.has(d)) continue
       if (cur.devices.includes(d) && E.listedBefore(c, device.pub, d)) {
         const ask = latestAsk.get(d)
         const reasked = !!ask && ask.at > (latestAnswerAt.get(d) ?? 0) && answeredHere.get(d)?.answer !== 'removed'
@@ -731,7 +741,7 @@ export function addedDevices(): AddedDevice[] {
   }
   // Surface explicit 8574 asks from newer devices even if they appeared before firstN
   for (const [d, ask] of latestAsk) {
-    if (d === device.pub || seenDevs.has(d) || !cur.devices.includes(d) || !E.listedBefore(c, device.pub, d)) continue
+    if (d === device.pub || seenDevs.has(d) || websiteKeys.has(d) || !cur.devices.includes(d) || !E.listedBefore(c, device.pub, d)) continue
     const reasked = ask.at > (latestAnswerAt.get(d) ?? 0) && answeredHere.get(d)?.answer !== 'removed'
     if (!answeredHere.has(d) || reasked) { seenDevs.add(d); out.push({ device: d, at: ask.at, reader: false, ask: ask.id }) }
   }
@@ -778,6 +788,9 @@ export async function shareWith(to: AddedDevice, progress: (done: number, total:
   const c = chainOnly(me())
   // §17.6: only to a device of my current list (never a reader: §9), and only from a device listed before it
   if (!c || to.reader || !E.current(c).devices.includes(to.device) || E.current(c).readers.includes(to.device) || !E.current(c).devices.includes(device.pub) || !E.listedBefore(c, device.pub, to.device)) throw new Error('not listed')
+  // ENC-112: never a key pack to a sign-in on the website, nor to a key the belfry can't name; asked now, whatever the card said
+  const kind = await keyKind(to.device)
+  if (kind !== 'app') throw new Error(kind === null ? 'offline' : kind)
   const got = await queryPaged('main', [{ kinds: [E.KEY], '#p': [me()] }], 8000, 1000, 60000).catch(() => null)
   if (!got) throw new Error('offline')
   addEvents(got); await takeEnvelopes()

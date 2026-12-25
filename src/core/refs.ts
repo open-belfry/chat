@@ -22,10 +22,12 @@ import { all, heldEvent, tag, type Ev } from './store'
 import { resolveNotes, type Note } from './notescore'
 
 export type Ref = { type: 'group'; id: string } | { type: 'event'; link?: string; coord?: string } | { type: 'proposal'; coord: string }
-  | { type: 'todo'; group: string; task: string } | { type: 'message'; id: string; group?: string; link?: string }
+  | { type: 'todo'; group: string; task: string; /** CH-135: a comment on it (not found: the to-do) */ comment?: string } | { type: 'message'; id: string; group?: string; link?: string }
   | { type: 'person'; pubkey: string } | { type: 'drop'; token: string }
   /** CH-93: a note: the chat's #/c/<channel>/note/<username|npub>/<d>, or its page at members.<domain> / <domain> */
   | { type: 'note'; who: string; d: string; group?: string }
+  /** CH-135: inside a private conversation, by its inner ids: a message, a to-do, a comment on it */
+  | { type: 'dm_message'; id: string } | { type: 'dm_todo'; task: string; comment?: string }
 export type Part = { text: string } | { ref: Ref } | { box: Ref }
 
 const URL = /https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"]/g // = markdown.tsx URL_RE
@@ -61,15 +63,23 @@ function routeRef(path: string): Ref | null {
   const raw = path.replace(/\/+$/, '').split('/')
   let seg: string[]
   try { seg = raw.map((x) => decodeURIComponent(x)) } catch { return null }
-  if (seg.some((x) => !x || x.length > 200)) return null
+  if (seg.some((x, i) => !x || x.length > (i === 1 && seg[0] === 'dm' ? 600 : 200))) return null
   const [a, b, c, d, ...more] = seg
   if (a === 'c' && b && b.length <= 120) {
     if (!c) return { type: 'group', id: b }
     if (c === 'todo' && d && !more.length && /^[A-Za-z0-9_-]{1,100}$/.test(d)) return { type: 'todo', group: b, task: d }
+    if (c === 'todo' && d && more.length === 2 && more[0] === 'c' && HEX.test(more[1]) && /^[A-Za-z0-9_-]{1,100}$/.test(d)) return { type: 'todo', group: b, task: d, comment: more[1] }
     if ((c === 'm' || c === 'thread') && d && HEX.test(d) && (!more.length || (more.length === 1 && more[0] === 'reply'))) return { type: 'message', group: b, id: d }
     if (GROUP_PAGES.has(c) && (!d || (c === 'info' && d === 'members' && !more.length))) return { type: 'group', id: b }
     if (c === 't' && d && !more.length) return { type: 'group', id: b }
     if (c === 'note' && d && more.length === 1 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(more[0]) && (/^npub1[02-9ac-hj-np-z]{58}$/.test(d) || /^[a-z0-9._-]{1,64}$/.test(d))) return { type: 'note', group: b, who: d, d: more[0] }
+    return null
+  }
+  if (a === 'dm' && b) {
+    if (b === 'm' && c && !d && HEX.test(c)) return { type: 'dm_message', id: c }
+    if (b === 'todo' && c && HEX.test(c) && !d) return { type: 'dm_todo', task: c }
+    if (b === 'todo' && c && HEX.test(c) && d === 'c' && more.length === 1 && HEX.test(more[0])) return { type: 'dm_todo', task: c, comment: more[0] }
+    if (b.startsWith('n:') && c === 'todos' && d && !more.length && HEX.test(d)) return { type: 'dm_todo', task: d } // as written before: read, never written
     return null
   }
   if (a === 'note' && b && c && !d && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(c) && (/^npub1[02-9ac-hj-np-z]{58}$/.test(b) || /^[a-z0-9._-]{1,64}$/.test(b))) return { type: 'note', who: b, d: c }
@@ -147,7 +157,7 @@ export function endRef(text: string): { rest: string; ref: Ref } | undefined {
   return { rest: t.slice(0, start).replace(/\s+$/u, ''), ref: b.box }
 }
 
-export type RefKind = 'channel' | 'group' | 'event' | 'proposal' | 'todo' | 'message' | 'person' | 'drop' | 'note'
+export type RefKind = 'dm' | 'channel' | 'group' | 'event' | 'proposal' | 'todo' | 'message' | 'person' | 'drop' | 'note'
 export interface Resolved {
   kind: RefKind
   state: 'ok' | 'loading' | 'locked' | 'deleted'
@@ -175,8 +185,17 @@ const shut = (g: Group, me: string) => g.closed && !g.members.has(me) && !g.admi
 const kindOfId = (id: string): RefKind => (isProposalId(id) ? 'proposal' : isPodId(id) ? 'group' : id.startsWith('ev-') || id.startsWith('ws-') ? 'event' : 'channel')
 const eventRoute = (e: CalEvent) => 'events/' + encodeURIComponent(e.slug || e.d)
 
+/** dm.ts: what a link into a private conversation is, when this device has it (this file knows nothing of the messages). */
+let inPrivate: (r: Ref & { type: 'dm_message' | 'dm_todo' }) => { pubkey?: string; task?: Task } | undefined = () => undefined
+export const setPrivateRefs = (f: typeof inPrivate) => { inPrivate = f }
+
 /** What a reference points at, as far as this device knows; ME = my key (membership). */
 export function resolveRef(r: Ref, me: string): Resolved {
+  if (r.type === 'dm_message' || r.type === 'dm_todo') {
+    // not mine, or not here yet: the same words for everybody, whatever it is
+    const x = inPrivate(r)
+    return x ? { kind: 'dm', state: 'ok', ...x, route: r.type === 'dm_message' ? 'dm/m/' + r.id : 'dm/todo/' + r.task + (r.comment ? '/c/' + r.comment : '') } : { kind: 'dm', state: 'locked' }
+  }
   if (r.type === 'note') {
     const author = noteAuthor(r.who)
     const n = author ? notesNow(me).notes.get(`30023:${author}:${r.d}`) : undefined
@@ -200,7 +219,7 @@ export function resolveRef(r: Ref, me: string): Resolved {
     if (!g) return { kind: 'todo', state: deletedGroup(r.group) ? 'deleted' : 'loading' }
     if (shut(g, me)) return { kind: 'todo', state: 'locked', group: g }
     const tl = tasklist(r.group), t = tl.tasks.find((x) => x.id === r.task) ?? tl.moved.find((x) => x.id === r.task)
-    return t ? { kind: 'todo', state: 'ok', group: g, task: t, route: `c/${encodeURIComponent(g.id)}/todo/${encodeURIComponent(t.id)}` } : { kind: 'todo', state: tl.gone.has(r.task) ? 'deleted' : 'loading', group: g }
+    return t ? { kind: 'todo', state: 'ok', group: g, task: t, route: `c/${encodeURIComponent(g.id)}/todo/${encodeURIComponent(t.id)}${r.comment ? '/c/' + r.comment : ''}` } : { kind: 'todo', state: tl.gone.has(r.task) ? 'deleted' : 'loading', group: g }
   }
   if (r.type === 'message') {
     const ev = r.link ? eventByLinkLocal(r.link) : undefined
@@ -253,10 +272,10 @@ function noteAuthor(who: string): string | undefined {
 }
 
 /** The kind's word while a name is not known (SPEC 19.44; "#channel" as channel-refs.json). */
-const WORD: Record<RefKind, string> = { channel: '#channel', group: '#Group', event: 'Event', proposal: 'Proposal', todo: 'To-do', message: 'Message', person: 'Someone', drop: 'Drop box', note: 'Note' }
+const WORD: Record<RefKind, string> = { dm: 'A link into a private conversation', channel: '#channel', group: '#Group', event: 'Event', proposal: 'Proposal', todo: 'To-do', message: 'Message', person: 'Someone', drop: 'Drop box', note: 'Note' }
 export const kindWord = (k: RefKind) => WORD[k]
 /** Grey words for something I can't open, inside the text. */
-const LOCKED: Record<RefKind, string> = { channel: 'a members-only channel', group: 'a closed group', event: 'a members-only event', proposal: 'a members-only proposal', todo: 'a to-do in a closed channel', message: 'a message in a closed channel', person: 'someone', drop: 'a drop box', note: 'a note in a closed channel' }
+const LOCKED: Record<RefKind, string> = { dm: 'a link into a private conversation', channel: 'a members-only channel', group: 'a closed group', event: 'a members-only event', proposal: 'a members-only proposal', todo: 'a to-do in a closed channel', message: 'a message in a closed channel', person: 'someone', drop: 'a drop box', note: 'a note in a closed channel' }
 export const lockedWords = (k: RefKind) => LOCKED[k]
 export const deletedWords = (k: RefKind) => (k === 'drop' ? 'an ended drop box' : k === 'todo' ? 'a deleted to-do' : `a deleted ${k}`)
 
@@ -285,6 +304,8 @@ export function refKey(r: Ref): string {
     case 'person': return 'person:' + r.pubkey
     case 'drop': return 'drop:' + r.token
     case 'note': return `note:${r.who}/${r.d}`
+    case 'dm_message': return 'dm_message:' + r.id
+    case 'dm_todo': return 'dm_todo:' + r.task
   }
 }
 
@@ -295,6 +316,7 @@ export function genericWord(r: Ref): string {
     const k = kindOfId(r.id)
     return k === 'event' ? 'an event' : k === 'proposal' ? 'a proposal' : k === 'group' ? '#group' : '#channel'
   }
+  if (r.type === 'dm_message' || r.type === 'dm_todo') return LOCKED.dm
   return { event: 'an event', proposal: 'a proposal', todo: 'a to-do', message: 'a message', person: 'someone', drop: 'a drop box', note: 'a note' }[r.type]
 }
 
@@ -320,6 +342,7 @@ export function plainName(r: Ref, me: string): string | undefined {
   if (x.state !== 'ok') return undefined
   switch (x.kind) {
     case 'person': return '@' + displayName(x.pubkey!)
+    case 'dm': return x.task ? (x.task.done ? '☑ ' : '☐ ') + x.task.title : 'a message from ' + displayName(x.pubkey!)
     case 'todo': return (x.task!.done ? '☑ ' : '☐ ') + x.task!.title
     case 'message': return 'a message from ' + displayName(x.msg!.pubkey)
     case 'drop': return x.group && !x.group.unnamed ? 'the drop box of #' + x.group.name : undefined

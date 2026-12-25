@@ -7,6 +7,7 @@
 // on the line does the same), "Dev made 27 to-dos", the time of its last line; folded, the chips
 // of its lines added up, read-only; opened, each line in place with its own chips.
 import { firstName } from './firstname'
+import { TodoNow } from './TodoNow'
 import { useState } from 'react'
 import { react, topEmojis } from '../core/actions'
 import { personActRows, rowRoute, type Activity, type PersonAct } from '../core/activity'
@@ -64,6 +65,7 @@ export function ActivityLine({ a, groupId, onReply, inRun = false, disabled = fa
   const [picking, setPicking] = useState(false)
   // an opened run's to-do rows say who it is for (channels/activity-expanded)
   const forWho = inRun && 'todo' in a.item ? tasklist(groupId).tasks.find((t) => t.id === (a.item as { todo: string }).todo)?.assignee : undefined
+  const task = a.verb === 'made' && 'todo' in a.item ? tasklist(groupId).tasks.find((t) => t.id === (a.item as { todo: string }).todo) : undefined
   const toggle = (emoji: string) => { if (disabled) return; const r = rx.find((x) => x.emoji === emoji); void react(groupId, { id: a.id, pubkey: a.who, kind: a.kind }, emoji, r?.mine) }
   return (
     <div className={'act-line' + (inRun ? ' in-run' : '')} id={'m-' + a.id}>
@@ -71,6 +73,7 @@ export function ActivityLine({ a, groupId, onReply, inRun = false, disabled = fa
         {!inRun && <Ico a={a} />}
         <button type="button" className="act-tx" onClick={() => openActivity(groupId, a)}>
           {inRun ? <><i>{a.title}</i>{forWho && <span className="act-for"> for {forWho === me() ? 'you' : <><Avatar pubkey={forWho} size={16} /> {first(forWho)}</>}</span>}</> : <><b>{first(a.who)}</b> {activityWords(a)}</>}
+          {task && !forWho && <> <TodoNow t={task} /></>}
         </button>
         <time>{fmtTime(a.at)}</time>
         {!disabled && <div className="act-tools" role="toolbar" aria-label="Actions on this line">

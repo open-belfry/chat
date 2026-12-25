@@ -40,7 +40,7 @@ import { fmtDay, fmtTime, go, useRoute } from './common'
 import { dropCode, OpenInvite, MembershipScreen, WelcomeScreen } from './Login'
 import { placesOn } from './Places'
 import { cardNow, hashtagSlug, setDemoMake, takeCardFromUrl } from '../core/cards'
-import { encProbe, encTest, encWhy, typingWhy, onRemoved, removedNow, startEnc } from '../core/enc/runtime'
+import { encProbe, encTest, encWhy, typingWhy, onRemoved, removedNow, shareWith, startEnc } from '../core/enc/runtime'
 import { testFormat3 } from '../core/access'
 import { UndoBar } from './Requests'
 import { AllowPrompt, FreshElsewherePrompt } from './Sealed'
@@ -244,7 +244,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         if ((session.backend === 'belfry' || TEST_RELAYS) && session.clientSecret && !guestInfo()) {
           void startEnc(session.clientSecret)
           if (TEST_RELAYS) testAllowHttpFiles()
-          if (TEST_RELAYS) Object.assign(window, { __log: () => allEvents(me()), __send: (kind: number, content: string, tags: string[][]) => enqueue('groups', { kind, content, tags }), __enc: { state: encTest, format3: testFormat3, why: encWhy, probe: encProbe, relaySelf, typing: typingWhy, typingStats } })
+          if (TEST_RELAYS) Object.assign(window, { __log: () => allEvents(me()), __send: (kind: number, content: string, tags: string[][]) => enqueue('groups', { kind, content, tags }), __enc: { state: encTest, format3: testFormat3, why: encWhy, probe: encProbe, relaySelf, typing: typingWhy, typingStats, share: (k: string) => shareWith({ device: k, at: 0, reader: false }, () => {}).then(() => 'shared', (e) => String((e as Error).message)) } })
         } else setEncryptedHere(() => false) // no runtime here (a guest, no device key): no key ever seen, nothing waits for it
         if (sealedOn) expectSealed()
         startDms()

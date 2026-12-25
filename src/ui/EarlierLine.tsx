@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { addedDevices, answerDevice, listWarnings, askForEarlier, askedNow, canAskForEarlier, olderDevices, sharedByNow, shareWith, unresolvedCount, type AddedDevice } from '../core/enc/runtime'
 import { displayName } from '../core/model'
 import { RemoveSheet } from './WhoCanRead'
-import { missingLetterboxes, mySessions, type SessionRow } from '../core/sealedrt'
+import { missingLetterboxes, myDeviceRows, type SessionRow } from '../core/sealedrt'
 import { useVersion } from '../core/store'
 import { Btn, fmtDay, fmtTime, go } from './common'
 
@@ -17,7 +17,7 @@ export function EarlierLine({ where }: { where: 'list' | 'thread' }) {
   useVersion()
   const [rows, setRows] = useState<SessionRow[] | null>(null)
   const [lostOk, setLostOk] = useState(() => { try { return localStorage.getItem(LOST_OK) === '1' } catch { return false } })
-  useEffect(() => { void mySessions().then(setRows) }, [])
+  useEffect(() => { void myDeviceRows().then(setRows) }, [])
   const missing = unresolvedCount() + missingLetterboxes()
   const shared = sharedByNow()
   const name = (k: string) => (rows ?? []).find((r) => r.client_pubkey === k)?.device || (rows ?? []).find((r) => r.client_pubkey === k)?.application_name || ''
@@ -57,22 +57,31 @@ export function EarlierLine({ where }: { where: 'list' | 'thread' }) {
  *  one card per added device, answered once for every conversation and every device. No "Not now". */
 export function AddedCards() {
   useVersion()
+  // what each key is comes from my own sessions, read now (ENC-112). One that isn't in them: read once more; not known: no card yet
   const [rows, setRows] = useState<SessionRow[] | null>(null)
-  useEffect(() => { void mySessions(0).then(setRows) }, [])
+  const [reads, setReads] = useState(0)
+  const waiting = addedDevices().filter((a) => !a.reader).map((a) => a.device).join()
+  const unnamed = !rows || waiting.split(',').some((k) => k && !rows.some((r) => r.client_pubkey === k))
+  useEffect(() => {
+    if (!waiting || !unnamed) return
+    let live = true
+    const t = setTimeout(() => void myDeviceRows(0).then((r) => { if (!live) return; if (r) setRows(r); setReads((n) => n + 1) }), reads === 0 ? 0 : reads < 3 ? 4000 : 60_000)
+    return () => { live = false; clearTimeout(t) }
+  }, [waiting, unnamed, reads])
   const [said, setSaid] = useState<string[]>([]) // confirmations stay after their card went (card-shared, card-removed)
-  const list = addedDevices()
+  const byName = (k: string) => (rows ?? []).find((r) => r.client_pubkey === k)
+  const list = addedDevices().filter((a) => a.reader || (!!byName(a.device) && !(byName(a.device) as { website?: string }).website) || (!byName(a.device) && !!rows && reads >= 2))
   if (!list.length && !said.length && !listWarnings().fork && !listWarnings().strange) return null
   const name = (k: string) => (rows ?? []).find((r) => r.client_pubkey === k)?.device || (rows ?? []).find((r) => r.client_pubkey === k)?.application_name || 'A new device'
-  const byKey = (k: string) => (rows ?? []).find((r) => r.client_pubkey === k)
   const warn = listWarnings()
   return <>
     {warn.fork && <div className="enc-card warn" role="alert"><b>Your belfry gave out two different lists of your devices</b><p>Something is wrong on the belfry’s side. Tell its admins; check Me › Devices.</p></div>}
     {warn.strange > 0 && <div className="enc-card warn" role="alert"><b>A device that was never on your list got your messages</b><p>Someone may be reading what is sent to you. Tell the belfry’s admins; check Me › Devices.</p></div>}
     {said.map((t, i) => <div key={i} className="enc-card done" role="status">{t}<button className="link" onClick={() => setSaid(said.filter((_, j) => j !== i))}>OK</button></div>)}
-    {list.map((a) => <AddedCard key={a.device} a={a} name={a.reader ? displayName(a.device) : name(a.device)} onSaid={(t) => setSaid((x) => [...x, t])} bunker={(rows ?? []).find((r) => r.client_pubkey === a.device) as { bunker_pubkey?: string } | undefined} />)}
+    {list.map((a) => <AddedCard key={a.device} a={a} known={a.reader || !!byName(a.device)} name={a.reader ? displayName(a.device) : byName(a.device) ? name(a.device) : 'A device this app can’t name'} onSaid={(t) => setSaid((x) => [...x, t])} bunker={(rows ?? []).find((r) => r.client_pubkey === a.device) as { bunker_pubkey?: string } | undefined} />)}
   </>
 }
-function AddedCard({ a, name, bunker, onSaid }: { a: AddedDevice; name: string; bunker?: { bunker_pubkey?: string }; onSaid: (t: string) => void }) {
+function AddedCard({ a, name, known, bunker, onSaid }: { a: AddedDevice; name: string; /** the belfry says what it is: only then can it get earlier messages (ENC-112) */ known: boolean; bunker?: { bunker_pubkey?: string }; onSaid: (t: string) => void }) {
   const [busy, setBusy] = useState<{ done: number; total: number } | null>(null)
   const [removing, setRemoving] = useState(false)
   const [error, setError] = useState('')
@@ -86,11 +95,11 @@ function AddedCard({ a, name, bunker, onSaid }: { a: AddedDevice; name: string; 
         <button className="link danger" onClick={() => setRemoving(true)}>Remove</button>
       </> : <>
         <b>{name} was added · {at}</b>
-        <p>Share your earlier messages with it? If this wasn’t you, remove it.</p>
-        <button className="btn" disabled={!!busy} onClick={async () => {
+        <p>{known ? 'Share your earlier messages with it? If this wasn’t you, remove it.' : 'If this wasn’t you, remove it.'}</p>
+        {known && <button className="btn" disabled={!!busy} onClick={async () => {
           setError(''); setBusy({ done: 0, total: 0 })
           try { await shareWith(a, (d, t) => setBusy({ done: d, total: t })); onSaid(`Earlier messages shared with ${name}`) } catch { setError('That did not work. Try again.') } finally { setBusy(null) }
-        }}>{busy ? (busy.total ? `Sharing… ${busy.done} of ${busy.total}` : 'Sharing…') : 'Share earlier messages'}</button>
+        }}>{busy ? (busy.total ? `Sharing… ${busy.done} of ${busy.total}` : 'Sharing…') : 'Share earlier messages'}</button>}
         {error && <p className="error" role="alert">{error}</p>}
         <button className="link danger" disabled={!!busy} onClick={() => setRemoving(true)}>Remove this device</button>
       </>}

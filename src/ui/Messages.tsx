@@ -1,3 +1,5 @@
+import { CopyItems } from './CommentMenu'
+import { dmMessageLink } from './links'
 import { firstName } from './firstname'
 import { plainError } from '../core/net'
 import { readByConv } from './readline'
@@ -23,7 +25,7 @@ import { ArrowUpIcon, PushPinIcon, Caret, LockIcon, MailIcon, PlusIcon } from '.
 import { CompBox } from './CompBox'
 import { Markdown } from './markdown'
 import { RefText } from './Topics'
-import { useFold, FoldRule } from './Fold'
+import { useFold, FoldHead, FoldRule } from './Fold'
 import { RefPreview } from './Refs'
 import { endRef } from '../core/refs'
 import { LockPathSheet } from './LockPath'
@@ -316,7 +318,7 @@ export function MessageThread({ conv }: { conv: Conv }) {
               return null
             }
             if ('x' in r) { shareRun = undefined; return <div key={'x' + r.x.key} className="dm-item dmt-item">{sep && <div className="day" role="separator"><span>{sep}</span></div>}{r.x.node}</div> }
-            if ('k' in r) { shareRun = undefined; return <div key={'k' + r.k.id} className="dm-item">{sep && <div className="day" role="separator"><span>{sep}</span></div>}<PersonalTodoCard t={r.k} /></div> }
+            if ('k' in r) { shareRun = undefined; return <div key={'k' + r.k.id} data-item={r.k.id} className="dm-item">{sep && <div className="day" role="separator"><span>{sep}</span></div>}<PersonalTodoCard t={r.k} /></div> }
             if ('l' in r) { shareRun = undefined; return <div key={r.l.id} className="dm-item seal-item">{sep && <div className="day" role="separator"><span>{sep}</span></div>}<DeviceLineRow conv={conv} l={r.l} onShare={onShare} /></div> }
             const d = r.d
             const body = d.opening ? <OpeningItem d={d} /> : r.files.length ? <FilesItem files={r.files} caption={r.caption} /> : <DmItem d={d} head={mail ? title : ''} />
@@ -324,7 +326,7 @@ export function MessageThread({ conv }: { conv: Conv }) {
             const by = sharedBy(d.rid)
             const opens = !!by && by !== shareRun
             shareRun = by
-            const item = <div key={d.rid} className={'dm-item' + (d.mine ? ' mine' : '') + (by ? ' seal-shared' : '')}>{sep && <div className="day" role="separator"><span>{sep}</span></div>}{body}</div>
+            const item = <div key={d.rid} data-item={[...new Set([d.rid, ...r.files.map((f) => f.rid), ...(r.caption ? [r.caption.rid] : [])])].join(' ')} className={'dm-item' + (d.mine ? ' mine' : '') + (by ? ' seal-shared' : '')}>{sep && <div className="day" role="separator"><span>{sep}</span></div>}{body}</div>
             // encrypted/not-before: one line where the unencrypted messages end (format 3)
             if (firstEnc !== undefined && !notBeforeShown && d.at >= firstEnc && clearBefore) { notBeforeShown = true; return <Fragment key={d.rid}><div className="dm-item seal-item"><div className="not-before" role="note">Messages after this are encrypted. Earlier ones are not.</div></div>{item}</Fragment> }
             return opens ? <Fragment key={d.rid}><div className="dm-item seal-item"><SharedByLine who={by} /></div>{item}</Fragment> : item
@@ -371,19 +373,19 @@ function OpeningItem({ d }: { d: Dm }) {
 }
 
 function DmItem({ d, head }: { d: Dm; head: string }) {
-  const [picking, setPicking] = useState(false)
-  const can = d.kind !== 1301 && !isOutside(d.conv) && !d.pending && !d.failed // no reactions outside (docs/outside-messages.md)
+  const [picking, setPicking] = useState<Picking>('')
+  const can = !d.pending && !d.failed
   const t = useRef<ReturnType<typeof setTimeout> | null>(null)
   const clear = () => { if (t.current) clearTimeout(t.current); t.current = null }
   const hold = can ? {
-    onPointerDown: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') return; clear(); t.current = setTimeout(() => setPicking(true), 500) },
+    onPointerDown: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') return; clear(); t.current = setTimeout(() => setPicking('menu'), 500) },
     onPointerUp: clear, onPointerLeave: clear, onPointerCancel: clear, onPointerMove: (e: React.PointerEvent) => { if (Math.abs(e.movementY) > 4) clear() },
-    onContextMenu: (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('a')) return; e.preventDefault(); clear(); setPicking(true) },
+    onContextMenu: (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('a')) return; e.preventDefault(); clear(); setPicking('menu') },
   } : {}
   return (
     <>
       <Bubble d={d} head={head} hold={hold} />
-      {d.kind !== 1301 && <DmReactions d={d} picking={picking} setPicking={setPicking} />}
+      <DmReactions d={d} picking={picking} setPicking={setPicking} text={d.text} />
     </>
   )
 }
@@ -391,20 +393,20 @@ function DmItem({ d, head }: { d: Dm; head: string }) {
 /** Files sent together (one group, canvas v104 messages/attach-thread): the pictures and files,
  *  the caption under them, the time and how the sending goes; reactions on the first file. */
 function FilesItem({ files, caption }: { files: Dm[]; caption?: Dm }) {
-  const [picking, setPicking] = useState(false)
+  const [picking, setPicking] = useState<Picking>('')
   const all = caption ? [...files, caption] : files
   // a voice message's words under its player: the player says it (the lead, 22 Dec; the words stay for other apps)
   const capText = caption && files.some((f) => f.file?.mime?.startsWith('audio/')) && isVoiceLabel(caption.text ?? '') ? '' : caption?.text ?? ''
-  const capFold = useFold(capText) // MSG-111
+  const capFold = useFold(capText, (caption?.rid ?? '') + ':caption') // MSG-111
   const d = files[0]
   const state = all.find((x) => x.failed) ?? all.find((x) => x.pending || queueState(x).waiting) ?? d
   return (
     <>
       <div className={'dm dm-files-bubble' + (d.mine ? ' mine' : '') + (state.pending ? ' pending' : '')}
-        onContextMenu={(e) => { if (isOutside(d.conv) || d.pending || d.failed || (e.target as HTMLElement).closest('a, button, audio')) return; e.preventDefault(); setPicking(true) }}>
+        onContextMenu={(e) => { if (d.pending || d.failed || (e.target as HTMLElement).closest('a, audio')) return; e.preventDefault(); setPicking('menu') }}>
         {!d.mine && peers(d.conv).length > 1 && <div className="dm-who">{displayName(d.from)}</div>}
         <FilesBody files={files} />
-        {capFold ? <><RefText text={capFold.head} className="dm-text" />{capFold.open && <><FoldRule /><RefText text={capFold.rest} className="dm-text" /></>}{capFold.more}</> : capText && <RefText text={capText} className="dm-text" />}
+        {capFold ? <><FoldHead f={capFold}><RefText text={capFold.head} className="dm-text" /></FoldHead>{capFold.open && capFold.rest && <><FoldRule /><RefText text={capFold.rest} className="dm-text" /></>}{capFold.more}</> : capText && <RefText text={capText} className="dm-text" />}
         <div className="dm-foot">
           <time>{fmtTime(d.at)}</time>
           {d.mine && <DmState d={state} group={all} />}
@@ -412,7 +414,7 @@ function FilesItem({ files, caption }: { files: Dm[]; caption?: Dm }) {
           {d.mine && d.notTo?.length ? <span className="dm-state">{d.notTo.map((p) => displayName(p)).join(', ')} won’t get this</span> : null}
         </div>
       </div>
-      <DmReactions d={d} picking={picking} setPicking={setPicking} />
+      <DmReactions d={d} picking={picking} setPicking={setPicking} text={capText} />
     </>
   )
 }
@@ -421,7 +423,7 @@ function Bubble({ d, head, hold }: { d: Dm; head: string; hold: React.HTMLAttrib
   const r = d.mine ? report(d.emailId) : undefined
   const end = d.kind === 1301 ? undefined : endRef(d.text) // a reference at the end: its preview box
   // MSG-111: folded at its `---` line (never an e-mail: there it is a signature's line)
-  const fold = useFold(d.kind === 1301 ? '' : d.text)
+  const fold = useFold(d.kind === 1301 ? '' : d.text, d.rid)
   const words = (t: string) => { const e = endRef(t); return e ? <>{e.rest && <RefText text={e.rest} className="dm-text" />}<RefPreview r={e.ref} /></> : t ? <RefText text={t} className="dm-text" /> : null }
   // an outside page: its preview (channels/og-dm), never in a sealed conversation: asking would tell the belfry
   // which links were sent in it (the lead's ruling, 23 Nov)
@@ -432,11 +434,11 @@ function Bubble({ d, head, hold }: { d: Dm; head: string; hold: React.HTMLAttrib
       {!d.mine && d.kind !== 1301 && peers(d.conv).length > 1 && <div className="dm-who">{displayName(d.from)}</div>}
       {d.kind === 1301 && d.subject && !sameSubject(d.subject, head) && <div className="dm-subject">{d.subject}</div>}
       {d.kind === 1301 ? (d.text ? <Markdown text={d.text} className="dm-text" /> : <div className="dm-text">{d.attachments?.length ? '' : '(empty)'}</div>)
-        : fold ? words(fold.head)
+        : fold ? <FoldHead f={fold}>{words(fold.head)}</FoldHead>
         : end ? <>{end.rest && <RefText text={end.rest} className="dm-text" />}<RefPreview r={end.ref} /></>
         : d.text ? <RefText text={d.text} className="dm-text" /> : <div className="dm-text">(empty)</div>}
       {d.attachments && d.attachments.length > 0 && <Attachments d={d} />}
-      {fold?.open && <><FoldRule />{words(fold.rest)}</>}
+      {fold?.open && fold.rest && <><FoldRule />{words(fold.rest)}</>}
       {fold?.more}
       {og && <OgCard shown={og} />}
       <div className="dm-foot">
@@ -451,17 +453,21 @@ function Bubble({ d, head, hold }: { d: Dm; head: string; hold: React.HTMLAttrib
 }
 
 // reactions (#issues 2026-11-15): e-mail has none, a message still in the outbox not yet
-function DmReactions({ d, picking, setPicking }: { d: Dm; picking: boolean; setPicking: (on: boolean) => void }) {
-  if (isOutside(d.conv)) return null // a message to or from outside has no reactions: no button, no picker
+/** What is open on a message: its menu (emojis, Copy text, Copy link: CH-135), or the emojis alone. */
+type Picking = '' | 'menu' | 'emoji'
+function DmReactions({ d, picking, setPicking, text }: { d: Dm; picking: Picking; setPicking: (on: Picking) => void; text?: string }) {
+  const none = isOutside(d.conv) || d.kind === 1301 // e-mail, and a message to or from outside, has no reactions: no button, no emojis
   const rx = dmReactions(d.rid)
   const off = !!d.pending || !!d.failed
   return (
     <>
-      <ReactionChips chips={rx.map((r) => ({ emoji: r.emoji, who: r.who, mine: !!r.mine }))} disabled={off}
+      {!none && <ReactionChips chips={rx.map((r) => ({ emoji: r.emoji, who: r.who, mine: !!r.mine }))} disabled={off}
         onToggle={(emoji) => { const r = rx.find((x) => x.emoji === emoji); void reactDm(d, emoji, r?.mine) }}
-        onAdd={off ? undefined : () => setPicking(true)} />
-      {picking && <EmojiSheet onClose={() => setPicking(false)} isOn={(e) => rx.some((r) => r.emoji === e && r.mine)}
-        onPick={(e) => { const r = rx.find((x) => x.emoji === e); void reactDm(d, e, r?.mine) }} />}
+        onAdd={off ? undefined : () => setPicking('emoji')} />}
+      {picking && <EmojiSheet title={picking === 'menu' ? 'Message' : undefined} emojis={!none} onClose={() => setPicking('')} isOn={(e) => rx.some((r) => r.emoji === e && r.mine)}
+        onPick={(e) => { const r = rx.find((x) => x.emoji === e); void reactDm(d, e, r?.mine) }}>
+        {picking === 'menu' && <CopyItems text={text} link={dmMessageLink(d.rid)} onDone={() => setPicking('')} />}
+      </EmojiSheet>}
     </>
   )
 }

@@ -2,6 +2,7 @@ import { OutsidePrivacy, RequestsScreen } from './Outside'
 import { outsideHere } from '../core/outside'
 import { readReceipts, setReadReceipts } from '../core/settings'
 import { BelfryRow } from './BelfryEvents'
+import { isItemLink, ItemLink } from './links'
 import { MyFace } from './Pending'
 import { plainError } from '../core/net'
 import { setShowMyTyping, showMyTyping } from '../core/typing'
@@ -100,6 +101,7 @@ export function Screen({ route, next, session, onSignOut }: { route: Route; next
   else if (section === 'welcome') view = <WelcomeFlow />
   else if (section === 'channels' || (section === 'town' && a === 'channels')) view = <ChannelList />
   else if (section === 'town') view = <TownSquare channel={a} />
+  else if (isItemLink(route)) view = <ItemLink key={route.join('/')} r={route} />
   else if (section === 'dm' && a === 'unlock') view = <ShowHowScreen />
   else if (section === 'dm' && a === 'requests') view = <RequestsScreen />
   else if (section === 'dm' && a && b === 'lock') view = <EncryptionScreen conv={a} />

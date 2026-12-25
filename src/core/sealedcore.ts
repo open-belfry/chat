@@ -460,7 +460,8 @@ const APP_NAMES: Record<string, string> = { chat: 'Chat in a browser' }
  *  device with no session behind it is "A signed-out device". Never "A device". */
 export function deviceName(r: SessionRow | undefined): string {
   if (!r) return 'A signed-out device'
-  const d = (r.device || '').trim()
+  const d = (r.device || '').trim(), site = ((r as { website?: string }).website || '').trim()
+  if (site) return `${d || 'A browser'}, on ${site}` // ENC-112: a sign-in on the community's website
   if (d) return d
   const a = (r.application_name || '').trim()
   return a ? APP_NAMES[a.toLowerCase()] ?? a : 'An unnamed app'

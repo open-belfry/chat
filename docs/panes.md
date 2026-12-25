@@ -106,6 +106,12 @@ Every icon the same size in one column, the words start at one line. A person is
 the description; "Group in Town square · by request" › (a group); who can read it •› (a public channel: its web page's address under it; never the e-mail address, which lives in Settings → E-mail only, nor behind the row: that page says who can read, "Every member of <community> can read it.", for a closed one then "Only the people in this group can write.", and for a private group alone "The people in this group can read it."); Search •; To-dos •; Pinned; Files (pictures and files); Events; Groups; To decide; Topics; Unverified senders (stewards); Notifications • ("Everything" / "For me" / "Nothing"; not for guests); Followers (a channel) or Members (a group) •; Invite people (who may); Activity log •; Settings (who may); "Leave <name>…" in red (a group's member).
 All of them open panes; Leave asks in the menu (Stay · Leave).
 
+**A message there** (hold; wide: right-click, or ☺+ beside it for the emojis alone): the emojis, Copy text, **Copy link** (CH-135). E-mails and messages from outside: no emojis. The link names the message alone (`#/dm/m/<inner id>`), never the conversation. Opened by somebody it isn't for, or before it arrived: "This link opens only for the people in that conversation. If you are one of them, the message may not have reached this device yet." Inside another message such a link is a box: who wrote it and "Message in a private conversation", or the to-do and how it stands; never the message's words. Not mine: "A link into a private conversation · It opens only for the people in it".
+
+**A long message** (over about 600 characters or 12 lines; not an e-mail) shows eight lines, the last fading, then "Show more", from the first time it is seen (MSG-92 as changed on 25 Dec); opened it stays open until the app is closed, "Show less" under it. Everywhere: channels, the town, threads, conversations, pinned messages.
+
+**A to-do in any feed** (CH-136): "Ana made a to-do: …", a to-do's box under a message, its card in a conversation. A tap opens it. It says how it stands, live: "Nobody on it yet" · "Ana is on it · not started / started / paused" (with their small picture) · "Done · Ana" · "For everybody · done by 3".
+
 ### A thread `[thread]`
 ‹ "Thread" / "# garden". The message, "2 replies", the replies, the field "Reply in the thread" ("Reply (starts a thread)" when there is none).
 
@@ -126,7 +132,7 @@ My picture on Today opens **my profile** ("You"): Edit and a **gear** at the top
 From Settings. The accounts on this browser, "Each account has its own messages and notifications. One is open at a time."; Add an account ›, Scan a QR code ›, Install the app › (web only), About Belfry ›.
 
 ### To-dos `[todos]`
-"On you", "Open · nobody on it yet", "Done today". A to-do's own screen is unchanged; its rows Status, On it, Due, In open a choice and have no ›.
+"On you", "Open · nobody on it yet", "Done today". A to-do's own screen: its rows Status, On it, Due, In open a choice and have no ›. **A comment** has its reactions under it like a message, with ☺+ (CH-134), and ⋯ (also a hold or a right-click): the emojis, Copy text, Copy link. Its link (`#/c/<channel>/todo/<to-do>/c/<comment>`, in a conversation `#/dm/todo/<to-do>/c/<comment>`) opens the to-do with the comment in view, flashing once.
 
 ## 4. What changed against the chat of the other belfries
 | Now | Xavier's words |
@@ -165,6 +171,8 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 - **Web, opened from an iPhone's home screen** (UI-115): iOS makes the page one status bar shorter than the screen there; the web makes up for it (ui/viewport.ts). With the keyboard up nothing keeps the home bar's room: the field stands right on the keyboard. Nothing to build in an app, only the result: the room the phone asks for at the bottom, once.
 
 ## 8. Changes
+- 25 Dec 2026: reactions and links on a to-do's comments, Copy link in private conversations, a to-do in a feed opens and says how it stands (CH-134 to CH-136); long messages shortened from the first time (MSG-92).
+- 25 Dec 2026: the card about a new device says what it is; a sign-in on the community's website gets no card and never earlier messages, it is listed in Devices ("Chrome on Mac, on <website>"); a key the belfry can't name: "A device this app can't name", Remove only (ENC-112).
 - 25 Dec 2026: the order of the places is Today, Calendar, **Contacts, Messages**, Town (UI-118); wide: Groups after Messages.
 - 25 Dec 2026: Today: **Latest activity** is back; a part with nothing in it is gone, its "nothing" lines too (UI-111).
 - 25 Dec 2026: my picture opens **my profile**, its gear **Settings**, and Accounts is in there (UI-112); "All messages sent to the Belfry" moved from Messages to Settings, its red "!" to my picture (UI-114).

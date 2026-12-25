@@ -5,7 +5,8 @@
 // (#/dm/<conv>/todos). The feed shows a card when one is made and a line for each step.
 import { firstName } from './firstname'
 import { useState } from 'react'
-import { dmTodoRumors, dmTodos, peers, sendConvTodo, type Conv } from '../core/dm'
+import { dmFind, dmTodoRumors, dmTodos, peers, personalTodoRumors, sendConvTodo, type Conv } from '../core/dm'
+import { setPrivateRefs } from '../core/refs'
 import { BEAT_FRESH, displayName, doneBy, doneToday, personalTasks, type Task } from '../core/model'
 import { isAgent } from '../core/invite'
 import { me } from '../core/sync'
@@ -13,6 +14,7 @@ import { plainError } from '../core/net'
 import { Avatar, Btn, ConfirmSheet, Form, Sheet, back, fmtTime, go } from './common'
 import { TodoIcon } from './icons'
 import { TodoStateIcon } from './Activity'
+import { TodoNow } from './TodoNow'
 import { placeWords } from './TodoMove'
 
 const enc = (c: Conv) => encodeURIComponent(c)
@@ -37,6 +39,15 @@ export function dmTasks(conv: Conv, withMoved = false): Task[] {
     return [{ ...t, title: c.title, done: c.done, assignee: c.assignee ?? undefined, pending, files: c.files, edits: c.edits, description: c.description, moved: c.moved, movedFrom: c.movedFrom, ...(c.due ? { due: c.due } : {}) } as Task & { due?: number }]
   })
 }
+
+// CH-135: a link into a private conversation: who wrote the message, or the to-do
+setPrivateRefs((r) => {
+  const f = dmFind(r.type === 'dm_message' ? r.id : r.task)
+  if (!f || f.todo !== (r.type === 'dm_todo')) return undefined
+  if (!f.todo) return { pubkey: f.from }
+  const task = f.notes ? personalTasks(personalTodoRumors()).find((t) => t.id === (r as { task: string }).task) : dmTasks(f.conv, true).find((t) => t.id === (r as { task: string }).task)
+  return task && { task }
+})
 
 const working = (t: Task, now = Date.now() / 1000) => !!t.assignee && !t.done && !!t.beat && now - t.beat < BEAT_FRESH
 const onItSince = (t: Task) => [...t.history].reverse().find((h) => h.what === 'working' && h.who === t.assignee)?.at ?? t.beat ?? t.at
@@ -149,7 +160,7 @@ export function dmTodoFeed(conv: Conv): { at: number; key: string; node: JSX.Ele
     let j = i + 1
     while (j < made.length && made[j].author === first.author && made[j].at - first.at <= 60) j++
     const run = made.slice(i, j)
-    if (run.length > 2) out.push({ at: first.at, key: 'm' + first.id, node: <FoldedLine who={first.author} tasks={run} /> })
+    if (run.length > 2) out.push({ at: first.at, key: 'm' + first.id, node: <FoldedLine conv={conv} who={first.author} tasks={run} /> })
     else for (const t of run) out.push({ at: t.at, key: 'm' + t.id, node: <DmTodoCard conv={conv} t={t} /> })
     i = j
   }
@@ -161,17 +172,17 @@ export function dmTodoFeed(conv: Conv): { at: number; key: string; node: JSX.Ele
       : h.what === 'moved' ? <>{name} moved <b>{t.title}</b>{t.moved?.place ? <> to {placeWords(t.moved.place)}</> : null}</>
       : h.what === 'assign' && h.text && h.at > t.at + 60 ? <>{name} gave <b>{t.title}</b> to {h.text === me() ? 'you' : displayName(h.text)}</>
       : null
-    if (what) out.push({ at: h.at, key: `${t.id}-${h.what}-${h.at}-${h.who}`, node: <div className={'dmt-line' + (h.what === 'working' && working(t) ? ' now' : '')}><TodoStateIcon state={h.what === 'done' ? 'done' : h.what === 'working' ? 'on' : 'open'} /><span>{what}</span>{h.what === 'working' && working(t) && <span className="dmt-now">NOW</span>}<time>{fmtTime(h.at)}</time></div> })
+    if (what) out.push({ at: h.at, key: `${t.id}-${h.what}-${h.at}-${h.who}`, node: <div className={'dmt-line' + (h.what === 'working' && working(t) ? ' now' : '')}><TodoStateIcon state={h.what === 'done' ? 'done' : h.what === 'working' ? 'on' : 'open'} /><button type="button" className="dmt-open" onClick={() => go('dm/' + enc(conv) + '/todos/' + enc(t.id))}>{what}</button>{h.what === 'working' && working(t) && <span className="dmt-now">NOW</span>}<time>{fmtTime(h.at)}</time></div> })
   }
   return out
 }
 
-function FoldedLine({ who, tasks }: { who: string; tasks: Task[] }) {
+function FoldedLine({ conv, who, tasks }: { conv: Conv; who: string; tasks: Task[] }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="dmt-line fold">
       <TodoStateIcon state="open" /><button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '⌄' : '›'} {who === me() ? 'You' : displayName(who)} made {tasks.length} to-dos</button><time>{fmtTime(tasks[0].at)}</time>
-      {open && <ul>{tasks.map((t) => <li key={t.id}>{t.title}</li>)}</ul>}
+      {open && <ul>{tasks.map((t) => <li key={t.id}><button type="button" className="dmt-open" onClick={() => go('dm/' + enc(conv) + '/todos/' + enc(t.id))}>{t.title}<small><TodoNow t={t} /></small></button></li>)}</ul>}
     </div>
   )
 }
@@ -180,12 +191,13 @@ function FoldedLine({ who, tasks }: { who: string; tasks: Task[] }) {
 function DmTodoCard({ conv, t }: { conv: Conv; t: Task }) {
   const toggle = () => sendConvTodo(conv, 2101, [['e', t.id], ['action', t.done ? 'undone' : 'done']])
   const due = (t as Task & { due?: number }).due
+  const open = () => go('dm/' + enc(conv) + '/todos/' + enc(t.id))
   return (
     <div className="dmt-made">
       <div className="dmt-line"><TodoStateIcon state="open" /><span>{t.author === me() ? 'You' : displayName(t.author)} {t.movedFrom ? 'moved a to-do here' : 'made a to-do'}</span><time>{fmtTime(t.at)}</time></div>
       <div className={'ptodo' + (t.done ? ' done' : '') + (t.pending ? ' pending' : '')}>
         <Btn className={'check' + (t.done ? ' on' : '')} disabled={!!t.moved} aria-label={t.done ? `Mark “${t.title}” as not done` : `Mark “${t.title}” as done`} aria-pressed={t.done} onClick={toggle}>{t.done ? '✓' : ''}</Btn>
-        <span className="t"><b>{t.title}</b><small>{t.moved ? 'Moved' : stateLine(t)}{due && !t.moved ? ` · due ${new Date(due * 1000).toLocaleDateString(undefined, { weekday: 'short' })}` : ''}</small></span>
+        <button type="button" className="t" aria-label={`Open the to-do ${t.title}`} onClick={open}><b>{t.title}</b><small>{t.moved ? 'Moved' : <TodoNow t={t} />}{due && !t.moved ? ` · due ${new Date(due * 1000).toLocaleDateString(undefined, { weekday: 'short' })}` : ''}</small></button>
       </div>
     </div>
   )
