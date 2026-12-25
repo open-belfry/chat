@@ -17,9 +17,10 @@ import { finalizeEvent, getPublicKey, nip19, type Filter, type NostrEvent } from
 import { BELFRY } from '../../config'
 import { belfryGroupsKey, belfryNostrKey, encryptedFormat, loadAccessInfo, onAccessInfo } from '../access'
 import { kvGet, kvSet } from '../db'
-import { addEvents, all, latestCreatedAt, outboxItems, recheck, setRefuse, subscribe } from '../store'
+import { addEvents, all, outboxItems, recheck, setRefuse, subscribe } from '../store'
 import { allGroups, group as groupOf, setEncryptedHere } from '../model'
-import { connectionOf, enqueueSigned, me, onEose, onOutbox, queryPaged, setEncryptsFiles, setExtraGroupsFilters, setExtraMainFilters, setGroupWrap, setPagedMainFilters, syncMark } from '../sync'
+import { connectionOf, enqueueSigned, me, onEose, onOutbox, queryPaged, setEncryptsFiles, setExtraGroupsFilters, setExtraMainFilters, setGroupWrap, setPagedMainFilters, setStreams } from '../sync'
+import { sinceOf } from '../catchup'
 import * as E from './core'
 import { isKeyedGroup, openKeyed, startThreads, threadsMaybeChanged, keyedStill, wrapKeyed } from './threads'
 import { ensureMyHostsGroups } from '../applications'
@@ -233,12 +234,9 @@ export function listedHere(): 'yes' | 'not_yet' | 'held' | 'full' {
   return Date.now() - startedAt < 60_000 ? 'not_yet' : 'held' // §3: "isn't set up for encrypted messages yet" after 60 s
 }
 
-function encSince(m: string): number {
-  // Never advance since from an incomplete pre-EOSE flush (avoids mid-sync resubscribe truncating history)
-  if (!syncMark('main')) return 0
-  const nowS = Math.floor(Date.now() / 1000)
-  const latest = latestCreatedAt((e) => e.kind >= E.KEY && e.kind <= E.PACK && !e.tags.some((t) => t[0] === 'h') && e.tags.some((t) => t[0] === 'p' && t[1] === m))
-  return Math.max(0, Math.min(latest, nowS) - 3600)
+function encSince(): number {
+  // the live subscription from the last read that finished (catchup.ts); what lies before comes in pages
+  return sinceOf('m:enc') ?? 0
 }
 function listAccounts(m: string): string[] {
   const others = [...new Set([...partners, ...followed()])].filter((a) => a !== m).slice(0, 200)
@@ -247,7 +245,7 @@ function listAccounts(m: string): string[] {
 function filters(): Filter[] {
   if (!device || !belfry()) return []
   const m = me()
-  const since = encSince(m) // §17.11: ordinary catch-up (people only, excludes private-group #h)
+  const since = encSince() // §17.11: ordinary catch-up (people only, excludes private-group #h)
   return [
     { kinds: [E.LIST], authors: [belfry()], '#p': listAccounts(m) },
     { kinds: [E.KEY, E.MSG, E.PACK], '#p': [m], since },
@@ -315,13 +313,16 @@ async function startEncNow(clientSecret: string) {
   setPagedMainFilters(() => {
     if (!device || !belfry()) return []
     const m = me()
-    const since = encSince(m)
     return [
       { kinds: [E.LIST], authors: [belfry()], '#p': listAccounts(m) },
-      { kinds: [E.KEY, E.MSG, E.PACK], '#p': [m], since },
       { kinds: [E.ASK, E.ANSWER], '#p': [m] },
     ]
   }, 'enc')
+  // my messages, keys and packs; each private group's: a mark of its own (MSG-115)
+  setStreams(() => !device || !belfry() ? [] : [
+    { name: 'm:enc', target: 'main', filter: { kinds: [E.KEY, E.MSG, E.PACK], '#p': [me()] } },
+    ...myPrivateGroups().map((h) => ({ name: 'g:enc:' + h, target: 'groups' as const, filter: { kinds: [E.KEY, E.MSG], '#h': [h] } })),
+  ], 'enc')
   // my new key's envelopes: confirmed once the outbox says they are out (P2.1)
   onOutbox((_item, ev) => {
     if (ev.kind !== E.KEY) return
@@ -334,7 +335,15 @@ async function startEncNow(clientSecret: string) {
   subscribe(() => { t ??= setTimeout(() => { t = null; void takeEnvelopes() }, 150) })
   onEose((target) => { if (target === 'main') void lookAgain() }) // a new connection: what waits is asked for at once
   // part 10: private groups: their 8571/8572 on the groups relay, opened into the store; sends wrapped
-  setExtraGroupsFilters(() => { const ids = myPrivateGroups(); return device && ids.length ? [{ kinds: [E.KEY, E.MSG], '#h': ids }] : [] }, 'enc')
+  const live = (): Filter[] => {
+    const ids = myPrivateGroups()
+    if (!device || !ids.length) return []
+    // from the oldest of their marks. One without a mark (just come into): the newest page of all of them, until that group's first page is
+    // read; what the others get meanwhile comes with their own streams
+    const since = ids.map((h) => sinceOf('g:enc:' + h))
+    return [{ kinds: [E.KEY, E.MSG], '#h': ids, ...(since.some((x) => x === undefined) ? { limit: 300 } : { since: Math.min(...since as number[]), limit: 1000 }) }]
+  }
+  setExtraGroupsFilters(live, 'enc')
   setGroupWrap((tpl) => wrapForGroup(tpl))
   setEncryptedHere((h) => encConvs.has('g:' + h))
   setEncryptsFiles((h, kind) => groupEncrypts(h) && !clearInGroup({ kind, pubkey: me(), tags: [] }))
@@ -343,7 +352,7 @@ async function startEncNow(clientSecret: string) {
   let groupIds = ''
   subscribe(() => { gt ??= setTimeout(() => {
     gt = null
-    const ids = myPrivateGroups().sort().join(); if (ids !== groupIds) { groupIds = ids; setExtraGroupsFilters(() => { const l = myPrivateGroups(); return device && l.length ? [{ kinds: [E.KEY, E.MSG], '#h': l }] : [] }, 'enc') }
+    const ids = myPrivateGroups().sort().join(); if (ids !== groupIds) { groupIds = ids; setExtraGroupsFilters(live, 'enc') }
     void openGroupMessages()
     threadsMaybeChanged()
     ensureMyHostsGroups() // a host: the hosts group (then key n = 1) of every event it hosts, not only the opened one
