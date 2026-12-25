@@ -1,3 +1,4 @@
+import { peopleOnly } from './readline'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { NAME } from '../config'
@@ -161,11 +162,11 @@ export function NoteEditor({ groupId, note, initialBody, onClose, onPublished }:
   const gname = g?.name ?? 'this group'
   const choices: Choice[] = !username || aud === 'private' || aud === 'event' ? [] : [
     aud === 'closed'
-      ? { id: 'only', title: `Only ${gname}`, line: 'The people of the group; no web address', pub: false }
+      ? { id: 'only', title: 'Members only', line: `Members of ${community}; no web address`, pub: false } // a closed group: every member reads it
       : { id: 'members', title: 'Members only', line: `Members of ${community}, signed in`, address: short(addr(false).members), pub: false },
     { id: 'public', title: 'Public', line: 'Anyone on the web, also without an account', address: short(addr(true).public), pub: true },
   ]
-  const fixed = aud === 'private' || aud === 'event' ? `Only the people of ${gname}` : aud === 'closed' ? `Only ${gname}` : 'Members only'
+  const fixed = peopleOnly(g) ? `Only the people of ${gname}` : 'Members only' // an event's or a closed group's note: every member reads it
   const current = choices.find((c) => c.pub === pub) ?? choices[0]
   const audLabel = choices.length ? current.title : fixed
   const heading = note ? 'Edit note' : pub && choices.length ? 'New public note' : `New note in ${placeName(groupId)}`

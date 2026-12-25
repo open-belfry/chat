@@ -9,10 +9,12 @@ import { isLocalOnly, me } from '../core/sync'
 import { baseSubject, channelSignature, DEMO_GROUPS, fetchLarge, MAIL_CONFIRM_MS, report, sendAsChannel } from '../core/dm'
 import { hexToBytes } from '@noble/hashes/utils'
 import { assignCard, createChannel, setCardStatus, setInbox } from '../core/actions'
-import { displayName, followsIt, plainRefs, group, looksLikeAgent, type CardState, type Group, nameOf , hashName } from '../core/model'
+import { displayName, isPublicChannel, plainRefs, group, looksLikeAgent, type CardState, type Group, nameOf , hashName } from '../core/model'
 import { isGuest } from '../core/invite'
 import { knownGroupsKey } from '../core/dm'
-import { BELFRY, PRIMARY } from '../config'
+import { BELFRY, NAME, PRIMARY } from '../config'
+import { useCommunityName } from './community'
+import { peopleOnly } from './readline'
 import { parseMail, type Mail } from '../core/mime'
 import { mailIn, mailOut, mailThreads, type MailItem, type MailThread } from '../core/mailthreads'
 import { Avatar, fmtTime, MediaGrid, Sheet, Btn, useNow, useMailAlias } from './common'
@@ -269,6 +271,7 @@ export function useMailReply({ t, g, groupId, local, canMail: may }: { t: MailTh
   const [mode, setModeState] = useState<'thread' | 'mail'>(canMail && to ? 'mail' : 'thread')
   const chosen = useRef(false)
   const setMode = (m: 'thread' | 'mail') => { chosen.current = true; setModeState(m) }
+  const community = useCommunityName(NAME)
   const [countdown, setCountdown] = useState(0)
   const [sentId, setSentId] = useState('')
   const timer = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -319,7 +322,7 @@ export function useMailReply({ t, g, groupId, local, canMail: may }: { t: MailTh
       <div className={'send-to' + (mail ? ' mail' : ' team')} role="status">
         {mail
           ? <span className="st-what">An e-mail from <b>{address}</b> to {name}</span>
-          : <span className="st-what">Only {g && followsIt(g) ? 'followers' : 'members'} of {where} see this. <b>{firstName} does not.</b></span>}
+          : <span className="st-what">{g && isPublicChannel(g) ? <b>Not sent to {firstName} by e-mail.</b> : <>{peopleOnly(g) ? `Only the people in ${where} see this.` : `Every member of ${community} can read this.`} <b>{firstName} does not see it.</b></>}</span>}
       </div>
     </div>
   )

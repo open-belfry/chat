@@ -85,6 +85,7 @@ import { CategoryHead, placeNewChannel, townCategories, useCategoryDrag } from '
 import { charter, charterExists, remoteAgreements, toAgree } from '../core/charter'
 import { applyStatus } from '../core/apply'
 import { HomeIcon, LockIcon } from './icons'
+import { peopleOnly } from './readline'
 
 /** A guest's line under their name: how long they stay. */
 function guestLine() {
@@ -489,6 +490,7 @@ function NewThreadSheet({ groupId, onClose, onSent }: { groupId: string; onClose
 }
 
 function NewChannel({ onClose, category }: { onClose: () => void; /** made from a category's + (Categories.tsx) */ category?: string }) {
+  const community = useCommunityName(NAME)
   const [d, setD, clearDraft] = useFormDraft('channel', () => ({ name: '', about: '', address: '' }))
   const { name, about } = d
   const setName = (v: string) => setD((x) => ({ ...x, name: v }))
@@ -519,7 +521,7 @@ function NewChannel({ onClose, category }: { onClose: () => void; /** made from 
             onChange={(e) => setD((x) => ({ ...x, address: typingSlug(e.target.value) }))} onBlur={() => setD((x) => ({ ...x, address: x.address.replace(/-+$/, '') }))} /></label>
           : name.trim() && <p className="hint">Its address will be {slug(name)}-····, with 4 random characters (the belfry's admins choose plain ones).</p>}
         {taken && <p className="error">#{address} exists already: pick another address.</p>}
-        <p className="hint">🔒 New channels are for members only. Its admins can make it public later, in its settings.</p>
+        <p className="hint">Every member of {community} can read it. Its admins can make it public later, in its settings.</p>
         <button className="btn" disabled={!name.trim()}>Create channel</button>
       </Form>
     </Sheet>
@@ -713,6 +715,7 @@ export function NewPod({ parent, onClose }: { parent?: string; onClose: () => vo
   const [join, setJoin] = useState<JoinKind>('closed')
   // from inside a channel it hangs off that channel; from the Groups screen it is announced in the
   // main channel (unless Private: no announcement at all)
+  const community = useCommunityName(NAME)
   const where = parent ?? 'general'
   const [made, setMade] = useState<string | null>(null)
   const w = group(where)
@@ -738,6 +741,8 @@ export function NewPod({ parent, onClose }: { parent?: string; onClose: () => vo
             ))}
           </div>
         </div>
+        {/* what the choice means for reading: closed says who joins and writes, private who reads (belfry, 25 Dec) */}
+        <p className="hint join-reads" role="status">{join === 'private' ? 'Only the people in it can read it.' : `Every member of ${community} can read it.`}</p>
         <button className="btn" disabled={!name.trim()}>Next</button>
         <p className="hint" style={{ marginTop: 10 }}>{join === 'private' ? 'A private group' : <>A group inside {channelIcon(w)} {w?.name ?? where}</>}, with its own members, chat, events, photos, to-dos and groups. You run it: you let people in. It doesn’t make anyone a member of the belfry.</p>
       </Form>
@@ -1811,7 +1816,7 @@ export function Composer({ onNote, noteDraft = false, chip, onTodoSend, voice = 
       )}
       {outside.map(([name, pk]) => (
         <div key={pk} className="outside-note" role="status">
-          <span><b>{name}</b> is not in this channel{isGuest(pk) ? ' (a guest of another one)' : ''}: they won't be told and can't read this.</span>
+          <span><b>{name}</b> is not in this channel{isGuest(pk) ? ' (a guest of another one)' : ''}: they won't be told{isGuest(pk) || peopleOnly(here) ? " and can't read this" : ''}.</span>
           {invited.has(pk) ? <span className="hint">{invited.get(pk)}</span>
             : <Btn className="btn small" onClick={async () => {
                 try { const s = await inviteMember(groupId!, pk); setInvited((m) => new Map(m).set(pk, s === 'asked' ? 'Link sent · they apply' : s === 'guest' ? 'Added as a guest' : 'Invited')) }
