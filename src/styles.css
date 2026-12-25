@@ -1898,6 +1898,8 @@ select.input, [data-theme] select.input { -webkit-appearance: none; appearance: 
 .todo-comment, .tc-cm { flex-wrap: wrap; }
 .todo-comment > .reactions, .tc-cm > .reactions { flex: 0 0 100%; padding-left: 38px; box-sizing: border-box; margin-top: 0; }
 [data-item].flash { animation: flash 2.2s ease-out; border-radius: 12px; }
+/* a link into a private conversation: its words wrap */
+.ref-pv.dm-off .t1 { white-space: normal; }
 /* CH-136: how a to-do stands, in any feed */
 .todo-now { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 13px; font-weight: 400; font-style: normal; vertical-align: middle; }
 .todo-now.on { color: var(--writing, #0A5FC4); }

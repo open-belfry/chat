@@ -82,7 +82,7 @@ export function RefPreview({ r }: { r: Ref }) {
     const mayRead = x.state === 'locked' && !!x.group && !peopleOnly(x.group) && !isGuest(me())
     const what = x.state === 'deleted' ? deletedWords(x.kind) : lockedWords(x.kind)
     return (
-      <div className="ref-pv off" role="note">
+      <div className={'ref-pv off' + (x.kind === 'dm' ? ' dm-off' : '')} role="note">
         <span className="ib" aria-hidden="true">{mayRead ? <PeopleIcon /> : '🔒'}</span>
         <span className="rt"><span className="t1">{what[0].toUpperCase() + what.slice(1)}</span>
           {x.state === 'locked' && <span className="t2">{mayRead ? 'You’re not in it' : x.kind === 'dm' ? 'It opens only for the people in it' : x.kind === 'channel' ? `Only members of ${community} can open it` : 'Only its members can open it'}</span>}</span>

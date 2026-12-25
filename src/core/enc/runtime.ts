@@ -186,7 +186,9 @@ function readSince(what: string, account: string): boolean {
 }
 /** WHAT can't be accepted by the lists of ACCOUNT held here. 'wait': read again (asked for here), or the lists have a gap;
  *  'final': a read since names no such device, refused; 'none': a read since finds no list at all: nothing more is asked for it, and it
- *  isn't stored as refused (a list that comes, or the next start, judges it again). */
+ *  isn't stored as refused (a list that comes, or the next start, judges it again).
+ *  Asked in the same synchronous stretch in which the lists were looked at, never after an await: a read that ends in between would count
+ *  for a judgement made on the older lists, and the message would be lost (the iPhone's race, 25 Dec). */
 function verdictOf(what: string, account: string): 'wait' | 'final' | 'none' {
   if (chainFor(account) === E.SERVICE) return 'final' // the belfry's own keys: no list to read
   if (!readSince(what, account)) return 'wait'

@@ -309,7 +309,7 @@ export function MessageThread({ conv }: { conv: Conv }) {
             const by = sharedBy(d.rid)
             const opens = !!by && by !== shareRun
             shareRun = by
-            const item = <div key={d.rid} data-item={[d.rid, ...r.files.map((f) => f.rid), r.caption?.rid].filter(Boolean).join(' ')} className={'dm-item' + (d.mine ? ' mine' : '') + (by ? ' seal-shared' : '')}>{sep && <div className="day" role="separator"><span>{sep}</span></div>}{body}</div>
+            const item = <div key={d.rid} data-item={[...new Set([d.rid, ...r.files.map((f) => f.rid), ...(r.caption ? [r.caption.rid] : [])])].join(' ')} className={'dm-item' + (d.mine ? ' mine' : '') + (by ? ' seal-shared' : '')}>{sep && <div className="day" role="separator"><span>{sep}</span></div>}{body}</div>
             // encrypted/not-before: one line where the unencrypted messages end (format 3)
             if (firstEnc !== undefined && !notBeforeShown && d.at >= firstEnc && clearBefore) { notBeforeShown = true; return <Fragment key={d.rid}><div className="dm-item seal-item"><div className="not-before" role="note">Messages after this are encrypted. Earlier ones are not.</div></div>{item}</Fragment> }
             return opens ? <Fragment key={d.rid}><div className="dm-item seal-item"><SharedByLine who={by} /></div>{item}</Fragment> : item
