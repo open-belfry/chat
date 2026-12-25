@@ -30,7 +30,7 @@ import { leftByMenu, visibilityText } from './ChannelHeader'
 import { MenuRow } from './DropMenu'
 import { LockPathScreen } from './LockPath'
 import { ReadLock } from './Sealed'
-import { groupLock, readByGroup } from './readline'
+import { groupLock, peopleOnly, readByGroup } from './readline'
 import { encOn, isPrivateGroup } from '../core/enc/runtime'
 import { ChannelSettingsForm, Files, Log, Members } from './ChannelInfo'
 import { NewDropLink } from './Drop'
@@ -113,7 +113,7 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
         </button>}
       </div>}
       {/* who can read it: a row as the others, its lock in their icon column (Xavier, 25 Dec) */}
-      {whoText && <MenuRow className="cmenu-row row-who" icon={sealed ? (lock.kind === 'unknown' ? <PeopleIcon /> : <ReadLock kind={lock.kind} size={20} />) : isPublicChannel(g) ? <GlobeIcon /> : isPrivateGroup(id) || g.closed ? <LockIcon /> : <PeopleIcon />} label={whoText} sub={web || undefined} chev onClick={() => { leftByMenu(id); onPick(); go(`c/${encodeURIComponent(id)}/read`) }} />}
+      {whoText && <MenuRow className="cmenu-row row-who" icon={sealed ? (lock.kind === 'unknown' ? <PeopleIcon /> : <ReadLock kind={lock.kind} size={20} />) : isPublicChannel(g) ? <GlobeIcon /> : peopleOnly(g) ? <LockIcon /> : <PeopleIcon />} label={whoText} sub={web || undefined} chev onClick={() => { leftByMenu(id); onPick(); go(`c/${encodeURIComponent(id)}/read`) }} />}
       {/* a belfry steward outside a closed group (MOD-9, ch133/group-menu-belfry-steward): Members, Activity log, then its safety rows */}
       {!outside && <MenuRow className="cmenu-row row-search" icon={<SearchIcon />} label="Search" chev onClick={() => { onPick(); go(`search/${encodeURIComponent(id)}`) }} />}
       {!outside && row({ page: 'todos', icon: <TodoIcon />, title: 'To-dos', n: f.todos.length })}

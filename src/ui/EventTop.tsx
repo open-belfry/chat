@@ -1,6 +1,7 @@
 // CH-133 for events (boards events/ev133-*, 23 Dec): the event's bar brings down the shared menu (DropMenu); what the
 // old pulled-down header held is the top of the scroll (EventView's facts); on the day, a quiet green line once that
 // top is out of view. Here: the menu, the line, and the small words the facts use.
+import { peopleOnly } from './readline'
 import { useEffect, useState, type ReactNode, type RefObject } from 'react'
 import { MenuRow } from './DropMenu'
 import { leftByMenu } from './ChannelHeader'
@@ -67,11 +68,11 @@ export function EventMenu({ e, inside, host, mayCheck, answered, going, guests, 
   const page = (path: string) => { leftByMenu(e.groupId, here); onPick(); go(path) }
   const act = (a: EventAct) => { onPick(); open(a) }
   const Row = (r: { k: string; icon: ReactNode; label: string; value?: ReactNode; chev?: boolean; danger?: boolean; on: () => void }) => <MenuRow className={'cmenu-row row-' + r.k} icon={r.icon} label={r.label} value={r.value} chev={r.chev} danger={r.danger} onClick={r.on} />
-  const closed = !!g?.closed
+  const closed = !!g?.closed, own = peopleOnly(g) // closed: who writes; every member still reads it (belfry, 25 Dec)
   return (
     <div className="cmenu ev-menu">
       {e.description && <div className="drop-top"><Markdown className="drop-about" text={e.description} /></div>}
-      {g && <Row k="who" icon={closed ? <LockIcon /> : <PeopleIcon />} label={closed ? 'Only the people going read this chat' : 'Members can read this chat'} chev on={() => setSheet('who')} />}
+      {g && <Row k="who" icon={own ? <LockIcon /> : <PeopleIcon />} label={own ? 'Only the people going read this chat' : 'Members can read this chat'} chev on={() => setSheet('who')} />}
       {inside && <Row k="search" icon={<SearchIcon />} label="Search" chev on={() => { onPick(); go(`search/${encodeURIComponent(e.groupId)}`) }} />}
       {inside && c.f.todos.length > 0 && <Row k="todos" icon={<TodoIcon />} label="To-dos" value={c.f.todos.length} chev on={() => page(chan + '/todos')} />}
       {inside && <Row k="photos" icon={<ImageIcon />} label="Photos" value={c.photos || undefined} chev on={() => page(here + '/photos')} />}
@@ -88,7 +89,7 @@ export function EventMenu({ e, inside, host, mayCheck, answered, going, guests, 
       {host && e.isNew && e.creator === me() && <Row k="delete" danger icon={<TrashIcon />} label="Delete the event…" on={() => act('delete')} />}
       {sheet === 'notify' && <NotifySheet channel={e.groupId} onClose={() => setSheet('')} />}
       {sheet === 'who' && <Sheet title="Who can read this chat" onClose={() => setSheet('')} column="side">
-        <div className="pull-vis"><p>{closed ? 'The people going and the hosts read and write here. Nobody else sees it.' : 'Every member can read it. The people going and the hosts write here.'}</p></div>
+        <div className="pull-vis"><p>{own ? 'The people going and the hosts read and write here. Nobody else sees it.' : closed ? 'Every member can read it. Only the people going and the hosts write here.' : 'Every member can read it. The people going and the hosts write here.'}</p></div>
       </Sheet>}
     </div>
   )

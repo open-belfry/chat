@@ -5,7 +5,7 @@
 // no drag: the description, who can read it, then rows that open their own screens (ChannelMenu). Opening a channel records that you saw it (markSeen), so the
 // count says how many people a message will actually reach.
 import { PLACE_NAMES } from '../core/places'
-import { groupLock, READ_MEMBERS, readByGroup } from './readline'
+import { groupLock, peopleOnly, READ_MEMBERS, readByGroup } from './readline'
 import { runsGroup } from '../core/access'
 import { GroupName, GroupMark } from './GroupName'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -204,7 +204,11 @@ export function visibilityText(g: Group, community = ''): { title: string; lines
     lines.push(w?.posts === 'proposal' || w?.posts === 'event' ? 'Members post here; people from outside read.' : `People from outside can open a thread there; members answer here.`)
     return { title: '🌐 Public', lines }
   }
-  lines.push(g.isPod ? 'The people in this group can read it.' : `Every member of ${community || 'the community'} can read it.`)
+  if (peopleOnly(g)) lines.push('The people in this group can read it.')
+  else {
+    lines.push(`Every member of ${community || 'the community'} can read it.`)
+    if (g.closed) lines.push(`Only the people in this ${g.isPod ? 'group' : 'channel'} can write.`)
+  }
   if (page) lines.push(`People from outside can open a thread at ${page}: they see only their own.`)
   if (publicPeriods(g).length) lines.push(`What was posted while it was public stays readable at ${page || PRIMARY}.`)
   return { title: '🔒 ' + READ_MEMBERS, lines } // UI-89

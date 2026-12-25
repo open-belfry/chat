@@ -8,6 +8,8 @@ import { me } from '../core/sync'
 import { hashName, channelIcon, displayName, group, onIt, peopleCount, plainRefs, profiles, proposalFor, STATUS_LABEL } from '../core/model'
 import { Avatar, go } from './common'
 import { isGuest } from '../core/invite'
+import { peopleOnly } from './readline'
+import { PeopleIcon } from './icons'
 import { deletedWords, kindWord, lockedWords, resolveRef, type Ref, type RefKind } from '../core/refs'
 import { EventCard } from './Calendar'
 import { useCommunityName } from './community'
@@ -72,12 +74,14 @@ export function RefPreview({ r }: { r: Ref }) {
   if (r.type === 'note') return <NoteLinkBox who={r.who} d={r.d} /> // CH-93: title and author, never the address
   if (x.kind === 'event' && x.event && x.state === 'ok') return <div className="ev-cards ref-pv-ev"><EventCard coord={x.event.coord} fallback="" /></div>
   if (x.state === 'locked' || x.state === 'deleted') {
+    // closed, and I'm not in it: a member could still read it, so no lock and no claim (a private one, or for a guest: nobody else opens it)
+    const mayRead = x.state === 'locked' && !!x.group && !peopleOnly(x.group) && !isGuest(me())
     const what = x.state === 'deleted' ? deletedWords(x.kind) : lockedWords(x.kind)
     return (
       <div className="ref-pv off" role="note">
-        <span className="ib" aria-hidden="true">🔒</span>
+        <span className="ib" aria-hidden="true">{mayRead ? <PeopleIcon /> : '🔒'}</span>
         <span className="rt"><span className="t1">{what[0].toUpperCase() + what.slice(1)}</span>
-          {x.state === 'locked' && <span className="t2">{x.kind === 'channel' ? `Only members of ${community} can open it` : 'Only its members can open it'}</span>}</span>
+          {x.state === 'locked' && <span className="t2">{mayRead ? 'You’re not in it' : x.kind === 'channel' ? `Only members of ${community} can open it` : 'Only its members can open it'}</span>}</span>
       </div>
     )
   }

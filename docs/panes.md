@@ -103,7 +103,7 @@ Every icon the same size in one column, the words start at one line. A person is
 
 ### A channel or a group `[group]`
 ‹, name, people and open to-dos as counts, ⌄. **Menu, in this order** (a row with nothing behind it isn't there, except those marked •):
-the description; "Group in Town square · by request" › (a group); who can read it •› (a public channel: its web page's address under it; never the e-mail address, which lives in Settings → E-mail only, nor behind the row: that page says who can read, "Every member of <community> can read it." / "The people in this group can read it."); Search •; To-dos •; Pinned; Files (pictures and files); Events; Groups; To decide; Topics; Unverified senders (stewards); Notifications • ("Everything" / "For me" / "Nothing"; not for guests); Followers (a channel) or Members (a group) •; Invite people (who may); Activity log •; Settings (who may); "Leave <name>…" in red (a group's member).
+the description; "Group in Town square · by request" › (a group); who can read it •› (a public channel: its web page's address under it; never the e-mail address, which lives in Settings → E-mail only, nor behind the row: that page says who can read, "Every member of <community> can read it.", for a closed one then "Only the people in this group can write.", and for a private group alone "The people in this group can read it."); Search •; To-dos •; Pinned; Files (pictures and files); Events; Groups; To decide; Topics; Unverified senders (stewards); Notifications • ("Everything" / "For me" / "Nothing"; not for guests); Followers (a channel) or Members (a group) •; Invite people (who may); Activity log •; Settings (who may); "Leave <name>…" in red (a group's member).
 All of them open panes; Leave asks in the menu (Stay · Leave).
 
 ### A thread `[thread]`
@@ -116,7 +116,7 @@ All of them open panes; Leave asks in the menu (Stay · Leave).
 4. **Tabs Updates · Chat · Attendees (n) · Photos** once I'm in; Chat first. Updates are the hosts' announcements, only they write there ("No announcements yet. Only the admins post them."). A meeting says People instead of Attendees.
 5. The field, "Message <title>".
 
-**Menu:** the description; "Only the people going read this chat" / "Members can read this chat" ›; Search ›; To-dos ›; Photos ›; Files ›; Attendees ›; Notifications ›; Share; Edit event ›, Discount codes › (hosts); Check people in; Change my answer; "Leave the event…"; hosts: "Cancel the event…" / Reopen the event, "Delete the event…".
+**Menu:** the description; "Members can read this chat" › (behind it "Every member can read it. Only the people going and the hosts write here."; the first "Only" when the event takes applications; "Only the people going read this chat" with a lock solely for a group with the `private` tag, which no event has today); Search ›; To-dos ›; Photos ›; Files ›; Attendees ›; Notifications ›; Share; Edit event ›, Discount codes › (hosts); Check people in; Change my answer; "Leave the event…"; hosts: "Cancel the event…" / Reopen the event, "Delete the event…".
 **At the door**, a ticket of the parent event: see docs/checkin.md §3 on the server and the boards events/checkin-parent…
 
 ### Accounts `[accounts]`
@@ -160,6 +160,7 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 - **iPhone** (belfry-ios, 25 Dec): a second tap on a tab goes to the place's root; All channels has a search field on top (the lead asked for it); Today has the community's name in the middle of the bar (a tap switches account or belfry) and the date as the big title under it.
 
 ## 8. Changes
+- 25 Dec 2026: **closed is not private.** The groups relay hides a place from members only when it carries the `private` tag (docs/encrypted.md §22); `closed` says who joins and writes. No sentence, lock or box takes closed for private: who can read a group, an event's chat, a note's audience ("Members only"), a comment under an e-mail ("Every member of <community> can read this. <Name> does not see it."), a link to a closed place I'm not in ("You're not in it", no lock). New group says under the choice: Open and Closed "Every member of <community> can read it.", Private "Only the people in it can read it."
 - 25 Dec 2026: the single lock wherever an agent the belfry runs is among the people (MSG-110).
 - 25 Dec 2026: no e-mail address in a channel's menu, nor behind "who can read it"; no lock while it isn't known which agents the belfry runs.
 - 25 Dec 2026: the town's main channel is "Town square", two words and without #, while the group `general` has its default name (vectors/placenames.json, eb92ac6d; the older "Townsquare" counts as the default). A name a community chose stays, with its #. Only what is shown changes: never the id, the address or what is sent.

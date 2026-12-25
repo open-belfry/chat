@@ -369,7 +369,7 @@ const CheckIcon = () => <svg className="vis-check" width="20" height="20" viewBo
 const VIS: [Vis, () => JSX.Element, string, string][] = [
   ['members', LockIcon, 'Members only', 'Everyone with a pass in this belfry'],
   ['public', GlobeIcon, 'Public', 'Anyone on the web can read it. Only members write.'],
-  ['closed', VisAsk, 'Closed', 'People ask to follow. A steward of this channel approves.'],
+  ['closed', VisAsk, 'Closed', 'Every member can read it. People ask to follow to write; a steward of this channel approves.'],
 ]
 /** A group's Settings: the New group form's three choices (the lead, 2026-11-22, note n-groups-new) */
 const POD_VIS: [Vis, () => JSX.Element, string, string][] = [

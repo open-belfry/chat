@@ -4,7 +4,8 @@
 // to end (an agent the belfry runs, e-mail, Nostr). The details (devices, keys, who joins later) stay
 // below it. No other wording for the same thing.
 import { peers, type Conv } from '../core/dm'
-import { group, looksLikeAgent } from '../core/model'
+import { group, looksLikeAgent, type Group } from '../core/model'
+import { isPrivateGroup } from '../core/enc/runtime'
 import { knowsAgentsRun, runByBelfry } from '../core/access'
 import { isAgent } from '../core/invite'
 import { me } from '../core/sync'
@@ -30,6 +31,9 @@ export const convLock = (conv: Conv) => lockOf(peers(conv))
 export const groupLock = (id: string) => lockOf(group(id)?.members ?? [])
 export const READ_UNKNOWN = 'Who can read this'
 export const unknownWords = (what: 'conversation' | 'group') => `Not known yet if your belfry can read this ${what}. This device finds out once it reaches the belfry.`
+/** Only its own people can read this group, channel or event chat: the relay hides a place with the `private` tag and no other
+ *  (docs/encrypted.md §22). `closed` says who joins and writes: every member of the belfry still reads it. */
+export const peopleOnly = (g?: Group) => !!g && (g.inviteOnly || isPrivateGroup(g.id))
 /** the people of a conversation, me among them: "you", "Lina and you", "the 3 people here" */
 export function readByPeople(keys: Iterable<string>): string {
   const all = new Set(keys); all.add(me())
