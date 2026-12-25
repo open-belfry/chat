@@ -62,6 +62,8 @@ export interface Dm {
   notTo?: string[]
   /** format 3 (encrypted/state-fetching): a message whose key is here but that can't be opened yet: a placeholder */
   opening?: boolean
+  /** it came back by the second look (§28): never unread, whatever its date */
+  late?: boolean
   /** my e-mail's rumor tags, while it may still be sealed again (§9) */
   mailTags?: string[][]
   /** a kind 15: its tags (what opens its file, dmfiles.ts); FILE undefined when they are unusable */
@@ -416,13 +418,14 @@ function rejudgeClear() {
 const knownConv = (conv: string) => { for (const d of items.values()) if (d.conv === conv) return true; return false }
 const privReceipt = (rumor: NostrEvent, dev?: string) => takePeopleReceipt({ id: rumor.id || getEventHash(rumor), pubkey: rumor.pubkey, created_at: rumor.created_at, tags: rumor.tags }, me(), knownConv, dev)
 
-let busy = false
+let busy = false, askedAgain = false
 let oldWaitSince: number | null = null
 async function process() {
-  if (busy) return
+  if (busy) { askedAgain = true; return }
   busy = true
   try {
     await load()
+    if (!lookedAt.size) lookedAt = new Set((await kvGet<string[]>(LOOKED_IDS)) ?? [])
     await whenEncLoaded() // the re-read's P1-4: keys and encrypted conversations first
     // on format 3 (or while unknown), old-style wraps wait for a complete read of my envelopes and
     // messages on this connection: a clear event must know whether its conversation is encrypted
@@ -453,13 +456,14 @@ async function process() {
               items.set('p:' + e.id, { rid: 'p:' + e.id, conv: 'n:' + (others.join(',') || self), from: '', mine: false, at: e.created_at, kind: 14, text: '', opening: true })
               save()
             }
+            else if (!o.state && items.delete('p:' + e.id)) save() // its author has no list at all: nothing stands there for it
             continue
           }
           items.delete('p:' + e.id)
           const rumor = o.rumor
           if (rumor.kind === PRIV_RECEIPT_KIND) privReceipt(rumor, o.dev) // the device check passed (openEnc), as for a message
           else if (rumor.kind === 7 || rumor.kind === 5) reactionRumor(rumor)
-          else { d = await fromRumor(rumor); if (d) { d.sealed = true; d.dev = o.dev } }
+          else { d = await fromRumor(rumor); if (d) { d.sealed = true; d.dev = o.dev; if (lookedAt.has(e.id)) d.late = true } }
         } else if (e.kind === 1059 && e.tags.some((t) => t[0] === 'lb')) {
           // sealed (docs/sealed.md §4): opened with my letterbox key, never by the signer; no key
           // or chain yet: keep the wrap and try again later (not marked seen)
@@ -513,11 +517,36 @@ async function process() {
       if (processed >= 25) { processed = 0; save() }
     }
     if (processed > 0) save()
-    if (!waitOn) await rereadTodos(self)
+    if (!waitOn) { await rereadTodos(self); await secondLook(self) }
     recheckWaiting(knownConv) // receipts that came before their conversation's messages
   } finally {
     busy = false
+    if (askedAgain) { askedAgain = false; setTimeout(() => void process(), 200) } // something came while this ran
   }
+}
+
+/** §28, once per device: builds before this one could refuse a message for good when it came from a device added since its author's
+ *  lists were read (25 Dec). The encrypted ones of the last 30 days that left nothing here are judged again, by the rule of now:
+ *  they show at their own date; one that is refused again after a fresh read stays refused. */
+const LOOKED = 'dm-devices-look1', LOOKED_IDS = 'dm-devices-look1-ids'
+/** The copies that second look judges again: what comes of them is never unread, whatever its date. */
+let lookedAt = new Set<string>()
+async function secondLook(self: string) {
+  if (!self || isLocalOnly() || !encDevice() || (await kvGet<boolean>(LOOKED))) return
+  const since = Math.floor(Date.now() / 1000) - 30 * 86400
+  let n = 0
+  for (const e of all(self)) {
+    if (e.pending || e.kind !== ENC_MSG || e.created_at < since || !wasSeen(e) || e.tags.some((t) => t[0] === 'h') || !e.tags.some((t) => t[0] === 'p' && t[1] === self) || !encConvOfCopy(e)) continue
+    const o = await openEnc(e)
+    if (o.ok && (items.has(o.rumor.id) || dmReacts.has(o.rumor.id) || dmReactsGone.has(o.rumor.id) || myTodos.has(o.rumor.id) || convTodoRumors.has(o.rumor.id))) continue
+    // (what a person can delete or block is an outside conversation: never of this kind, and never brought back)
+    const c = encConvOfCopy(e)!.split(',').filter((p) => p !== self)
+    if (isOutside('n:' + c.join(','))) continue
+    seen.delete(e.id); lookedAt.add(e.id); n++
+  }
+  await kvSet(LOOKED_IDS, [...lookedAt])
+  await kvSet(LOOKED, true)
+  if (n) { save(); askedAgain = true }
 }
 
 /** §30, once per device: builds before this one dropped personal to-dos and marked their copies seen.
@@ -685,7 +714,7 @@ function threadsAll(): Thread[] {
     const last = list[list.length - 1]
     const cut = isNotes(conv) ? Infinity : readUpTo('d', conv)
     let unread = 0
-    if (cut !== Infinity) for (const d of list) if (!d.mine && d.at > cut) unread++
+    if (cut !== Infinity) for (const d of list) if (!d.mine && !d.late && d.at > cut) unread++
     out.push({ conv, last, count: list.length, unread })
   }
   out.sort((a, b) => b.last.at - a.last.at)
@@ -701,7 +730,7 @@ export function unreadTotal(): number {
     const cut = readUpTo('d', conv)
     for (let i = list.length - 1; i >= 0; i--) {
       if (list[i].at <= cut) break
-      if (!list[i].mine) { n++; break }
+      if (!list[i].mine && !list[i].late) { n++; break }
     }
   }
   return n
