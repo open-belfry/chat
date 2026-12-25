@@ -61,6 +61,15 @@ export class Sock {
     // every frame from the relay counts as a sign of life
     const onmessage = r._onmessage.bind(r)
     r._onmessage = (ev: MessageEvent) => { this.lastRx = Date.now(); onmessage(ev) }
+    // "That was all I had" is the relay's to say (EOSE). nostr-tools says it by itself 4.4 s after every REQ, answered or not, closed or
+    // not (its eoseTimeout): a slow relay's silence then read as a complete, empty answer, and a refused subscription as one that
+    // ended (25 Dec). No such timer here; whoever waits has a limit of its own, after which nothing is known (sync.ts queryComplete).
+    const prepare = r.prepareSubscription.bind(r)
+    r.prepareSubscription = (filters, params) => {
+      const s = prepare(filters, params)
+      s.fire = () => { void r.send('["REQ","' + s.id + '",' + JSON.stringify(s.filters).substring(1)) }
+      return s
+    }
     r._onauth = () => { if (this.relay === r) this.hooks.forEach((h) => h.auth?.(r)) }
     r.onclose = () => { if (this.relay === r) this.gone() }
     try {
@@ -156,7 +165,7 @@ export class Sock {
         resolve(ok)
       }
       const t = setTimeout(() => end(false), CHECK_MS)
-      const s = r.subscribe([{ kinds: [0], limit: 1 }], { oneose: () => end(true), onevent: () => {}, onclose: () => end(true), eoseTimeout: CHECK_MS + 1000 })
+      const s = r.subscribe([{ kinds: [0], limit: 1 }], { oneose: () => end(true), onevent: () => {}, onclose: () => end(true) })
     }).finally(() => { this.checking = undefined }))
   }
 
