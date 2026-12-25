@@ -15,6 +15,7 @@ import { knownGroupsKey } from '../core/dm'
 import { BELFRY, NAME, PRIMARY } from '../config'
 import { useCommunityName } from './community'
 import { peopleOnly } from './readline'
+import { PeopleIcon } from './icons'
 import { parseMail, type Mail } from '../core/mime'
 import { mailIn, mailOut, mailThreads, type MailItem, type MailThread } from '../core/mailthreads'
 import { Avatar, fmtTime, MediaGrid, Sheet, Btn, useNow, useMailAlias } from './common'
@@ -118,8 +119,10 @@ const LockIcon = ({ size = 16 }: { size?: number }) => (
 const SentIcon = ({ size = 13 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12 20 4l-6 16-3-6-7-2z" /></svg>
 )
-/** On a team member's message in an e-mail thread: only the team sees it. */
-export const TeamOnlyTag = () => <span className="msg-tag tag-team"><LockIcon size={13} />team only</span>
+/** On a member's message in an e-mail thread: it didn't go out by e-mail. Every member of the belfry can read it, so no lock and
+ *  no "team only", except in a private group (belfry, 25 Dec; PRIV-55). */
+export const TeamOnlyTag = ({ groupId }: { groupId: string }) => (peopleOnly(group(groupId))
+  ? <span className="msg-tag tag-team"><LockIcon size={13} />team only</span> : <span className="msg-tag tag-team">Not e-mailed</span>)
 /** On what went out by e-mail: who it went as. */
 export const SentAsTag = ({ local }: { local: string }) => <span className="msg-tag tag-out"><SentIcon />sent as {local}@</span>
 const STATUS: Record<CardState['status'], string> = { open: 'Open', waiting: 'Answered', closed: 'Closed' }
@@ -189,7 +192,7 @@ export function MailThreadHead({ t, groupId, canAct }: { t: MailThread; groupId:
         {canAct && <Btn className="btn ghost small mh-close" onClick={() => setCardStatus(groupId, t.id, s.status === 'closed' ? 'open' : 'closed')}>{s.status === 'closed' ? 'Reopen' : 'Close'}</Btn>}
       </div>
       <WhoHasIt t={t} groupId={groupId} canAct={canAct} />
-      <div className="mh-note">Team only: {who(t)} sees only what is sent by e-mail.</div>
+      <div className="mh-note">{peopleOnly(group(groupId)) ? 'Team only: ' : ''}{who(t)} sees only what is sent by e-mail.</div>
     </div>
   )
 }
@@ -315,14 +318,14 @@ export function useMailReply({ t, g, groupId, local, canMail: may }: { t: MailTh
       {canMail && to && (
         <div className="seg mail-switch" role="group" aria-label="What you are writing">
           <button type="button" className={mail ? 'on' : ''} aria-pressed={mail} onClick={() => setMode('mail')}><Envelope size={16} /><span>Reply to {firstName}</span></button>
-          <button type="button" className={!mail ? 'on' : ''} aria-pressed={!mail} onClick={() => setMode('thread')}><LockIcon /><span>Comment</span></button>
+          <button type="button" className={!mail ? 'on' : ''} aria-pressed={!mail} onClick={() => setMode('thread')}>{peopleOnly(g) ? <LockIcon /> : <PeopleIcon />}<span>Comment</span></button>
         </div>
       )}
       {may && off && to && <p className="hint mail-off-why">E-mail is off for {where}: you can’t reply by e-mail. Its stewards turn it on in Settings.</p>}
       <div className={'send-to' + (mail ? ' mail' : ' team')} role="status">
         {mail
           ? <span className="st-what">An e-mail from <b>{address}</b> to {name}</span>
-          : <span className="st-what">{g && isPublicChannel(g) ? <b>Not sent to {firstName} by e-mail.</b> : <>{peopleOnly(g) ? `Only the people in ${where} see this.` : `Every member of ${community} can read this.`} <b>{firstName} does not see it.</b></>}</span>}
+          : <span className="st-what"><span className="st-ico" aria-hidden="true">{peopleOnly(g) ? <LockIcon /> : <PeopleIcon />}</span>{g && isPublicChannel(g) ? <b>Not sent to {firstName} by e-mail.</b> : <>{peopleOnly(g) ? `Only the people in ${where} see this.` : `Every member of ${community} can read this.`} <b>{firstName} does not see it.</b></>}</span>}
       </div>
     </div>
   )

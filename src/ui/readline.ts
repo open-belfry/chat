@@ -6,7 +6,7 @@
 import { peers, type Conv } from '../core/dm'
 import { group, looksLikeAgent, type Group } from '../core/model'
 import { isPrivateGroup } from '../core/enc/runtime'
-import { knowsAgentsRun, runByBelfry } from '../core/access'
+import { knowsAgentsRun, runByBelfry, runsGroup } from '../core/access'
 import { isAgent } from '../core/invite'
 import { me } from '../core/sync'
 import { firstName } from './firstname'
@@ -34,6 +34,11 @@ export const unknownWords = (what: 'conversation' | 'group') => `Not known yet i
 /** Only its own people can read this group, channel or event chat: the relay hides a place with the `private` tag and no other
  *  (docs/encrypted.md §22). `closed` says who joins and writes: every member of the belfry still reads it. */
 export const peopleOnly = (g?: Group) => !!g && (g.inviteOnly || isPrivateGroup(g.id))
+/** I read this closed group or channel as any member does, and don't write in it: "Ask to join" stands where a field would be
+ *  (belfry, 25 Dec). An event's chat has its own page and answers. */
+export const readsOnly = (g?: Group) => !!g && g.closed && !g.isEvent && !g.isProposal && !g.archived && !g.members.has(me()) && !g.admins.has(me()) && (g.isPod || !runsGroup(g))
+/** Under a new to-do (board todos/new-todo): who sees it in the place chosen. */
+export const whoSees = (g: Group | undefined, community: string) => (peopleOnly(g) ? `Everyone in ${g!.name} sees it.` : `Every member of ${community} can see it.`)
 /** the people of a conversation, me among them: "you", "Lina and you", "the 3 people here" */
 export function readByPeople(keys: Iterable<string>): string {
   const all = new Set(keys); all.add(me())

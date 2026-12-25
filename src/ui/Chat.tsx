@@ -85,7 +85,7 @@ import { CategoryHead, placeNewChannel, townCategories, useCategoryDrag } from '
 import { charter, charterExists, remoteAgreements, toAgree } from '../core/charter'
 import { applyStatus } from '../core/apply'
 import { HomeIcon, LockIcon } from './icons'
-import { peopleOnly } from './readline'
+import { peopleOnly, readsOnly, whoSees } from './readline'
 
 /** A guest's line under their name: how long they stay. */
 function guestLine() {
@@ -559,7 +559,7 @@ export function ChannelView({ id, topic, focus, activeThread, menu = false, mid 
 }
 
 /** Not in this group: join it (open), or ask to join by answering its question (closed). */
-function JoinBar({ g }: { g: Group }) {
+export function JoinBar({ g }: { g: Group }) {
   const [asking, setAsking] = useState(false)
   const [answer, setAnswer] = useState('')
   const applied = group(g.id)?.applications.some((a) => a.pubkey === me())
@@ -1191,7 +1191,7 @@ function ThreadBody({ groupId, rootId: asked, pane = false, replying = false, fo
   }, [rootId, visible, newestReply, mailT?.ids.size, replies.length]) // eslint-disable-line react-hooks/exhaustive-deps
   const nameOf = (m: Message) => displayName(m.ev.pubkey, ps)
   const back = () => up(`c/${encodeURIComponent(groupId)}`)
-  const frozen = !!g?.archived
+  const frozen = !!g?.archived, outside = readsOnly(g) // a closed group I'm not in: read, and Ask to join
   return (
     <div className="screen">
       <div className="topbar">
@@ -1208,17 +1208,18 @@ function ThreadBody({ groupId, rootId: asked, pane = false, replying = false, fo
           {flow.map((x, j) => x.as
             ? <AssignLine key={'as' + x.as.id} a={x.as} />
             : x.mail
-            ? <MailMsg key={x.mail.m.ev.id} it={x.mail} groupId={groupId} reactions={rx.get(x.mail.m.ev.id) ?? []} onAct={(emoji) => { if (frozen) return; if (reading()) return askToJoin(); setPicking(!!emoji); setActing(x.mail!.m) }} />
+            ? <MailMsg key={x.mail.m.ev.id} it={x.mail} groupId={groupId} reactions={rx.get(x.mail.m.ev.id) ?? []} onAct={(emoji) => { if (frozen || outside) return; if (reading()) return askToJoin(); setPicking(!!emoji); setActing(x.mail!.m) }} />
             : x.m
-            ? <Row key={x.m.ev.id} m={x.m} prev={flow[j - 1]?.m} head={!flow[j - 1]?.m || !!mailT} name={nameOf(x.m)} groupId={groupId} tag={mailT ? <TeamOnlyTag /> : undefined}
-              reactions={rx.get(x.m.ev.id) ?? []} onAct={(emoji) => { if (frozen) return; if (reading()) return askToJoin(); setPicking(!!emoji); setActing(x.m!) }} announce={false} />
+            ? <Row key={x.m.ev.id} m={x.m} prev={flow[j - 1]?.m} head={!flow[j - 1]?.m || !!mailT} name={nameOf(x.m)} groupId={groupId} tag={mailT ? <TeamOnlyTag groupId={groupId} /> : undefined}
+              reactions={rx.get(x.m.ev.id) ?? []} onAct={(emoji) => { if (frozen || outside) return; if (reading()) return askToJoin(); setPicking(!!emoji); setActing(x.m!) }} announce={false} />
             : <TodoStepLine key={x.g!.t.id + x.g!.at + x.g!.what.join()} g={x.g!} />)}
           {root && <WritingBubble place={threadPlace} />}
         </div>
       </div>
       {frozen && g && <ArchivedBar g={g} />}
       {root && reading() && !frozen && <GuestBar groupId={groupId} />}
-      {root && !reading() && !frozen && (mailT
+      {root && !reading() && outside && <JoinBar g={g!} />}
+      {root && !reading() && !frozen && !outside && (mailT
         ? <MailThreadComposer t={mailT} groupId={groupId} root={root} autoFocus={replying} />
         : <Composer groupId={groupId} draft={'t:' + rootId} autoFocus={replying} chip={{ label: 'Reply', place: 'in thread' }} placeholder={replies.length ? 'Reply in the thread' : 'Reply (starts a thread)'} onEditLast={() => { const m = lastEditable([root, ...replies]); if (m) setEditing(m); return !!m }} onSend={(text, files, _a, pv) => postThreadReply(groupId, root.ev, text, files, pv)} />)}
       {acting && <MessageActions emojiOnly={picking} m={acting} groupId={groupId} mine={rx.get(acting.ev.id) ?? []} onClose={() => setActing(null)} onEdit={() => setEditing(acting)} />}
@@ -1904,6 +1905,7 @@ export function Composer({ onNote, noteDraft = false, chip, onTodoSend, voice = 
 /** A new to-do for the channel (the ＋ menu). */
 export function NewTodoSheet({ groupId, onClose, initial, from }: { groupId: string; onClose: () => void; /** a message's text (Turn into a to-do, too long) */ initial?: string; from?: string }) {
   const [d, setD, clearDraft] = useFormDraft(initial !== undefined ? null : 'todo:' + groupId, () => ({ title: initial ?? '' }))
+  const community = useCommunityName(NAME), g = group(groupId)
   const title = d.title
   const setTitle = (t: string) => setD(() => ({ title: t }))
   const over = todoOver(title)
@@ -1913,7 +1915,7 @@ export function NewTodoSheet({ groupId, onClose, initial, from }: { groupId: str
         <div className="field"><span>What needs doing?</span>
           <TodoField autoFocus label="What needs doing?" placeholder="e.g. Book the room for Friday" value={title} onChange={setTitle} /></div>
         <button className="btn" disabled={!title.trim() || over > 0}>Add to the list</button>
-        <p className="hint" style={{ marginTop: 10 }}>Everyone in the channel sees it under the channel's name. Anyone can take it or tick it off.</p>
+        <p className="hint" style={{ marginTop: 10 }}>{whoSees(g, community)} Anyone{g?.closed ? ' in it' : ''} can take it or tick it off.</p>
       </Form>
     </Sheet>
   )

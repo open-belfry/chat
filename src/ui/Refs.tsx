@@ -74,7 +74,7 @@ export function RefPreview({ r }: { r: Ref }) {
   if (r.type === 'note') return <NoteLinkBox who={r.who} d={r.d} /> // CH-93: title and author, never the address
   if (x.kind === 'event' && x.event && x.state === 'ok') return <div className="ev-cards ref-pv-ev"><EventCard coord={x.event.coord} fallback="" /></div>
   if (x.state === 'locked' || x.state === 'deleted') {
-    // closed, and I'm not in it: a member could still read it, so no lock and no claim (a private one, or for a guest: nobody else opens it)
+    // an event's chat I'm not in: a member could still read it, so no lock and no claim (a private group, or for a guest: nobody else opens it)
     const mayRead = x.state === 'locked' && !!x.group && !peopleOnly(x.group) && !isGuest(me())
     const what = x.state === 'deleted' ? deletedWords(x.kind) : lockedWords(x.kind)
     return (

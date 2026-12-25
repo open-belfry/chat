@@ -1618,6 +1618,7 @@ html.kb .mail-head .mh-note { display: none; } /* typing: the room goes to the t
 .mail-switch-wrap.mail .seg.mail-switch button.on { background: var(--mail); color: #fff; }
 .mail-switch-wrap.team .seg.mail-switch button.on { background: var(--text); color: var(--bg); }
 .send-to.team { color: var(--muted); }
+.send-to .st-ico svg { width: 15px; height: 15px; vertical-align: -2px; margin-right: 6px; }
 .send-to.team b { color: var(--text); font-weight: 600; }
 .send-to.mail b { color: var(--text); }
 .composer.team-mode textarea { border-color: var(--text); }

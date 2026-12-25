@@ -17,6 +17,7 @@
 import { nip19 } from 'nostr-tools'
 import { PRIMARY, OWN } from '../config'
 import { hashName, deleted, deletedGroup, displayName, eventByCoord, eventByLinkLocal, eventOfGroup, group, isPodId, isProposalId, proposals, tasklist, type CalEvent, type Group, type Proposal, type Task } from './model'
+import { isGuest } from './invite'
 import { all, heldEvent, tag, type Ev } from './store'
 import { resolveNotes, type Note } from './notescore'
 
@@ -167,7 +168,9 @@ export interface Resolved {
   note?: Note
 }
 
-const shut = (g: Group, me: string) => g.closed && !g.members.has(me) && !g.admins.has(me)
+/** I can't open it: a private place I'm not in, or a closed one for a guest. A closed group is every member's to read (PRIV-55): its
+ *  links open, read only (ui/readline.ts readsOnly). An event's chat isn't opened from outside its page (Xavier decides, 25 Dec). */
+const shut = (g: Group, me: string) => g.closed && !g.members.has(me) && !g.admins.has(me) && (g.inviteOnly || g.isEvent || g.isProposal || isGuest(me))
 
 const kindOfId = (id: string): RefKind => (isProposalId(id) ? 'proposal' : isPodId(id) ? 'group' : id.startsWith('ev-') || id.startsWith('ws-') ? 'event' : 'channel')
 const eventRoute = (e: CalEvent) => 'events/' + encodeURIComponent(e.slug || e.d)
@@ -228,7 +231,7 @@ export function resolveRef(r: Ref, me: string): Resolved {
     return { kind: kindOfId(id), state: deletedGroup(id) ? 'deleted' : 'loading' }
   }
   const kind: RefKind = g.isEvent ? 'event' : g.isProposal || p ? 'proposal' : g.isPod ? 'group' : 'channel'
-  // closed and I am not in it: no name, nothing to open (a guest, someone outside the group)
+  // not mine to open: no name, nothing to tap
   if (shut(g, me)) return { kind, state: 'locked', group: g }
   const e = g.isEvent ? eventOfGroup(g.id) : undefined
   return { kind, state: 'ok', group: g, event: e, proposal: p, route: e ? eventRoute(e) : 'c/' + encodeURIComponent(g.id) }

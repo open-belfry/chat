@@ -88,7 +88,7 @@ export function LockPathSheet({ kind, who, channel, team, agents = [], many = fa
   // MSG-110: this device hasn't read yet which agents the belfry runs: no lock, no path, one true sentence
   if (kind === 'unknown') { const words = <p className="lockpath unknown">{unknownWords(what)}</p>; return plain ? words : <Sheet title={READ_UNKNOWN} onClose={onClose}>{words}</Sheet> }
   const title = e2e ? who ?? 'Only the people here can read this' : READ_BELFRY
-  const mine: Stop = { icon: <DevicesIco />, name: team || kind === 'mail-channel' ? 'Your team’s devices' : 'Your devices' }
+  const mine: Stop = { icon: <DevicesIco />, name: kind === 'mail-channel' ? 'Every member’s devices' : team ? 'Your team’s devices' : 'Your devices' }
   const theirMail: Stop = { icon: <MailIco />, name: 'Their mail server', pill: ['rd', 'Can read it'] }
   let path: (Stop | string)[]
   let lines: [string, string]
@@ -106,7 +106,7 @@ export function LockPathSheet({ kind, who, channel, team, agents = [], many = fa
       { icon: <BellIco />, name: belfry, hot: true, sub: `Keeps it in #${channel || 'this channel'}, like any channel message.`, pill: ['rd', 'Can read it'] }, 'Encrypted',
       mine,
     ]
-    lines = ['Like any e-mail, it’s not end-to-end encrypted.', 'Comments for the team never leave the belfry.']
+    lines = ['Like any e-mail, it’s not end-to-end encrypted.', 'Comments never leave the belfry; every member can read them.']
   } else if (kind === 'mail-sealed') {
     path = [
       theirMail, 'Usually encrypted',
