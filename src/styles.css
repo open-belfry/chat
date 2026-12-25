@@ -26,6 +26,8 @@ html, body { overflow-x: hidden; }
 html.short { --bottom: 0px; }
 /* the keyboard covers the home bar: its room isn't kept a second time above the keys */
 html.kb:not(.kb-doc) { --bottom: 0px; }
+/* above the bar of places, which keeps that room itself */
+.phone-page:has(+ .tabbar:not([hidden])) :is(.composer, .guest-bar, .seal-nocompose, .only-bar, .outside-request-bar) { --bottom: 0px; }
 body {
   background: var(--bg);
   color: var(--text);
@@ -1914,7 +1916,7 @@ select.input, [data-theme] select.input { -webkit-appearance: none; appearance: 
 .todo-comment { display: flex; gap: 10px; margin: 8px 16px; }
 .todo-comment .b { flex: 1; min-width: 0; background: var(--surface); border-radius: 14px; padding: 7px 12px; font-size: 15px; overflow-wrap: anywhere; }
 .todo-comment .b b { display: block; font-size: 14px; }
-.todo-cbar { border-top: 1px solid var(--line); background: var(--bg); padding-bottom: var(--bottom); }
+.todo-cbar { border-top: 1px solid var(--line); background: var(--bg); } /* the field in it keeps the home bar's room (Xavier, 25 Dec: it was kept twice) */
 
 /* inviting/add-agent: Copy and Share side by side */
 .agent-btns { gap: 8px; margin-top: 10px; }
