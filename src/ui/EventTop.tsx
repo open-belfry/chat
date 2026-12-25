@@ -46,8 +46,8 @@ export type EventAct = 'edit' | 'qr' | 'cancel' | 'delete' | 'checkin' | 'myansw
 /** ev133-host-menu: what the event is and who reads the chat; Search, To-dos, Photos, Files, Guests, Notifications, Share;
  *  a host's Edit event and Check people in; someone going: Change my answer, Leave the event. A row with nothing
  *  behind it isn't shown. A host's Cancel / Reopen / Delete stay, last. */
-export function EventMenu({ e, inside, host, mayCheck, answered, going, guests, asking, tickets, facts, open, onPick }: {
-  e: CalEvent; inside: boolean; host: boolean; mayCheck: boolean; answered: boolean; going: boolean; guests: number; asking: number; /** how many kinds of ticket (0: only the plain answer) */ tickets: number; /** what it is: cover, when, where, who, the text; a link or a button in it closes the panel */ facts: ReactNode
+export function EventMenu({ e, inside, host, mayCheck, answered, going, guests, asking, tickets, facts, after, open, onPick }: {
+  e: CalEvent; inside: boolean; host: boolean; mayCheck: boolean; answered: boolean; going: boolean; guests: number; asking: number; /** how many kinds of ticket (0: only the plain answer) */ tickets: number; /** what it is: cover, when, where, who, the text; a link or a button in it closes the panel */ facts: ReactNode; /** the events that are part of it: last, there can be many */ after?: ReactNode
   open: (a: EventAct) => void; onPick: () => void
 }) {
   const [sheet, setSheet] = useState<'' | 'notify' | 'who'>('')
@@ -80,6 +80,7 @@ export function EventMenu({ e, inside, host, mayCheck, answered, going, guests, 
       {going && !host && <Row k="leave" danger icon={<PersonMinusIcon />} label="Leave the event…" on={() => act('leave')} />}
       {host && e.isNew && (e.status === 'cancelled' ? <Row k="reopen" icon={<CalendarIcon />} label="Reopen the event" on={() => act('reopen')} /> : <Row k="cancel" danger icon={<CloseIcon />} label="Cancel the event…" on={() => act('cancel')} />)}
       {host && e.isNew && e.creator === me() && <Row k="delete" danger icon={<TrashIcon />} label="Delete the event…" on={() => act('delete')} />}
+      {after && <div className="ev-after" onClick={(x) => { if ((x.target as Element).closest('a, button')) onPick() }}>{after}</div>}
       {sheet === 'notify' && <NotifySheet channel={e.groupId} onClose={() => setSheet('')} />}
       {sheet === 'who' && <Sheet title="Who can read this chat" onClose={() => setSheet('')}>
         <div className="pull-vis"><p>{own ? 'The people going and the hosts read and write here. Nobody else sees it.' : closed ? 'Every member can read it. Only the people going and the hosts write here.' : 'Every member can read it. The people going and the hosts write here.'}</p></div>

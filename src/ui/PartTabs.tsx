@@ -1,4 +1,4 @@
-/** The parts of one thing (an event's Updates, Chat, Attendees, Photos). */
+/** The parts of one thing (an event's Updates, Attendees, Chat, Photos). */
 export function PartTabs<T extends string>({ label, items, on, onPick }: { label: string; items: { k: T; label: string; n?: number }[]; on: T; onPick: (k: T) => void }) {
   return (
     <div className="part-tabs" role="tablist" aria-label={label} data-no-drag>

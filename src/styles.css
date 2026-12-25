@@ -4069,6 +4069,7 @@ html:not(:has(.screen.login)), body:not(:has(.screen.login)) { overflow: hidden;
 .ev-strip .ev-control { margin: 0; padding: 8px 0; }
 /* while I write, the room is for the chat */
 html.kb:not(.kb-doc) .ev-screen :is(.ev-foldline, .ev-strip, .ev-unfolded, .ev-onnow) { display: none; }
+.ev-after { padding: 12px 16px; } .ev-after h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
 .ev-csv { padding-top: 12px; } .ev-csv .btn { display: inline-flex; align-items: center; gap: 6px; }
 .part-tabs { flex: none; display: flex; gap: 4px; overflow-x: auto; padding: 0 12px; border-bottom: 1px solid var(--line); scrollbar-width: none; }
 .part-tabs button { flex: none; min-height: 44px; padding: 0 10px; font-weight: 500; color: var(--muted); border-bottom: 2.5px solid transparent; }

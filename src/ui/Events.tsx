@@ -118,7 +118,7 @@ type ESheet = '' | 'codes' | 'editcodes' | 'answer' | 'withdraw' | 'people' | 'e
 
 /** The event screen (CH-133, boards events/ev133-*; docs/checkin.md §4): the bar (its name over day · place, the caret)
  *  brings down the menu (EventTop.tsx). Under it, as in the new design (docs/panes.md; Xavier, 25 Dec: "a short version
- *  of the header", 60-80 px): what I can do now, then Updates · Chat · Attendees · Photos. The facts are in the panel the
+ *  of the header", 60-80 px): what I can do now, then Updates · Attendees · Chat · Photos. The facts are in the panel the
  *  bar pulls down; before I answered they are on the page too, and fold away. On the day a green line says until when. */
 function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e: CalEvent; api?: ApiEvent; activeThread?: string; ticketCode?: string; page?: 'people' | 'photos'; focus?: string }) {
   useVersion()
@@ -254,7 +254,8 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
 
   const others = going.filter((k) => !hostKeys.includes(k) && !hostOrder.includes(k))
   // who it is and my part in it: the top of the scroll (ev133-visitor, -going, -host)
-  const facts = (
+  const partsList = parts.length > 0 && <section className="ev-parts"><h3>Events in {e.title}</h3><div className="ev-list">{parts.map((c) => <EventRow key={c.coord} e={c} />)}</div></section>
+  const factsOf = (inPanel: boolean) => (
     <div className="ev-facts">
       {e.cover && <Cover url={e.cover} />}
       <div className="ev-fact"><CalendarIcon /><span className="t"><b className="ev-when">{severalDays(e) ? spanWords(e) : <>{fmtDay(e.start)}{e.allDay ? '' : `, ${when(e)}`}</>}{tz}</b><small>{whenWords(e, nowS * 1000)}</small></span></div>
@@ -273,9 +274,10 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
               {e.website && <div className="evr"><span className="evr-t"><b>Event website</b><small>{e.website.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '')}</small></span>
                 <a className="icon-btn evr-ic" href={e.website} target="_blank" rel="noopener noreferrer" aria-label="Open the event website"><ExternalIcon /></a></div>}
             </div>
-      {parts.length > 0 && <section className="ev-parts"><h3>Events in {e.title}</h3><div className="ev-list">{parts.map((c) => <EventRow key={c.coord} e={c} />)}</div></section>}
+      {!inPanel && partsList}
     </div>
   )
+  const facts = factsOf(false)
   const base = 'events/' + encodeURIComponent(link)
   const peopleBody = e.meeting ? <div className="scroll ev-people pad-x"><MeetingPeople e={e} host={host} /></div>
     : <EventPeople e={e} p={p} holders={holders} titles={titles} may={may} plain={plain} tks={tks} host={host} threads={hl && host ? new Map([...hl.holders, ...hl.applications].filter((r) => r.pubkey).map((r) => [r.pubkey!, r])) : undefined} asking={host ? { threaded: hl?.applications.filter((a) => a.state === 'pending') ?? [], plain: p.applications, tks, onGuests: () => setSheet('guests') } : undefined} onCheckIn={() => setSheet('checkin')} />
@@ -329,7 +331,7 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
   return (
     <div key="event" className="screen ev-screen">
       <DropHead open={menu} onClose={closeMenu} right className="ev-drop" label="Event menu" bar={bar}>
-        <EventMenu e={e} inside={inside} host={host} mayCheck={may && onIt} answered={open && (st === 'ticket' || st === 'maybe' || st === 'cant')} going={open && st === 'ticket'} guests={going.length} asking={asking} tickets={plain ? 0 : tks.length} facts={facts} open={act} onPick={closeMenu} />
+        <EventMenu e={e} inside={inside} host={host} mayCheck={may && onIt} answered={open && (st === 'ticket' || st === 'maybe' || st === 'cant')} going={open && st === 'ticket'} guests={going.length} asking={asking} tickets={plain ? 0 : tks.length} facts={factsOf(true)} after={partsList} open={act} onPick={closeMenu} />
       </DropHead>
       {inChat && openFacts && <button type="button" className="ev-foldline" aria-expanded onClick={() => setUnfolded(false)}><span className="t">About the event</span><Caret open /></button>}
       {lineOn && <OnNowLine e={e} onCheckIn={lineHas === 'checkin' ? () => setSheet('checkin') : undefined} onTicket={lineHas === 'ticket' ? () => setSheet('ticket') : undefined} now={nowS * 1000} />}
@@ -338,7 +340,7 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
         {strip /* my ticket, my answer, the door: in reach, folded or not */}
         {openFacts && <div className="scroll ev-unfolded">{facts}</div>}
         {inside && !peek && <PartTabs label="The event" on={part} onPick={(k) => { setPart(k); if (unfolded) setUnfolded(false) }}
-          items={[{ k: 'updates', label: 'Updates', n: messages(e.groupId).filter((m) => isAnnouncement(m, g)).length }, { k: 'chat', label: 'Chat' }, { k: 'people', label: e.meeting ? 'People' : 'Attendees', n: going.length }, { k: 'photos', label: 'Photos' }]} />}
+          items={[{ k: 'updates', label: 'Updates', n: messages(e.groupId).filter((m) => isAnnouncement(m, g)).length }, { k: 'people', label: e.meeting ? 'People' : 'Attendees', n: going.length }, { k: 'chat', label: 'Chat' }, { k: 'photos', label: 'Photos' }]} />}
         {part === 'photos' && inside ? <EventPhotos groupId={e.groupId} readOnly={readOnly || reading()} /> : part === 'people' && inside ? peopleBody
           : <Conversation key={part} id={e.groupId} topic={part === 'updates' && inside ? ANNOUNCE : undefined} focus={focus} readOnly={peek || readOnly || e.remote === true && !p.holders.has(me())} activeThread={activeThread} empty={emptyChat} place={short} placeholder={`Message ${short}`} />}
       </div> : rec && !host ? <div className="ev-content"><MyApplication e={e} rec={rec} tks={tks} top={<>{facts}{strip}</>} onEdit={() => setSheet('answer')} onApplyAgain={take} /></div>
