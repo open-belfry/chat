@@ -21,6 +21,8 @@ import { plainError } from '../core/net'
 import { isTownChannel } from './Places'
 import { DESCRIPTION_MAX, titleAndFiles, fileName, type TodoEdit } from '../core/convtodos'
 import { Avatar, Btn, ConfirmSheet, Sheet, SheetOrPopover, back, fmtDay, fmtTime, go, useNow, type Anchor } from './common'
+import { JoinBar } from './Chat'
+import { readsOnly } from './readline'
 import { TODO_MAX, TODO_NEAR } from './TodoField'
 import { CompBox } from './CompBox'
 import { TypeChip } from './ComposerRow'
@@ -463,7 +465,7 @@ export function GroupTodos({ groupId }: { groupId: string }) {
   useNow()
   const [sel, setSel, keep] = usePick('g:' + groupId) // CH-110: Nobody picked when the list opens
   const tasks = tasklist(groupId).tasks as T[]
-  const g = group(groupId)
+  const g = group(groupId), outside = readsOnly(g) // a closed group I'm not in: read, and Ask to join
   const listed = tasks.filter((t) => !t.done || doneToday(t))
   // everyone on a to-do here, and its members (a channel of many: only those with to-dos show)
   const people = [me(), ...new Set([...(g ? [...g.members, ...g.admins] : []), ...listed.flatMap((t) => [t.assignee, t.done ? doneBy(t)?.who : undefined, ...(t.everybody ? hadByName(t) : [])]).filter((p): p is string => !!p)])]
@@ -476,8 +478,8 @@ export function GroupTodos({ groupId }: { groupId: string }) {
   const menu = (t: T): RowMenu => ({ recent, people: givable, place: tasks,
     give: (p) => giveTodo(groupId, t, p),
     ...(t.author === me() ? { del: () => taskAction(groupId, t.id, 'delete') } : {}) })
-  const row = (t: T) => <Row key={t.id} t={t} menu={menu(t)} sub={(t.everybody && !t.done ? everybodyWords(t, groupId) : convSub(t)) + (t.comments.length ? ` · ${t.comments.length} ${t.comments.length === 1 ? 'comment' : 'comments'}` : '')} face={on ? undefined : t.done ? (doneBy(t)?.who ?? t.assignee ?? null) : (t.assignee ?? null)} as={forWho || (on ? undefined : me())}
-    onOpen={() => { keep(); go(path(t)) }} onTap={(a) => taskAction(groupId, t.id, a)} />
+  const row = (t: T) => <Row key={t.id} t={t} menu={outside ? undefined : menu(t)} sub={(t.everybody && !t.done ? everybodyWords(t, groupId) : convSub(t)) + (t.comments.length ? ` · ${t.comments.length} ${t.comments.length === 1 ? 'comment' : 'comments'}` : '')} face={on ? undefined : t.done ? (doneBy(t)?.who ?? t.assignee ?? null) : (t.assignee ?? null)} as={forWho || (on ? undefined : me())}
+    onOpen={() => { keep(); go(path(t)) }} onTap={outside ? undefined : (a) => taskAction(groupId, t.id, a)} />
   return (
     <div className="tc-in">
       {listed.length === 0 && <div className="empty">No to-dos yet.</div>}
@@ -486,8 +488,8 @@ export function GroupTodos({ groupId }: { groupId: string }) {
       {on && shownFor(listed, on).length === 0 && <div className="empty">{on === 'nobody' ? 'Every to-do here has someone on it.' : 'Nothing here.'}</div>}
       <div className="tc-list"><Blocks s={sections(shownFor(listed, on), forWho || undefined, on ? undefined : me())} row={row} /></div>
       {/* THE composer at the foot (todo-column/add, UI-84), with + (CH-111, Xavier 20 Dec: the files ride on the 2100 as a kind 9's) */}
-      <TodoComposer chip={{ label: 'To-do', place: forWho ? `for ${forWho === me() ? 'you' : first(forWho)}` : g ? hashName(g) : undefined }}
-        placeholder={forWho ? `New to-do for ${forWho === me() ? 'you' : first(forWho)}` : g ? `New to-do in ${hashName(g)}` : 'New to-do'} onSend={async (text, files) => { await addGroupTodoFor(groupId, text, forWho, files) }} />
+      {outside ? <JoinBar g={g!} /> : <TodoComposer chip={{ label: 'To-do', place: forWho ? `for ${forWho === me() ? 'you' : first(forWho)}` : g ? hashName(g) : undefined }}
+        placeholder={forWho ? `New to-do for ${forWho === me() ? 'you' : first(forWho)}` : g ? `New to-do in ${hashName(g)}` : 'New to-do'} onSend={async (text, files) => { await addGroupTodoFor(groupId, text, forWho, files) }} />}
     </div>
   )
 }

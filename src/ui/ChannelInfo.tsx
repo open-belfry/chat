@@ -477,11 +477,11 @@ function MailForwardRow({ id }: { id: string }) {
 const doneLine = (t: Task) => { const d = doneBy(t); return d ? `${d.who === me() ? 'You' : displayName(d.who)} · ${fmtTime(d.at)}` : 'Done' }
 
 /** The ring: a tap ticks it off (or back); it turns while someone is working on it now. */
-function TaskRing({ t, groupId, now }: { t: Task; groupId: string; now: number }) {
+function TaskRing({ t, groupId, now, ro }: { t: Task; groupId: string; now: number; /** nothing to tap */ ro?: boolean }) {
   const busy = isWorking(t, now)
   return (
     // CH-131 (the lead, 23 Dec): the same state ring as the timeline: orange part-ring while on it, grey when paused
-    <button className={'check st' + (t.done ? ' done' : t.assignee ? ' claimed' : '') + (busy ? ' working' : '')} aria-label={t.done ? 'Mark as not done' : 'Mark as done'}
+    <button disabled={ro} className={'check st' + (t.done ? ' done' : t.assignee ? ' claimed' : '') + (busy ? ' working' : '')} aria-label={t.done ? 'Mark as not done' : 'Mark as done'}
       onClick={(e) => { e.stopPropagation(); void taskAction(groupId, t.id, t.done ? 'undone' : 'done') }}><TodoStateIcon state={t.done ? 'done' : busy ? 'on' : 'open'} /></button>
   )
 }
@@ -579,7 +579,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
         </>} />
       <div className="scroll tc-sc">
         {/* CH-131: the title changes under Edit to-do */}
-        <div className={'todo-head' + (gone ? ' tm-ring-ro' : '')}><TaskRing t={t} groupId={groupId} now={now} /><h2 className={t.done ? 'done' : ''}><Linkify text={t.title} /></h2></div>
+        <div className={'todo-head' + (gone || outside ? ' tm-ring-ro' : '')}><TaskRing t={t} groupId={groupId} now={now} ro={gone || outside} /><h2 className={t.done ? 'done' : ''}><Linkify text={t.title} /></h2></div>
         <MovedBar t={t} />
         {/* CH-130: who · due · where are the bar's second line now; no line for them under the title */}
         {open && !ro && <div className="tc-kv">
