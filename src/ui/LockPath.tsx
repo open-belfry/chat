@@ -9,13 +9,13 @@ import { useCommunityName } from './community'
 import { Sheet } from './common'
 import { BelfryLock } from './Outside'
 import { DoubleLock } from './Sealed'
-import { READ_BELFRY } from './readline'
+import { READ_BELFRY, READ_UNKNOWN, unknownWords } from './readline'
 import { agentModel } from '../core/access'
 import { firstName } from './firstname'
 
 const listOf = (l: string[]) => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l.at(-1))
 
-export type LockKind = 'nostr' | 'e2e' | 'mail-channel' | 'mail-sealed' | 'agent'
+export type LockKind = 'nostr' | 'e2e' | 'mail-channel' | 'mail-sealed' | 'agent' | 'unknown'
 
 /** "<community> Belfry", or the name alone when it already ends in Belfry. */
 export function belfryTitle(name: string) {
@@ -56,9 +56,10 @@ function Node({ s }: { s: Stop }) {
 
 const Edge = ({ t }: { t: string }) => <li className="lp-ed" aria-label={t}><span className="lp-ln"><EdgeLock /></span><span className="lp-t" aria-hidden="true">{t}</span></li>
 
-export function LockPathSheet({ kind, who, channel, team, agents = [], many = false, onClose, onWho }: {
+export function LockPathSheet({ kind, who, channel, team, agents = [], many = false, what = 'conversation', onClose, onWho }: {
   /** agent: the ones the belfry runs, among the people here */ agents?: string[]
   /** agent: more people than the agent and me */ many?: boolean
+  /** unknown: its words */ what?: 'conversation' | 'group'
   kind: LockKind
   /** e2e: UI-89's sentence for this conversation (readByConv, readByGroup) */
   who?: string
@@ -73,6 +74,8 @@ export function LockPathSheet({ kind, who, channel, team, agents = [], many = fa
   const community = useCommunityName('')
   const belfry = belfryTitle(community)
   const e2e = kind === 'e2e'
+  // MSG-110: this device hasn't read yet which agents the belfry runs: no lock, no path, one true sentence
+  if (kind === 'unknown') return <Sheet title={READ_UNKNOWN} onClose={onClose}><p className="lockpath unknown">{unknownWords(what)}</p></Sheet>
   const title = e2e ? who ?? 'Only the people here can read this' : READ_BELFRY
   const mine: Stop = { icon: <DevicesIco />, name: team || kind === 'mail-channel' ? 'Your team’s devices' : 'Your devices' }
   const theirMail: Stop = { icon: <MailIco />, name: 'Their mail server', pill: ['rd', 'Can read it'] }

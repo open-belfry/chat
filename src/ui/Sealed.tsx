@@ -10,7 +10,7 @@ import { DeviceRow, deviceName } from './DeviceRow'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { convName, isMail, mailAddress, peers, type Conv } from '../core/dm'
 import { displayName, realName } from '../core/model'
-import { convThrough, readByConv } from './readline'
+import { convLock, readByConv, unknownWords, type ReadKind } from './readline'
 import { touch, useVersion } from '../core/store'
 import { FULL, PENDING_OTHER, active as sealedOn, loadKeptSessions, mySessions, sessionsShown } from '../core/sealedrt'
 import { isLocalOnly, me } from '../core/sync'
@@ -51,21 +51,21 @@ const Chev = () => <Ico size={10}><path d="M9 5l7 7-7 7" /></Ico>
  *  Encryption screen (the face and name still open the profile). */
 export function LockButton({ conv }: { conv: Conv }) {
   const [sheet, setSheet] = useState(false)
-  const agents = convThrough(conv), said = readByConv(conv), many = peers(conv).length > 1
+  const { kind, agents } = convLock(conv), said = readByConv(conv)
   const who = () => { setSheet(false); go('dm/' + encConv(conv) + '/lock') }
+  if (kind === 'unknown') return null // no lock while nobody can tell (MSG-110); the menu's row says so
   return (
     <>
-      <button className={'seal-lock' + (agents.length ? ' outside-lock' : '')} aria-label={agents.length ? `${said}: how this conversation travels` : `${said}: see their devices`} title={said} onClick={(e) => { e.stopPropagation(); setSheet(true) }}>
-        <ReadLock through={agents.length > 0} size={15} />
+      <button className={'seal-lock' + (kind === 'agent' ? ' outside-lock' : '')} aria-label={kind === 'agent' ? `${said}: how this conversation travels` : `${said}: see their devices`} title={said} onClick={(e) => { e.stopPropagation(); setSheet(true) }}>
+        <ReadLock kind={kind} size={15} />
       </button>
-      {sheet && (agents.length ? <LockPathSheet kind="agent" agents={agents} many={many} onClose={() => setSheet(false)} onWho={who} />
-        : <LockPathSheet kind="e2e" who={said} onClose={() => setSheet(false)} onWho={who} />)}
+      {sheet && <LockPathSheet kind={kind} agents={agents} many={peers(conv).length > 1} who={said} onClose={() => setSheet(false)} onWho={who} />}
     </>
   )
 }
 /** The one lock of a conversation or a private group: double when it is end to end, single as soon as an agent the belfry runs
- *  is among its people (MSG-110; readline.ts throughBelfry). */
-export const ReadLock = ({ through, size }: { through: boolean; size: number }) => (through ? <BelfryLock size={size} /> : <DoubleLock size={size} />)
+ *  is among its people, none while that isn't known (MSG-110; readline.ts lockOf). */
+export const ReadLock = ({ kind, size }: { kind: ReadKind; size: number }) => (kind === 'agent' ? <BelfryLock size={size} /> : kind === 'e2e' ? <DoubleLock size={size} /> : null)
 
 /** A device line, in the style of a channel's join line. Mine name the device; other people's
  *  never do. The amber one (a new device that can't read earlier messages yet) opens the Share
@@ -205,8 +205,9 @@ export function EncryptionScreen({ conv }: { conv: Conv }) {
       <div className="topbar"><button className="icon-btn" aria-label="Back to the conversation" onClick={() => up('dm/' + encConv(conv))}>‹</button><h1>Encryption</h1></div>
       <div className="scroll pad">
         <div className="seal-hero">
-          <span className="seal-shield"><ReadLock through={convThrough(conv).length > 0} size={28} /></span>
+          <span className="seal-shield"><ReadLock kind={convLock(conv).kind} size={28} /></span>
           <h2>{readByConv(conv)}</h2>
+          {convLock(conv).kind === 'unknown' && <p className="who-lead">{unknownWords('conversation')}</p>}
           {group && <span className="seal-sum">{others.length + 1} people · {devicesWord(total)}</span>}
         </div>
         {group ? <>

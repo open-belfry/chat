@@ -30,7 +30,7 @@ import { leftByMenu, visibilityText } from './ChannelHeader'
 import { MenuRow } from './DropMenu'
 import { LockPathSheet } from './LockPath'
 import { ReadLock } from './Sealed'
-import { groupThrough, readByGroup } from './readline'
+import { groupLock, readByGroup } from './readline'
 import { encOn, isPrivateGroup } from '../core/enc/runtime'
 import { ChannelSettingsForm, Files, Log, Members } from './ChannelInfo'
 import { NewDropLink } from './Drop'
@@ -73,6 +73,7 @@ type Row = { page: string; icon: ReactNode; title: string; n?: number | string; 
  *  preview left the menu: it is in Pinned (Got it, hide) and on the line under the bar. */
 export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) {
   useVersion()
+  const community = useCommunityName('')
   useMailAlias(id) // CH-128: no address while e-mail is off
   const [sheet, setSheet] = useState<'' | 'notify' | 'invite' | 'who' | 'lock'>('')
   const [leaving, setLeaving] = useState(false)
@@ -97,8 +98,8 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
   const asking = g.isPod && runsGroup(g) ? openApplications(g).length : 0
   const mayInvite = mayEdit(g) && !g.archived && !guestish
   // the quiet line: who can read it; tapped, what the lock opened
-  const sealed = isPrivateGroup(id) && encOn()
-  const v = g.isProposal || g.isEvent ? null : visibilityText(g)
+  const sealed = isPrivateGroup(id) && encOn(), lock = groupLock(id)
+  const v = g.isProposal || g.isEvent ? null : visibilityText(g, community)
   // the page's address when it is on the website; never the e-mail address: that lives in Settings → E-mail only (Xavier, 22 Nov, docs/one-shape.md)
   const web = v && isPublicChannel(g) && webPage(g)?.on ? `${PRIMARY}/${webPage(g)!.slug}` : ''
   const whoText = sealed ? readByGroup(id) : v ? v.title.replace(/^\S+\s/, '') : ''
@@ -112,7 +113,7 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
         </button>}
       </div>}
       {/* who can read it: a row as the others, its lock in their icon column (Xavier, 25 Dec) */}
-      {whoText && <MenuRow className="cmenu-row row-who" icon={sealed ? <ReadLock through={groupThrough(id).length > 0} size={20} /> : isPublicChannel(g) ? <GlobeIcon /> : isPrivateGroup(id) || g.closed ? <LockIcon /> : <PeopleIcon />} label={whoText} sub={web || undefined} chev onClick={() => setSheet(sealed ? 'lock' : 'who')} />}
+      {whoText && <MenuRow className="cmenu-row row-who" icon={sealed ? (lock.kind === 'unknown' ? <PeopleIcon /> : <ReadLock kind={lock.kind} size={20} />) : isPublicChannel(g) ? <GlobeIcon /> : isPrivateGroup(id) || g.closed ? <LockIcon /> : <PeopleIcon />} label={whoText} sub={web || undefined} chev onClick={() => setSheet(sealed ? 'lock' : 'who')} />}
       {/* a belfry steward outside a closed group (MOD-9, ch133/group-menu-belfry-steward): Members, Activity log, then its safety rows */}
       {!outside && <MenuRow className="cmenu-row row-search" icon={<SearchIcon />} label="Search" chev onClick={() => { onPick(); go(`search/${encodeURIComponent(id)}`) }} />}
       {!outside && row({ page: 'todos', icon: <TodoIcon />, title: 'To-dos', n: f.todos.length })}
@@ -136,7 +137,7 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
       </div>}
       {sheet === 'notify' && <NotifySheet channel={id} onClose={() => setSheet('')} />}
       {sheet === 'invite' && <InviteSheet id={id} onClose={() => setSheet('')} />}
-      {sheet === 'lock' && <LockPathSheet kind={groupThrough(id).length ? 'agent' : 'e2e'} agents={groupThrough(id)} many={groupThrough(id).length > 0} who={readByGroup(id)} onClose={() => setSheet('')} onWho={() => { setSheet(''); onPick(); go(`c/${encodeURIComponent(id)}/who`) }} />}
+      {sheet === 'lock' && <LockPathSheet {...lock} many={lock.kind === 'agent'} what="group" who={readByGroup(id)} onClose={() => setSheet('')} onWho={() => { setSheet(''); onPick(); go(`c/${encodeURIComponent(id)}/who`) }} />}
       {sheet === 'who' && v && <Sheet title={v.title} onClose={() => setSheet('')}>
         <div className="pull-vis">{v.lines.map((l) => <p key={l}>{l}</p>)}</div>
       </Sheet>}

@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react'
 import { BELFRY } from '../config'
 import { devicesOf, encDevice, groupCantCheck } from '../core/enc/runtime'
 import { displayName, group, realName } from '../core/model'
-import { convThrough, groupThrough, READ_BELFRY, readByConv, readByGroup } from './readline'
+import { convLock, groupLock, READ_BELFRY, readByConv, readByGroup, unknownWords, type ReadKind } from './readline'
 import { agentModel } from '../core/access'
 import { loadKeptSessions, mySessions, sessionsShown, type SessionRow } from '../core/sealedrt'
 import { useVersion } from '../core/store'
@@ -26,7 +26,8 @@ const devicesWord = (n: number) => (n === 1 ? '1 device' : `${n} devices`)
 const runWords = (pk: string) => { const m = agentModel(pk); return m ? (m.provider ? `${m.model} through ${m.provider}` : m.model) : 'Run by your belfry' }
 const namesOf = (l: string[]) => { const n = l.map((k) => firstName(k, true)); return n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' and ' + n.at(-1) }
 const throughWords = (l: string[]) => `It runs ${namesOf(l)}, and ${l.length > 1 ? 'they are' : 'it is'} here too.`
-function HowItWorks({ agents }: { agents: string[] }) {
+function HowItWorks({ kind, agents }: { kind: ReadKind; agents: string[] }) {
+  if (kind === 'unknown') return <p>Each message is encrypted on the device that sends it, for the people above. The belfry stores and delivers your messages, and sees who writes to whom, and when.</p>
   return agents.length
     ? <p>Each message is encrypted on the device that sends it, for the people above. {namesOf(agents)} {agents.length > 1 ? 'have' : 'has'} no device of {agents.length > 1 ? 'their' : 'its'} own: your belfry holds {agents.length > 1 ? 'their keys' : 'its key'}, so it can read this conversation. It also sees who writes to whom, and when.</p>
     : <p>Each message is encrypted on the device that sends it. Only the devices above can read this conversation. The belfry stores and delivers your messages but can’t read them, and neither can its admins. It does see who writes to whom, and when.</p>
@@ -58,12 +59,13 @@ export function WhoCanRead({ conv }: { conv: Conv }) {
   useEffect(() => { void loadKeptSessions().then((k) => setRows((r) => r ?? k ?? null)); void mySessions().then((r) => setRows(r ?? sessionsShown() ?? [])) }, [])
   const mail = isMail(conv)
   const others = peers(conv).filter((p) => p !== me()).sort((a, b) => displayName(a).localeCompare(displayName(b)))
-  const agents = mail ? [] : convThrough(conv)
+  const { kind, agents } = mail ? { kind: 'e2e' as const, agents: [] } : convLock(conv)
   const mine = devicesOf(me())
   const firstNames = others.map((p) => firstName(p, true))
   // UI-89: the one sentence first, the devices below it
   const lead = mail ? READ_BELFRY : readByConv(conv)
   const detail = mail ? 'It reads a mail as it passes. Once stored, only your devices open it.'
+    : kind === 'unknown' ? unknownWords('conversation')
     : agents.length ? throughWords(agents)
     : others.length === 0 ? 'Your notes open on your devices only.' // (Notes: encrypted/notes-self-who)
     : others.length === 1 ? `On ${firstNames[0]}’s devices and yours.`
@@ -73,7 +75,7 @@ export function WhoCanRead({ conv }: { conv: Conv }) {
       <div className="topbar"><button className="icon-btn" aria-label="Back to the conversation" onClick={() => up('dm/' + encConv(conv))}>‹</button><h1>Who can read this</h1></div>
       <div className="scroll pad">
         <div className="seal-hero">
-          <span className="seal-shield"><ReadLock through={agents.length > 0} size={28} /></span>
+          <span className="seal-shield"><ReadLock kind={kind} size={28} /></span>
           <b className="who-line">{lead}</b><p className="who-lead">{detail}</p>
         </div>
         {(others.length > 0 || mail) && <>
@@ -104,7 +106,7 @@ export function WhoCanRead({ conv }: { conv: Conv }) {
             <p>E-mails travel the usual way: they reach the belfry’s mail server unencrypted and are encrypted as soon as they arrive. Your replies leave the same way. Once here, the belfry can’t read them. {convName(conv) || mailAddress(conv)}’s mail provider keeps its own copy.</p>
           </> : <>
             <h3>How it works</h3>
-            <HowItWorks agents={agents} />
+            <HowItWorks kind={kind} agents={agents} />
             <p>Each device has its own key, made when it signs in, that never leaves it. When a device is added or removed, the next message uses a new lock, so a removed device can’t read anything new.</p>
           </>}
         </div>
@@ -218,17 +220,17 @@ export function GroupWho({ id, onBack, role }: { id: string; /** opened over ano
   const people = [...(g?.members ?? [])]
   const others = people.filter((p) => p !== me()).sort((a, b) => displayName(a).localeCompare(displayName(b)))
   const mine = devicesOf(me())
-  const cant = groupCantCheck(id), agents = groupThrough(id)
+  const cant = groupCantCheck(id), { kind, agents } = groupLock(id)
   const name = g?.name ?? ''
   return (
     <div className="screen seal-screen who-can-read">
       <div className="topbar"><button className="icon-btn" aria-label={onBack ? 'Back to the conversation' : 'Back to the group'} onClick={() => (onBack ? onBack() : up('c/' + encodeURIComponent(id)))}>‹</button><h1>Who can read this</h1></div>
       <div className="scroll pad">
         <div className="seal-hero">
-          <span className="seal-shield"><ReadLock through={agents.length > 0} size={28} /></span>
+          <span className="seal-shield"><ReadLock kind={kind} size={28} /></span>
           {cant
             ? <><b>Can’t check who can read this</b><p className="who-lead">This device couldn’t confirm which devices can read {name}. It keeps trying.</p></>
-            : <><b className="who-line">{readByGroup(id)}</b><p className="who-lead">{agents.length ? throughWords(agents) : 'On their devices, listed below.'} Someone who joins later can’t read what was said before.</p></>}
+            : <><b className="who-line">{readByGroup(id)}</b><p className="who-lead">{kind === 'unknown' ? unknownWords('group') : agents.length ? throughWords(agents) : 'On their devices, listed below.'} Someone who joins later can’t read what was said before.</p></>}
         </div>
         <div className="place-section"><h3>{realName(me()) || 'You'} <span className="seal-you">(you)</span> <span className="seal-count">{mine ? devicesWord(mine.devices.length + mine.readers.length) : ''}</span></h3></div>
         <div className="home-card">
@@ -250,7 +252,7 @@ export function GroupWho({ id, onBack, role }: { id: string; /** opened over ano
         {done && <p className="hint" role="status">{done}</p>}
         <div className="seal-facts">
           <h3>How it works</h3>
-          <HowItWorks agents={agents} />
+          <HowItWorks kind={kind} agents={agents} />
           <p>Each device has its own key, made when it signs in, that never leaves it. When a device is added or removed, the next message uses a new lock, so a removed device can’t read anything new.</p>
         </div>
       </div>

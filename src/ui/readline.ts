@@ -15,15 +15,27 @@ export const READ_MEMBERS = 'Only members can read this'
 const only = (who: string) => `Only ${who} can read this`
 const first = (k: string) => firstName(k, true)
 /** Who of KEYS makes a conversation readable for the belfry: the agents it runs (it holds their device keys, MSG-110), whether
- *  or not they answer there. While the belfry hasn't said which it runs, any agent: never a promise nobody can check. */
-export const throughBelfry = (keys: Iterable<string>): string[] => [...new Set(keys)].filter((k) => k !== me() && (runByBelfry(k) || (!knowsAgentsRun() && (isAgent(k) || looksLikeAgent(k)))))
-export const convThrough = (conv: Conv) => throughBelfry(peers(conv))
-export const groupThrough = (id: string) => throughBelfry(group(id)?.members ?? [])
+ *  or not they answer there. */
+const throughBelfry = (keys: Iterable<string>): string[] => [...new Set(keys)].filter((k) => k !== me() && runByBelfry(k))
+/** What the lock of these people says (MSG-110): e2e = the double lock; agent = the single one, an agent the belfry runs is here;
+ *  unknown = an agent is here and this device hasn't read yet which ones the belfry runs: no lock, no promise either way. */
+export type ReadKind = 'e2e' | 'agent' | 'unknown'
+export interface LockOf { kind: ReadKind; agents: string[] }
+function lockOf(keys: Iterable<string>): LockOf {
+  const all = [...keys], agents = throughBelfry(all)
+  if (agents.length) return { kind: 'agent', agents }
+  return { kind: !knowsAgentsRun() && all.some((k) => k !== me() && (isAgent(k) || looksLikeAgent(k))) ? 'unknown' : 'e2e', agents }
+}
+export const convLock = (conv: Conv) => lockOf(peers(conv))
+export const groupLock = (id: string) => lockOf(group(id)?.members ?? [])
+export const READ_UNKNOWN = 'Who can read this'
+export const unknownWords = (what: 'conversation' | 'group') => `Not known yet if your belfry can read this ${what}. This device finds out once it reaches the belfry.`
 /** the people of a conversation, me among them: "you", "Lina and you", "the 3 people here" */
 export function readByPeople(keys: Iterable<string>): string {
   const all = new Set(keys); all.add(me())
   const others = [...all].filter((k) => k !== me())
-  if (throughBelfry(others).length) return READ_BELFRY
+  const { kind } = lockOf(others)
+  if (kind !== 'e2e') return kind === 'agent' ? READ_BELFRY : READ_UNKNOWN
   return only(others.length === 0 ? 'you' : others.length === 1 ? `${first(others[0])} and you` : `the ${all.size} people here`)
 }
 /** an end-to-end conversation between people (a DM, a group DM, my notes) */

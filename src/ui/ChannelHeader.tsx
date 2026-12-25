@@ -5,14 +5,13 @@
 // no drag: the description, who can read it, then rows that open their own screens (ChannelMenu). Opening a channel records that you saw it (markSeen), so the
 // count says how many people a message will actually reach.
 import { PLACE_NAMES } from '../core/places'
-import { channelAddress, mailOff } from '../core/mailalias'
-import { groupThrough, READ_MEMBERS, readByGroup } from './readline'
+import { groupLock, READ_MEMBERS, readByGroup } from './readline'
 import { runsGroup } from '../core/access'
 import { GroupName, GroupMark } from './GroupName'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DropHead } from './DropMenu'
 import { markSeen } from '../core/actions'
-import { hashName, channelIcon, displayName, group, isInbox, isPublicChannel, mailLocal, messages, publicPeriods, recentlyActive, webPage, type Group, nameOf, emojiName, followsIt } from '../core/model'
+import { hashName, channelIcon, displayName, group, isPublicChannel, messages, publicPeriods, recentlyActive, webPage, type Group, nameOf, emojiName, followsIt } from '../core/model'
 import { isVisual } from '../core/pictures'
 import { PRIMARY } from '../config'
 import { dropOutbox, outboxItems, useVersion } from '../core/store'
@@ -25,7 +24,7 @@ import { reading } from '../core/guestmode'
 import { channelFacts, SummaryLine } from './ChannelLine'
 import { Markdown } from './markdown'
 import { useTyping, writingWords } from './Typing'
-import { PeopleIcon, TodoIcon, BellIcon, Caret, ChevronDownIcon, ChevronUpIcon, GlobeIcon, ImageIcon, LockIcon, PodShape } from './icons'
+import { PeopleIcon, TodoIcon, BellIcon, Caret, ChevronDownIcon, ChevronUpIcon, GlobeIcon, ImageIcon, PodShape } from './icons'
 import { encOn, isPrivateGroup } from '../core/enc/runtime'
 import { LockPathSheet } from './LockPath'
 import { ReadLock } from './Sealed'
@@ -181,21 +180,20 @@ function GroupMid({ g, welcome, onFold, onMore }: { g: Group; welcome?: 'started
 }
 
 /** The pull-down's words on who reads what and who can write (#issues 2026-11-15): whether every
- *  message is public and where, or members only, and whether people from outside can post. */
-export function visibilityText(g: Group): { title: string; lines: string[] } {
+ *  message is public and where, or members only, and whether people from outside can post. Who can READ: its
+ *  e-mail address isn't here, it lives in Settings → E-mail only (Xavier, 22 Nov; belfry, 25 Dec). */
+export function visibilityText(g: Group, community = ''): { title: string; lines: string[] } {
   const w = webPage(g)
   const page = w?.on ? `${PRIMARY}/${w.slug}` : ''
-  const mail = channelAddress(g.id, mailLocal(g))
-  const off = mailOff(g.id) // CH-128: no address anywhere while e-mail is off
   const since = publicPeriods(g).at(-1)?.[0]
   const lines: string[] = []
   if (isPublicChannel(g)) {
     lines.push(`Everything posted here${since ? ` since ${new Date(since * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}` : ''} is public: anyone can read it at ${page}.`)
-    lines.push(w?.posts === 'proposal' || w?.posts === 'event' ? 'Members post here; people from outside read.' : `People from outside can open a thread there${isInbox(g) && !off ? ` or write to ${mail}` : ''}; members answer here.`)
+    lines.push(w?.posts === 'proposal' || w?.posts === 'event' ? 'Members post here; people from outside read.' : `People from outside can open a thread there; members answer here.`)
     return { title: '🌐 Public', lines }
   }
+  lines.push(g.isPod ? 'The people in this group can read it.' : `Every member of ${community || 'the community'} can read it.`)
   if (page) lines.push(`People from outside can open a thread at ${page}: they see only their own.`)
-  if (!off) lines.push(isInbox(g) ? `Anyone can write to ${mail}: their mail lands here.` : `Members can write to ${mail}.`)
   if (publicPeriods(g).length) lines.push(`What was posted while it was public stays readable at ${page || PRIMARY}.`)
   return { title: '🔒 ' + READ_MEMBERS, lines } // UI-89
 }
@@ -229,11 +227,12 @@ export function SaveFailedIcon({ id }: { id: string }) {
 /** A private group's lock: the end-to-end path sketch (messages/e2e-lock-sheet), and from it Who can read this. */
 function GroupLock({ id }: { id: string }) {
   const [sheet, setSheet] = useState(false)
-  const agents = groupThrough(id), said = readByGroup(id), who = () => { setSheet(false); go(`c/${encodeURIComponent(id)}/who`) }
+  const { kind, agents } = groupLock(id), said = readByGroup(id)
+  if (kind === 'unknown') return null // no lock while nobody can tell (MSG-110); the menu's row says so
   return (
     <>
-      <button className="seal-lock" aria-label={`${said}: see their devices`} title={said} onClick={(e) => { e.stopPropagation(); setSheet(true) }}><ReadLock through={agents.length > 0} size={17} /></button>
-      {sheet && (agents.length ? <LockPathSheet kind="agent" agents={agents} many onClose={() => setSheet(false)} onWho={who} /> : <LockPathSheet kind="e2e" who={said} onClose={() => setSheet(false)} onWho={who} />)}
+      <button className="seal-lock" aria-label={`${said}: see their devices`} title={said} onClick={(e) => { e.stopPropagation(); setSheet(true) }}><ReadLock kind={kind} size={17} /></button>
+      {sheet && <LockPathSheet kind={kind} agents={agents} many who={said} onClose={() => setSheet(false)} onWho={() => { setSheet(false); go(`c/${encodeURIComponent(id)}/who`) }} />}
     </>
   )
 }
