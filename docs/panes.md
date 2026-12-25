@@ -78,7 +78,7 @@ Chips All · Applications (when there are) · the tags in use. My groups first, 
 ### Town `[town] [town-channel]`
 - All town channels as **one conversation, the newest at the bottom**, next to the field (Xavier, 25 Dec: "Ok for the bottom", "Keep the bottom input for the town square view."). Older ones come as one scrolls up. E-mails of a channel's inbox are not in it, they stay in the channel.
 - Chips: All · every channel in the belfry's order, a dot on one with something unread · "All channels ›".
-- **All:** title "Town square"; each message says its channel after the time ("#garden", a tap chooses that chip); the field says "Message Town square" and writes in the Town square.
+- **All:** title "Town square"; each message says its channel after the time ("#garden", a tap chooses that chip); the field says "Message Town square" and writes in the Town square. A guest who can't see the Town square writes in their own channel there, and the field names it ("Message #garden-crew").
 - **A channel chosen:** the bar is that channel: "# garden", what it is about, ⌄ with the channel's menu; the messages without the channel's name; the field says "Message #garden".
 - A message: picture, name, time, words, pictures, reactions, "2 replies · Ana Silva: …". A tap opens its thread. Hold (phone) or ⋯ / right-click (wide): the message menu.
 - The field is the conversation's own (＋, chip Message / To-do / Note…, microphone, send), above the bar; while one types the bar is away.

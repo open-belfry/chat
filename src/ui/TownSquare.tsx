@@ -133,7 +133,7 @@ export function TownSquare({ channel }: { channel?: string }) {
       <Filters label="Channels" on={on} onPick={(k) => go(k ? 'town/' + encodeURIComponent(k) : 'town')}
         items={[{ k: '', label: 'All' }, ...town.map((g) => ({ k: g.id, label: hashName(g), news: channelUnread(g.id) > 0 }))]}
         end={<button type="button" className="fchip quiet" onClick={() => go('town/channels')}>All channels ›</button>} />
-      {writeIn ? <Conversation key={'field:' + writeIn.id + (here ? '' : ':all')} id={writeIn.id} events readOnly={!mayWrite} feed={said} placeholder={here ? undefined : 'Message Town square'} onSent={() => { stick.current = true }} /> : said}
+      {writeIn ? <Conversation key={'field:' + writeIn.id + (here ? '' : ':all')} id={writeIn.id} events readOnly={!mayWrite} feed={said} placeholder={here || writeIn.id !== 'general' ? undefined : 'Message Town square'} onSent={() => { stick.current = true }} /> : said}
       {acting && <MessageActions m={acting.x.m} groupId={acting.x.g.id} mine={reactions(acting.x.g.id).get(acting.x.m.ev.id) ?? []} emojiOnly={acting.emoji} thread={threadsOf(acting.x.g.id).get(acting.x.m.ev.id)} onClose={() => setActing(null)}
         onReply={() => open(acting.x, true)} onThread={() => open(acting.x)} onEdit={() => setEditing(acting.x)} />}
       {todo && todoIn && <NewTodoSheet groupId={todoIn} initial={todo.text} from={todo.from} onClose={() => setTodo(null)} />}
