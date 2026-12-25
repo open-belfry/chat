@@ -11,7 +11,7 @@ import { TodoNow } from './TodoNow'
 import { useState } from 'react'
 import { react, topEmojis } from '../core/actions'
 import { personActRows, rowRoute, type Activity, type PersonAct } from '../core/activity'
-import { lineParts, runParts, TO_EVERYBODY } from '../core/activitycore'
+import { lineParts, runParts, TO_EVERYBODY, type ActVerb } from '../core/activitycore'
 import { hashName, calendar, displayName, eventLink, group, proposals, reactions, tasklist, type Reaction } from '../core/model'
 import { me } from '../core/sync'
 import { Avatar, fmtTime, go } from './common'
@@ -41,8 +41,8 @@ export function activityWords(a: Activity): React.ReactNode {
   return <>{x}<i>{a.title}</i>{y}</>
 }
 /** The words of a folded run after the name: "made <b>27 to-dos</b>". */
-export function runWords(a: Activity, n: number): React.ReactNode {
-  const [x, b, y] = runParts(a.verb, n)
+export function runWords(verb: ActVerb, n: number): React.ReactNode {
+  const [x, b, y] = runParts(verb, n)
   return <>{x}<b className="n">{b}</b>{y}</>
 }
 
@@ -101,36 +101,48 @@ function summed(groupId: string, ids: string[]): Chip[] {
   return [...by].map(([emoji, who]) => ({ emoji, who, mine: false })).sort((a, b) => b.who.size - a.who.size)
 }
 
-/** A run of four or more activity lines by one author and verb. */
-export function ActivityRun({ lines, groupId, open, onToggle, onReply }: { lines: Activity[]; groupId: string; open: boolean; onToggle: () => void; onReply: (pk: string) => void }) {
-  const a = lines[0], last = lines[lines.length - 1]
-  const chips = summed(groupId, lines.map((l) => l.id))
+/** A folded run (CH-85): the caret, what it is, its words, the newest one's time; CHILDREN: its lines, shown opened. */
+function RunBox({ lead, words, at, open, onToggle, className = '', under, children }: { lead: React.ReactNode; words: React.ReactNode; at: number; open: boolean; onToggle: () => void; className?: string; under?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className={'act-run' + (open ? ' open' : '')}>
+    <div className={'act-run' + className + (open ? ' open' : '')}>
       <div className="act-row lead">
         <button type="button" className="act-caret" aria-expanded={open} aria-label={open ? 'Fold these lines' : 'Show the lines'} onClick={onToggle}><ChevronRightIcon /></button>
-        <Ico a={a} />
-        <button type="button" className="act-tx" onClick={onToggle}><b>{first(a.who)}</b> {runWords(a, lines.length)}</button>
-        <time>{fmtTime(last.at)}</time>
+        {lead}
+        <button type="button" className="act-tx" onClick={onToggle}>{words}</button>
+        <time>{fmtTime(at)}</time>
       </div>
-      {!open && chips.length > 0 && <div className="act-sum"><ReactionChips chips={chips} onToggle={() => {}} disabled /></div>}
-      {open && <div className="act-lines">{lines.map((l) => <ActivityLine key={l.id} a={l} groupId={groupId} onReply={onReply} inRun />)}</div>}
+      {!open && under}
+      {open && <div className="act-lines">{children}</div>}
     </div>
+  )
+}
+
+/** A run of four or more activity lines by one author and verb. */
+export function ActivityRun({ lines, groupId, open, onToggle, onReply }: { lines: Activity[]; groupId: string; open: boolean; onToggle: () => void; onReply: (pk: string) => void }) {
+  const a = lines[0]
+  const chips = summed(groupId, lines.map((l) => l.id))
+  return (
+    <RunBox lead={<Ico a={a} />} words={<><b>{first(a.who)}</b> {runWords(a.verb, lines.length)}</>} at={lines[lines.length - 1].at} open={open} onToggle={onToggle}
+      under={chips.length > 0 && <div className="act-sum"><ReactionChips chips={chips} onToggle={() => {}} disabled /></div>}>
+      {lines.map((l) => <ActivityLine key={l.id} a={l} groupId={groupId} onReply={onReply} inRun />)}
+    </RunBox>
+  )
+}
+
+/** The same in a private conversation: four or more steps of its to-dos by one person (CH-85). CHILDREN: the lines. */
+export function StepRun({ who, verb, n, at, open, onToggle, children }: { who: string; verb: ActVerb; n: number; at: number; open: boolean; onToggle: () => void; children: React.ReactNode }) {
+  return (
+    <RunBox className=" step-run" lead={<span className={'act-ico ' + verb} aria-hidden="true"><TodoStateIcon state={verb === 'done' ? 'done' : 'open'} /></span>}
+      words={<><b>{who === me() ? 'You' : displayName(who)}</b> {runWords(verb, n)}</>} at={at} open={open} onToggle={onToggle}>{children}</RunBox>
   )
 }
 
 /** A run of four or more joins (by anyone): "5 people joined", up to three faces. CHILDREN: the join lines, shown opened. */
 export function JoinRun({ who, at, open, onToggle, children }: { who: string[]; at: number; open: boolean; onToggle: () => void; children: React.ReactNode }) {
+  const [, n, after] = runParts(null, who.length)
   return (
-    <div className={'act-run join-run' + (open ? ' open' : '')}>
-      <div className="act-row lead">
-        <button type="button" className="act-caret" aria-expanded={open} aria-label={open ? 'Fold these lines' : 'Show the lines'} onClick={onToggle}><ChevronRightIcon /></button>
-        <span className="act-faces" aria-hidden="true">{[...new Set(who)].slice(0, 3).map((pk) => <Avatar key={pk} pubkey={pk} size={20} />)}</span>
-        <button type="button" className="act-tx" onClick={onToggle}><b className="n">{runParts(null, who.length)[1]}</b>{runParts(null, who.length)[2]}</button>
-        <time>{fmtTime(at)}</time>
-      </div>
-      {open && <div className="act-lines">{children}</div>}
-    </div>
+    <RunBox className=" join-run" lead={<span className="act-faces" aria-hidden="true">{[...new Set(who)].slice(0, 3).map((pk) => <Avatar key={pk} pubkey={pk} size={20} />)}</span>}
+      words={<><b className="n">{n}</b>{after}</>} at={at} open={open} onToggle={onToggle}>{children}</RunBox>
   )
 }
 

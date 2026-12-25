@@ -9,6 +9,7 @@
 import { calendar, listIdFor, proposals, group, groups } from './model'
 import { all, type Ev } from './store'
 import { me } from './sync'
+import { belfryGroupsKey, belfryHandlerKeys, belfryNostrKey } from './access'
 
 import { lineKey, todoVerb, TO_EVERYBODY, type ActVerb } from './activitycore'
 export { JOIN_KEY, RUN_MIN, runsOf, type ActVerb } from './activitycore'
@@ -92,6 +93,9 @@ export interface PersonAct {
   about: string
 }
 
+/** Where the belfry tests itself: the channel `tests`, the groups `pod-tests-…` (by id, never by name). */
+const isTests = (h: string) => h === 'tests' || h.startsWith('pod-tests-')
+
 const excerpt = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 120)
 let actsKey: Ev[] | undefined
 const actsCache = new Map<string, PersonAct[]>()
@@ -104,13 +108,15 @@ export function personActs(pk: string | null, n = 5): PersonAct[] {
   const k = (pk ?? '*') + ':' + n
   const hit = actsCache.get(k)
   if (hit) return hit
-  const seen = new Map(groups().map((g) => [g.id, g]))
+  // everyone's shows people (UI-111, the lead 25 Dec): nothing from the belfry's own tests, nothing its own keys write; other agents stay
+  const own = new Set(pk === null ? [belfryNostrKey(), belfryGroupsKey(), ...belfryHandlerKeys()] : [])
+  const seen = new Map(groups().filter((g) => pk !== null || !isTests(g.id)).map((g) => [g.id, g]))
   const gone = new Set<string>()
   for (const e of list) if (e.kind === 5 || e.kind === 9005) for (const t of e.tags) if (t[0] === 'e') gone.add(t[1])
   const out: PersonAct[] = []
   const enc = encodeURIComponent
   for (const e of list) {
-    if ((e.kind !== 9 && e.kind !== 1111) || (pk !== null && e.pubkey !== pk) || gone.has(e.id)) continue
+    if ((e.kind !== 9 && e.kind !== 1111) || (pk !== null && e.pubkey !== pk) || own.has(e.pubkey) || gone.has(e.id)) continue
     const h = tag(e, 'h')
     if (!h || !seen.has(h) || e.tags.some((t) => t[0] === 'pod')) continue
     const text = excerpt(e.content)
@@ -123,7 +129,7 @@ export function personActs(pk: string | null, n = 5): PersonAct[] {
   for (const g of busy) {
     if (!seen.has(g)) continue
     for (const a of activities(g)) {
-      if (pk !== null && a.who !== pk) continue
+      if ((pk !== null && a.who !== pk) || own.has(a.who)) continue
       const route = 'todo' in a.item ? `c/${enc(g)}/todo/${a.item.todo}` : 'event' in a.item ? `ev:${a.item.event}` : `c/${enc(g)}`
       const about = 'todo' in a.item ? a.item.todo : 'event' in a.item ? a.item.event : a.item.proposal
       out.push({ id: a.id, at: a.at, groupId: g, who: a.who, verb: a.verb, title: a.title, to: a.to, route, about })

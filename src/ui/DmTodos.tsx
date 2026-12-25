@@ -3,6 +3,7 @@
 // to-do icon and the open count (blue when one is on me); an agent: done today / given today with a
 // ring. It opens the list: pulled down under the header on a phone, a 420 column on a laptop
 // (#/dm/<conv>/todos). The feed shows a card when one is made and a line for each step.
+import type { ActVerb } from '../core/activitycore'
 import { firstName } from './firstname'
 import { useState } from 'react'
 import { dmFind, dmTodoRumors, dmTodos, peers, personalTodoRumors, sendConvTodo, type Conv } from '../core/dm'
@@ -148,22 +149,13 @@ export function NewDmTodoSheet({ conv, onClose }: { conv: Conv; onClose: () => v
   )
 }
 
-/** The feed: a card when a to-do is made, then a line for each step (made, on it, given, done), as in
- *  channels (CH-85). Several made by one person within a minute fold into one line ("made 5 to-dos"). */
-export function dmTodoFeed(conv: Conv): { at: number; key: string; node: JSX.Element }[] {
+export interface FeedRow { at: number; key: string; node: JSX.Element; /** what it folds with (CH-85): four or more steps of one kind by one person, in a row */ run?: { who: string; verb: ActVerb; /** its line in the opened run: the to-do's title, as in channels */ line: JSX.Element } }
+const STEP: Partial<Record<string, ActVerb>> = { done: 'done', claim: 'took', assign: 'gave' }
+/** The feed: a card when a to-do is made (never folded: the lead, 25 Dec), then a line for each step (on it, taken, given, done), whose runs
+ *  fold as in channels (Messages.tsx). */
+export function dmTodoFeed(conv: Conv): FeedRow[] {
   const tasks = dmTasks(conv, true)
-  if (!tasks.length) return []
-  const out: { at: number; key: string; node: JSX.Element }[] = []
-  const made = [...tasks].sort((a, b) => a.at - b.at)
-  for (let i = 0; i < made.length;) {
-    const first = made[i]
-    let j = i + 1
-    while (j < made.length && made[j].author === first.author && made[j].at - first.at <= 60) j++
-    const run = made.slice(i, j)
-    if (run.length > 2) out.push({ at: first.at, key: 'm' + first.id, node: <FoldedLine conv={conv} who={first.author} tasks={run} /> })
-    else for (const t of run) out.push({ at: t.at, key: 'm' + t.id, node: <DmTodoCard conv={conv} t={t} /> })
-    i = j
-  }
+  const out: FeedRow[] = tasks.map((t) => ({ at: t.at, key: 'm' + t.id, node: <DmTodoCard conv={conv} t={t} /> }))
   for (const t of tasks) for (const h of t.history) {
     const name = h.who === me() ? 'You' : displayName(h.who)
     const what = h.what === 'done' ? <>{name} marked <b>{t.title}</b> done</>
@@ -172,19 +164,10 @@ export function dmTodoFeed(conv: Conv): { at: number; key: string; node: JSX.Ele
       : h.what === 'moved' ? <>{name} moved <b>{t.title}</b>{t.moved?.place ? <> to {placeWords(t.moved.place)}</> : null}</>
       : h.what === 'assign' && h.text && h.at > t.at + 60 ? <>{name} gave <b>{t.title}</b> to {h.text === me() ? 'you' : displayName(h.text)}</>
       : null
-    if (what) out.push({ at: h.at, key: `${t.id}-${h.what}-${h.at}-${h.who}`, node: <div className={'dmt-line' + (h.what === 'working' && working(t) ? ' now' : '')}><TodoStateIcon state={h.what === 'done' ? 'done' : h.what === 'working' ? 'on' : 'open'} /><button type="button" className="dmt-open" onClick={() => go('dm/' + enc(conv) + '/todos/' + enc(t.id))}>{what}</button>{h.what === 'working' && working(t) && <span className="dmt-now">NOW</span>}<time>{fmtTime(h.at)}</time></div> })
+    const verb = STEP[h.what]
+    if (what) out.push({ at: h.at, key: `${t.id}-${h.what}-${h.at}-${h.who}`, run: verb && { who: h.who, verb, line: <div className="act-line in-run"><div className="act-row"><button type="button" className="act-tx" onClick={() => go('dm/' + enc(conv) + '/todos/' + enc(t.id))}><i>{t.title}</i>{verb === 'gave' && h.text && <span className="act-for"> for {h.text === me() ? 'you' : displayName(h.text)}</span>}</button><time>{fmtTime(h.at)}</time></div></div> }, node: <div className={'dmt-line' + (h.what === 'working' && working(t) ? ' now' : '')}><TodoStateIcon state={h.what === 'done' ? 'done' : h.what === 'working' ? 'on' : 'open'} /><button type="button" className="dmt-open" onClick={() => go('dm/' + enc(conv) + '/todos/' + enc(t.id))}>{what}</button>{h.what === 'working' && working(t) && <span className="dmt-now">NOW</span>}<time>{fmtTime(h.at)}</time></div> })
   }
   return out
-}
-
-function FoldedLine({ conv, who, tasks }: { conv: Conv; who: string; tasks: Task[] }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div className="dmt-line fold">
-      <TodoStateIcon state="open" /><button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '⌄' : '›'} {who === me() ? 'You' : displayName(who)} made {tasks.length} to-dos</button><time>{fmtTime(tasks[0].at)}</time>
-      {open && <ul>{tasks.map((t) => <li key={t.id}><button type="button" className="dmt-open" onClick={() => go('dm/' + enc(conv) + '/todos/' + enc(t.id))}>{t.title}<small><TodoNow t={t} /></small></button></li>)}</ul>}
-    </div>
-  )
 }
 
 /** A to-do made in the conversation: its ring ticks it off (or back), its title, who is on it. */

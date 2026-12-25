@@ -64,7 +64,9 @@ import { manualTries } from '../core/sync'
 import { useTyping, WritingBubble, writingListWords, writingWords } from './Typing'
 import { cleared, messageSent, onTyping, typed, typingIn, type Place } from '../core/typing'
 import { isAgent } from '../core/invite'
-import { NewDmTodoSheet, TodoHeadLine, dmTasks, dmTodoFeed } from './DmTodos'
+import { NewDmTodoSheet, TodoHeadLine, dmTasks, dmTodoFeed, type FeedRow } from './DmTodos'
+import { StepRun } from './Activity'
+import { lineKey, runsOf } from '../core/activitycore'
 import { convEditLines } from './TodoColumn'
 
 // Direct messages and e-mail in one place (#/dm, #/dm/<conv>): members by NIP-17, anyone else
@@ -275,8 +277,13 @@ export function MessageThread({ conv }: { conv: Conv }) {
   // Notes to myself: my personal to-dos as cards, at the time they were made (CH-102)
   const todoRows = notes ? personalTasks(personalTodoRumors()).map((k) => ({ k, t: k.at * 1000 })) : []
   // a people conversation's to-dos (CH-103): a card when one is made, a line for each step
-  const convTodoRows = !notes && !mail && conv.startsWith('n:') ? [...dmTodoFeed(conv), ...convEditLines(conv, dmTasks(conv))].map((x) => ({ x, t: x.at * 1000 })) : []
-  const rows: ({ d: Dm; files: Dm[]; caption?: Dm } | { l: DeviceLine } | { k: Task } | { x: { at: number; key: string; node: JSX.Element } })[] = [...bs, ...lines.map((l) => ({ l, t: l.at })), ...todoRows, ...convTodoRows].sort((a, b) => a.t - b.t)
+  const convTodoRows: { x: FeedRow; t: number }[] = !notes && !mail && conv.startsWith('n:') ? [...dmTodoFeed(conv), ...convEditLines(conv, dmTasks(conv))].map((x) => ({ x, t: x.at * 1000 })) : []
+  const rows: ({ d: Dm; files: Dm[]; caption?: Dm } | { l: DeviceLine } | { k: Task } | { x: FeedRow })[] = [...bs, ...lines.map((l) => ({ l, t: l.at })), ...todoRows, ...convTodoRows].sort((a, b) => a.t - b.t)
+  // CH-85, as in channels: four or more to-do steps of one kind by one person in a row fold; a message or a new day ends a run
+  const runs = new Map(runsOf(rows.map((r) => ('x' in r && r.x.run ? lineKey(r.x.run.who, r.x.run.verb) : undefined)), rows.map((r) => ('x' in r ? new Date(r.x.at * 1000).toDateString() : ''))))
+  const inRun = new Set([...runs].flatMap(([a, b]) => Array.from({ length: b - a - 1 }, (_, k) => a + 1 + k)))
+  const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(new Set())
+  useEffect(() => setOpenRuns(new Set()), [conv]) // folds again when the conversation is left
   const [higher] = useState(comesBackUp)
   const from = useLastFirst(conv, rows.length, higher, scroller)
   const [sharing, setSharing] = useState<DeviceLine | null>(null)
@@ -317,7 +324,19 @@ export function MessageThread({ conv }: { conv: Conv }) {
               if ('d' in r && firstEnc !== undefined && clearBefore && r.d.at >= firstEnc) notBeforeShown = true
               return null
             }
-            if ('x' in r) { shareRun = undefined; return <div key={'x' + r.x.key} className="dm-item dmt-item">{sep && <div className="day" role="separator"><span>{sep}</span></div>}{r.x.node}</div> }
+            if ('x' in r) {
+              shareRun = undefined
+              const end = runs.get(i)
+              if (end === undefined && inRun.has(i)) return null // shown by its run's first line
+              const lines = end === undefined ? [] : rows.slice(i, end).map((q) => (q as { x: FeedRow }).x), k = r.x.key
+              return (
+                <div key={'x' + k} className="dm-item dmt-item">
+                  {sep && <div className="day" role="separator"><span>{sep}</span></div>}
+                  {lines.length ? <StepRun who={r.x.run!.who} verb={r.x.run!.verb} n={lines.length} at={lines[lines.length - 1].at} open={openRuns.has(k)}
+                    onToggle={() => setOpenRuns((o) => { const n = new Set(o); if (!n.delete(k)) n.add(k); return n })}>{lines.map((l) => <Fragment key={l.key}>{l.run!.line}</Fragment>)}</StepRun> : r.x.node}
+                </div>
+              )
+            }
             if ('k' in r) { shareRun = undefined; return <div key={'k' + r.k.id} data-item={r.k.id} className="dm-item">{sep && <div className="day" role="separator"><span>{sep}</span></div>}<PersonalTodoCard t={r.k} /></div> }
             if ('l' in r) { shareRun = undefined; return <div key={r.l.id} className="dm-item seal-item">{sep && <div className="day" role="separator"><span>{sep}</span></div>}<DeviceLineRow conv={conv} l={r.l} onShare={onShare} /></div> }
             const d = r.d

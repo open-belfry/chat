@@ -171,6 +171,9 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 - **Web, opened from an iPhone's home screen** (UI-115): iOS makes the page one status bar shorter than the screen there and draws nothing below it; the web keeps no second room for the home bar then (ui/viewport.ts). With the keyboard up nothing keeps the home bar's room: the field stands right on the keyboard. Nothing to build in an app, only the result: the room the phone asks for at the bottom, once.
 
 ## 8. Changes
+- 25 Dec 2026: in a private conversation, four or more to-do steps of one kind by one person in a row are one line ("marked 4 to-dos done"), opened by its caret, as in channels; a new to-do is always a card of its own. A step's icon stands in front of its words, its time at the end (CH-85).
+- 25 Dec 2026: Latest activity shows people: nothing from the channel `tests` and the groups `pod-tests-…`, nothing the belfry's own keys write (UI-111).
+- 25 Dec 2026: web, from an iPhone's home screen: the page starts below the status bar and reaches the bottom; an icon added before has to be added again (UI-115).
 - 25 Dec 2026: every device reads everything once more after this update, newest first and in pages; what was written while a connection was broken comes too (MSG-115). Nothing looks different; Diagnostics says how much was read.
 - 25 Dec 2026: reactions and links on a to-do's comments, Copy link in private conversations, a to-do in a feed opens and says how it stands (CH-134 to CH-136); long messages shortened from the first time (MSG-92).
 - 25 Dec 2026: the card about a new device says what it is; a sign-in on the community's website gets no card and never earlier messages, it is listed in Devices ("Chrome on Mac, on <website>"); a key the belfry can't name: "A device this app can't name", Remove only (ENC-112).
