@@ -27,7 +27,7 @@ import * as C from './sealedcore'
 import { addEvents, all, outboxItems, putOutbox, subscribe, touch } from './store'
 import { connectionOf, queryPaged, setPagedMainFilters, currentSigner, enqueue as enqueueRaw, enqueueSigned as enqueueSignedRaw, flush, isLocalOnly, me, onEose, onOutbox, publishNow as publishNowRaw, queryComplete, relayAuthed, replayWraps, setBeforeFlush, setHoldBack, setExtraMainFilters, signedFetch } from './sync'
 import { encryptedFormat, onAccessInfo, readThisRun } from './access'
-import { setChatSessions } from './enc/runtime'
+import { setChatSessions, setKeyKinds, noteWebsiteKeys } from './enc/runtime'
 
 type Conv = string
 
@@ -584,15 +584,27 @@ export const sessionsNow = () => sessionsCache?.rows
 export const sessionsShown = (): SessionRow[] | undefined => sessionsCache?.rows ?? keptNow<SessionRow[]>('sessions')
 /** Load the kept list into memory (a screen calls it before drawing). */
 export const loadKeptSessions = () => keptGet<SessionRow[]>('sessions')
+/** ENC-112: my sign-ins on the community's website (they read application threads only): never a chat session, never earlier messages. */
+export interface WebsiteRow extends SessionRow { website?: string }
+let webRows: WebsiteRow[] | undefined
+/** Every key of mine that has a name: the sessions, then the website's sign-ins (each says its website). For lists of my devices. */
+export async function myDeviceRows(maxAgeMs = 60e3): Promise<SessionRow[] | null> { const rows = await mySessions(maxAgeMs); return rows && [...rows, ...(webRows ?? [])] }
+export const deviceRowsShown = (): SessionRow[] | undefined => { const rows = sessionsShown(); return rows && [...rows, ...(webRows ?? keptNow<WebsiteRow[]>('sessions-website') ?? [])] }
+export async function loadKeptDeviceRows(): Promise<SessionRow[] | undefined> { const rows = await loadKeptSessions(), web = await keptGet<WebsiteRow[]>('sessions-website'); return rows && [...rows, ...(web ?? [])] }
+// Share asks, freshly, what a key is before it sends anything to it (runtime.ts shareWith)
+setKeyKinds(async (key) => { const rows = await mySessions(0); return !rows ? null : webRows?.some((x) => x.client_pubkey === key) ? 'website' : rows.some((x) => x.client_pubkey === key) ? 'app' : 'unknown' })
 /** /api/me/sessions, only when well formed (a list of rows); null otherwise. */
 export async function mySessions(maxAgeMs = 60e3): Promise<SessionRow[] | null> {
   if (sessionsCache && Date.now() - sessionsCache.at < maxAgeMs) return sessionsCache.rows
   try {
     const r = await signedFetch(`${BELFRY.api}/me/sessions`)
     if (!r.ok) return null
-    const d = await r.json() as { sessions?: unknown }
+    const d = await r.json() as { sessions?: unknown; website?: unknown }
     if (!Array.isArray(d.sessions) || !d.sessions.every((x) => x && typeof x === 'object')) return null
     sessionsCache = { at: Date.now(), rows: d.sessions as SessionRow[] }
+    webRows = Array.isArray(d.website) ? (d.website as WebsiteRow[]).filter((x) => x && typeof x === 'object' && /^[0-9a-f]{64}$/.test(x.client_pubkey ?? '')) : []
+    keptSet('sessions-website', webRows)
+    noteWebsiteKeys(webRows.map((x) => x.client_pubkey!))
     keptSet('sessions', sessionsCache.rows) // UI-72: the device names stay on screen offline (display only)
     setChatSessions((d.sessions as SessionRow[]).filter((x) => x.chat === true).length) // format 3: 'full' vs 'not yet' (§17.4)
     void nameThisSession(sessionsCache.rows)
