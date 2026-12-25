@@ -7,7 +7,7 @@ import { GroupName } from './GroupName'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { categorize, categoryId, layoutContent, mayOrder, setLayout, shownCategories, LIFE, type Category } from '../core/order'
-import { groups, isPublicChannel, type Group , emojiName } from '../core/model'
+import { hashName, groups, isPublicChannel, type Group , emojiName } from '../core/model'
 import { useVersion } from '../core/store'
 import { Btn, Form, Sheet } from './common'
 import { setArchived } from '../core/actions'
@@ -165,7 +165,7 @@ export function ChannelsPanel({ wide = false }: { wide?: boolean }) {
       <p className="hint" style={{ fontSize: 14 }}>How the channel list is arranged for everyone. Hold a channel and drag it, or tap it to move it. The town always comes first.</p>
       <div className="pick-head">The town</div>
       <div className="act-group cat-fixed">
-        <div className="act settings-row"><span className="t"><b>Townsquare, Members, Charter</b><small>Fixed: always at the top</small></span></div>
+        <div className="act settings-row"><span className="t"><b>Town square, Members, Charter</b><small>Fixed: always at the top</small></span></div>
       </div>
       <div ref={dnd.ref} className={'chan-sections settings-cats' + (dnd.drag ? ' sorting' : '') + (admin ? ' may' : '')}>
         {shown.map((c) => (
@@ -258,7 +258,7 @@ function ChannelMoveSheet({ cats, id, onClose }: { cats: Cat[]; id: string; onCl
   const go = async (to: string, pos: number) => { await saveCategories(moved(cats, id, to, pos)); onClose() }
   if (ending) return <EndChannelSheet g={g} onClose={onClose} onBack={() => setEnding(false)} />
   return (
-    <Sheet title={`# ${g.name}`} onClose={onClose}>
+    <Sheet title={hashName(g)} onClose={onClose}>
       <div className="act-group">
         {i > 0 && <Btn className="act" onClick={() => go(from.id, i - 1)}><ChevronUpIcon /><span>Move up</span></Btn>}
         {i < from.items.length - 1 && <Btn className="act" onClick={() => go(from.id, i + 1)}><ChevronDownIcon /><span>Move down</span></Btn>}
@@ -305,7 +305,7 @@ function EndChannelSheet({ g, onClose, onBack }: { g: Group; onClose: () => void
     }
   }
   return (
-    <Sheet title={del ? `Delete #${g.name}?` : `Archive #${g.name}?`} onClose={onClose}>
+    <Sheet title={del ? `Delete ${hashName(g)}?` : `Archive ${hashName(g)}?`} onClose={onClose}>
       <p className="end-what">{del
         ? 'Nobody wrote in it yet. It goes for everyone, with its settings. This can’t be undone.'
         : 'People wrote in it. It leaves the channel list and becomes read only; its messages stay. Unarchive it any time from its page.'}</p>

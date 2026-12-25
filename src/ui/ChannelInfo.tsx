@@ -149,7 +149,7 @@ export function VisibilitySheet({ g, to, onClose, onDone }: { g: Group; to: Chan
   const where = <b>{PRIMARY}/{slug}</b>
   const mail = <b>{channelAddress(g.id, mailLocal(g))}</b>
   return (
-    <Sheet title={to === 'public' ? `Make #${g.name} public?` : `Make #${g.name} members only?`} onClose={onClose}>
+    <Sheet title={to === 'public' ? `Make ${hashName(g)} public?` : `Make ${hashName(g)} members only?`} onClose={onClose}>
       <div className="pad vis-sheet">
         {to === 'public' ? <>
           <p>From now on, anyone on the web reads what is posted here, at {where}{isInbox(g) && !mailOff(g.id) ? <>, and anyone can write to {mail}</> : null}.</p>

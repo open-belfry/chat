@@ -1,7 +1,7 @@
 import { PRIMARY } from '../config'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createProposal, markSeen, reviseProposal, setProposalStatus, vote, type NewProposal } from '../core/actions'
-import { canDecide, displayName, group, messages, proposalFor, STATUS_LABEL, STATUSES, VOTE_OPTIONS, type Proposal, type ProposalStatus, nameOf } from '../core/model'
+import { hashName, canDecide, displayName, group, messages, proposalFor, STATUS_LABEL, STATUSES, VOTE_OPTIONS, type Proposal, type ProposalStatus, nameOf } from '../core/model'
 import { all, useVersion } from '../core/store'
 import { me } from '../core/sync'
 import { Avatar, Btn, fmtDay, go, openProfile, Sheet, Form, useFormDraft } from './common'
@@ -247,7 +247,7 @@ export function ProposalView({ id, left, topic, onTopic, focus, activeThread }: 
   const fold = () => { if (level === 1) setLevel(0) }
 
   const parent = g?.parent ? group(g.parent) : undefined
-  const where = parent ? (parent.isPod ? parent.name : '#' + parent.name) : ''
+  const where = parent ? hashName(parent) : ''
   const right = (
     <>
       <SaveFailedIcon id={id} />

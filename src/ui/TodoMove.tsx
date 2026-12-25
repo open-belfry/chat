@@ -7,7 +7,7 @@
 import { firstName as shortOf } from './firstname'
 import { useState } from 'react'
 import { convName, peers, type Conv } from '../core/dm'
-import { displayName, group, type Task } from '../core/model'
+import { hashName, displayName, group, type Task } from '../core/model'
 import { me } from '../core/sync'
 import { useVersion } from '../core/store'
 import { plainError } from '../core/net'
@@ -17,7 +17,7 @@ import { HashIcon, SearchIcon } from './icons'
 
 const enc = encodeURIComponent
 export const ArrowIcon = () => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-const groupWords = (id: string) => { const g = group(id); return g ? (g.isPod || g.closed ? g.name || id : '#' + (g.name || id)) : '' }
+const groupWords = (id: string) => { const g = group(id); return g ? (g.isPod || g.closed ? g.name || id : hashName(g)) : '' }
 /** A place as the wire names it ("h:<id>") in words: "#garden", a group's name; '' when this device doesn't know it. */
 export const placeWords = (place: string) => (place.startsWith('h:') ? groupWords(place.slice(2)) : '')
 const convWords = (c: Conv) => (peers(c).length > 1 ? convName(c) : displayName(peers(c)[0] ?? ''))

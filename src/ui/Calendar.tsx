@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NAME, THEME, PRIMARY } from '../config'
 import { postMessage } from '../core/actions'
 import { typingSlug } from '../core/cards'
-import { displayName } from '../core/model'
+import { hashName, displayName } from '../core/model'
 import { useCommunityName } from './community'
 import { jitsiLink, mayPickAddress, randomEnd } from '../core/actions'
 import { calendar, childrenOf, eventByCoord, eventLink, group, type CalEvent, type Rsvp, type Visibility, nameOf } from '../core/model'
@@ -498,7 +498,7 @@ export function EventFormSheet({ edit, onClose, onSaved, visibility = 'members',
 
 /** Kept for the composer's ＋ (Chat.tsx): a new event; its URL is put in the composer after. */
 export function NewEventSheet({ channel, onClose, onCreated, visibility }: { channel?: string; onClose: () => void; onCreated?: (url: string) => void; visibility?: Visibility }) {
-  return <EventFormSheet onClose={onClose} visibility={visibility} postedIn={onCreated && channel ? (group(channel)?.isPod ? '' : '#') + (nameOf(channel)) : undefined} onSaved={(link) => (onCreated ? onCreated(`https://${PRIMARY}/events/${link}`) : go('events/' + encodeURIComponent(link)))} />
+  return <EventFormSheet onClose={onClose} visibility={visibility} postedIn={onCreated && channel ? (group(channel) ? hashName(group(channel)!) : nameOf(channel)) : undefined} onSaved={(link) => (onCreated ? onCreated(`https://${PRIMARY}/events/${link}`) : go('events/' + encodeURIComponent(link)))} />
 }
 
 export { CalendarIcon }

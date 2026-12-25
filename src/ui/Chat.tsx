@@ -203,7 +203,7 @@ function TownList({ current, side = false, section, drawer = false, top, fold }:
           {(showCharter || open.length > 0) && <div className="section-title">Open to everyone</div>}
           {showCharter && <TownPlace to="charter" on={section === 'charter'} icon={<DocIcon />} title="Charter" />}
           {open.map((g) => <TownRow key={g.id} g={g} current={current} />)}
-          <p className="hint" style={{ padding: '12px 16px' }}>Read-only for guests. Members also have the Townsquare, every channel and Members.</p>
+          <p className="hint" style={{ padding: '12px 16px' }}>Read-only for guests. Members also have the Town square, every channel and Members.</p>
         </div>
         {side && <SideUser />}
       </div>
@@ -584,7 +584,7 @@ function JoinBar({ g }: { g: Group }) {
         {!applied && <button className="btn small" onClick={() => setAsking(true)}>{g.isPod ? 'Ask to join' : 'Ask to follow'}</button>}
       </div>
       {asking && (
-        <Sheet title={g.isPod ? `Apply to ${g.name}` : `Ask to follow #${g.name}`} onClose={() => setAsking(false)}>
+        <Sheet title={g.isPod ? `Apply to ${g.name}` : `Ask to follow ${hashName(g)}`} onClose={() => setAsking(false)}>
           <Form onSubmit={async (e) => { e.preventDefault(); await joinGroup(g.id, answer.trim()); setAsking(false) }}>
             <p className="apply-q">{g.prompt || DEFAULT_PROMPT}</p>
             <textarea className="input" rows={4} autoFocus value={answer} onChange={(e) => setAnswer(e.target.value)} />
@@ -1666,7 +1666,7 @@ export function Composer({ onNote, noteDraft = false, chip, onTodoSend, voice = 
   useEffect(() => setSel(0), [people, chans])
   const pickChannel = ({ g, ref }: { g: Group; ref: string }) => {
     const start = caret - chanQuery![2].length - 1
-    const label = hashName(g)
+    const label = g.id === 'general' && !hashName(g).startsWith('#') ? '#' + g.name : hashName(g) // marked in the text: "Town square" may also be plain words
     const next = text.slice(0, start) + label + ' ' + text.slice(caret)
     pickedChans.current.set(label, ref)
     setText(next)

@@ -29,7 +29,7 @@ import { threads, unreadTotal, convName, notesConv, personalTodoRumors, sendPers
 import { allDaySpan, allDayWord, isPastEvent, myState, publicEvents } from '../core/events'
 import { askToJoin, reading } from '../core/guestmode'
 import { isGuest } from '../core/invite'
-import { allGroups, archivedGroups, calendar, channelIcon, displayName, realName, group, groups, guestJoins, messages, tasklist, personalTasks, isWorking, workingSince, doneBy, doneToday, namedFirst, type CalEvent, type Group, type Task , hiddenFromMe , emojiName } from '../core/model'
+import { hashName, allGroups, archivedGroups, calendar, channelIcon, displayName, realName, group, groups, guestJoins, messages, tasklist, personalTasks, isWorking, workingSince, doneBy, doneToday, namedFirst, type CalEvent, type Group, type Task , hiddenFromMe , emojiName } from '../core/model'
 import { CHARTER_ID, MEMBERS, NOT_CHANNELS } from '../core/places'
 import { agentRequests, belfryRequests, groupRequests, requestCount, startRequests } from '../core/requests'
 import { useVersion } from '../core/store'
@@ -196,7 +196,7 @@ const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
  *  in my channels and groups. */
 type MyTodo = { /** none: a personal to-do, "Just me" (CH-102) */ g?: Group; title: string; id: string; t: Task }
 /** Where a to-do lives, in words: #channel, the group's name, or "Just me". */
-const todoPlace = (x: MyTodo) => (!x.g ? 'Just me' : x.g.isPod || x.g.closed ? x.g.name || x.g.id : '#' + (x.g.name || x.g.id))
+const todoPlace = (x: MyTodo) => (!x.g ? 'Just me' : x.g.isPod || x.g.closed ? x.g.name || x.g.id : hashName(x.g))
 /** Where it opens: the channel's to-do, or Notes to myself (where a personal one shows as a card). */
 const todoPath = (x: MyTodo) => (x.g ? `c/${encodeURIComponent(x.g.id)}/todo/${encodeURIComponent(x.id)}` : 'dm/' + encodeURIComponent(notesConv()))
 /** Tick it back on. */
@@ -473,7 +473,7 @@ function ApplyCard({ st, community }: { st: ApplyStatus | null; community: strin
     <div className="home-card apply-card">
       <div className="pad-card">
         <b>Become a member of {community}</b>
-        <p className="hint">Members see the whole town: the Townsquare, its events and groups.{st?.accept === 'vouches' ? ' Vouches from members or a steward’s yes make you one.' : ' A steward’s yes makes you one.'}</p>
+        <p className="hint">Members see the whole town: the Town square, its events and groups.{st?.accept === 'vouches' ? ' Vouches from members or a steward’s yes make you one.' : ' A steward’s yes makes you one.'}</p>
         <button className="btn" onClick={() => go('apply')}>Apply to become a member</button>
       </div>
     </div>
@@ -848,7 +848,7 @@ function TodoAdd({ onDone, here }: { onDone: () => void; /** the channel or grou
   const last = myLastIn()
   const recent = all_.filter((g) => last.has(g.id) || g.id === start).sort((a, b) => (a.id === start ? -1 : b.id === start ? 1 : (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0))).slice(0, 6)
   const rest = all_.filter((g) => !recent.includes(g))
-  const label = (g: (typeof all_)[number]) => ((isTownChannel(g.id) || !(g.isPod || g.closed)) && !emojiName(g.name) ? '#' : '') + (g.name || g.id)
+  const label = (g: (typeof all_)[number]) => (isTownChannel(g.id) || !(g.isPod || g.closed) ? hashName(g) : g.name || g.id)
   return (
     <form className="wd-add" onSubmit={(e) => { e.preventDefault(); const t = title.trim(); if (!t || todoOver(t) || !where) return; if (where === JUST_ME) void sendPersonalTodo(2100, [], t); else void addMyTodo(where, t); setTitle('') }}>
       <span className="tdin"><i aria-hidden="true" /><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="A new to-do" aria-label="A new to-do"
@@ -926,7 +926,7 @@ export function TodayWidgets() {
         {co.slice(0, 3).map((x) => <button key={x.id} className="row3" onClick={() => go('events/' + encodeURIComponent(x.link))}><span className="av">{(x.by?.name || '?').slice(0, 1).toUpperCase()}</span><span><b>{x.by?.name || 'A host'}</b> invites you to co-host {x.title}</span></button>)}
       </Wg>}
       {(unreadCh.length > 0 || unreadDm.length > 0) && <Wg k="unread" icon={<MessageIcon />} title="Unread" sum={String(unreadCh.reduce((n, g) => n + Math.min(99, channelUnread(g.id)), 0) + unreadDm.reduce((n, t) => n + Math.min(99, t.unread), 0))}>
-        {unreadCh.map((g) => <button key={g.id} className="row3" onClick={() => go('c/' + encodeURIComponent(g.id))}><b>{g.isPod || g.closed || emojiName(g.name) ? '' : '#'}{g.name || g.id}</b><span className="cnt">{Math.min(99, channelUnread(g.id))}</span></button>)}
+        {unreadCh.map((g) => <button key={g.id} className="row3" onClick={() => go('c/' + encodeURIComponent(g.id))}><b>{g.isPod || g.closed ? g.name || g.id : hashName(g)}</b><span className="cnt">{Math.min(99, channelUnread(g.id))}</span></button>)}
         {unreadDm.map((t) => <button key={t.conv} className="row3" onClick={() => go('dm/' + encodeURIComponent(t.conv))}><b>{convName(t.conv)}</b><span className="cnt">{Math.min(99, t.unread)}</span></button>)}
       </Wg>}
       {recent.length > 0 && <Wg k="recent" icon={<ClockIcon />} title="Recent" sum={String(recent.length)}>
