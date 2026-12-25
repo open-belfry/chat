@@ -765,7 +765,18 @@ const SIGN_IN_MS = 10_000
 /** Answers R's challenge. My signer may take its time (a person may have to say yes); once the signed answer is sent, the relay has
  *  SIGN_IN_MS to say yes or no: without that limit a lost reply left the connection open and not signed in, and nothing private came
  *  until it dropped by itself (belfry-android, 25 Dec). */
-async function signInto(so: Sock, r: Relay): Promise<void> {
+function signInto(so: Sock, r: Relay): Promise<void> {
+  // one sign-in per challenge: both targets on one connection (the same URL), or a send while it is under way, wait for the same one
+  const asked = (r as unknown as { challenge?: string }).challenge, now = signIns.get(r)
+  if (now && now.asked === asked) return now.done
+  const done = signOnce(so, r)
+  signIns.set(r, { asked, done })
+  const over = () => { if (signIns.get(r)?.done === done) signIns.delete(r) }
+  done.then(over, over)
+  return done
+}
+const signIns = new WeakMap<Relay, { asked?: string; done: Promise<void> }>()
+async function signOnce(so: Sock, r: Relay): Promise<void> {
   signing.add(r)
   try {
     let isSent!: () => void
@@ -819,6 +830,7 @@ function sockOf(target: Target): Sock {
           if (socks[other] === so && so.relay === r && !authed[other]) { authed[other] = true; replay[other] = !replayed[other]; resubscribe(other); noteAuth(other, url, 'signed in') }
         })
         .catch((e) => {
+          if (signedIn.has(r)) return // it is in all the same
           const no = refusedOn.has(r)
           setRelay(url, no ? 'up' : 'down')
           noteRefusal(String(e?.message ?? e))
@@ -1157,7 +1169,7 @@ function resubscribe(target: Target) {
       if (--waiting > 0) return
       flushBuf()
       toldToSignIn.delete(r)
-      if (relayAuthed(target)) { moveMark(target); if (wasReplay) replayed[target] = true }
+      if (relayAuthed(target)) { sockOf(target).heard(); moveMark(target); if (wasReplay) replayed[target] = true }
       if (target === 'groups' && !groupsAnswered && relayAuthed(target)) {
         for (const e of all()) if (e.kind === 39000) { const d = e.tags.find((t) => t[0] === 'd')?.[1]; if (d) knownGroups.add(d) }
         groupsAnswered = true
@@ -1171,6 +1183,7 @@ function resubscribe(target: Target) {
     },
     onclose: (reason) => {
       if (reason.startsWith('auth-required')) { // _onauth resubscribes; it never comes (no challenge, a sign-in the relay forgot): another connection
+        if (signedIn.has(r)) { sockOf(target).refused(); return } // signed in, and turned away all the same: never a circle of reconnects
         toldToSignIn.add(r)
         setTimeout(() => { if (toldToSignIn.has(r)) unstick(sockOf(target), r, () => relayAuthed(target)) }, SIGN_IN_MS)
         return

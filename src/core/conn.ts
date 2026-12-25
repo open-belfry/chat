@@ -122,13 +122,15 @@ export class Sock {
   }
   private noes = 0
   private noTimer?: ReturnType<typeof setTimeout>
-  /** The relay said no to our sign-in: this connection stays for what is public; another one after 30 s, 2 min, then every 5 min. */
+  /** The relay said no to our sign-in, or signed us in and still turns us away (a guest on the members' relay): this connection stays
+   *  for what is public; another one after 30 s, 2 min, then every 5 min, until it answers us (heard()). */
   refused() {
     const r = this.relay
-    clearTimeout(this.noTimer)
+    if (this.noTimer !== undefined) return // counted already
     this.noTimer = setTimeout(() => { this.noTimer = undefined; if (r && this.relay === r) this.drop('trying the sign-in again') }, [30_000, 120_000, 300_000][Math.min(this.noes++, 2)])
   }
-  signedIn() { this.unsigned = this.noes = 0; clearTimeout(this.noTimer); this.noTimer = undefined }
+  signedIn() { this.unsigned = 0; clearTimeout(this.noTimer); this.noTimer = undefined }
+  heard() { this.noes = 0 }
   /** The tab in front, the network back, Retry: no more waiting. False when there was nothing to wait for. */
   now(): boolean {
     if (this.noTimer !== undefined) { clearTimeout(this.noTimer); this.noTimer = undefined; if (this.connected) { this.drop('trying the sign-in again'); return true } }
