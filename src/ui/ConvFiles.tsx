@@ -2,7 +2,7 @@
 // first, a tap opens the viewer; files a row each. They are opened on this device, as in the conversation: a few at a time.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LockPathScreen } from './LockPath'
-import { convThrough, readByConv } from './readline'
+import { convLock, readByConv } from './readline'
 import { attachmentsOf, convName, fileUrl, peers, thread, type Conv, type Dm } from '../core/dm'
 import { sizeLabel } from '../core/dmfiles'
 import { displayName, type Media } from '../core/model'
@@ -30,8 +30,8 @@ export function convMedia(conv: Conv): { photos: Item[]; files: Item[] } {
 /** Who can read a conversation (its menu's first row). */
 export function ConvReadScreen({ conv }: { conv: Conv }) {
   useVersion()
-  const agents = convThrough(conv), parent = 'dm/' + encodeURIComponent(conv)
-  return <LockPathScreen kind={agents.length ? 'agent' : 'e2e'} agents={agents} many={peers(conv).length > 1} who={readByConv(conv)} parent={parent} onWho={() => go(parent + '/lock')} />
+  const parent = 'dm/' + encodeURIComponent(conv)
+  return <LockPathScreen {...convLock(conv)} many={peers(conv).length > 1} who={readByConv(conv)} parent={parent} onWho={() => go(parent + '/lock')} />
 }
 
 const STEP = 18

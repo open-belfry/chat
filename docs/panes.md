@@ -91,7 +91,7 @@ Search members, "3 pending requests" ›, the people by name, "+ 2 agents" under
 
 ### A conversation with somebody `[conversation]`
 ‹, their picture, name, lock (opens Who can read this), ⌄. **Menu, in this order:**
-1. "Only Lina and you can read this" › (not on an unencrypted conversation). With an agent the belfry runs among the people, here and in a private group: "Your belfry can read this" and the **single** lock everywhere, never the double one (MSG-110); while the belfry hasn't said which agents it runs, any agent counts
+1. "Only Lina and you can read this" › (not on an unencrypted conversation). With an agent the belfry runs among the people, here and in a private group: "Your belfry can read this" and the **single** lock everywhere, never the double one (MSG-110). While a device hasn't read yet which agents the belfry runs, with any agent among the people: no lock at all, the row says "Who can read this", and behind it "Not known yet if your belfry can read this conversation. This device finds out once it reaches the belfry." (a group: "this group"; a phone: "This phone"). Several such agents: all of them named
 2. To-dos (open ones) ›
 3. Photos (how many) ›, only when there are any
 4. Files (how many) ›, only when there are any; voice messages aren't files
@@ -103,7 +103,7 @@ Every icon the same size in one column, the words start at one line. A person is
 
 ### A channel or a group `[group]`
 ‹, name, people and open to-dos as counts, ⌄. **Menu, in this order** (a row with nothing behind it isn't there, except those marked •):
-the description; "Group in Town square · by request" › (a group); who can read it •› (a public channel: its web page's address under it; never the e-mail address, which lives in Settings → E-mail only); Search •; To-dos •; Pinned; Files (pictures and files); Events; Groups; To decide; Topics; Unverified senders (stewards); Notifications • ("Everything" / "For me" / "Nothing"; not for guests); Followers (a channel) or Members (a group) •; Invite people (who may); Activity log •; Settings (who may); "Leave <name>…" in red (a group's member).
+the description; "Group in Town square · by request" › (a group); who can read it •› (a public channel: its web page's address under it; never the e-mail address, which lives in Settings → E-mail only, nor behind the row: that page says who can read, "Every member of <community> can read it." / "The people in this group can read it."); Search •; To-dos •; Pinned; Files (pictures and files); Events; Groups; To decide; Topics; Unverified senders (stewards); Notifications • ("Everything" / "For me" / "Nothing"; not for guests); Followers (a channel) or Members (a group) •; Invite people (who may); Activity log •; Settings (who may); "Leave <name>…" in red (a group's member).
 All of them open panes; Leave asks in the menu (Stay · Leave).
 
 ### A thread `[thread]`
@@ -161,7 +161,7 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 
 ## 8. Changes
 - 25 Dec 2026: the single lock wherever an agent the belfry runs is among the people (MSG-110).
-- 25 Dec 2026: no e-mail address in a channel's menu.
+- 25 Dec 2026: no e-mail address in a channel's menu, nor behind "who can read it"; no lock while it isn't known which agents the belfry runs.
 - 25 Dec 2026: the town's main channel is "Town square", two words and without #, while the group `general` has its default name (vectors/placenames.json, eb92ac6d; the older "Townsquare" counts as the default). A name a community chose stays, with its #. Only what is shown changes: never the id, the address or what is sent.
 - 25 Dec 2026: "Members" in All channels is called Contacts, as the place.
 - 25 Dec 2026: first version.
