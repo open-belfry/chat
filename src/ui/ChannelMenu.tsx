@@ -19,7 +19,7 @@ import { reading } from '../core/guestmode'
 import { isGuest } from '../core/invite'
 import { NAME, PRIMARY } from '../config'
 import { eventLinkOf } from '../core/events'
-import { calendar, todoParts, mediaFrom, todoPartsText, channelIcon, displayName, dropLinks, group, isPublicChannel, webPage, messages, recentlyActive, topics, ANNOUNCE, isAnnouncement, type Group, followsIt, mailLocal , hashName } from '../core/model'
+import { calendar, todoParts, mediaFrom, todoPartsText, channelIcon, displayName, dropLinks, group, isPublicChannel, webPage, messages, recentlyActive, topics, ANNOUNCE, isAnnouncement, type Group, followsIt, hashName } from '../core/model'
 import { leaveGroup, setArchived } from '../core/actions'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
@@ -32,7 +32,6 @@ import { LockPathSheet } from './LockPath'
 import { ReadLock } from './Sealed'
 import { groupThrough, readByGroup } from './readline'
 import { encOn, isPrivateGroup } from '../core/enc/runtime'
-import { channelAddress, mailOff } from '../core/mailalias'
 import { ChannelSettingsForm, Files, Log, Members } from './ChannelInfo'
 import { NewDropLink } from './Drop'
 import { GroupTodos } from './TodoColumn'
@@ -97,10 +96,11 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
   ].filter((r) => (r.n as number) > 0)
   const asking = g.isPod && runsGroup(g) ? openApplications(g).length : 0
   const mayInvite = mayEdit(g) && !g.archived && !guestish
-  // the quiet line: who can read it · its address; tapped, what the lock opened
+  // the quiet line: who can read it; tapped, what the lock opened
   const sealed = isPrivateGroup(id) && encOn()
   const v = g.isProposal || g.isEvent ? null : visibilityText(g)
-  const addr = !v ? '' : isPublicChannel(g) ? (webPage(g)?.on ? `${PRIMARY}/${webPage(g)!.slug}` : '') : mailOff(id) || g.isPod ? '' : channelAddress(id, mailLocal(g))
+  // the page's address when it is on the website; never the e-mail address: that lives in Settings → E-mail only (Xavier, 22 Nov, docs/one-shape.md)
+  const web = v && isPublicChannel(g) && webPage(g)?.on ? `${PRIMARY}/${webPage(g)!.slug}` : ''
   const whoText = sealed ? readByGroup(id) : v ? v.title.replace(/^\S+\s/, '') : ''
   return (
     <div className="cmenu">
@@ -112,7 +112,7 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
         </button>}
       </div>}
       {/* who can read it: a row as the others, its lock in their icon column (Xavier, 25 Dec) */}
-      {whoText && <MenuRow className="cmenu-row row-who" icon={sealed ? <ReadLock through={groupThrough(id).length > 0} size={20} /> : isPublicChannel(g) ? <GlobeIcon /> : isPrivateGroup(id) || g.closed ? <LockIcon /> : <PeopleIcon />} label={whoText} sub={addr || undefined} chev onClick={() => setSheet(sealed ? 'lock' : 'who')} />}
+      {whoText && <MenuRow className="cmenu-row row-who" icon={sealed ? <ReadLock through={groupThrough(id).length > 0} size={20} /> : isPublicChannel(g) ? <GlobeIcon /> : isPrivateGroup(id) || g.closed ? <LockIcon /> : <PeopleIcon />} label={whoText} sub={web || undefined} chev onClick={() => setSheet(sealed ? 'lock' : 'who')} />}
       {/* a belfry steward outside a closed group (MOD-9, ch133/group-menu-belfry-steward): Members, Activity log, then its safety rows */}
       {!outside && <MenuRow className="cmenu-row row-search" icon={<SearchIcon />} label="Search" chev onClick={() => { onPick(); go(`search/${encodeURIComponent(id)}`) }} />}
       {!outside && row({ page: 'todos', icon: <TodoIcon />, title: 'To-dos', n: f.todos.length })}
