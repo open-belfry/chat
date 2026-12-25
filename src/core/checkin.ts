@@ -395,7 +395,7 @@ export async function channelIsEmpty(id: string): Promise<boolean | null> {
   const mine = (e: Ev) => CONTENT_KINDS.includes(e.kind) && e.tags.some((t) => t[0] === 'h' && t[1] === id)
   if (all(me()).some(mine)) return false
   if (isLocalOnly()) return true
-  const found = await queryComplete('groups', [{ kinds: CONTENT_KINDS, '#h': [id], limit: 1 }])
+  const found = await queryComplete('groups', [{ kinds: CONTENT_KINDS, '#h': [id], limit: 1 }], 8000, false, true) // (signed in: before that the relay shows the public part only)
   return found === null ? null : !found.some((e) => e.tags.some((t) => t[0] === 'h' && t[1] === id))
 }
 

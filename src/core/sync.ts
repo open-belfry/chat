@@ -909,19 +909,8 @@ export async function publishNow(target: Target, ev: NostrEvent, last?: () => vo
   await publish(target, ev, undefined, last)
 }
 
-/** One-off query up to EOSE. */
-export async function queryOnce(target: Target, filter: Filter, timeoutMs = 8000): Promise<NostrEvent[]> {
-  const r = await relay(target)
-  return new Promise((resolve) => {
-    const out: NostrEvent[] = []
-    const done = () => { clearTimeout(timer); sub.close(); resolve(out) }
-    const timer = setTimeout(done, timeoutMs)
-    const sub = r.subscribe([filter], { onevent: (e) => out.push(e), oneose: done, onclose: () => resolve(out) })
-  })
-}
-
 /** A one-shot read that counts only once the relay signed this socket in: a REQ sent before AUTH is
- *  CLOSED "auth-required" on the belfries' relays, never an empty answer (queryOnce took it for one).
+ *  CLOSED "auth-required" on the belfries' relays, never an empty answer (a one-off read once took it for one).
  *  Tries again a few times; still nothing known: []. */
 export async function queryAuthed(target: Target, filter: Filter, timeoutMs = 8000, tries = 3): Promise<NostrEvent[]> {
   if (localOnly || !signer) return [] // (the demo: no relay)
@@ -1157,7 +1146,17 @@ function resubscribe(target: Target) {
   const parts: Filter[][] = []
   for (let i = 0; i < fs.length; i += MAX_FILTERS) parts.push(fs.slice(i, i + MAX_FILTERS))
   let waiting = parts.length // EOSE once every part has sent what it stored
-  const live = parts.map((part) => r.subscribe(part, {
+  // a part the relay refused is over too, but nothing was read: who waits for main's end goes on with what is here (a guest, whom the
+  // community relay turns away; a member with one refused part), the catch-up mark stays
+  let refusedParts = 0
+  const over = parts.map(() => false)
+  const refusedPart = (i: number) => {
+    if (over[i]) return
+    over[i] = true; refusedParts++
+    if (--waiting > 0) return
+    flushBuf(); eoseListeners.forEach((f) => f(target))
+  }
+  const live = parts.map((part, i) => r.subscribe(part, {
     alreadyHaveEvent: hasEvent, // known events skipped before the signature check
     onevent: (e) => {
       if (target === 'groups' && e.kind === 39000) learnGroup(e)
@@ -1166,8 +1165,11 @@ function resubscribe(target: Target) {
       else flushBufTimer ??= setTimeout(flushBuf, 30)
     },
     oneose: () => {
+      if (over[i]) return
+      over[i] = true
       if (--waiting > 0) return
       flushBuf()
+      if (refusedParts) { eoseListeners.forEach((f) => f(target)); return }
       toldToSignIn.delete(r)
       if (relayAuthed(target)) { sockOf(target).heard(); moveMark(target); if (wasReplay) replayed[target] = true }
       if (target === 'groups' && !groupsAnswered && relayAuthed(target)) {
@@ -1191,6 +1193,7 @@ function resubscribe(target: Target) {
       // only the groups relay decides whether you're in: a channel's guest is in there, while
       // the community relay (members only) turns them away
       if (target === 'groups') noteRefusal(reason)
+      if (subs[target] === sub && reason !== 'closed by caller' && r.connected) refusedPart(i)
       // the relay ended the live subscription for another reason (or we closed it to replace it):
       // without a new one nothing arrives until a reload, so open it again while the socket lives
       // a refusal (a rate limit above all): back off, 2 s then doubling up to 2 min, so we never

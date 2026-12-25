@@ -103,18 +103,20 @@ export interface NoteDraft { title: string; body: string; summary?: string; publ
 
 const SLUG_KEY = 'belfry-note-slugs:' // + my key: the slugs this device gave (a note still in the outbox)
 
-/** Every d of my 30023s: here, on both relays, and the ones this device gave. */
-async function takenSlugs(): Promise<Set<string>> {
+/** Every d of my 30023s: here, on both relays, and the ones this device gave. SURE: the groups relay, where notes live, really answered. */
+async function takenSlugs(): Promise<{ taken: Set<string>; sure: boolean }> {
   const mine = me()
   const out = new Set<string>()
   for (const e of all(mine)) if (e.kind === 30023 && e.pubkey === mine) { const d = tag(e, 'd'); if (d) out.add(d) }
   for (const a of index().deleted.keys()) { const [, pk, d] = a.split(':'); if (pk === mine && d) out.add(d) }
   try { for (const d of JSON.parse(localStorage.getItem(SLUG_KEY + mine) ?? '[]') as string[]) out.add(d) } catch { /* none */ }
+  let sure = true
   if (!isLocalOnly()) {
-    const got = await Promise.all((['groups', 'main'] as const).map((t) => queryComplete(t, [{ kinds: [30023], authors: [mine], limit: 1000 }], 6000).catch(() => null)))
+    const got = await Promise.all((['groups', 'main'] as const).map((t) => queryComplete(t, [{ kinds: [30023], authors: [mine], limit: 1000 }], 6000, false, true).catch(() => null)))
+    sure = got[0] !== null
     for (const l of got) for (const e of l ?? []) { const d = tag(e, 'd'); if (d) out.add(d) }
   }
-  return out
+  return { taken: out, sure }
 }
 function keepSlug(d: string) {
   try { const k = SLUG_KEY + me(); const l = JSON.parse(localStorage.getItem(k) ?? '[]') as string[]; localStorage.setItem(k, JSON.stringify([...l, d].slice(-500))) } catch { /* private mode */ }
@@ -133,7 +135,9 @@ const noteTags = (d: string, groupId: string, n: NoteDraft, published: number, c
 /** Publish a new note in GROUP; it shows at once and goes through the outbox. Its pictures are
  *  N.files, written "](att:<i>)" in the body (sync.ts puts each address there). Returns its d. */
 export async function publishNote(groupId: string, n: NoteDraft): Promise<string> {
-  const d = freeSlug(n.title, await takenSlugs())
+  // no answer isn't "free": a note with the address of an older one of mine would replace it. Then the address gets a tail of its own
+  const { taken, sure } = await takenSlugs()
+  const d = freeSlug(sure ? n.title : `${n.title.slice(0, 50)} ${Math.floor(Math.random() * 36 ** 4).toString(36).padStart(4, '0')}`, taken)
   keepSlug(d)
   const now = Math.floor(Date.now() / 1000)
   await enqueue('groups', { kind: 30023, content: n.body, tags: noteTags(d, groupId, n, now) }, n.files ?? [])
