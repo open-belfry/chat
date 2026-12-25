@@ -22,6 +22,12 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body, #root { height: 100%; margin: 0; }
 html, body { overflow-x: hidden; }
+/* ui/viewport.ts: the strip iOS leaves undrawn below the page already lies under the home bar: its room isn't kept a second time */
+html.short { --bottom: 0px; }
+/* the keyboard covers the home bar: its room isn't kept a second time above the keys */
+html.kb:not(.kb-doc) { --bottom: 0px; }
+/* above the bar of places, which keeps that room itself */
+.phone-page:has(+ .tabbar:not([hidden])) :is(.composer, .guest-bar, .seal-nocompose, .only-bar, .outside-request-bar) { --bottom: 0px; }
 body {
   background: var(--bg);
   color: var(--text);
@@ -965,7 +971,7 @@ form[aria-busy='true'] button.btn:not(.ghost):not([type='button'])::before, butt
 @media (prefers-color-scheme: dark) { :root:not([data-brand]) .thread-line { color: #60a5fa; } }
 
 /* a channel that takes one type of post (#proposals, #events) */
-.only-bar { display: flex; align-items: center; gap: 12px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
+.only-bar { display: flex; align-items: center; gap: 12px; padding: 10px 16px calc(10px + var(--bottom)); border-top: 1px solid var(--line); background: var(--bg); }
 .only-bar .hint { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); }
 .only-bar .btn { width: auto; flex: none; }
 .purpose-line { padding: 6px 16px 0; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
@@ -1910,7 +1916,7 @@ select.input, [data-theme] select.input { -webkit-appearance: none; appearance: 
 .todo-comment { display: flex; gap: 10px; margin: 8px 16px; }
 .todo-comment .b { flex: 1; min-width: 0; background: var(--surface); border-radius: 14px; padding: 7px 12px; font-size: 15px; overflow-wrap: anywhere; }
 .todo-comment .b b { display: block; font-size: 14px; }
-.todo-cbar { border-top: 1px solid var(--line); background: var(--bg); padding-bottom: env(safe-area-inset-bottom); }
+.todo-cbar { border-top: 1px solid var(--line); background: var(--bg); } /* the field in it keeps the home bar's room (Xavier, 25 Dec: it was kept twice) */
 
 /* inviting/add-agent: Copy and Share side by side */
 .agent-btns { gap: 8px; margin-top: 10px; }
@@ -2808,7 +2814,7 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .lp-who .lp-ci svg { width: 20px; height: 20px; }
 .lp-who b { flex: 1; font-weight: 500; }
 .lp-who .chev { color: var(--muted); font-size: 20px; }
-.outside-request-bar { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line, rgba(255,255,255,.1)); display: grid; gap: 10px; }
+.outside-request-bar { padding: 12px 16px calc(12px + var(--bottom)); border-top: 1px solid var(--line, rgba(255,255,255,.1)); display: grid; gap: 10px; }
 .outside-request-bar p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.4; }
 .outside-request-bar .row { display: flex; gap: 8px; }
 .outside-request-bar .row > * { flex: 1; }
