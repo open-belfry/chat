@@ -1,3 +1,5 @@
+import { CommentShell } from './CommentMenu'
+import { todoLink } from './links'
 import { AliasFailed, channelAddress, checkAlias, mailOff, setAlias, setMailOn, type AliasCheck } from '../core/mailalias'
 import { keptGet, keptNow, keptSet } from '../core/keep'
 import { ArrowIcon, MoveColumn, MovedBar, MovedFoot, MovedHere } from './TodoMove'
@@ -561,7 +563,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   }
   if (!t.history.some((h) => h.what === 'created') && !t.movedFrom) line(t.at, 'made', 'open', <>{name(t.author)} made it</>)
   for (const { e, before, after } of extras.edits) for (const w of editWords(e, before, after)) feed.push({ at: e.at, key: `e${e.at}${e.who}${w}`, node: <div className="tc-ev edit"><PencilIcon /><span><b>{name(e.who)} {w}</b><small>{fmtTime(e.at)}</small></span></div> })
-  t.comments.forEach((c, i) => feed.push({ at: c.at, key: 'c' + (c.ev?.id ?? i), node: <TodoComment c={c} groupId={groupId} /> }))
+  t.comments.forEach((c, i) => feed.push({ at: c.at, key: 'c' + (c.ev?.id ?? i), node: <TodoComment c={c} groupId={groupId} taskId={taskId} off={ro || outside} /> }))
   feed.sort((a, b) => a.at - b.at)
   const quiet = <span>{extras.due ? <>Due <b>{dueWords(extras.due)}</b></> : 'No due date'} · in <b>{where}</b></span>
   const more = ro ? <span className="icon-btn" aria-hidden="true" /> : <button className="icon-btn" aria-label="More" aria-haspopup="menu" onClick={(e) => { const el = e.currentTarget; setMenu({ rect: () => el.getBoundingClientRect(), el }) }}><MoreIcon /></button>
@@ -573,7 +575,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
         </>}
         more={(close) => <>
           <MenuRow icon={<ArrowIcon />} label="Move to…" chev onClick={() => { close(); setMoving(true) }} />
-          <MenuRow icon={<LinkIcon />} label={copied ? 'Link copied' : 'Copy link'} onClick={() => { void navigator.clipboard?.writeText(`${location.origin}${location.pathname}#/c/${encodeURIComponent(groupId)}/todo/${t.id}`).then(() => { setCopied(true); setTimeout(() => { setCopied(false); close() }, 1200) }, () => close()) }} />
+          <MenuRow icon={<LinkIcon />} label={copied ? 'Link copied' : 'Copy link'} onClick={() => { void navigator.clipboard?.writeText(todoLink(groupId, t.id)).then(() => { setCopied(true); setTimeout(() => { setCopied(false); close() }, 1200) }, () => close()) }} />
           {t.source && <MenuRow icon={<ThreadIcon />} label="Go to the message" chev onClick={() => { close(); go(`c/${encodeURIComponent(groupId)}/thread/${t.source}`) }} />}
           {t.author === me() && <MenuRow icon={<TrashIcon />} label="Delete…" danger onClick={() => { close(); setDeleting(true) }} />}
         </>} />
@@ -897,14 +899,14 @@ function Summary({ id, tab, open }: { id: string; tab: Tab; open: (t: Tab) => vo
 }
 
 /** A to-do comment as a channel message shows: names for mentions, #channels, its pictures and files, its link preview (CH-101). */
-function TodoComment({ c, groupId }: { c: Task['comments'][number]; groupId: string }) {
+function TodoComment({ c, groupId, taskId, off }: { c: Task['comments'][number]; groupId: string; taskId: string; off?: boolean }) {
   const m = c.ev ? parseMedia(c.ev) : null
   const text = m ? m.text : c.text
   const og = c.ev ? shownFor(text, c.ev.tags) : null
   return (
-    <div className="todo-comment"><Avatar pubkey={c.author} size={28} />
-      <div className="b"><b>{displayName(c.author)}<small>{fmtTime(c.at)}</small></b>{text && <RichText text={text} groupId={groupId} />}{og && <OgCard shown={og} />}{m && m.media.length > 0 && <MediaGrid media={m.media} />}</div>
-    </div>
+    <CommentShell c={c} todo={taskId} place={{ groupId }} off={off} className="todo-comment">{(more) => <><Avatar pubkey={c.author} size={28} />
+      <div className="b"><b>{displayName(c.author)}<small>{fmtTime(c.at)}</small>{more}</b>{text && <RichText text={text} groupId={groupId} />}{og && <OgCard shown={og} />}{m && m.media.length > 0 && <MediaGrid media={m.media} />}</div></>}
+    </CommentShell>
   )
 }
 

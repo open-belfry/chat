@@ -1,3 +1,4 @@
+import { isItemLink, ItemLink } from './links'
 import { OutsidePrivacy, RequestsScreen } from './Outside'
 import { outsideHere } from '../core/outside'
 import { startPrivReceipts } from '../core/privsend'
@@ -481,6 +482,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   else if (section === 'charter') view = <CharterScreen sub={a} id={b} />
   else if (section === 'welcome') view = <WelcomeFlow />
   else if (section === 'channels' && !wide) view = <ChannelList />
+  else if (isItemLink(route)) view = <ItemLink key={route.join('/')} r={route} />
   else if (section === 'dm' && a === 'unlock') view = <ShowHowScreen />
   else if (section === 'dm' && a === 'requests') view = <RequestsScreen />
   else if (section === 'dm' && a && b === 'lock') view = <EncryptionScreen conv={a} />

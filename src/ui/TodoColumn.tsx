@@ -6,6 +6,8 @@
 // pictures, files, audio onto the to-do itself (CH-101). A row opens the to-do in place of the list
 // (todo-column/todo): its details, pictures and files, one feed (what happened, the comments), a
 // composer to comment. Anyone who may do it changes it (CH-106: 1010 edits, ✎ lines).
+import { CommentShell } from './CommentMenu'
+import { dmTodoLink } from './links'
 import { firstName } from './firstname'
 import { DropHead, MenuRow } from './DropMenu'
 import { getBackend } from '../config'
@@ -764,7 +766,7 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
   if (t.movedFrom) { const i = feed.findIndex((x) => x.key.startsWith(`h${t.at}created`)); if (i >= 0) feed.splice(i, 1) }
   else if (!t.history.some((h) => h.what === 'created')) feed.push({ at: t.at, key: 'made', node: <div className="tc-ev"><TodoStateIcon state="open" /><span><b>{name(t.author)} made it</b><small>{fmtTime(t.at)}</small></span></div> })
   for (const { e, before, after } of vs) for (const w of editWords(e, before, after)) feed.push({ at: e.at, key: `e${e.at}${e.who}${w}`, node: <div className="tc-ev edit"><PencilIcon /><span><b>{name(e.who)} {w}</b><small>{fmtTime(e.at)}</small></span></div> })
-  t.comments.forEach((c, i) => feed.push({ at: c.at, key: 'c' + i, node: <div className="tc-cm"><Avatar pubkey={c.author} size={28} /><span><b>{name(c.author)}</b><small>{fmtTime(c.at)}</small>{c.text && <p>{c.text}</p>}{c.files?.length ? <TodoExtras files={c.files} /> : null}</span></div> }))
+  t.comments.forEach((c, i) => feed.push({ at: c.at, key: 'c' + i, node: <CommentShell c={c} todo={t.id} place={{ conv }} off={ro} className="tc-cm">{(more) => <><Avatar pubkey={c.author} size={28} /><span><b>{name(c.author)}</b><small>{fmtTime(c.at)}</small>{more}{c.text && <p>{c.text}</p>}{c.files?.length ? <TodoExtras files={c.files} /> : null}</span></>}</CommentShell> }))
   feed.sort((a, b) => a.at - b.at)
   const place = peers(conv).length > 1 ? convName(conv) : `DM with ${displayName(peers(conv)[0] ?? '')}`
   // CH-113: who is on it is the top bar; a tap there offers the choices
@@ -791,7 +793,7 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
         </>}
         more={(close) => <>
           <MenuRow icon={<ArrowIcon />} label="Move to…" chev onClick={() => { close(); setMoving(true) }} />
-          <MenuRow icon={<LinkIcon />} label={copied ? 'Link copied' : 'Copy link'} onClick={() => { void navigator.clipboard?.writeText(`${location.origin}${location.pathname}#/dm/${enc(conv)}/todos/${enc(t.id)}`).then(() => { setCopied(true); setTimeout(() => { setCopied(false); close() }, 1200) }, () => close()) }} />
+          <MenuRow icon={<LinkIcon />} label={copied ? 'Link copied' : 'Copy link'} onClick={() => { void navigator.clipboard?.writeText(dmTodoLink(t.id)).then(() => { setCopied(true); setTimeout(() => { setCopied(false); close() }, 1200) }, () => close()) }} />
           {t.author === me() && <MenuRow icon={<TrashIcon />} label="Delete…" danger onClick={() => { close(); setDeleting(true) }} />}
         </>} />
       <div className="scroll tc-sc">

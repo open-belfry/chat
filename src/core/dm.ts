@@ -735,6 +735,17 @@ export function unreadTotal(): number {
   }
   return n
 }
+/** CH-135: where the message or to-do ID (its inner id) is, among what this device has. NOTES: a to-do of mine in Notes to myself. */
+export function dmFind(id: string): { conv: Conv; from: string; todo: boolean; notes?: boolean } | undefined {
+  const d = items.get(id)
+  if (d && !d.opening) return visible(d.conv, [d]).length ? { conv: d.conv, from: d.from, todo: false } : undefined
+  const t = convTodoRumors.get(id)
+  if (t?.kind === 2100) return { conv: t.conv, from: t.pubkey, todo: true }
+  const m = myTodos.get(id)
+  return m?.kind === 2100 ? { conv: notesConv(), from: m.pubkey, todo: true, notes: true } : undefined
+}
+/** Everything the belfry holds for me was read once on this connection: what isn't here isn't mine, or is still on its way. */
+export const dmsReady = () => loaded && (isLocalOnly() || encCaughtUp())
 /** The direct message RID (its row, for the belfry's events). */
 export const dmByRid = (rid: string) => items.get(rid)
 export const thread = (conv: Conv): Dm[] => visible(conv, dmIndex().byConv.get(conv) ?? [])
@@ -1336,7 +1347,7 @@ export function dmReactions(rid: string): { emoji: string; who: Map<string, numb
 }
 
 /** React to D with EMOJI, or take my reaction back (MINE): sealed to the same people. */
-export async function reactDm(d: Dm, emoji: string, mine?: DmReaction) {
+export async function reactDm(d: Pick<Dm, 'rid' | 'conv' | 'from'> & { kind: number }, emoji: string, mine?: DmReaction) {
   if (isOutside(d.conv)) return
   await load()
   const to = peers(d.conv)

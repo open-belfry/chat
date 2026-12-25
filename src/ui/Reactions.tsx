@@ -141,17 +141,18 @@ function HoverWho({ chips, start, el, onEnter, onLeave }: { chips: Chip[]; start
 }
 
 /** Pick an emoji: the ones used most, then all of them. */
-export function EmojiSheet({ onPick, onClose, isOn = () => false }: { onPick: (emoji: string) => void; onClose: () => void; isOn?: (emoji: string) => boolean }) {
+export function EmojiSheet({ onPick, onClose, isOn = () => false, title, emojis = true, children }: { onPick: (emoji: string) => void; onClose: () => void; isOn?: (emoji: string) => boolean; /** with more under the emojis (a message's menu): its name */ title?: string; emojis?: boolean; children?: React.ReactNode }) {
   const [more, setMore] = useState(false)
   const [anchor] = useState(takeAnchor) // laptops: next to the button that opened it
   const pick = (e: string) => { onClose(); onPick(e) }
   return (
-    <SheetOrPopover title="Add a reaction" onClose={onClose} anchor={anchor}>
-      <div className="emoji-row">
+    <SheetOrPopover title={title ?? 'Add a reaction'} hideTitle={!!title} onClose={onClose} anchor={anchor}>
+      {emojis && <div className="emoji-row">
         {topEmojis(5).map((e) => <button key={e} className={isOn(e) ? 'on' : ''} aria-label={`React with ${e}`} onClick={() => pick(e)}>{e}</button>)}
         <button aria-label="More emojis" aria-expanded={more} className={'more' + (more ? ' on' : '')} onClick={() => setMore(!more)}><SmilePlusIcon /></button>
-      </div>
+      </div>}
       {more && <div className="emoji-grid">{MORE_EMOJIS.map((e) => <button key={e} className={isOn(e) ? 'on' : ''} aria-label={`React with ${e}`} onClick={() => pick(e)}>{e}</button>)}</div>}
+      {children}
     </SheetOrPopover>
   )
 }

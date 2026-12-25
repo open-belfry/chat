@@ -1,15 +1,18 @@
 // A reference to a channel, group, event, proposal, to-do, message, person or drop box (core/refs.ts): its name inside the text
 // (tappable; grey words when I can't open it), a preview box when it ends the message. Loading:
 // a grey bar, then after ~5 s the kind's word (GroupName's shared rule).
+import './DmTodos' // (it says what a link into a private conversation is, when this device has it)
 import { PLACE_NAMES } from '../core/places'
 import { useEffect, useState } from 'react'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
-import { hashName, channelIcon, displayName, group, onIt, peopleCount, plainRefs, profiles, proposalFor, STATUS_LABEL } from '../core/model'
+import { hashName, channelIcon, displayName, group, peopleCount, plainRefs, profiles, proposalFor, STATUS_LABEL } from '../core/model'
 import { Avatar, go } from './common'
 import { isGuest } from '../core/invite'
 import { peopleOnly } from './readline'
 import { PeopleIcon } from './icons'
+import { TodoNow, todoNow } from './TodoNow'
+import { TodoStateIcon } from './Activity'
 import { deletedWords, kindWord, lockedWords, resolveRef, type Ref, type RefKind } from '../core/refs'
 import { EventCard } from './Calendar'
 import { useCommunityName } from './community'
@@ -28,7 +31,7 @@ function useWaited() {
   return waited
 }
 
-const mark = (k: RefKind) => (k === 'channel' || k === 'group' ? '#' : k === 'event' ? '📅 ' : k === 'todo' ? '☐ ' : k === 'message' ? '💬 ' : k === 'person' ? '@' : k === 'drop' ? '📥 ' : k === 'note' ? '📝 ' : '☑️ ')
+const mark = (k: RefKind) => (k === 'dm' ? '💬 ' : k === 'channel' || k === 'group' ? '#' : k === 'event' ? '📅 ' : k === 'todo' ? '☐ ' : k === 'message' ? '💬 ' : k === 'person' ? '@' : k === 'drop' ? '📥 ' : k === 'note' ? '📝 ' : '☑️ ')
 /** A drop box opens its page outside the chat, in a new tab. */
 const openOut = (href: string) => window.open(href, '_blank', 'noopener')
 import { foldHead } from '../lib/fold'
@@ -49,6 +52,7 @@ export function RefName({ r }: { r: Ref }) {
     return <span className="ref-off">{kindWord(x.kind)}</span>
   }
   const tap = (e: React.MouseEvent) => { e.stopPropagation(); if (x.href) openOut(x.href); else go(x.route!) }
+  if (x.kind === 'dm') return <button type="button" className="mention channel-ref" onClick={tap}>{x.task ? (x.task.done ? '☑ ' : '☐ ') + x.task.title : `a message from ${displayName(x.pubkey!)}`}</button>
   if (x.kind === 'person') return <button type="button" className="mention" onClick={tap}>@{displayName(x.pubkey!)}</button>
   if (x.kind === 'todo') return <button type="button" className="mention channel-ref" onClick={tap}>{x.task!.done ? '☑ ' : '☐ '}{x.task!.title}</button>
   if (x.kind === 'message') return <button type="button" className="mention channel-ref" onClick={tap}>a message from {displayName(x.msg!.pubkey)}</button>
@@ -63,7 +67,7 @@ export function RefName({ r }: { r: Ref }) {
   )
 }
 
-const KIND_LABEL: Record<RefKind, string> = { channel: 'Channel', group: 'Group', event: 'Event', proposal: 'Proposal', todo: 'To-do', message: 'Message', person: 'Person', drop: 'Drop box', note: 'Note' }
+const KIND_LABEL: Record<RefKind, string> = { dm: 'Private conversation', channel: 'Channel', group: 'Group', event: 'Event', proposal: 'Proposal', todo: 'To-do', message: 'Message', person: 'Person', drop: 'Drop box', note: 'Note' }
 
 /** At the end of a message: a box that opens it. */
 export function RefPreview({ r }: { r: Ref }) {
@@ -81,11 +85,20 @@ export function RefPreview({ r }: { r: Ref }) {
       <div className="ref-pv off" role="note">
         <span className="ib" aria-hidden="true">{mayRead ? <PeopleIcon /> : '🔒'}</span>
         <span className="rt"><span className="t1">{what[0].toUpperCase() + what.slice(1)}</span>
-          {x.state === 'locked' && <span className="t2">{mayRead ? 'You’re not in it' : x.kind === 'channel' ? `Only members of ${community} can open it` : 'Only its members can open it'}</span>}</span>
+          {x.state === 'locked' && <span className="t2">{mayRead ? 'You’re not in it' : x.kind === 'dm' ? 'It opens only for the people in it' : x.kind === 'channel' ? `Only members of ${community} can open it` : 'Only its members can open it'}</span>}</span>
       </div>
     )
   }
   const tap = (e: React.MouseEvent) => { e.stopPropagation(); if (x.href) openOut(x.href); else go(x.route!) }
+  if (x.kind === 'dm' && x.state === 'ok') { // CH-135: who wrote it or the to-do, never the words: such a link can stand in a public channel
+    const t = x.task
+    return (
+      <button type="button" className={'ref-pv ref-pv-dm' + (t?.done ? ' done' : '')} aria-label={t ? `Open the to-do ${t.title}` : `Open the message from ${displayName(x.pubkey!)}`} onClick={tap}>
+        {t ? <span className="ib" aria-hidden="true"><TodoStateIcon state={todoNow(t).state} /></span> : <Avatar pubkey={x.pubkey!} size={40} />}
+        <span className="rt"><span className="t1">{t ? t.title : displayName(x.pubkey!)}</span><span className="t2">{t ? <TodoNow t={t} /> : 'Message in a private conversation'}</span></span>
+      </button>
+    )
+  }
   const inChan = x.group ? ` in ${hashName(x.group)}` : ''
   if (x.kind === 'person') {
     const p = profiles().get(x.pubkey!)
@@ -110,9 +123,9 @@ export function RefPreview({ r }: { r: Ref }) {
     const t = x.task
     return (
       <button type="button" className={'ref-pv ref-pv-todo' + (t.done ? ' done' : '')} aria-label={`Open the to-do ${t.title}`} onClick={tap}>
-        <span className="ib" aria-hidden="true">{t.done ? '✓' : '☐'}</span>
+        <span className="ib" aria-hidden="true"><TodoStateIcon state={todoNow(t).state} /></span>
         <span className="rt"><span className="t1">{t.title}</span>
-          <span className="t2">{['To-do' + inChan, t.done ? 'Done' : onIt(t, false)].join(' · ')}</span></span>
+          <span className="t2">{'To-do' + inChan}</span><span className="t2"><TodoNow t={t} /></span></span>
       </button>
     )
   }
