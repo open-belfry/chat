@@ -1,13 +1,12 @@
 // CH-133 for events (boards events/ev133-*, 23 Dec): the event's bar brings down the shared menu (DropMenu); what the
-// old pulled-down header held is the top of the scroll (EventView's facts); on the day, a quiet green line once that
-// top is out of view. Here: the menu, the line, and the small words the facts use.
+// event is (EventView's facts) is the top of that panel, so the page itself keeps the bar only (Xavier, 25 Dec:
+// "reduce it to just 60-80 pixels"); on the day, a quiet green line. Here: the menu, the line, and the small words the facts use.
 import { peopleOnly } from './readline'
-import { useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { useState, type ReactNode } from 'react'
 import { MenuRow } from './DropMenu'
 import { leftByMenu } from './ChannelHeader'
 import { menuCounts } from './ChannelMenu'
 import { NotifySheet, useNotifyRow } from './Follow'
-import { Markdown } from './markdown'
 import { go, Sheet } from './common'
 import { eventEnd, eventLinkOf, eventStart } from '../core/events'
 import { group, type CalEvent } from '../core/model'
@@ -31,18 +30,8 @@ export function whenWords(e: CalEvent, now: number): string {
 }
 const hm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
-/** ev133-going-on, -host-on: while it is on and TOP (the facts) has scrolled away: until when, and the one thing to do. */
-export function OnNowLine({ e, now, top, onTicket, onCheckIn }: { e: CalEvent; now: number; top: RefObject<HTMLElement>; onTicket?: () => void; onCheckIn?: () => void }) {
-  const on = now >= eventStart(e) && now < eventEnd(e) && e.status !== 'cancelled'
-  const [away, setAway] = useState(false)
-  useEffect(() => {
-    const el = top.current
-    if (!on || !el || typeof IntersectionObserver !== 'function') { setAway(false); return }
-    const io = new IntersectionObserver((x) => setAway(!x[x.length - 1].isIntersecting))
-    io.observe(el)
-    return () => io.disconnect()
-  }, [on, e.d, top])
-  if (!on || !away) return null
+/** ev133-going-on, -host-on: while it is on and the facts are folded: until when, and the one thing to do. */
+export function OnNowLine({ e, now, onTicket, onCheckIn }: { e: CalEvent; now: number; onTicket?: () => void; onCheckIn?: () => void }) {
   const act = onCheckIn ?? onTicket
   return (
     <div className="ev-onnow" role="status">
@@ -51,13 +40,14 @@ export function OnNowLine({ e, now, top, onTicket, onCheckIn }: { e: CalEvent; n
     </div>
   )
 }
+export const onNow = (e: CalEvent, now: number) => now >= eventStart(e) && now < eventEnd(e) && e.status !== 'cancelled'
 
-export type EventAct = 'edit' | 'qr' | 'cancel' | 'delete' | 'checkin' | 'myanswer' | 'leave' | 'reopen' | 'codes'
-/** ev133-host-menu: the description and who reads the chat; Search, To-dos, Photos, Files, Guests, Notifications, Share;
+export type EventAct = 'edit' | 'qr' | 'cancel' | 'delete' | 'checkin' | 'myanswer' | 'leave' | 'reopen' | 'codes' | 'alltickets'
+/** ev133-host-menu: what the event is and who reads the chat; Search, To-dos, Photos, Files, Guests, Notifications, Share;
  *  a host's Edit event and Check people in; someone going: Change my answer, Leave the event. A row with nothing
  *  behind it isn't shown. A host's Cancel / Reopen / Delete stay, last. */
-export function EventMenu({ e, inside, host, mayCheck, answered, going, guests, asking, open, onPick }: {
-  e: CalEvent; inside: boolean; host: boolean; mayCheck: boolean; answered: boolean; going: boolean; guests: number; asking: number
+export function EventMenu({ e, inside, host, mayCheck, answered, going, guests, asking, tickets, facts, after, open, onPick }: {
+  e: CalEvent; inside: boolean; host: boolean; mayCheck: boolean; answered: boolean; going: boolean; guests: number; asking: number; /** how many kinds of ticket (0: only the plain answer) */ tickets: number; /** what it is: cover, when, where, who, the text; a link or a button in it closes the panel */ facts: ReactNode; /** the events that are part of it: last, there can be many */ after?: ReactNode
   open: (a: EventAct) => void; onPick: () => void
 }) {
   const [sheet, setSheet] = useState<'' | 'notify' | 'who'>('')
@@ -71,13 +61,14 @@ export function EventMenu({ e, inside, host, mayCheck, answered, going, guests, 
   const closed = !!g?.closed, own = peopleOnly(g) // closed: who writes; every member still reads it (belfry, 25 Dec)
   return (
     <div className="cmenu ev-menu">
-      {e.description && <div className="drop-top"><Markdown className="drop-about" text={e.description} /></div>}
+      <div className="drop-top" onClick={(x) => { if ((x.target as Element).closest('a, button:not(.link)')) onPick() }}>{facts}</div>
       {g && <Row k="who" icon={own ? <LockIcon /> : <PeopleIcon />} label={own ? 'Only the people going read this chat' : 'Members can read this chat'} chev on={() => setSheet('who')} />}
       {inside && <Row k="search" icon={<SearchIcon />} label="Search" chev on={() => { onPick(); go(`search/${encodeURIComponent(e.groupId)}`) }} />}
       {inside && c.f.todos.length > 0 && <Row k="todos" icon={<TodoIcon />} label="To-dos" value={c.f.todos.length} chev on={() => page(chan + '/todos')} />}
       {inside && <Row k="photos" icon={<ImageIcon />} label="Photos" value={c.photos || undefined} chev on={() => page(here + '/photos')} />}
       {inside && c.files > 0 && <Row k="files" icon={<FolderIcon />} label="Files" value={c.files} chev on={() => page(chan + '/files')} />}
       {inside && <Row k="guests" icon={<PeopleIcon />} label={e.meeting ? 'People' : 'Attendees'} value={asking ? `${asking} asking` : guests || undefined} chev on={() => page(here + '/people')} />}
+      {tickets > 0 && <Row k="tickets" icon={<TicketIcon />} label="Tickets" value={tickets} chev on={() => act('alltickets')} />}
       {inside && !reading() && !isGuest(me()) && <Row k="notifications" icon={<BellIcon on={notify.value === 'Everything'} />} label="Notifications" value={notify.value} chev on={() => setSheet('notify')} />}
       <Row k="share" icon={<ShareIcon />} label="Share" on={() => act('qr')} />
       {host && e.isNew && <Row k="edit" icon={<PencilIcon />} label="Edit event" chev on={() => act('edit')} />}
@@ -87,6 +78,7 @@ export function EventMenu({ e, inside, host, mayCheck, answered, going, guests, 
       {going && !host && <Row k="leave" danger icon={<PersonMinusIcon />} label="Leave the event…" on={() => act('leave')} />}
       {host && e.isNew && (e.status === 'cancelled' ? <Row k="reopen" icon={<CalendarIcon />} label="Reopen the event" on={() => act('reopen')} /> : <Row k="cancel" danger icon={<CloseIcon />} label="Cancel the event…" on={() => act('cancel')} />)}
       {host && e.isNew && e.creator === me() && <Row k="delete" danger icon={<TrashIcon />} label="Delete the event…" on={() => act('delete')} />}
+      {after && <div className="ev-after" onClick={(x) => { if ((x.target as Element).closest('a, button')) onPick() }}>{after}</div>}
       {sheet === 'notify' && <NotifySheet channel={e.groupId} onClose={() => setSheet('')} />}
       {sheet === 'who' && <Sheet title="Who can read this chat" onClose={() => setSheet('')} column="side">
         <div className="pull-vis"><p>{own ? 'The people going and the hosts read and write here. Nobody else sees it.' : closed ? 'Every member can read it. Only the people going and the hosts write here.' : 'Every member can read it. The people going and the hosts write here.'}</p></div>

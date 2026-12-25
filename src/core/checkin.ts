@@ -185,7 +185,7 @@ export async function setGroupRole(groupId: string, pubkey: string, role: GroupR
 
 // ---- tickets ---------------------------------------------------------------------------------
 
-export interface Attendee { pubkey: string; name: string; ticket: string; ticket_title: string; rsvp: string; checked_in: number | null; role: string }
+export interface Attendee { pubkey: string; name: string; ticket: string; ticket_title: string; rsvp: string; checked_in: number | null; role: string; /** hosts only, when the belfry gives it */ email?: string }
 
 /** A scanned text: a URL whose path ends /t/<16 base32 characters> → the code (else undefined). */
 export function codeFromScan(text: string): string | undefined {
@@ -204,15 +204,16 @@ export function demoCode(d: string, pk: string): string {
   return out
 }
 
-export async function attendees(e: CalEvent, holders: Map<string, string>, titles: Map<string, string>): Promise<{ people: Attendee[]; going: number; checked_in: number }> {
+export async function attendees(e: CalEvent, holders: Map<string, string>, titles: Map<string, string>, /** a host's download only (EV-119): with each person's address; never kept */ emails = false): Promise<{ people: Attendee[]; going: number; checked_in: number }> {
   if (!isLocalOnly()) {
-    const d = await call(`/events/${e.d}/attendees`, {})
+    const d = await call(`/events/${e.d}/attendees`, emails ? { emails: true } : {})
     return { people: (Array.isArray(d.people) ? d.people : []) as Attendee[], going: Number(d.going) || 0, checked_in: Number(d.checked_in) || 0 }
   }
   const ps = profiles()
   const people = [...holders].map(([pk, t]): Attendee => ({
     pubkey: pk, name: ps.get(pk)?.name || displayName(pk), ticket: t, ticket_title: titles.get(t) ?? '',
     rsvp: e.rsvps.get(pk) ?? 'accepted', checked_in: checkedLive(e.groupId, pk) ?? null, role: eventRoles(e, pk)[0] ?? 'member',
+    ...(emails ? { email: (window as unknown as { __demoEmails?: Record<string, string> }).__demoEmails?.[pk] } : {}),
   })).sort((a, b) => a.name.localeCompare(b.name))
   return { people, going: people.filter((p) => p.rsvp === 'accepted').length, checked_in: people.filter((p) => p.checked_in).length }
 }

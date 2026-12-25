@@ -48,7 +48,7 @@ Five on a phone, in a bar at the bottom, in this order. On a wide screen (from 9
 7. **Esc** closes the top thing only: a menu, a sheet, then a form.
 8. **Typed text is never lost:** a field keeps its draft per conversation; a form with something typed asks before it goes ("Discard this new event?" / "Discard your changes?": Keep editing · Discard).
 9. **An address says which panes are open.** A link opens the place it belongs to, then the thing: a channel → Town, the channel; a group → Messages (wide: Groups), the group; an event → Calendar, the event; a person → Contacts, the profile. Opened from inside another pane it comes right of that one instead. A thread or a profile opened from Town, Today or a profile comes alone, without the whole conversation first.
-10. **Filters are chips**, one picked at a time, "All" first; the picked one tapped again goes back to All; the picked one is scrolled into view. **Parts of one thing are tabs** (an event's Updates, Chat, Attendees, Photos). (Xavier, 24 Dec: "Make sure you reuse components".)
+10. **Filters are chips**, one picked at a time, "All" first; the picked one tapped again goes back to All; the picked one is scrolled into view. **Parts of one thing are tabs** (an event's Updates, Attendees, Chat, Photos). (Xavier, 24 Dec: "Make sure you reuse components".)
 11. **What counts as read:** a conversation, up to its newest message when one is at its end. In the town a channel is read only up to the newest of its messages that stood on show for a second (half of it, or half the screen for a long one), the app in front. It never goes past a message that names me and wasn't on show: that one stays in Today until seen or opened. A screen that lies under another reads nothing.
 
 ## 3. The screens
@@ -117,12 +117,13 @@ All of them open panes; Leave asks in the menu (Stay · Leave).
 
 ### An event `[event] [event-unfolded] [event-attendees]`
 1. ‹, title, "Today, 02:00 PM · place", ⌄.
-2. **One line**: picture, when · where, the first words. A tap unfolds it ("About the event"): picture, when, where, who hosts, the text, tickets, website. Folded when I have answered or host, unfolded else. Choosing a tab folds it.
-3. **My part, always there, folded or not**: Going · Maybe · Can't go; or "You're going" with "Show my ticket"; "You host it"; "Check people in" from two hours before to two hours after; "Get tickets"; the state of an application; an invitation to co-host; "Cancelled · why".
-4. **Tabs Updates · Chat · Attendees (n) · Photos** once I'm in; Chat first. Updates are the hosts' announcements, only they write there ("No announcements yet. Only the admins post them."). A meeting says People instead of Attendees.
-5. The field, "Message <title>".
+2. **The header is that bar alone** (at most 80 px). What the event is comes down with the bar, first in its panel: picture, when, where, who hosts and who goes, the text, part of, join online, website. Before I have answered it is on the page too, under a line "About the event" that folds it.
+3. **What I can do now, always there**: Going · Maybe · Can't go; or "You're going" with "Show my ticket"; "Check people in" from two hours before to two hours after; "Get tickets"; the state of an application; an invitation to co-host; "Cancelled · why". Nothing for a host with nothing to do (never "You host it": "Hosted by you" says it). While it is on, a green line "On now, until 17:00" holds the button instead, never both. Hidden while the keyboard is up.
+4. **Tabs Updates · Attendees (n) · Chat · Photos** once I'm in; it opens on Chat. Updates are the hosts' announcements, only they write there ("No announcements yet. Only the admins post them."). A meeting says People instead of Attendees.
+   **Attendees**: a picture or a name opens the profile. For hosts, on a person's row: an icon reads their application or answers (only when they sent some), › opens the conversation between them and the hosts; **Download CSV** (name, e-mail, ticket, answer, checked in, each question): `{"emails": true}` is sent on the tap only and the addresses are kept nowhere (server docs/checkin.md §3); a cell a spreadsheet would run gets an apostrophe; an answer this device can't read says so. Stewards at the door see none of the three.
+5. The field, "Message <short title>" on one line: the title up to its first " · ", " | " or " – " ("Message CHAOSScon").
 
-**Menu:** the description; "Members can read this chat" › (behind it "Every member can read it. Only the people going and the hosts write here."; the first "Only" when the event takes applications; "Only the people going read this chat" with a lock solely for a group with the `private` tag, which no event has today); Search ›; To-dos ›; Photos ›; Files ›; Attendees ›; Notifications ›; Share; Edit event ›, Discount codes › (hosts); Check people in; Change my answer; "Leave the event…"; hosts: "Cancel the event…" / Reopen the event, "Delete the event…".
+**Menu:** what the event is (2 above); "Members can read this chat" › (behind it "Every member can read it. Only the people going and the hosts write here."; the first "Only" when the event takes applications; "Only the people going read this chat" with a lock solely for a group with the `private` tag, which no event has today); Search ›; To-dos ›; Photos ›; Files ›; Attendees ›; Tickets › (no tickets on the page); Notifications ›; Share; Edit event ›, Discount codes › (hosts); Check people in; Change my answer; "Leave the event…"; hosts: "Cancel the event…" / Reopen the event, "Delete the event…"; last, the events that are part of it.
 **At the door**, a ticket of the parent event: see docs/checkin.md §3 on the server and the boards events/checkin-parent…
 
 ### My profile and Settings
@@ -146,6 +147,7 @@ From Settings. The accounts on this browser, "Each account has its own messages 
 | Contacts is a place; "Members" before | 24 Dec: "members should be contact" |
 | No ☰ on a phone | the places and the chips replace it |
 | An event has tabs, folds, and its first tab is Updates; "Attendees", not "People" or "Guests" | 24 Dec: "Those shouldn't be tags, maybe more like tabs… Maybe the first before Chat should be "Updates"… and instead of "People" "Attendees"." |
+| An event's header is the bar alone, its facts come down with it; no "You host it", tickets in the menu; hosts' icon, › and CSV on the attendees | 25 Dec: "There should be short version of the header so that we can reduce it to just 60-80 pixels or so height and have a proper separation with "Updates | Attendees | Chat | Photos"." |
 | Photos and Files in a conversation's menu; the lock row like the others; who can read it is a pane | 25 Dec: "there should be in the menu an item for photos since there are some… it's weird that the icon of the locks is not aligned with the other icons." |
 | No card for a device that came and went | 25 Dec: "I don't think that that message should exist." |
 

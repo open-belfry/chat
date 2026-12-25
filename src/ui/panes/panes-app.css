@@ -59,10 +59,6 @@
 .fchip.quiet { background: none; color: var(--muted); }
 .fchip[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
 @media (hover: hover) { .fchip[aria-pressed='false']:hover, .pane-line:hover, .pm-item:not([aria-current]):hover { background: var(--surface-2); } }
-.part-tabs { flex: none; display: flex; gap: 4px; overflow-x: auto; padding: 0 12px; border-bottom: 1px solid var(--line); scrollbar-width: none; }
-.part-tabs button { flex: none; min-height: 44px; padding: 0 10px; font-weight: 500; color: var(--muted); border-bottom: 2.5px solid transparent; }
-.part-tabs button small { margin-left: 5px; font-weight: 400; }
-.part-tabs button[aria-selected='true'] { color: var(--text); font-weight: 650; border-color: var(--text); }
 .pane-line { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 6px 16px; text-align: left; border-bottom: 1px solid var(--line); }
 .pane-line > svg { flex: none; width: 21px; height: 21px; color: var(--muted); }
 .pane-line > svg:last-child { width: 18px; height: 18px; }
@@ -105,22 +101,12 @@
 .feed-where { margin-left: 7px; color: var(--muted); font-size: 13px; font-weight: 500; }
 
 /* ---- an event ---- */
-.ev-foldline { flex: none; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 14px 6px 16px; text-align: left; border-bottom: 1px solid var(--line); }
-.ev-foldline .t { flex: 1; min-width: 0; }
-.ev-foldline b, .ev-foldline small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ev-foldline b { font-size: 15px; font-weight: 550; }
-.ev-foldline small { color: var(--muted); font-size: 14px; }
-.ev-thumb { flex: none; width: 40px; height: 40px; border-radius: 9px; object-fit: cover; }
-.ev-unfolded { flex: 0 1 auto !important; max-height: 62%; border-bottom: 1px solid var(--line); }
 .ev-screen .ev-content { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 
 /* ---- a form in a pane of its own ---- */
 .pane-form .col-form { flex: 1; min-height: 0; display: flex; flex-direction: column; width: auto; box-shadow: none; border: 0; }
 .pane-form .fc-body { flex: 1; min-height: 0; overflow-y: auto; }
 .pane-app .place-bar { position: sticky; top: 0; z-index: 3; background: var(--bg); }
-.ev-strip { flex: none; padding: 0 16px; border-bottom: 1px solid var(--line); }
-.ev-strip:not(:has(.ev-control > *)):not(:has(> :not(.ev-control))) { display: none; }
-.ev-strip .ev-control { margin: 0; padding: 8px 0; }
 /* the town: its field stands above the bar; while one types the bar is away and it goes down to the keyboard */
 .phone.at-root:not(.typing) .pane-app[data-root] .town-square { padding-bottom: calc(var(--bottom, 0px) * .6 + 80px); box-sizing: border-box; }
 .phone .pane-app[data-root] > .screen.town-square > .scroll { padding-bottom: 8px; }
