@@ -24,7 +24,7 @@ import { ANNOUNCE, NADDR, webPage, isPublicChannel, calendar, eventLink, eventLi
 import { all, outboxItems, status, useVersion, type Ev, dropOutbox } from '../core/store'
 import { isLocalOnly, joinWithAccount, me, retry, sendStep, signedFetch } from '../core/sync'
 import { isBelfryAdmin } from '../core/people'
-import { useFold, FoldRule } from './Fold'
+import { useFold, FoldHead, FoldRule } from './Fold'
 import { foldHead } from '../lib/fold'
 import { Guard, Avatar, useMailAlias, back, fmtDay, fmtTime, go, MediaGrid, openProfile, Sheet, SyncDot, Btn, Form, up, useFormDraft, useNow, WorkRing, PersonName, SheetOrPopover, takeAnchor } from './common'
 import { EventCard, NewEventSheet } from './Calendar'
@@ -1351,7 +1351,7 @@ function Row(props: Parameters<typeof MessageRow>[0]) {
 }
 function MessageRow({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topic, onTopic, announce, thread, onThread, onOpenThread, threadOpen = false, head, active = false, tag }: { /** a small tag after the name (e-mail threads: "team only") */ tag?: ReactNode; active?: boolean; todo?: Task; onOpenThread?: () => void; /** when the item above it in the feed came (a row that is not a message: an e-mail thread, a join) */ prevAt?: number; head?: boolean; m: Message; prev?: Message; name: string; groupId: string; reactions: Reaction[]; onAct: (emoji?: boolean) => void; topic?: string; onTopic?: (t?: string) => void; announce: boolean; thread?: ThreadInfo; onThread?: () => void; threadOpen?: boolean }) {
   // MSG-111: folded at its `---` line (never an e-mail: there it is a signature's line)
-  const fold = useFold(mailOf(m.ev) ? '' : m.text)
+  const fold = useFold(mailOf(m.ev) ? '' : m.text, m.ev.id)
   // topics it carries that its text doesn't show (sent inside an open topic), except the open one
   const inText = new Set(hashtags(m.text))
   const extra = m.topics.filter((t) => !inText.has(t) && t !== topic && t !== ANNOUNCE && !(t === 'new-topic' && newTopicOf(m.ev)))
@@ -1433,7 +1433,7 @@ function MessageRow({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topi
           {cardGroup && <div className="created-line">created the group <b>{group(cardGroup)?.name ?? nameInCard(m.text)}</b></div>}
           {(legacy || (podOf(m.ev) && !cardGroup) || proposalOf(m.ev)) && <div className="created-line">Created {legacy ? 'an event' : podOf(m.ev) ? 'the group' : 'a proposal'}</div>}
           {newTopic ? <TopicCard id={newTopic} by={author} fallback={m.text} /> : cardGroup ? <CardGroupCard id={cardGroup} by={author} fallback={m.text} /> : legacy ? <EventCard coord={legacy} fallback={m.text} /> : podOf(m.ev) ? <PodCard id={podOf(m.ev)!} fallback={m.text} /> : proposalOf(m.ev) ? <ProposalCard id={proposalOf(m.ev)!} fallback={m.text} /> : mail ? m.text && <RichText text={mailText(m.text, mail)} groupId={groupId} onOpen={onTopic} />
-            : fold ? words(fold.head)
+            : fold ? <FoldHead f={fold}>{words(fold.head)}</FoldHead>
             : m.media.some((x) => x.mime.startsWith('audio/')) && isVoiceLabel(m.text) ? null // the player says it (the lead, 22 Dec)
             : words(m.text)}
           {og && <OgCard shown={og} />}
@@ -1442,7 +1442,7 @@ function MessageRow({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topi
           {extra.length > 0 && <div className="msg-topics">{extra.map((t) => <button key={t} onClick={() => onTopic?.(t)}>#{t}</button>)}</div>}
           <MediaGrid media={mediaFrom(m, groupId)} />
           {/* MSG-111 (channels/fold, website-updated-open): the rest opens under the pictures, after a thin rule */}
-          {fold?.open && <><FoldRule />{words(fold.rest)}</>}
+          {fold?.open && fold.rest && <><FoldRule />{words(fold.rest)}</>}
           {fold?.more}
           {/* no to-do mark here any more (Xavier, 2026-11-12): the ⏳ / ☑️ reactions say it */}
           {/* the add button where the reactions are (#issues 2026-11-15), on hover when there are none */}

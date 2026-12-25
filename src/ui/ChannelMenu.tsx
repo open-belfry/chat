@@ -39,7 +39,7 @@ import { NotifyOptions, NotifySheet, useNotifyRow } from './Follow'
 import { InviteSheet } from './Invite'
 import { Markdown } from './markdown'
 import { RichText, TopicsBar } from './Topics'
-import { FoldRule, useFold } from './Fold'
+import { FoldHead, FoldRule, useFold } from './Fold'
 import { ArchiveIcon, PersonMinusIcon, TrashIcon, BellIcon, CalendarIcon, ChevronRightIcon, DocIcon, GearIcon, HashIcon, ImageIcon, MoreIcon, PeopleIcon, PersonPlusIcon, PlusIcon, PodShape, PushPinIcon, TodoIcon, ClockIcon, MailIcon, SearchIcon, FolderIcon, GlobeIcon, LockIcon } from './icons'
 import { stateLabel } from './Calendar'
 import { seesUnverified, UnverifiedList, unverifiedThreads } from './Unverified'
@@ -313,8 +313,8 @@ function PinText({ text, groupId }: { text: string; groupId: string }) {
   const f = useFold(text)
   if (!f) return <RichText text={text} groupId={groupId} />
   return <>
-    <RichText text={f.head} groupId={groupId} />
-    {f.open && <><FoldRule /><RichText text={f.rest} groupId={groupId} /></>}
+    <FoldHead f={f}><RichText text={f.head} groupId={groupId} /></FoldHead>
+    {f.open && f.rest && <><FoldRule /><RichText text={f.rest} groupId={groupId} /></>}
     {f.more}
   </>
 }

@@ -14,3 +14,5 @@ export function foldAt(text: string): { head: string; rest: string } | null {
 }
 /** what shows of TEXT while folded (a preview box, a snippet) */
 export const foldHead = (text: string) => foldAt(text)?.head ?? text
+/** MSG-92: over 600 characters (a link counts as what it shows, 34) or 12 lines. */
+export const isLong = (text: string) => { const t = text.trim().replace(/https?:\/\/\S{34,}/g, 'x'.repeat(34)); return t.length > 600 || t.split('\n').length > 12 }
