@@ -29,8 +29,8 @@ import { channelFacts, hiddenPins, hidePin, mayPin } from './ChannelLine'
 import { leftByMenu, visibilityText } from './ChannelHeader'
 import { MenuRow } from './DropMenu'
 import { LockPathSheet } from './LockPath'
-import { DoubleLock } from './Sealed'
-import { readByGroup } from './readline'
+import { ReadLock } from './Sealed'
+import { groupThrough, readByGroup } from './readline'
 import { encOn, isPrivateGroup } from '../core/enc/runtime'
 import { channelAddress, mailOff } from '../core/mailalias'
 import { ChannelSettingsForm, Files, Log, Members } from './ChannelInfo'
@@ -112,7 +112,7 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
         </button>}
       </div>}
       {/* who can read it: a row as the others, its lock in their icon column (Xavier, 25 Dec) */}
-      {whoText && <MenuRow className="cmenu-row row-who" icon={sealed ? <DoubleLock size={20} /> : isPublicChannel(g) ? <GlobeIcon /> : isPrivateGroup(id) || g.closed ? <LockIcon /> : <PeopleIcon />} label={whoText} sub={addr || undefined} chev onClick={() => setSheet(sealed ? 'lock' : 'who')} />}
+      {whoText && <MenuRow className="cmenu-row row-who" icon={sealed ? <ReadLock through={groupThrough(id).length > 0} size={20} /> : isPublicChannel(g) ? <GlobeIcon /> : isPrivateGroup(id) || g.closed ? <LockIcon /> : <PeopleIcon />} label={whoText} sub={addr || undefined} chev onClick={() => setSheet(sealed ? 'lock' : 'who')} />}
       {/* a belfry steward outside a closed group (MOD-9, ch133/group-menu-belfry-steward): Members, Activity log, then its safety rows */}
       {!outside && <MenuRow className="cmenu-row row-search" icon={<SearchIcon />} label="Search" chev onClick={() => { onPick(); go(`search/${encodeURIComponent(id)}`) }} />}
       {!outside && row({ page: 'todos', icon: <TodoIcon />, title: 'To-dos', n: f.todos.length })}
@@ -136,7 +136,7 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
       </div>}
       {sheet === 'notify' && <NotifySheet channel={id} onClose={() => setSheet('')} />}
       {sheet === 'invite' && <InviteSheet id={id} onClose={() => setSheet('')} />}
-      {sheet === 'lock' && <LockPathSheet kind="e2e" who={readByGroup(id)} onClose={() => setSheet('')} onWho={() => { setSheet(''); onPick(); go(`c/${encodeURIComponent(id)}/who`) }} />}
+      {sheet === 'lock' && <LockPathSheet kind={groupThrough(id).length ? 'agent' : 'e2e'} agents={groupThrough(id)} many={groupThrough(id).length > 0} who={readByGroup(id)} onClose={() => setSheet('')} onWho={() => { setSheet(''); onPick(); go(`c/${encodeURIComponent(id)}/who`) }} />}
       {sheet === 'who' && v && <Sheet title={v.title} onClose={() => setSheet('')}>
         <div className="pull-vis">{v.lines.map((l) => <p key={l}>{l}</p>)}</div>
       </Sheet>}

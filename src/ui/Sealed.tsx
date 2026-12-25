@@ -10,7 +10,7 @@ import { DeviceRow, deviceName } from './DeviceRow'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { convName, isMail, mailAddress, peers, type Conv } from '../core/dm'
 import { displayName, realName } from '../core/model'
-import { READ_BELFRY, readByConv } from './readline'
+import { convThrough, readByConv } from './readline'
 import { touch, useVersion } from '../core/store'
 import { FULL, PENDING_OTHER, active as sealedOn, loadKeptSessions, mySessions, sessionsShown } from '../core/sealedrt'
 import { isLocalOnly, me } from '../core/sync'
@@ -20,7 +20,6 @@ import { answerElsewhere, freshElsewhere, signOutOthers, canStartFresh, startFre
 import { MailIcon } from './icons'
 import { LockPathSheet } from './LockPath'
 import { BelfryLock } from './Outside'
-import { runByBelfry } from '../core/access'
 import { Avatar, Sheet, go, up } from './common'
 
 export const encConv = (c: Conv) => encodeURIComponent(c)
@@ -52,25 +51,21 @@ const Chev = () => <Ico size={10}><path d="M9 5l7 7-7 7" /></Ico>
  *  Encryption screen (the face and name still open the profile). */
 export function LockButton({ conv }: { conv: Conv }) {
   const [sheet, setSheet] = useState(false)
-  // one to one with an agent the belfry runs (§31): the single lock, Through your belfry (never the double one)
-  const ps = peers(conv)
-  if (ps.length === 1 && runByBelfry(ps[0])) return (
-    <>
-      <button className="seal-lock outside-lock" aria-label={`${READ_BELFRY}: how this conversation travels`} title={READ_BELFRY} onClick={(e) => { e.stopPropagation(); setSheet(true) }}>
-        <BelfryLock size={15} />
-      </button>
-      {sheet && <LockPathSheet kind="agent" onClose={() => setSheet(false)} />}
-    </>
-  )
+  const agents = convThrough(conv), said = readByConv(conv), many = peers(conv).length > 1
+  const who = () => { setSheet(false); go('dm/' + encConv(conv) + '/lock') }
   return (
     <>
-      <button className="seal-lock" aria-label={`${readByConv(conv)}: see their devices`} title={readByConv(conv)} onClick={(e) => { e.stopPropagation(); setSheet(true) }}>
-        <DoubleLock size={15} />
+      <button className={'seal-lock' + (agents.length ? ' outside-lock' : '')} aria-label={agents.length ? `${said}: how this conversation travels` : `${said}: see their devices`} title={said} onClick={(e) => { e.stopPropagation(); setSheet(true) }}>
+        <ReadLock through={agents.length > 0} size={15} />
       </button>
-      {sheet && <LockPathSheet kind="e2e" who={readByConv(conv)} onClose={() => setSheet(false)} onWho={() => { setSheet(false); go('dm/' + encConv(conv) + '/lock') }} />}
+      {sheet && (agents.length ? <LockPathSheet kind="agent" agents={agents} many={many} onClose={() => setSheet(false)} onWho={who} />
+        : <LockPathSheet kind="e2e" who={said} onClose={() => setSheet(false)} onWho={who} />)}
     </>
   )
 }
+/** The one lock of a conversation or a private group: double when it is end to end, single as soon as an agent the belfry runs
+ *  is among its people (MSG-110; readline.ts throughBelfry). */
+export const ReadLock = ({ through, size }: { through: boolean; size: number }) => (through ? <BelfryLock size={size} /> : <DoubleLock size={size} />)
 
 /** A device line, in the style of a channel's join line. Mine name the device; other people's
  *  never do. The amber one (a new device that can't read earlier messages yet) opens the Share
@@ -210,7 +205,7 @@ export function EncryptionScreen({ conv }: { conv: Conv }) {
       <div className="topbar"><button className="icon-btn" aria-label="Back to the conversation" onClick={() => up('dm/' + encConv(conv))}>‹</button><h1>Encryption</h1></div>
       <div className="scroll pad">
         <div className="seal-hero">
-          <span className="seal-shield"><DoubleLock size={28} /></span>
+          <span className="seal-shield"><ReadLock through={convThrough(conv).length > 0} size={28} /></span>
           <h2>{readByConv(conv)}</h2>
           {group && <span className="seal-sum">{others.length + 1} people · {devicesWord(total)}</span>}
         </div>
