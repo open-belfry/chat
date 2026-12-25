@@ -32,6 +32,7 @@ export const setGuestInfo = () => {}
 export const demoSession = (email: string) => ({ backend: 'demo', email, clientSecret: '', membership: { status: 'active' } })
 export const guestChanged = () => {}
 export const addEvents = () => {}
+export const flushWritesNow = async () => {}
 export const signedFetch = async () => { throw new Error('no network') }
 export const demoRoles = () => {}
 export const setDemoRole = () => {}

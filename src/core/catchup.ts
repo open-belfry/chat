@@ -13,7 +13,7 @@ import type { Filter, NostrEvent } from 'nostr-tools'
 import type { Target } from './db'
 
 export interface Stream { name: string; target: Target; filter: Filter; /** read again this many seconds before the mark (late and back-dated events) */ overlap?: number }
-export interface Mark { h: number; t: number }
+export interface Mark { h: number; t: number; /** the question it was made for: another one (a new kind) is read from its beginning */ q?: string }
 interface Io {
   /** one page, or null: not known (no answer to its end, no sign-in, another connection) */
   ask: (target: Target, f: Filter) => Promise<NostrEvent[] | null>
@@ -90,6 +90,7 @@ async function pages(io: Io, target: Target, f: Filter): Promise<boolean> {
 /** F read whole, nothing noted (metadata, lists: asked for whole each time). */
 export const readWhole = (io: Io, target: Target, f: Filter) => pages(io, target, f)
 
+const asked = (s: Stream) => JSON.stringify(s.filter)
 /** What came since the mark. The mark moves when the empty page came, to the moment this read began. */
 async function forward(io: Io, s: Stream): Promise<boolean> {
   const m = markOf(s.name)
@@ -97,7 +98,7 @@ async function forward(io: Io, s: Stream): Promise<boolean> {
   const began = io.now(), turn = turnOf(s.name)
   if (!(await pages(io, s.target, { ...s.filter, since: Math.max(0, m.h - (s.overlap ?? HOUR)) }))) return false
   const now = markOf(s.name)
-  if (now && turnOf(s.name) === turn) setNote(KEY + s.name, { ...now, h: Math.max(now.h, began) }) // (forgotten meanwhile: stays forgotten)
+  if (now && turnOf(s.name) === turn) setNote(KEY + s.name, { ...now, h: Math.max(now.h, began), q: asked(s) }) // (forgotten meanwhile: stays forgotten)
   return true
 }
 /** One page of its history. 'more', 'done', or 'broken'. */
@@ -119,7 +120,7 @@ async function back(io: Io, s: Stream): Promise<'more' | 'done' | 'broken'> {
   const t = !page.length ? 0 : m && oldest >= m.t ? m.t - 1 : oldest
   const got = t <= 0 ? 'done' : 'more'
   // in one step with the page: one transaction (when it can't be written both wait for the next try, and no further page is asked for)
-  setNote(KEY + s.name, { h: Math.max(m?.h ?? 0, markOf(s.name)?.h ?? began), t: Math.max(0, t) })
+  setNote(KEY + s.name, { h: Math.max(m?.h ?? 0, markOf(s.name)?.h ?? began), t: Math.max(0, t), q: asked(s) })
   count(s.target, page.length, performance.now() - t0, got === 'done', io.now())
   await io.written()
   return got
@@ -159,6 +160,7 @@ export function catcher(io: Io, streams: (t: Target) => Stream[], whole: (t: Tar
           }
           return true
         }
+        for (const s of streams(t)) { const q = markOf(s.name)?.q; if (q !== undefined && q !== asked(s)) forget(s.name) }
         for (const s of streams(t)) if (upTo.get(s.name) !== conn) {
           if (await forward(io, s)) upTo.set(s.name, conn)
           else if (lost()) return

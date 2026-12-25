@@ -171,8 +171,9 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 - **Web, opened from an iPhone's home screen** (UI-115): iOS makes the page one status bar shorter than the screen there and draws nothing below it; the web keeps no second room for the home bar then (ui/viewport.ts). With the keyboard up nothing keeps the home bar's room: the field stands right on the keyboard. Nothing to build in an app, only the result: the room the phone asks for at the bottom, once.
 
 ## 8. Changes
+- 25 Dec 2026: in one-line previews a group has its # again ("moved it to #Garden pod"), as in vectors/channel-refs.json; only the Town square has none.
 - 25 Dec 2026: a row of "All messages sent to the Belfry" opens its steps and payload as the next pane, on a phone too (before, a tap there led back to Settings).
-- 25 Dec 2026: in a private conversation, four or more to-do steps of one kind by one person in a row are one line ("marked 4 to-dos done"), opened by its caret, as in channels; a new to-do is always a card of its own. A step's icon stands in front of its words, its time at the end (CH-85).
+- 25 Dec 2026: in a private conversation, four or more to-do steps of one kind by one person in a row are one line ("marked 4 to-dos done"), opened by its caret, as in channels (an opened one folds again when one leaves; on a wide screen a pane that stays keeps how one left it); a new to-do is always a card of its own. A step's icon stands in front of its words, its time at the end (CH-85).
 - 25 Dec 2026: Latest activity shows people: nothing from the channel `tests` and the groups `pod-tests-…`, nothing the belfry's own keys write (UI-111).
 - 25 Dec 2026: web, from an iPhone's home screen: the page starts below the status bar and reaches the bottom; an icon added before has to be added again (UI-115).
 - 25 Dec 2026: every device reads everything once more after this update, newest first and in pages; what was written while a connection was broken comes too (MSG-115). Nothing looks different; Diagnostics says how much was read.
