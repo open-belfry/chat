@@ -311,7 +311,7 @@ export function AboutBelfry() {
         <div className="home-card">
           <a className="home-row" href={`https://${HOME}`} target="_blank" rel="noopener"><span className="row-ico"><GlobeIcon /></span><span className="t"><b>{HOME}</b><small>The project’s website</small></span><ChevronRightIcon /></a>
           {here
-            ? <button className="home-row" onClick={() => go('c/general')}><span className="row-ico"><PeopleIcon /></span><span className="t"><b>You’re in it with this account</b><small>The belfry of Belfry: open its Townsquare</small></span><ChevronRightIcon /></button>
+            ? <button className="home-row" onClick={() => go('c/general')}><span className="row-ico"><PeopleIcon /></span><span className="t"><b>You’re in it with this account</b><small>The belfry of Belfry: open its Town square</small></span><ChevronRightIcon /></button>
             : elsewhere
               ? <a className="home-row" href={`https://chat.${HOME}/`}><span className="row-ico"><PeopleIcon /></span><span className="t"><b>Switch to the belfry of Belfry</b><small>Another account of this browser is in {HOME}</small></span><ChevronRightIcon /></a>
               : <a className="home-row" href={`https://chat.${HOME}/apply`}><span className="row-ico"><PeopleIcon /></span><span className="t"><b>Join the belfry of Belfry</b><small>Apply to join {HOME}</small></span><ChevronRightIcon /></a>}

@@ -12,7 +12,7 @@ import { isLocalOnly, me, queryComplete, setWriteGuard, groupWrapReady, setPriva
 import { plainName, plainOf } from './refs'
 import { plainMarkdown } from './plainmd'
 import { agentOwner, belfryAdminKeys, belfryGroupsKey, isAdmin as isAdminNow, isBelfryAdmin, accessInfo as accessInfoNow, encryptedFormat, encSeen, agentGivenName } from './access'
-import { NOT_CHANNELS, placeName } from './places'
+import { NOT_CHANNELS, PLACE_NAMES, placeName } from './places'
 import { isAgent } from './invite'
 import { isKeyedGroup } from './enc/threadengine'
 
@@ -285,9 +285,9 @@ export const isPublicChannel = (g?: Group) => { const w = webPage(g); return !!w
 /** a name that starts with an emoji ("⚓ Anchor team") takes no '#' before it (belfry, 23 Dec: one rule
  *  wherever the web writes a channel's name) */
 export const emojiName = (name?: string) => !!name && /^\p{Extended_Pictographic}/u.test(name)
-export const channelIcon = (g?: Group) => (g?.isEvent ? '📅' : g?.isPod ? (POD_GLYPH[podSides(g.members.size)] ?? '○') : g?.isProposal ? '📝' : isPublicChannel(g) ? '🌐' : emojiName(g?.name) ? '' : '#')
+export const channelIcon = (g?: Group) => (g?.isEvent ? '📅' : g?.isPod ? (POD_GLYPH[podSides(g.members.size)] ?? '○') : g?.isProposal ? '📝' : isPublicChannel(g) ? '🌐' : g?.name === PLACE_NAMES[g?.id ?? ''] || emojiName(g?.name) ? '' : '#')
 /** a channel's name as the web writes it: "#garden", "⚓ Anchor team", a group's or an event's own name */
-export const hashName = (g: Group) => (g.id === 'general' || g.isPod || g.isEvent || g.isProposal || emojiName(g.name) ? g.name : '#' + g.name)
+export const hashName = (g: Group) => (g.name === PLACE_NAMES[g.id] || g.isPod || g.isEvent || g.isProposal || emojiName(g.name) ? g.name : '#' + g.name)
 // ---- channel references: a channel picked after "#" in the composer is written as
 // nostr:naddr1… (NIP-19/27: kind 39000, the group's metadata, by the relay's key, d = group id),
 // shown as a "#name" chip that opens the channel. A "#word" typed by hand stays a topic.
@@ -1406,7 +1406,7 @@ export const childrenOf = (e: Pick<CalEvent, 'coord'>): CalEvent[] => calendar()
 export const eventByCoord = (coord: string) => calendarIndex().byCoord.get(coord)
 export const eventByLinkLocal = (link: string) => calendarIndex().byLink.get(link)
 /** A group's name to show, never its id (a group not loaded yet: a neutral word). */
-export const nameOf = (id: string): string => group(id)?.name ?? placeName(id, '') // (#general not readable here: still "Townsquare")
+export const nameOf = (id: string): string => group(id)?.name ?? placeName(id, '') // (#general not readable here: still "Town square")
   ?? (id.startsWith('ev-') || id.startsWith('ws-') ? 'this event' : isProposalId(id) ? 'this proposal' : isPodId(id) ? 'this group' : 'this channel')
 
 /** A channel reference's name (a "#…" in a text): its name, else the kind's word, never its id

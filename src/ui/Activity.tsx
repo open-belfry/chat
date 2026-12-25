@@ -11,7 +11,7 @@ import { useState } from 'react'
 import { react, topEmojis } from '../core/actions'
 import { personActRows, rowRoute, type Activity, type PersonAct } from '../core/activity'
 import { lineParts, runParts, TO_EVERYBODY } from '../core/activitycore'
-import { calendar, displayName, eventLink, group, proposals, reactions, tasklist, type Reaction } from '../core/model'
+import { hashName, calendar, displayName, eventLink, group, proposals, reactions, tasklist, type Reaction } from '../core/model'
 import { me } from '../core/sync'
 import { Avatar, fmtTime, go } from './common'
 import { EmojiSheet, ReactionChips, type Chip } from './Reactions'
@@ -139,7 +139,7 @@ function whenWords(at: number) {
   return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
 }
 // ---- Latest activity (Xavier 21 Dec): a person's last actions, each opening its place ------------
-const placeName = (id: string) => { const g = group(id); return g ? (g.isPod || g.closed ? g.name || id : '#' + (g.name || id)) : id }
+const placeName = (id: string) => { const g = group(id); return g ? (g.isPod || g.closed ? g.name || id : hashName(g)) : id }
 export function openPersonAct(a: PersonAct, route = a.route) {
   if (route.startsWith('ev:')) { const c = route.slice(3); const ev = calendar().find((e) => e.coord === c); if (ev) go('events/' + encodeURIComponent(eventLink(ev))); return }
   go(route)

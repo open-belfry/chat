@@ -7,7 +7,7 @@
 // and marked, their contents never shown.
 import { kvGet, kvSet, type OutboxItem } from './db'
 import { convName, dmByRid } from './dm'
-import { displayName, group } from './model'
+import { hashName, displayName, group } from './model'
 import { all, outboxItems, touch, type Ev } from './store'
 import { isReceiptItem, me, onOutbox } from './sync'
 
@@ -82,7 +82,7 @@ listenBelfryEvents()
 
 const short = (t: string, n = 60) => { const x = (t || '').replace(/\s+/g, ' ').trim(); return x.length > n ? x.slice(0, n - 1) + '…' : x }
 const tag = (e: { tags: string[][] }, k: string) => e.tags.find((t) => t[0] === k)?.[1]
-const where = (h?: string) => { const g = h ? group(h) : undefined; return g ? (g.isPod || g.isEvent ? g.name : '#' + g.name) : h ? 'a group' : '' }
+const where = (h?: string) => { const g = h ? group(h) : undefined; return g ? hashName(g) : h ? 'a group' : '' }
 
 /** A call's words: its path in plain words (no event kind: it is not an event yet). */
 export function callWords(path: string, body: unknown): string {

@@ -1,10 +1,11 @@
 // A reference to a channel, group, event, proposal, to-do, message, person or drop box (core/refs.ts): its name inside the text
 // (tappable; grey words when I can't open it), a preview box when it ends the message. Loading:
 // a grey bar, then after ~5 s the kind's word (GroupName's shared rule).
+import { PLACE_NAMES } from '../core/places'
 import { useEffect, useState } from 'react'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
-import { channelIcon, displayName, group, onIt, peopleCount, plainRefs, profiles, proposalFor, STATUS_LABEL } from '../core/model'
+import { hashName, channelIcon, displayName, group, onIt, peopleCount, plainRefs, profiles, proposalFor, STATUS_LABEL } from '../core/model'
 import { Avatar, go } from './common'
 import { isGuest } from '../core/invite'
 import { deletedWords, kindWord, lockedWords, resolveRef, type Ref, type RefKind } from '../core/refs'
@@ -49,13 +50,13 @@ export function RefName({ r }: { r: Ref }) {
   if (x.kind === 'person') return <button type="button" className="mention" onClick={tap}>@{displayName(x.pubkey!)}</button>
   if (x.kind === 'todo') return <button type="button" className="mention channel-ref" onClick={tap}>{x.task!.done ? '☑ ' : '☐ '}{x.task!.title}</button>
   if (x.kind === 'message') return <button type="button" className="mention channel-ref" onClick={tap}>a message from {displayName(x.msg!.pubkey)}</button>
-  if (x.kind === 'drop') return <button type="button" className="mention channel-ref" onClick={tap}>📥 the drop box{x.group ? ` of #${x.group.name}` : ''}</button>
+  if (x.kind === 'drop') return <button type="button" className="mention channel-ref" onClick={tap}>📥 the drop box{x.group ? ` of ${hashName(x.group)}` : ''}</button>
   if (x.kind === 'note') return <button type="button" className="mention channel-ref" onClick={tap}>📝 {x.note!.title}</button>
   const name = x.event?.title || x.proposal?.title || x.group!.name
   const icon = x.kind === 'channel' || x.kind === 'group' ? channelIcon(x.group) : mark(x.kind)
   return (
     <button type="button" className="mention channel-ref" onClick={(e) => { e.stopPropagation(); go(x.route!) }}>
-      {icon === '#' || icon === '🌐' ? '#' : icon + (x.kind === 'group' ? ' ' : '')}{name}
+      {icon === '🌐' || (icon === '#' && name !== PLACE_NAMES.general) ? (name === PLACE_NAMES.general ? '' : '#') : icon === '#' ? '' : icon + (x.kind === 'group' ? ' ' : '')}{name}
     </button>
   )
 }
@@ -81,7 +82,7 @@ export function RefPreview({ r }: { r: Ref }) {
     )
   }
   const tap = (e: React.MouseEvent) => { e.stopPropagation(); if (x.href) openOut(x.href); else go(x.route!) }
-  const inChan = x.group ? ` in #${x.group.name}` : ''
+  const inChan = x.group ? ` in ${hashName(x.group)}` : ''
   if (x.kind === 'person') {
     const p = profiles().get(x.pubkey!)
     const name = displayName(x.pubkey!)
@@ -97,7 +98,7 @@ export function RefPreview({ r }: { r: Ref }) {
       <button type="button" className="ref-pv" aria-label="Open the drop box" onClick={tap}>
         <span className="ib" aria-hidden="true">📥</span>
         <span className="rt"><span className="t1">Drop box</span>
-          <span className="t2">{x.group ? `Files go to #${x.group.name}` : 'Send files without an account'}{x.until ? ` · until ${until(x.until)}` : ''}</span></span>
+          <span className="t2">{x.group ? `Files go to ${hashName(x.group)}` : 'Send files without an account'}{x.until ? ` · until ${until(x.until)}` : ''}</span></span>
       </button>
     )
   }
@@ -135,7 +136,7 @@ export function RefPreview({ r }: { r: Ref }) {
   const name = x.event?.title || p?.title || g?.name || ''
   const parent = p && group(p.groupId)?.parent
   const sub = x.kind === 'proposal'
-    ? ['Proposal' + (parent && group(parent) ? ` in #${group(parent)!.name}` : ''), p ? STATUS_LABEL[p.status] : ''].filter(Boolean).join(' · ')
+    ? ['Proposal' + (parent && group(parent) ? ` in ${hashName(group(parent)!)}` : ''), p ? STATUS_LABEL[p.status] : ''].filter(Boolean).join(' · ')
     : [KIND_LABEL[x.kind], peopleCount(g!, g!.members.size), g!.closed ? 'closed' : ''].filter(Boolean).join(' · ')
   const votes = p?.poll ? [...p.poll.votes.values()] : []
   const about = p?.summary || g?.about

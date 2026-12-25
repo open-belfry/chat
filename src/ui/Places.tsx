@@ -27,7 +27,7 @@ import { threads, unreadTotal, notesConv, personalTodoRumors, sendPersonalTodo }
 import { allDaySpan, allDayWord, isPastEvent, myState, publicEvents } from '../core/events'
 import { askToJoin, reading } from '../core/guestmode'
 import { isGuest } from '../core/invite'
-import { allGroups, archivedGroups, calendar, channelIcon, displayName, realName, group, groups, guestJoins, messages, tasklist, personalTasks, isWorking, workingSince, doneBy, doneToday, namedFirst, type CalEvent, type Group, type Task, hiddenFromMe, emojiName } from '../core/model'
+import { hashName, allGroups, archivedGroups, calendar, channelIcon, displayName, realName, group, groups, guestJoins, messages, tasklist, personalTasks, isWorking, workingSince, doneBy, doneToday, namedFirst, type CalEvent, type Group, type Task, hiddenFromMe, emojiName } from '../core/model'
 import { CHARTER_ID, MEMBERS, NOT_CHANNELS } from '../core/places'
 import { requestCount } from '../core/requests'
 import { useVersion } from '../core/store'
@@ -121,7 +121,7 @@ const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
  *  in my channels and groups. */
 export type MyTodo = { /** none: a personal to-do, "Just me" (CH-102) */ g?: Group; title: string; id: string; t: Task }
 /** Where a to-do lives, in words: #channel, the group's name, or "Just me". */
-export const todoPlace = (x: MyTodo) => (!x.g ? 'Just me' : x.g.isPod || x.g.closed ? x.g.name || x.g.id : '#' + (x.g.name || x.g.id))
+export const todoPlace = (x: MyTodo) => (!x.g ? 'Just me' : x.g.isPod || x.g.closed ? x.g.name || x.g.id : hashName(x.g))
 /** Where it opens: the channel's to-do, or Notes to myself (where a personal one shows as a card). */
 export const todoPath = (x: MyTodo) => (x.g ? `c/${encodeURIComponent(x.g.id)}/todo/${encodeURIComponent(x.id)}` : 'dm/' + encodeURIComponent(notesConv()))
 /** Tick it back on. */
@@ -700,7 +700,7 @@ export function TodoAdd({ onDone, here }: { onDone: () => void; /** the channel 
   const last = myLastIn()
   const recent = all_.filter((g) => last.has(g.id) || g.id === start).sort((a, b) => (a.id === start ? -1 : b.id === start ? 1 : (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0))).slice(0, 6)
   const rest = all_.filter((g) => !recent.includes(g))
-  const label = (g: (typeof all_)[number]) => ((isTownChannel(g.id) || !(g.isPod || g.closed)) && !emojiName(g.name) ? '#' : '') + (g.name || g.id)
+  const label = (g: (typeof all_)[number]) => (isTownChannel(g.id) || !(g.isPod || g.closed) ? hashName(g) : g.name || g.id)
   return (
     <form className="wd-add" onSubmit={(e) => { e.preventDefault(); const t = title.trim(); if (!t || todoOver(t) || !where) return; if (where === JUST_ME) void sendPersonalTodo(2100, [], t); else void addMyTodo(where, t); setTitle('') }}>
       <span className="tdin"><i aria-hidden="true" /><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="A new to-do" aria-label="A new to-do"

@@ -4,6 +4,7 @@
 // brings the menu down (DropMenu, the open to-do's), the scrim or Esc closes it; no drawer, no handle,
 // no drag: the description, who can read it, then rows that open their own screens (ChannelMenu). Opening a channel records that you saw it (markSeen), so the
 // count says how many people a message will actually reach.
+import { PLACE_NAMES } from '../core/places'
 import { channelAddress, mailOff } from '../core/mailalias'
 import { READ_MEMBERS, readByGroup } from './readline'
 import { runsGroup } from '../core/access'
@@ -11,7 +12,7 @@ import { GroupName, GroupMark } from './GroupName'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DropHead } from './DropMenu'
 import { markSeen } from '../core/actions'
-import { channelIcon, displayName, group, isInbox, isPublicChannel, mailLocal, messages, publicPeriods, recentlyActive, webPage, type Group, nameOf, emojiName, followsIt } from '../core/model'
+import { hashName, channelIcon, displayName, group, isInbox, isPublicChannel, mailLocal, messages, publicPeriods, recentlyActive, webPage, type Group, nameOf, emojiName, followsIt } from '../core/model'
 import { isVisual } from '../core/pictures'
 import { PRIMARY } from '../config'
 import { dropOutbox, outboxItems, useVersion } from '../core/store'
@@ -115,7 +116,7 @@ export function ChannelHeader({ id, left, topic, onTopic, initialOpen = false, i
   }, [id])
   const close = useCallback(() => setOpen(false), [])
   const toggle = () => { setMid(false); setOpen((o) => !o) }
-  const title = g ? <>{g.isPod ? <GroupMark g={g} size={18} /> : !g.isEvent && !g.isProposal && id === 'general' ? '' : isPublicChannel(g) ? (emojiName(g.name) ? '' : '#') : channelIcon(g)} <GroupName g={g} /></> : nameOf(id)
+  const title = g ? <>{g.isPod ? <GroupMark g={g} size={18} /> : g.name === PLACE_NAMES[id] ? '' : !g.isEvent && !g.isProposal && isPublicChannel(g) ? (emojiName(g.name) ? '' : '#') : channelIcon(g)} <GroupName g={g} /></> : nameOf(id)
 
   return (
     <div ref={rootRef} className="chead-wrap">
@@ -179,7 +180,7 @@ function GroupMid({ g, welcome, onFold, onMore }: { g: Group; welcome?: 'started
       {g.about && cut && <button className="link gmid-more" onClick={onMore}>More</button>}
       <div className="gmid-facts">{midFacts(g)}</div>
       {cardId && <div className="gmid-card">Card {cardId}: {g.isPod ? 'anyone who scans it joins here' : 'anyone who scans it can read, post and follow'}</div>}
-      {welcome && <div className="gmid-welcome" role="status"><b>{g.isPod ? `Welcome to ${g.name}!` : welcome === 'started' ? `#${g.name} is open!` : `Welcome to #${g.name}!`}</b> {g.isPod
+      {welcome && <div className="gmid-welcome" role="status"><b>{g.isPod ? `Welcome to ${g.name}!` : welcome === 'started' ? `${hashName(g)} is open!` : `Welcome to ${hashName(g)}!`}</b> {g.isPod
         ? (welcome === 'started' ? 'You created it and you look after it. Say hi and share something to get it going.' : 'Say hi and share something: a photo, a tip, a question.')
         : (welcome === 'started' ? 'You created it and you look after it. Share the first tip, link or question.' : 'No introductions needed: share what you know.')}</div>}
       <div className="gmid-handle">

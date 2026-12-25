@@ -596,7 +596,7 @@ export function personTodos(pk: string): Where[] {
   }
   for (const g of groups()) {
     if (!g.members.has(me()) && !isTownChannel(g.id)) continue
-    for (const t of tasklist(g.id).tasks as T[]) if (theirs(t)) out.push({ t, where: g.isPod || g.closed ? g.name || g.id : '#' + (g.name || g.id), open: () => go(`c/${enc(g.id)}/todo/${enc(t.id)}`), step: (a) => taskAction(g.id, t.id, a) })
+    for (const t of tasklist(g.id).tasks as T[]) if (theirs(t)) out.push({ t, where: g.isPod || g.closed ? g.name || g.id : hashName(g), open: () => go(`c/${enc(g.id)}/todo/${enc(t.id)}`), step: (a) => taskAction(g.id, t.id, a) })
   }
   return out
 }

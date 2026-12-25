@@ -160,5 +160,6 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 - **iPhone** (belfry-ios, 25 Dec): a second tap on a tab goes to the place's root; All channels has a search field on top (the lead asked for it); Today has the community's name in the middle of the bar (a tap switches account or belfry) and the date as the big title under it.
 
 ## 8. Changes
+- 25 Dec 2026: the town's main channel is "Town square", two words and without #, while the group `general` has its default name (vectors/placenames.json, eb92ac6d; the older "Townsquare" counts as the default). A name a community chose stays, with its #. Only what is shown changes: never the id, the address or what is sent.
 - 25 Dec 2026: "Members" in All channels is called Contacts, as the place.
 - 25 Dec 2026: first version.

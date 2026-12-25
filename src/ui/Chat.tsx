@@ -578,7 +578,7 @@ function JoinBar({ g }: { g: Group }) {
         {!applied && <button className="btn small" onClick={() => setAsking(true)}>{g.isPod ? 'Ask to join' : 'Ask to follow'}</button>}
       </div>
       {asking && (
-        <Sheet title={g.isPod ? `Apply to ${g.name}` : `Ask to follow #${g.name}`} onClose={() => setAsking(false)}>
+        <Sheet title={g.isPod ? `Apply to ${g.name}` : `Ask to follow ${hashName(g)}`} onClose={() => setAsking(false)}>
           <Form onSubmit={async (e) => { e.preventDefault(); await joinGroup(g.id, answer.trim()); setAsking(false) }}>
             <p className="apply-q">{g.prompt || DEFAULT_PROMPT}</p>
             <textarea className="input" rows={4} autoFocus value={answer} onChange={(e) => setAnswer(e.target.value)} />
@@ -1645,7 +1645,7 @@ export function Composer({ onNote, noteDraft = false, chip, onTodoSend, voice = 
   useEffect(() => setSel(0), [people, chans])
   const pickChannel = ({ g, ref }: { g: Group; ref: string }) => {
     const start = caret - chanQuery![2].length - 1
-    const label = hashName(g)
+    const label = g.id === 'general' && !hashName(g).startsWith('#') ? '#' + g.name : hashName(g) // marked in the text: "Town square" may also be plain words
     const next = text.slice(0, start) + label + ' ' + text.slice(caret)
     pickedChans.current.set(label, ref)
     setText(next)
