@@ -19,7 +19,7 @@ import { belfryGroupsKey, belfryNostrKey, encryptedFormat, loadAccessInfo, onAcc
 import { kvGet, kvSet } from '../db'
 import { addEvents, all, latestCreatedAt, outboxItems, recheck, setRefuse, subscribe } from '../store'
 import { allGroups, group as groupOf, setEncryptedHere } from '../model'
-import { connectionOf, enqueueSigned, me, onOutbox, queryPaged, setEncryptsFiles, setExtraGroupsFilters, setExtraMainFilters, setGroupWrap, setPagedMainFilters, syncMark } from '../sync'
+import { connectionOf, enqueueSigned, me, onEose, onOutbox, queryPaged, setEncryptsFiles, setExtraGroupsFilters, setExtraMainFilters, setGroupWrap, setPagedMainFilters, syncMark } from '../sync'
 import * as E from './core'
 import { isKeyedGroup, openKeyed, startThreads, threadsMaybeChanged, keyedStill, wrapKeyed } from './threads'
 import { ensureMyHostsGroups } from '../applications'
@@ -99,36 +99,81 @@ export function setEncPartners(ps: string[]) {
   partners = next
   if (device) setExtraMainFilters(filters, 'enc')
 }
-/** People whose lists something here waits for (a key or message from someone not yet a partner). */
-const wanted = new Set<string>()
-const wantAsked = new Map<string, number>()
-function want(accounts: string[]) {
-  const fresh = accounts.filter((a) => E.isKey(a) && !wanted.has(a) && !partners.includes(a))
-  for (const a of fresh) wanted.add(a)
-  const ask = accounts.filter((a) => E.isKey(a) && Date.now() - (wantAsked.get(a) ?? 0) > 30_000)
-  if (!ask.length || !belfry()) return
-  for (const a of ask) wantAsked.set(a, Date.now())
-  if (fresh.length && device) setExtraMainFilters(filters, 'enc')
-  void readLists(ask, 5000)
+/** What waits here for somebody's lists: its id → those accounts. They are followed live only while it waits (§28): a stranger's
+ *  junk never keeps a place. */
+const following = new Map<string, Set<string>>()
+const followed = () => { const out = new Set<string>(); for (const l of following.values()) for (const a of l) { out.add(a); if (out.size >= 50) return [...out] } return [...out] }
+// asked per account at once, then after 10 s, 30 s, 2 min, and every 10 min (docs/encrypted.md §28); one read answers for everything waiting
+const ASK_AGAIN = [10_000, 30_000, 120_000, 600_000]
+const asks = new Map<string, { at: number; n: number; conn: number }>()
+const askDue = (a: string) => { const w = asks.get(a); return !w || w.conn !== connectionOf('main') ? 0 : w.at + ASK_AGAIN[Math.min(w.n, ASK_AGAIN.length - 1)] }
+let askTimer: ReturnType<typeof setTimeout> | null = null, askAt = Infinity
+function askAgainAt(at: number) {
+  if (askTimer && askAt <= at) return
+  if (askTimer) clearTimeout(askTimer)
+  askAt = at
+  askTimer = setTimeout(() => { askTimer = null; askAt = Infinity; void lookAgain() }, Math.max(1000, at - Date.now()))
 }
+/** What waits for somebody's lists (envelopes, packs, group messages, dm.ts's) is judged again. */
+async function lookAgain() {
+  if (!device || !following.size) return
+  await takeEnvelopes()
+  void openGroupMessages()
+  keyListeners.forEach((l) => l())
+}
+/** WHAT waits for ACCOUNTS' lists: they are read, and followed while it waits. FRESH: it just came in. */
+function want(accounts: string[], what: string, fresh = false) {
+  const list = accounts.filter((a) => E.isKey(a))
+  const had = new Set(followed()), mine = following.get(what) ?? new Set<string>()
+  for (const a of list) mine.add(a)
+  following.set(what, mine)
+  if (!belfry()) return
+  if (device && list.some((a) => !had.has(a) && !partners.includes(a) && a !== me())) setExtraMainFilters(filters, 'enc')
+  if (fresh) for (const a of list) { const w = asks.get(a); if (w) w.n = 0 }
+  const now = Date.now(), conn = connectionOf('main')
+  const ask = list.filter((a) => askDue(a) <= now)
+  for (const a of ask) { const w = asks.get(a); asks.set(a, { at: now, n: w?.conn === conn ? w.n + 1 : 0, conn }) }
+  if (list.length) askAgainAt(Math.min(...list.map(askDue)))
+  if (ask.length) void readLists(ask, 5000).then((ok) => { if (ok) void lookAgain() }) // (a read that failed: the timer, or the next connection)
+}
+/** WHAT is decided, or nothing more can be asked for it: its accounts are no longer followed for it. */
+const letGo = (what: string) => { following.delete(what) }
 const belfry = () => belfryNostrKey()
 
 // the review's P2.5: what is known of a list counts only after one complete read of it on this connection
-const listsRead = new Map<string, { conn: number; at: number }>() // account → connection + read timestamp (s)
-const readOnThisConnection = (a: string, afterEventAt?: number) => {
-  const r = listsRead.get(a)
-  if (!r || r.conn !== connectionOf('main')) return false
-  return afterEventAt === undefined ? true : r.at > afterEventAt + E.SKEW
+const listsRead = new Map<string, { conn: number; began: number }>() // account → connection + when the read BEGAN (ms, this device's clock)
+const readOnThisConnection = (a: string) => listsRead.get(a)?.conn === connectionOf('main')
+/** When something that can't be accepted yet was first judged here (its id → ms): never its own date, a sender's clock says nothing. */
+const waitsSince = new Map<string, number>()
+/** §28: has a whole read of ACCOUNT's lists, on this connection, BEGUN after WHAT was here? A device added since the last read is on no
+ *  list held here (25 Dec: Android dropped its messages for good). When not: it is asked for, and WHAT waits. */
+function readSince(what: string, account: string): boolean {
+  const at = waitsSince.get(what)
+  if (at === undefined) waitsSince.set(what, Date.now())
+  const r = listsRead.get(account)
+  if (at !== undefined && r && r.conn === connectionOf('main') && r.began >= at) return true
+  want([account], what, at === undefined)
+  return false
+}
+/** WHAT can't be accepted by the lists of ACCOUNT held here. 'wait': read again (asked for here), or the lists have a gap;
+ *  'final': a read since names no such device, refused; 'none': a read since finds no list at all: nothing more is asked for it, and it
+ *  isn't stored as refused (a list that comes, or the next start, judges it again). */
+function verdictOf(what: string, account: string): 'wait' | 'final' | 'none' {
+  if (chainFor(account) === E.SERVICE) return 'final' // the belfry's own keys: no list to read
+  if (!readSince(what, account)) return 'wait'
+  const c = chainOnly(account)
+  if (c?.gaps) { want([account], what); return 'wait' }
+  letGo(what)
+  return c ? 'final' : 'none'
 }
 /** Read ACCOUNTS' lists whole; true when the read completed (they count as known on this connection). */
 async function readLists(accounts: string[], ms: number): Promise<boolean> {
   if (!belfry() || !accounts.length) return false
-  const conn = connectionOf('main')
+  const conn = connectionOf('main'), began = Date.now()
   const got = await queryPaged('main', [{ kinds: [E.LIST], authors: [belfry()], '#p': accounts }], ms, 20, ms).catch(() => null)
   if (!got || connectionOf('main') !== conn) return false
   addEvents(got)
-  const at = Math.floor(Date.now() / 1000)
-  for (const a of accounts) listsRead.set(a, { conn, at })
+  for (const a of accounts) if (!(listsRead.get(a)?.conn === conn && listsRead.get(a)!.began > began)) listsRead.set(a, { conn, began })
   return true
 }
 
@@ -165,7 +210,7 @@ function encSince(m: string): number {
   return Math.max(0, Math.min(latest, nowS) - 3600)
 }
 function listAccounts(m: string): string[] {
-  const others = [...new Set([...partners, ...wanted])].filter((a) => a !== m).slice(0, 200)
+  const others = [...new Set([...followed(), ...partners])].filter((a) => a !== m).slice(0, 200)
   return [m, ...others]
 }
 function filters(): Filter[] {
@@ -233,7 +278,7 @@ async function startEncNow(clientSecret: string) {
   sharedBy = (await kvGet<{ device: string; at: number }>(KV_SHARED).catch(() => undefined)) ?? null
   setExtraMainFilters(filters, 'enc')
   // belfry.json: the belfry key (who signs lists) and the format; its filters again once known
-  onAccessInfo(() => { setExtraMainFilters(filters, 'enc'); recheck(); void checkRemoved() })
+  onAccessInfo(() => { setExtraMainFilters(filters, 'enc'); recheck(); void checkRemoved(); void lookAgain() })
   void loadAccessInfo()
   // read whole after each EOSE: the lists, and keys, messages, packs, asks and answers for me (the review's P2.6)
   setPagedMainFilters(() => {
@@ -256,6 +301,7 @@ async function startEncNow(clientSecret: string) {
   }, () => {})
   let t: ReturnType<typeof setTimeout> | null = null
   subscribe(() => { t ??= setTimeout(() => { t = null; void takeEnvelopes() }, 150) })
+  onEose((target) => { if (target === 'main') void lookAgain() }) // a new connection: what waits is asked for at once
   // part 10: private groups: their 8571/8572 on the groups relay, opened into the store; sends wrapped
   setExtraGroupsFilters(() => { const ids = myPrivateGroups(); return device && ids.length ? [{ kinds: [E.KEY, E.MSG], '#h': ids }] : [] }, 'enc')
   setGroupWrap((tpl) => wrapForGroup(tpl))
@@ -292,7 +338,12 @@ async function takeEnvelopes() {
     checkEntries(e) // P2.5: an entry for a key never on my lists → the warning that stays
     if (!o) { envSeen.add(e.id); continue } // no entry for this device here ("can't be read" only after a complete #d read)
     const v = E.acceptKeyRumor(o.rumor, m, chainFor)
-    if (v === 'wait') { want(o.rumor.tags.filter((t) => t[0] === 'p').map((t) => t[1])); continue } // judged again when lists come
+    if (v === 'wait') {
+      // the lists it names that aren't here. A whole read since found none of them: it ends here (kept in memory only)
+      const missing = o.rumor.tags.filter((t) => t[0] === 'list' && E.isKey(t[1]) && !(chainOnly(t[1]) && E.listById(chainOnly(t[1])!, t[2]))).map((t) => t[1])
+      if (missing.map((a) => verdictOf(e.id, a)).includes('wait')) { following.set(e.id, new Set(missing)); continue } // judged again when lists come
+    }
+    letGo(e.id)
     envSeen.add(e.id)
     if (v !== 'ok') continue
     const r = o.rumor
@@ -357,15 +408,16 @@ export async function openEnc(e: NostrEvent): Promise<Opened> {
   let o: { seal: NostrEvent; rumor: E.Rumor }
   try { o = E.openPeopleMessage(key.k, e) } catch { return { ok: false, retry: false } } // a copy that doesn't open with the right k: dropped
   const v = E.acceptPeopleMessage(e, o.seal, o.rumor, key.conv, chainFor(o.rumor.pubkey))
-  if (v === 'wait') {
-    // P2.3: only drop if lists were fetched AFTER this message could have been created on this connection;
-    // otherwise a newly added device whose 8572 arrived before its 8570 would be permanently dropped.
-    const c = chainOnly(o.rumor.pubkey)
-    if (readOnThisConnection(o.rumor.pubkey, e.created_at) && c && !c.gaps && !c.lists.some((l) => l.devices.includes(o.seal.pubkey))) return { ok: false, retry: false }
-    want([o.rumor.pubkey])
-    return { ok: false, retry: true, state: 'opening', conv: key.conv }
+  if (v !== 'ok') {
+    const who = o.rumor.pubkey
+    if (E.peopleOf(o.rumor) !== key.conv) return { ok: false, retry: false } // not this conversation's people: no list changes that
+    const j = verdictOf(e.id, who)
+    if (j === 'final') { waitsSince.delete(e.id); return { ok: false, retry: false } }
+    if (j === 'none') return { ok: false, retry: true }
+    return { ok: false, retry: true, ...(v === 'wait' && chainOnly(who) ? { state: 'opening' as const, conv: key.conv } : {}) }
   }
-  if (v === 'no') return { ok: false, retry: false }
+  letGo(e.id)
+  waitsSince.delete(e.id)
   noteConv(key.conv, key.at)
   return { ok: true, rumor: o.rumor as unknown as NostrEvent, conv: key.conv, dev: o.seal.pubkey }
 }
@@ -566,16 +618,15 @@ async function takePacks(): Promise<boolean> {
   for (const e of all(m)) {
     if (e.kind !== E.PACK || packSeen.has(e.id) || !e.tags.some((t) => t[0] === 'd' && t[1] === device!.pub)) continue
     const c = chainOnly(m)
-    if (!c || c.gaps) { want([m]); continue } // judged once my lists are whole (§18.3)
+    if (!c || c.gaps) { verdictOf(e.id, m); continue } // judged once my lists are whole (§18.3)
     const o = E.openPack(device.secret, m, e, c)
     if (!o) {
       // Only permanently mark seen when our own list chain was fetched fresh after this pack;
       // otherwise fetch the latest 8570 chain so we don't drop a valid pack forever.
-      if (readOnThisConnection(m, e.created_at)) packSeen.add(e.id)
-      else want([m])
+      if (verdictOf(e.id, m) === 'final') packSeen.add(e.id)
       continue
     }
-    packSeen.add(e.id)
+    packSeen.add(e.id); letGo(e.id)
     const v1: { lb: string; secret: string }[] = []
     for (const k of o.keys) {
       if (k.kind === 'people') {
@@ -784,9 +835,15 @@ function groupKeyFor(h: string, K: string): KeyRec | undefined | 'wait' {
   }
   // §17.12 (the iOS review): keep looking until an envelope is ACCEPTED, never stop at the first that opens
   const dev = device
-  const pick = E.pickGroupEnvelope(envs, (env) => E.openGroupEnvelope(dev.secret, env, h), (k) => E.acceptGroupKey(k, chainFor(k.account)))
+  const pick = E.pickGroupEnvelope(envs, (env) => E.openGroupEnvelope(dev.secret, env, h), (k) => {
+    const v = E.acceptGroupKey(k, chainFor(k.account)), what = `key:${k.K}:${k.maker}:${k.account}`
+    // its maker on no list held here: a device added since they were read? Its account's lists first (§28)
+    if (v !== 'ok') return verdictOf(what, k.account) === 'wait' ? 'wait' : 'no'
+    letGo(what)
+    return 'ok'
+  })
   if (!pick) return undefined
-  if ('wait' in pick) { want([pick.wait]); return 'wait' }
+  if ('wait' in pick) return 'wait' // (its lists are asked for)
   const got = pick.key
   const svc = got.account === belfryGroupsKey() || got.account === belfry()
   const mc = chainOnly(me())
@@ -845,7 +902,9 @@ async function openGroupMessages() {
       if (key === 'wait' || !key) continue // its key not here (no entry for this device: from when it joined, §8) or lists coming
       try { o = E.openGroupMessage(key.k, e) } catch { opened.add(e.id); continue }
       const v = E.acceptGroupMessage(e, o.seal, o.rumor, h, chainFor(o.rumor.pubkey))
-      if (v === 'wait') { want([o.rumor.pubkey]); continue }
+      // §28: a device added since the lists were read; nothing is refused while they have a gap
+      if (v !== 'ok' && o.rumor.pubkey === e.pubkey && verdictOf(e.id, e.pubkey) !== 'final') continue
+      letGo(e.id)
       if (v === 'ok' && o.rumor.kind === PRIV_RECEIPT_KIND && !groupOf(h)) continue // wait for 39002 members before deciding receipt
       opened.add(e.id)
       if (v !== 'ok') continue
@@ -1086,4 +1145,4 @@ export const encConvHere = (conv: string) => conv.startsWith('n:') && isEncConv(
 // tests against a local relay (TEST_RELAYS): public facts only, never a secret
 export const encProbe = async (h: string) => { const got = await queryPaged('groups', [{ kinds: [39002], '#d': [h] }], 5000).catch((e) => String(e)); return { got: Array.isArray(got) ? got.length : got, conn: connectionOf('groups'), members: [...(groupOf(h)?.members ?? [])].length, mine: !!groupOf(h)?.members.has(me()) } }
 export const encWhy = (e: NostrEvent) => { const h = hOf(e) ?? ''; return { private: isPrivateGroup(h), first: groupFirstAt(h) ?? null, clear: clearInGroup(e), refused: refuseClear(e), sig: !!e.sig } }
-export const encTest = () => ({ device: encDevice(), keys: encKeyCount(), unresolved: unresolvedCount(), listed: listedHere(), on: encOn(), convs: [...encConvs.keys()], relay: BELFRY.mainRelay })
+export const encTest = () => ({ device: encDevice(), waits: following.size, follows: followed().length, keys: encKeyCount(), unresolved: unresolvedCount(), listed: listedHere(), on: encOn(), convs: [...encConvs.keys()], relay: BELFRY.mainRelay })
