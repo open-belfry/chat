@@ -13,16 +13,16 @@ Five on a phone, in a bar at the bottom, in this order. On a wide screen (from 9
 
 | Place | Title / line under it | Top right | On the tab | A guest |
 |---|---|---|---|---|
-| **Today** | "Today" / the date, "Friday, December 25" | search, my picture (opens Accounts) | a number: requests waiting for me + agreements to read + my to-dos + new mentions | has it, its own content (below) |
+| **Today** | "Today" / the date, "Friday, December 25" | search, my picture (opens my profile; a red "!" on it when something of mine was refused) | a number: requests waiting for me + agreements to read + my to-dos + new mentions | has it, its own content (below) |
 | **Calendar** | "Calendar" / the community | + "New event" (not for guests) | a dot: an invitation I haven't seen | has it: chips are "Public events", "Going" |
-| **Messages** | "Messages" / my address | + "New message"; with the chip Groups: "New group" | a number: unread direct messages and e-mail; a red "!" when something of mine was refused | no |
+| **Messages** | "Messages" / my address | + "New message"; with the chip Groups: "New group" | a number: unread direct messages and e-mail; never what only waits, never a "!" | no |
 | **Town** | "Town square" / the community; with a channel chosen: that channel / what it is about | search; with a channel chosen: ⌄, its menu | a dot: a channel has something unread | has it |
 | **Contacts** | "Contacts" / "27 in <community>" | + "Invite someone" (who may) | a number: requests to join waiting for me | no |
 
 - No place has a button at the top left. My picture is at the top right of Today only.
 - A tap on the tab one is on does nothing today. The bar is only there at a place's root: once something opened over it, the bar goes away; it also goes away while one types.
 - The bar is glass over the list. Leave room under the last row.
-- **Wide screen:** the menu is Today, Calendar, Messages, Groups, Town, Contacts, Search; for the belfry's stewards a part "The belfry" with Website (opens belfry.<domain>/website) and Settings; at the bottom my name and address (opens Accounts). It folds to its icons and stays so on that device. Groups has a number: my groups with something unread.
+- **Wide screen:** the menu is Today, Calendar, Messages, Groups, Town, Contacts, Search; for the belfry's stewards a part "The belfry" with Website (opens belfry.<domain>/website) and Settings; at the bottom my name and address with a gear (opens my Settings; the "!" there too). It folds to its icons and stays so on that device. Groups has a number: my groups with something unread.
 - An agent signed in as a member's agent sees what a member sees.
 
 ### Where the old ☰ menu went
@@ -34,8 +34,8 @@ Five on a phone, in a bar at the bottom, in this order. On a wide screen (from 9
 | My to-dos | Today; "All open to-dos" there |
 | Members | Contacts |
 | Charter, Archived | Town › "All channels ›"; an agreement to read also shows in Today |
-| The belfry's settings | wide: Settings in the menu. Phone: my picture on Today → Accounts → Me → "Settings of the belfry" |
-| My profile, accounts, another belfry | my picture on Today → Accounts → Me |
+| The belfry's settings | wide: Settings in the menu. Phone: my picture on Today → the gear → "Settings of the belfry" |
+| My profile, accounts, another belfry | my picture on Today: my profile. Its gear: Settings → Accounts |
 
 ## 2. The rules
 
@@ -54,14 +54,14 @@ Five on a phone, in a bar at the bottom, in this order. On a wide screen (from 9
 ## 3. The screens
 
 ### Today `[today]`
-From top to bottom; a part with nothing in it isn't there, except the to-dos and the last line.
+From top to bottom. **A part with nothing in it isn't there**, and no line says that nothing is there (Xavier, 24 Dec: "If a section has no content, don't show it."); the empty to-do always is.
 1. **Waiting for you**: "3 asking to join" (names) ›, "1 new agreement to read" / "2 new agreements to read" (the title) ›, "Host an event together?" ("Ana asks you") ›.
-2. **Your to-dos**. The first row is always an **empty to-do**, in place, looking like the others (Xavier, 24 Dec; UI-111): the open ring, the words "A new to-do" as the field, under them the place with a small ⌄ ("Town square"; a tap chooses: Recent, "Just me", All channels and groups). No +, no separate form, no box around the field. While one types: who sees it, after the place ("Every member of <community> can see it."), and "Add" at the right; the return key adds too. The new one stands right under the empty row at once, fainter until the belfry has it; the empty row keeps the keyboard for the next one. Words not added yet stay when one leaves Today and comes back. A row: a ring that ticks it off, the title, where it lives ("#garden", a group's name, "Just me"); the row opens it. At most five, then "4 more ⌄"; else "All open to-dos ›".
+2. **Your to-dos**. The first row is always an **empty to-do**, in place, looking like the others (Xavier, 24 Dec; UI-111): the open ring, the words "A new to-do" as the field, under them the place with a small ⌄ ("Town square"; a tap chooses: Recent, "Just me", All channels and groups). No +, no separate form, no box around the field. While one types: who sees it, after the place ("Every member of <community> can see it."), and "Add" at the right; the return key adds too. The new one stands right under the empty row at once, fainter until the belfry has it; the empty row keeps the keyboard for the next one. Words not added yet stay when one leaves Today and comes back. A row: a ring that ticks it off, the title, where it lives ("#garden", a group's name, "Just me"); the row opens it. At most five, then "4 more ⌄"; else "All open to-dos ›", only when there are any, mine or nobody's.
    - Phone: a row pulled to the right gives it to someone ("Give to…" → the people of that place); to the left "Delete" when I wrote it, else "Not me". The row then says "Deleted: …" / "No longer yours: …" with Undo for 5 seconds.
 3. **On today** (events of today I'm part of or invited to), or **Next** (the next one within a week).
 4. **New for you**: everything new meant for me in one list, newest first: mentions ("Ana Silva · garden"), unread conversations and e-mails, my groups with something unread. Unread town channels are not here: the dot on Town says it.
-5. "You have read everything meant for you.", or when nothing at all is there: "Nothing needs you now."
-6. "All mentions ›".
+5. "All mentions ›", only when there are any.
+6. **Latest activity** (UI-94, UI-111; Xavier, 24 Dec: "a feed of latest activities across the belfry (who did what)"): at most ten rows, everyone's, newest first: the face, "**Ben** posted" / "**Leen** added 7 to-dos", under it the kind's icon, "message in #garden · 09:12". One row per person, kind and place within an hour. Only from places I can read, never from a conversation. A row opens the message, thread, to-do or event; one that counts several things opens the place.
 
 A **guest's** Today: "Welcome, <name> · guest until <date>", the card "Become a member of <community>" (Apply to become a member) or the state of their request, "You were invited to" (their channels), Messages, "Open to everyone" (Charter, #issues, #requests when they exist).
 
@@ -69,7 +69,7 @@ A **guest's** Today: "Welcome, <name> · guest until <date>", the card "Become a
 Chips-like switch "My calendar · Invited · Discover" (guests "Public events · Going"), the week with dots, then Today / This week / Next week / Later; "All events, past ones too". Empty: "Nothing on your calendar yet." "No invitations waiting." "No other events coming up." An event opens right of it. + opens **New event** as a pane `[new-event]`: Cancel · New event · Create. Unchanged fields.
 
 ### Messages `[messages]`
-Chips **All · Direct · Groups · Agents** (wide: no Groups). First row "Notes to myself" (All and Direct), a small grey pin; then conversations, e-mails and, on a phone, my groups, all by newest. Groups shows every group I may see, with Join on open ones. Empty: "No messages yet. Members can write to you here, and anyone can e-mail you at <address>." / "No conversations yet." / "No groups yet." / "No conversations with agents yet." At the bottom "＋ New message".
+Chips **All · Direct · Groups · Agents** (wide: no Groups). First row "Notes to myself" (All and Direct), a small grey pin; then conversations, e-mails and, on a phone, my groups, all by newest. Groups shows every group I may see, with Join on open ones. No "New message" button at the bottom: the + in the bar does that. **Search** is out of sight; the list pulled down at its top shows it ("Pull to search", then "Release to search"; Xavier, 24 Dec). It finds a conversation by whom it is with, a group by its name, else by the words of a message (that message is then the row's line); nothing found: "Nothing found for “…”." Empty and scrolled away from, it hides again. A wide screen: the wheel up at the top, or the Tab key. Empty: "No messages yet. Members can write to you here, and anyone can e-mail you at <address>." / "No conversations yet." / "No groups yet." / "No conversations with agents yet."
 No card any more for a device that was added and removed again while this one was away (ENC-111).
 
 ### Groups, wide only `[wide-groups]`
@@ -87,7 +87,7 @@ Chips All · Applications (when there are) · the tags in use. My groups first, 
 **All channels** `[all-channels]`: Town square, Contacts, Charter; then the categories with their channels and +; Archived.
 
 ### Contacts `[contacts]`
-Search members, "3 pending requests" ›, the people by name, "+ 2 agents" under a member who has some, their role. A person opens their profile.
+Search members, out of sight until the list is pulled down at its top (as in Messages); "3 pending requests" ›, the people by name, "+ 2 agents" under a member who has some, their role. A person opens their profile.
 
 ### A conversation with somebody `[conversation]`
 ‹, their picture, name, lock (opens Who can read this), ⌄. **Menu, in this order:**
@@ -119,8 +119,11 @@ All of them open panes; Leave asks in the menu (Stay · Leave).
 **Menu:** the description; "Members can read this chat" › (behind it "Every member can read it. Only the people going and the hosts write here."; the first "Only" when the event takes applications; "Only the people going read this chat" with a lock solely for a group with the `private` tag, which no event has today); Search ›; To-dos ›; Photos ›; Files ›; Attendees ›; Notifications ›; Share; Edit event ›, Discount codes › (hosts); Check people in; Change my answer; "Leave the event…"; hosts: "Cancel the event…" / Reopen the event, "Delete the event…".
 **At the door**, a ticket of the parent event: see docs/checkin.md §3 on the server and the boards events/checkin-parent…
 
+### My profile and Settings
+My picture on Today opens **my profile** ("You"): Edit and a **gear** at the top right (Xavier, 24 Dec: "top right my avatar should open my profile. Then from there a settings icon to go to my account settings"). The gear opens **Settings**, in this order: me (picture, name, "Your profile"); **Accounts** › ("Switch, add one, other belfries, this app"); Admin and "Settings of the belfry" › (stewards); Sign-in methods ›; Devices ›; Mail client › (where there is one); Privacy ›; Connections ›; **All messages sent to the Belfry** › (it was in Messages; "it is an advanced move"): under it the last thing sent, how many wait, or after a red "!" why something was refused; Sign out; Forget this device.
+
 ### Accounts `[accounts]`
-The accounts on this browser, "Each account has its own messages and notifications. One is open at a time."; Add an account ›, Scan a QR code ›, Me ›, Install the app › (web only), About Belfry ›.
+From Settings. The accounts on this browser, "Each account has its own messages and notifications. One is open at a time."; Add an account ›, Scan a QR code ›, Install the app › (web only), About Belfry ›.
 
 ### To-dos `[todos]`
 "On you", "Open · nobody on it yet", "Done today". A to-do's own screen is unchanged; its rows Status, On it, Due, In open a choice and have no ›.
@@ -129,7 +132,7 @@ The accounts on this browser, "Each account has its own messages and notificatio
 | Now | Xavier's words |
 |---|---|
 | Panes that slide, everywhere | 23–24 Dec, "it has to feel slick and physical, like sliding panes / doors"; phone: "just make it animate much more like regular iPhone apps" |
-| Today is one list of what needs me; no tiles, no recent activity of channels, no drawing with widgets | 24 Dec: "In today I'd show the todos assigned to you… and then feed of latest messages that need my attention… all intertwined in one feed." |
+| Today is one list of what needs me, then Latest activity; no tiles, no drawing with widgets | 24 Dec: "In today I'd show the todos assigned to you… and then feed of latest messages that need my attention… all intertwined in one feed." |
 | Swipe on my to-dos | the same message: "swipe right to reassign or left to delete" |
 | Town is a feed with channels as chips, not a list of channels | 24 Dec: "channels show up just as tags at the top to filter" |
 | The town's newest at the bottom, the field there too, no row "Open the channel" | 25 Dec: "The open the channel line doesn't make sense. Also I don't like the place to add a new message." |
@@ -162,6 +165,9 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 - **Web, opened from an iPhone's home screen** (UI-115): iOS makes the page one status bar shorter than the screen there; the web makes up for it (ui/viewport.ts). With the keyboard up nothing keeps the home bar's room: the field stands right on the keyboard. Nothing to build in an app, only the result: the room the phone asks for at the bottom, once.
 
 ## 8. Changes
+- 25 Dec 2026: Today: **Latest activity** is back; a part with nothing in it is gone, its "nothing" lines too (UI-111).
+- 25 Dec 2026: my picture opens **my profile**, its gear **Settings**, and Accounts is in there (UI-112); "All messages sent to the Belfry" moved from Messages to Settings, its red "!" to my picture (UI-114).
+- 25 Dec 2026: the search of Contacts and Messages comes when the list is pulled down; no "New message" button under the conversations (UI-113).
 - 25 Dec 2026: **Today's first to-do is an empty one**, in place of the + and its form (UI-111); its place says "Town square", never "#Townsquare".
 - 25 Dec 2026: from the home screen of an iPhone the web app fills the screen, and the field stands on the keyboard (UI-115).
 - 25 Dec 2026: **a link into a closed group opens** for every member (the group, a message, a thread, a to-do, a note): read only, "Ask to join" where the field would be, ticks and reactions there do nothing. Unchanged, shut: a private group ("a closed group", no name), anything closed for a guest, and an event's chat (Xavier decides about those).

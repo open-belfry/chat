@@ -36,7 +36,7 @@ export { openProfile, profileHref }
 import { Markdown } from './markdown'
 import { ProfileActivity } from './Activity'
 import { ProfileTodos } from './TodoColumn'
-import { CheckIcon, ChevronRightIcon, CloseIcon, CopyIcon, MailIcon, MessageIcon, PencilIcon, PinIcon, ShareIcon, TrashIcon } from './icons'
+import { CheckIcon, ChevronRightIcon, CloseIcon, CopyIcon, GearIcon, MailIcon, MessageIcon, PencilIcon, PinIcon, ShareIcon, TrashIcon } from './icons'
 
 export function decodeProfileId(id?: string): string | undefined {
   if (!id) return undefined
@@ -149,6 +149,7 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
         <ProfileBack />
         <h1>{mine ? 'You' : displayName(pk)}</h1>
         {mine && <button className="btn small ghost" onClick={() => setEditing(true)}>Edit</button>}
+        {mine && <button type="button" className="icon-btn" aria-label="Settings" title="Settings" onClick={() => go('me')}><GearIcon /></button>}
         {/* my agent (Xavier 21 Dec): a pencil opens its edit page (name, instructions, private access, remove) */}
         {myAgent && <button className="icon-btn" aria-label={`Edit ${displayName(pk)}`} title="Edit" onClick={() => go(`u/${nip19.npubEncode(pk)}/edit`)}><PencilIcon /></button>}
       </div>

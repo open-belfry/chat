@@ -55,11 +55,11 @@ export function chainOf(r: Route): Route[] {
   if (s === 'u' && a) return keyOf(r) === write(['u', a]) ? [['members'], r] : [['members'], ['u', a], r]
   if (s === 'request' && a) return [['members'], ['requests'], r]
   if (s === 'requests') return [['members'], r]
-  if (s === 'belfry') return a ? [['dm'], ['belfry'], r] : [['dm'], r]
+  if (s === 'belfry') return a ? [['home'], ['me'], ['belfry'], r] : [['home'], ['me'], r]
   if (s === 'search') return a ? [...chainOf(['c', a]), r] : [['home'], r]
   if (s === 'archived' || s === 'charter') return r.length > 1 ? [['town'], [s], r] : [['town'], r]
   if (['settings', 'me', 'accounts', 'about', 'admin'].includes(s)) {
-    const l: Route[] = [['home']]
+    const l: Route[] = s === 'accounts' ? [['home'], ['me']] : [['home']]
     for (let i = 1; i <= r.length; i++) l.push(r.slice(0, i))
     return s === 'settings' && r.length > 2 ? [['home'], ['settings'], r] : l
   }

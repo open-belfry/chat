@@ -92,6 +92,11 @@
 .tn-add { flex: none; min-height: 44px; padding: 0 16px 0 8px; font-weight: 650; }
 .todo-new:not(.typed) .tn-add { display: none; }
 .tn-add:disabled { opacity: .4; }
+.today-acts { padding: 0 16px 14px; }
+.today-acts .pane-sec { padding-left: 0; padding-right: 0; }
+.today-acts .la-row { min-height: 44px; }
+/* a list's search, out of sight until pulled (or reached with the Tab key) */
+.pull-search.hid { height: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; }
 
 /* ---- the town's feed ---- */
 .feed-item { border-bottom: 1px solid var(--line); padding: 4px 0 8px; }

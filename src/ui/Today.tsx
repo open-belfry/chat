@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { giveTodo, taskAction } from '../core/actions'
 import { Swipe } from './Requests'
+import { personActRows } from '../core/activity'
 import { charter, toAgree } from '../core/charter'
 import { threads } from '../core/dm'
 import { cohostInvites, loadCohostInvites } from '../core/cohost'
@@ -12,7 +13,8 @@ import { isBelfryAdmin } from '../core/people'
 import { tag, useVersion } from '../core/store'
 import { me } from '../core/sync'
 import { channelUnread } from '../core/unread'
-import { Avatar, Btn, go, Sheet, useWide } from './common'
+import { Avatar, Btn, go, openProfile, Sheet, useWide } from './common'
+import { LatestActRows } from './Activity'
 import { ChevronDownIcon, ChevronRightIcon, DocIcon, GearIcon, PeopleIcon, SearchIcon } from './icons'
 import { mentions, isNew, preview } from './Mentions'
 import { ListRow } from './ListRow'
@@ -24,11 +26,12 @@ export function TodayScreen() {
   useVersion()
   const wide = useWide()
   const [added, setAdded] = useState<NewTodo[]>([]) // typed here just now: on top, also while they are still on their way
+  const arrived = useRef(new Set<NewTodo>()) // those that were in my list once: gone from it, they are done or given away
   const [all, setAll] = useState(false)
   useEffect(() => { startRequests(); void loadCohostInvites() }, [])
   if (amGuest()) return <GuestHome />
   const isNew_ = (x: MyTodo, a: NewTodo) => x.title === a.title && x.g?.id === a.g?.id
-  const mine = myTodos().mine, fresh = added.flatMap((a) => mine.find((x) => isNew_(x, a)) ?? []), coming = added.filter((a) => !mine.some((x) => isNew_(x, a)))
+  const { mine, open } = myTodos(), fresh = added.flatMap((a) => { const x = mine.find((m) => isNew_(m, a)); if (x) arrived.current.add(a); return x ?? [] }), coming = added.filter((a) => !arrived.current.has(a))
   const todos = [...new Set([...fresh, ...mine])]
   const asks = requestCount(), names = [...belfryRequests().map((p) => p.name), ...(isBelfryAdmin(me()) ? agentRequests().map((a) => `${a.name}, an agent`) : []), ...groupRequests().flatMap(({ list }) => list.map((a) => displayName(a.pubkey)))]
   const rules = charter().length ? toAgree() : [], co = cohostInvites()
@@ -46,13 +49,12 @@ export function TodayScreen() {
   for (const g of groups()) if (g.isPod && !seen.has(g.id) && !hiddenFromMe(g) && (g.members.has(me()) || g.admins.has(me())) && channelUnread(g.id) > 0) feed.push({ at: lastLine(g.id)?.at ?? 0, key: g.id, el: <GroupRow g={g} /> })
   feed.sort((a, b) => b.at - a.at)
   const shown = all ? todos : todos.slice(0, 5)
-  const calm = !todos.length && !asks && !rules.length && !co.length && !feed.length && !next.length
   return (
     <div className="screen today">
       <div className="topbar">
         <h1>Today<small>{homeTitle()}</small></h1>
         {!wide && <button type="button" className="icon-btn" aria-label="Search" onClick={() => go('search')}><SearchIcon /></button>}
-        {!wide && <button type="button" className="icon-btn" aria-label="Your account" onClick={() => go('accounts')}>{me() ? <MyFace size={30} /> : <GearIcon />}</button>}
+        {!wide && <button type="button" className="icon-btn" aria-label="Your profile" onClick={() => openProfile(me())}>{me() ? <MyFace size={30} alert /> : <GearIcon />}</button>}
       </div>
       <div className="scroll">
         {(asks > 0 || rules.length > 0 || co.length > 0) && <h3 className="pane-sec">Waiting for you</h3>}
@@ -63,12 +65,13 @@ export function TodayScreen() {
         <TodoNew onAdd={(t, sent) => { setAdded((l) => [t, ...l.filter((a) => a.title !== t.title || a.g?.id !== t.g?.id)]); void sent.catch(() => setAdded((l) => l.filter((a) => a !== t))) }} />
         {coming.map((a) => <div key={'new:' + a.g?.id + a.title} className="home-row todo-row coming"><span className="check claimed" aria-hidden="true" /><span className="todo-open"><span className="t"><b>{a.title}</b><small>{todoPlace(a)}</small></span></span></div>)}
         {shown.map((x) => <TodoRow key={x.id} x={x} />)}
-        <button type="button" className="pane-line quiet" onClick={() => (todos.length > shown.length ? setAll(true) : go('todos'))}><span className="t">{todos.length > shown.length ? `${todos.length - shown.length} more` : 'All open to-dos'}</span>{todos.length > shown.length ? <ChevronDownIcon /> : <ChevronRightIcon />}</button>
+        {(todos.length > shown.length || open > 0) && <button type="button" className="pane-line quiet" onClick={() => (todos.length > shown.length ? setAll(true) : go('todos'))}><span className="t">{todos.length > shown.length ? `${todos.length - shown.length} more` : 'All open to-dos'}</span>{todos.length > shown.length ? <ChevronDownIcon /> : <ChevronRightIcon />}</button>}
         {next.length > 0 && <><h3 className="pane-sec">{today.length ? 'On today' : 'Next'}</h3>{next.map((e) => <EventLine key={e.coord} e={e} />)}</>}
         {feed.length > 0 && <h3 className="pane-sec">New for you</h3>}
-        <div className="list-rows">{feed.map((x) => <div key={x.key}>{x.el}</div>)}</div>
-        {!feed.length && <p className="hint pane-none">{calm ? 'Nothing needs you now.' : 'You have read everything meant for you.'}</p>}
-        <button type="button" className="pane-line quiet" onClick={() => go('mentions')}><span className="t">All mentions</span><ChevronRightIcon /></button>
+        {feed.length > 0 && <div className="list-rows">{feed.map((x) => <div key={x.key}>{x.el}</div>)}</div>}
+        {mentions(1).length > 0 && <button type="button" className="pane-line quiet" onClick={() => go('mentions')}><span className="t">All mentions</span><ChevronRightIcon /></button>}
+        {/* UI-94, UI-111: who did what, everywhere I can read; never a conversation */}
+        {personActRows(null, 10).length > 0 && <section className="today-acts" aria-labelledby="today-acts-h"><h3 className="pane-sec" id="today-acts-h">Latest activity</h3><LatestActRows pk={null} n={10} /></section>}
       </div>
     </div>
   )

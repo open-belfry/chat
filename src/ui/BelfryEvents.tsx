@@ -57,54 +57,24 @@ function kindOf(r: BelfryEvent): { key: string; label: string; Icon: Ico } {
 
 // ---- the row in Messages -------------------------------------------------------------------------
 
-/** "‹belfry›" in Messages: pinned while something waits or was refused, else shown when REVEALED (the
- *  pull) or on a laptop. */
-export function BelfryRow({ revealed }: { revealed: boolean }) {
+/** "All messages sent to the Belfry", in my settings (UI-114, Xavier 24 Dec: "it is an advanced move"). */
+export function BelfryRow() {
   useVersion()
   const community = useCommunityName(NAME)
-  const wide = useWide()
   const s = belfrySummary()
-  // hidden until pulled down on a phone, even when something waits or was refused: the Messages tab's
-  // marks say so (Xavier, 10 Dec); a laptop has no pull: always there
-  if (!revealed && !wide) return null
   const line = s.failed.length ? <><span className="bang" aria-hidden="true">!</span> {s.failed[0].why || s.failed[0].what}</>
     : s.waiting.length ? <><MarkIcon mark="clock" />{s.waiting.length} waiting · {s.waiting[0].what}</>
     : s.last ? <>{s.last.what}{s.last.call && s.last.state === 'done' ? ' · confirmed' : ''}</> : 'Everything this device sends to the belfry'
   return (
-    <button className={'chan dm-row belfry-row' + (s.failed.length ? ' bad' : '')} onClick={() => go('belfry')} aria-label={`All messages sent to the Belfry (${community})${s.waiting.length ? `, ${s.waiting.length} waiting` : ''}${s.failed.length ? ', something was refused' : ''}`}>
-      <span className="belfry-face" aria-hidden="true"><BellIcon /></span>
-      <span className="t"><b>All messages sent to the Belfry</b><small className="belfry-line">{line}</small></span>
-      <span className="dm-meta"><time>{s.last ? fmtTime(Math.floor(s.last.at / 1000)) : ''}</time></span>
+    <button className={'card row belfry-row' + (s.failed.length ? ' bad' : '')} style={{ width: '100%', textAlign: 'left', justifyContent: 'space-between' }} onClick={() => go('belfry')} aria-label={`All messages sent to the Belfry (${community})${s.waiting.length ? `, ${s.waiting.length} waiting` : ''}${s.failed.length ? ', something was refused' : ''}`}>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontWeight: 600 }}>All messages sent to the Belfry</div>
+        <div className="hint belfry-line" style={{ fontSize: 14 }}>{line}</div>
+      </div>
+      <span className="hint" aria-hidden="true">›</span>
     </button>
   )
 }
-
-/** The pull at the top of Messages (touch): drag down at the top, "↓ Release to show your belfry". */
-export function usePullToReveal(scroller: React.RefObject<HTMLDivElement | null>) {
-  const [revealed, setRevealed] = useState(false)
-  const [pull, setPull] = useState(0)
-  useEffect(() => {
-    const el = scroller.current
-    if (!el) return
-    let y0: number | null = null
-    const down = (e: TouchEvent) => { y0 = el.scrollTop <= 0 ? e.touches[0].clientY : null }
-    const move = (e: TouchEvent) => { if (y0 === null) return; const d = e.touches[0].clientY - y0; setPull(d > 0 ? Math.min(d, 120) : 0) }
-    const up = () => { setPull((p) => { if (p >= 60) setRevealed(true); return 0 }); y0 = null }
-    el.addEventListener('touchstart', down, { passive: true })
-    el.addEventListener('touchmove', move, { passive: true })
-    el.addEventListener('touchend', up)
-    return () => { el.removeEventListener('touchstart', down); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', up) }
-  }, [scroller])
-  return { revealed, pull, reveal: () => setRevealed(true) }
-}
-export function PullHint({ pull }: { pull: number }) {
-  if (!pull) return null
-  return <div className="pull-hint" style={{ height: pull }} aria-hidden="true">{pull >= 60 ? '↓ Release to show your belfry' : '↓ Pull to show your belfry'}</div>
-}
-
-/** The Messages tab's marks: grey = waiting to go (told apart from unread), red ! = refused. */
-import { belfryTab } from '../core/belfryevents'
-export { belfryTab }
 
 // ---- the list ------------------------------------------------------------------------------------
 

@@ -2,6 +2,7 @@
 // local/username-*): the new value in place with the message marks (clock, one tick, red !; none
 // when the belfry answers inside 2 s online), a tap on the mark opens its steps; a refusal adds a
 // red ! on my picture until I fix it. The username is the first such value.
+import { belfryTab } from '../core/belfryevents'
 import { useEffect, useState } from 'react'
 import { MARK_AFTER_MS, discardRefused, usernameItem, usernameMark, usernameRefused } from '../core/localcalls'
 import { dropOutbox, useVersion } from '../core/store'
@@ -61,10 +62,11 @@ export function UsernameMark() {
 }
 
 /** My picture, with a red ! while an update to my profile was refused (UI-82). */
-export function MyFace({ size }: { size: number }) {
+/** My picture. ALERT (Today, the menu's row of me: UI-114): the red ! also for anything of mine that was refused. */
+export function MyFace({ size, alert = false }: { size: number; alert?: boolean }) {
   useVersion()
-  const bad = !!usernameRefused()
-  return <span className="face-wrap"><Avatar pubkey={me()} size={size} />{bad && <span className="face-bdg" role="img" aria-label="An update to your profile failed">!</span>}</span>
+  const name = !!usernameRefused(), bad = name || (alert && belfryTab().failed)
+  return <span className="face-wrap"><Avatar pubkey={me()} size={size} />{bad && <span className="face-bdg" role="img" aria-label={name ? 'An update to your profile failed' : 'Something you sent was refused: see Settings'}>!</span>}</span>
 }
 
 /** A decision on a request (boards home/members-accepted, -accepted-offline): its mark while the belfry

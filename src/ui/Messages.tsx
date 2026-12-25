@@ -2,7 +2,7 @@ import { firstName } from './firstname'
 import { plainError } from '../core/net'
 import { readByConv } from './readline'
 import { readReceiptsOff } from '../core/settings'
-import { BelfryRow, PullHint, usePullToReveal } from './BelfryEvents'
+import { hasWords, PullSearch } from './PullSearch'
 import { devicesOf, myListDevices } from '../core/enc/runtime'
 import { NO_PREVIEW, buildPreviewTags, outsideLink, shownFor } from '../core/linkpreview'
 import { encryptedFormat } from '../core/access'
@@ -115,10 +115,12 @@ export function MessagesList() {
   const withAgent = (c: Conv) => !isMail(c) && !isOutside(c) && peers(c).some((k) => k !== me() && isAgent(k))
   const list = all.filter((t) => !isNotes(t.conv) && (on === 'all' || (on === 'agents' ? withAgent(t.conv) : on === 'direct' && !withAgent(t.conv))))
   const pods = wide || (on !== 'all' && on !== 'groups') ? [] : groups().filter((g) => g.isPod && !hiddenFromMe(g) && (on === 'groups' || g.members.has(me()) || g.admins.has(me())))
-  const rows = [...list.map((t) => ({ at: t.last.at, key: t.conv, el: <DmRow t={t} /> })), ...pods.map((g) => ({ at: lastLine(g.id)?.at ?? g.lastActivity, key: g.id, el: <GroupRow g={g} /> }))].sort((a, b) => b.at - a.at)
+  // searched: by whom it is with, else by its words (the newest message that has them is the row's line)
+  const [q, setQ] = useState('')
+  const found = !q.trim() ? list : list.flatMap((t) => { if (hasWords(convName(t.conv), q)) return [t]; const hit = [...thread(t.conv)].reverse().find((d) => hasWords(plainRefs(previewOf(d)), q)); return hit ? [{ ...t, last: hit }] : [] })
+  const rows = [...found.map((t) => ({ at: t.last.at, key: t.conv, el: <DmRow t={t} /> })), ...pods.filter((g) => !q.trim() || hasWords(g.name || g.id, q)).map((g) => ({ at: lastLine(g.id)?.at ?? g.lastActivity, key: g.id, el: <GroupRow g={g} /> }))].sort((a, b) => b.at - a.at)
   const [newGroup, setNewGroup] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
-  const { revealed, pull } = usePullToReveal(scroller)
   return (
     <div className="screen">
       <div className="topbar">
@@ -129,15 +131,13 @@ export function MessagesList() {
       </div>
       <Filters label="Show" on={on} onPick={setAud} items={[{ k: 'all', label: 'All' }, { k: 'direct', label: 'Direct' }, ...(wide ? [] : [{ k: 'groups' as Aud, label: 'Groups', news: groupsUnread() > 0 }]), { k: 'agents', label: 'Agents' }]} />
       <div className="scroll" ref={scroller}>
-        <PullHint pull={pull} />
-        {/* your belfry (UI-75): hidden above the list until pulled; pinned while something waits */}
-        <BelfryRow revealed={revealed} />
+        <PullSearch scroller={scroller} value={q} onChange={setQ} label="Search messages" />
         <AddedBanner />
         <AddedCards />
         {anyLockedHere() && <LockedBanner />}
-        {(on === 'all' || on === 'direct') && <NotesRow last={all.find((t) => isNotes(t.conv))?.last} />}
+        {(on === 'all' || on === 'direct') && !q.trim() && <NotesRow last={all.find((t) => isNotes(t.conv))?.last} />}
         {outsideHere() && <RequestsRow />}
-        {rows.length === 0 && (on !== 'all' ? <div className="empty">{on === 'groups' ? 'No groups yet.' : on === 'agents' ? 'No conversations with agents yet.' : 'No conversations yet.'}</div> : (
+        {rows.length === 0 && (q.trim() ? <div className="empty">Nothing found for “{q.trim()}”.</div> : on !== 'all' ? <div className="empty">{on === 'groups' ? 'No groups yet.' : on === 'agents' ? 'No conversations with agents yet.' : 'No conversations yet.'}</div> : (
           <div className="empty">
             No messages yet.<br />
             Members can write to you here, and anyone can e-mail you at <b>{address() || `you@${PRIMARY}`}</b>.
@@ -146,9 +146,6 @@ export function MessagesList() {
         {rows.map((x) => <Fragment key={x.key}>{x.el}</Fragment>)}
         {/* encrypted/new-list: at the bottom, where the oldest conversations are (Xavier, 23 Nov) */}
         <EarlierLine where="list" />
-        <div style={{ padding: 16 }}>
-          <button className="btn ghost" onClick={() => setCreating(true)}>＋ New message</button>
-        </div>
       </div>
       {creating && <NewMessage onClose={() => setCreating(false)} />}
       {newGroup && <NewPod onClose={() => setNewGroup(false)} />}

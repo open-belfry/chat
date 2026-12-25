@@ -99,7 +99,6 @@ export function AccountsScreen({ link = false }: { link?: boolean } = {}) {
           <button className="home-row" onClick={() => setScanning(true)}><span className="row-ico"><QrIcon /></span><span className="t"><b>Scan a QR code</b><small>Scan a QR code to join a community or connect an existing account</small></span><ChevronRightIcon /></button>
         </div>
         <div className="home-card" style={{ marginTop: 18 }}>
-          <button className="home-row" onClick={() => go('me')}><Avatar pubkey={me()} size={28} /><span className="t"><b>Me</b><small>Profile, sign-in, connections, sign out</small></span><ChevronRightIcon /></button>
           <InstallRow />
           <button className="home-row" onClick={() => go('about')}><span className="row-ico about-mark"><Arms /></span><span className="t"><b>About Belfry</b><small>Version {__CHAT_VERSION__.split(' · ')[0]}</small></span><ChevronRightIcon /></button>
         </div>

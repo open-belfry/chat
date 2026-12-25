@@ -123,8 +123,8 @@ export function SideUser() {
   useVersion()
   const p = profiles().get(me())
   return (
-    <button className="side-user" onClick={() => closeDrawer('accounts')} aria-label="Accounts: switch, add one, or open Me">
-      <span className="me-btn"><MyFace size={36} /><SyncDot /></span>
+    <button className="side-user" onClick={() => closeDrawer('me')} aria-label="Your settings: account, devices, other accounts">
+      <span className="me-btn"><MyFace size={36} alert /><SyncDot /></span>
       <span className="t"><b>{p?.name ?? displayName(me())}</b><small>{placesOn() && amGuest() ? guestLine() : address()}</small></span>
       <span className="hint"><GearIcon /></span>
     </button>

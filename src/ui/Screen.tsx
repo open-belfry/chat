@@ -1,6 +1,7 @@
 import { OutsidePrivacy, RequestsScreen } from './Outside'
 import { outsideHere } from '../core/outside'
 import { readReceipts, setReadReceipts } from '../core/settings'
+import { BelfryRow } from './BelfryEvents'
 import { MyFace } from './Pending'
 import { plainError } from '../core/net'
 import { setShowMyTyping, showMyTyping } from '../core/typing'
@@ -233,7 +234,7 @@ function Me({ session, onSignOut }: { session: Session; onSignOut: () => void | 
     <div className="screen">
       <div className="topbar">
         <button className="icon-btn" aria-label="Back" onClick={() => back('c')}>‹</button>
-        <h1>Me</h1>
+        <h1>Settings</h1>
       </div>
       <div className="scroll pad">
         <div className="card row" style={{ gap: 12 }}>
@@ -255,6 +256,13 @@ function Me({ session, onSignOut }: { session: Session; onSignOut: () => void | 
           </div>
           <button className="btn small ghost" onClick={() => openProfile(me())}>Your profile</button>
         </div>
+        <button className="card row" style={{ width: '100%', textAlign: 'left', justifyContent: 'space-between' }} onClick={() => go('accounts')}>
+          <div>
+            <div style={{ fontWeight: 600 }}>Accounts</div>
+            <div className="hint" style={{ fontSize: 14 }}>Switch, add one, other belfries, this app</div>
+          </div>
+          <span className="hint" aria-hidden="true">›</span>
+        </button>
         {THEME !== 'belfry' && (
         <div className="card">
           <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -325,6 +333,8 @@ function Me({ session, onSignOut }: { session: Session; onSignOut: () => void | 
           </div>
           <span className="hint" aria-hidden="true">›</span>
         </button>
+        {/* UI-114: what this device sent, and what was refused */}
+        <BelfryRow />
         <button className="link sign-out" onClick={() => (onlyDevice() ? setOnlyAsk('sign out') : void onSignOut())}>Sign out{accounts().filter((a) => a.pubkey).length > 1 ? ' of this account' : ''}</button>
         <Btn className="link sign-out forget-device" onClick={async () => {
           if (onlyDevice()) { setOnlyAsk('forget'); return }

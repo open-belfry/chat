@@ -9,7 +9,6 @@ import { requestCount } from '../../core/requests'
 import { groups } from '../../core/model'
 import { channelUnread } from '../../core/unread'
 import { unreadTotal } from '../../core/dm'
-import { belfryTab } from '../../core/belfryevents'
 import { useVersion } from '../../core/store'
 import { me } from '../../core/sync'
 import type { Session } from '../../core/auth'
@@ -24,20 +23,20 @@ import { go } from '../common'
 import { goPlace, PaneStage } from './Panes'
 import type { Route } from './routes'
 
-type Item = { to: string; label: string; icon: ReactNode; n?: number; dot?: boolean; bang?: boolean; wideOnly?: boolean }
+type Item = { to: string; label: string; icon: ReactNode; n?: number; dot?: boolean; wideOnly?: boolean }
 export const townUnread = () => groups().filter((g) => isTownChannel(g.id) && channelUnread(g.id) > 0).length
 function items(): Item[] {
-  const guest = amGuest(), out = belfryTab()
+  const guest = amGuest()
   return [
     { to: 'home', label: 'Today', icon: <HomeIcon />, n: homeCount() },
     { to: 'calendar', label: 'Calendar', icon: <CalendarIcon />, dot: invitedNew() > 0 },
-    ...(guest ? [] : [{ to: 'dm', label: 'Messages', icon: <MessageIcon />, n: unreadTotal(), bang: out.failed },
+    ...(guest ? [] : [{ to: 'dm', label: 'Messages', icon: <MessageIcon />, n: unreadTotal() },
       { to: 'groups', label: 'Groups', icon: <PodShape members={6} size={20} />, n: groupsUnread(), wideOnly: true }]),
     { to: 'town', label: 'Town', icon: <TownIcon />, dot: townUnread() > 0 },
     ...(guest ? [] : [{ to: 'members', label: 'Contacts', icon: <PeopleIcon />, n: requestCount() }]),
   ]
 }
-const badge = (x: Item) => (x.bang ? <i className="pm-n bang" aria-label="something was refused">!</i> : x.n ? <i className="pm-n" aria-label={`${x.n} waiting`}>{x.n > 99 ? '99+' : x.n}</i> : x.dot ? <i className="pm-dot" aria-label="something new" /> : null)
+const badge = (x: Item) => (x.n ? <i className="pm-n" aria-label={`${x.n} waiting`}>{x.n > 99 ? '99+' : x.n}</i> : x.dot ? <i className="pm-dot" aria-label="something new" /> : null)
 
 export function Shell({ session, onSignOut, children }: { session: Session; onSignOut: () => void | Promise<void>; children?: ReactNode }) {
   useVersion()
