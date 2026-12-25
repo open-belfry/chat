@@ -14,7 +14,8 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { FORWARD_ERRORS, ForwardFailed, loadForward, onDemoForward, resendForward, setForward, type Forward } from '../core/mailforward'
 import { extras, placeLabel } from '../core/people'
 import { Linkify, Markdown } from './markdown'
-import { Composer, eventTags } from './Chat'
+import { Composer, eventTags, JoinBar } from './Chat'
+import { readsOnly } from './readline'
 import { RichText } from './Topics'
 import { OgCard } from './LinkPreview'
 import { shownFor } from '../core/linkpreview'
@@ -512,7 +513,8 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   const mine = t.assignee === me()
   // CH-109: moved away (or on its way): readable, nothing more
   const gone = !!t.moved || !!movingTo(t.id)
-  const ro = !!g?.archived || gone
+  const outside = readsOnly(g) // a closed group I'm not in: read as any member, Ask to join where the field would be
+  const ro = !!g?.archived || gone || outside
   const extras = groupVersion(groupId, t.id)
   if (editingAll && !ro) return <TodoEditScreen t={t} description={extras.description} files={extras.files} due={extras.due} onCancel={() => setEditingAll(false)}
     onSave={async (v, add) => { await editGroupTodo(groupId, t, extras, { title: v.title, description: v.description, files: v.files, due: v.due }, add); setEditingAll(false) }} />
@@ -592,7 +594,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
         <TodoCtas t={t} on={on} acts={acts} ro={ro} />
         <div className="tc-feed">{t.movedFrom && <MovedHere t={t} />}<ByDay items={feed} /></div>
       </div>
-      {gone ? <MovedFoot /> : !ro && <TodoCommentBox groupId={groupId} taskId={t.id} />}
+      {gone ? <MovedFoot /> : outside ? <JoinBar g={g!} /> : !ro && <TodoCommentBox groupId={groupId} taskId={t.id} />}
       {menu !== undefined && <SheetOrPopover title="To-do" anchor={menu} onClose={() => setMenu(undefined)}>
         <div className="home-card todo-acts">
           <button className="home-row" onClick={() => { setMenu(undefined); setMoving(true) }}><span className="row-ico"><ArrowIcon /></span><span className="t"><b>Move to…</b></span></button>

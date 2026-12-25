@@ -1,4 +1,4 @@
-import { peopleOnly } from './readline'
+import { peopleOnly, readsOnly } from './readline'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { NAME } from '../config'
@@ -17,8 +17,8 @@ import { Avatar, Btn, Lightbox, PersonName, Sheet, fmtDay, fmtTime, openProfile,
 import { ReactionChips } from './Reactions'
 import { Markdown } from './markdown'
 import { RichText, withRefLinks } from './Topics'
-import { CheckIcon, ChevronDownIcon, CloseIcon, CopyIcon, GlobeIcon, ImageIcon, LinkIcon, LockIcon, MoreIcon, NoteIcon, PencilIcon, PushPinIcon, TrashIcon } from './icons'
-import { AgentTag, Composer } from './Chat'
+import { CheckIcon, ChevronDownIcon, CloseIcon, CopyIcon, GlobeIcon, ImageIcon, LinkIcon, LockIcon, MoreIcon, NoteIcon, PencilIcon, PeopleIcon, PushPinIcon, TrashIcon } from './icons'
+import { AgentTag, Composer, JoinBar } from './Chat'
 import { NoteField, type NoteFieldApi } from './NoteField'
 import { useCommunityName } from './community'
 import { mayPin } from './ChannelLine'
@@ -162,10 +162,11 @@ export function NoteEditor({ groupId, note, initialBody, onClose, onPublished }:
   const gname = g?.name ?? 'this group'
   const choices: Choice[] = !username || aud === 'private' || aud === 'event' ? [] : [
     aud === 'closed'
-      ? { id: 'only', title: 'Members only', line: `Members of ${community}; no web address`, pub: false } // a closed group: every member reads it
+      ? { id: 'only', title: 'Members only', line: `Every member of ${community}; no web address`, pub: false } // a closed group: every member reads it
       : { id: 'members', title: 'Members only', line: `Members of ${community}, signed in`, address: short(addr(false).members), pub: false },
     { id: 'public', title: 'Public', line: 'Anyone on the web, also without an account', address: short(addr(true).public), pub: true },
   ]
+  const AudIcon = peopleOnly(g) ? LockIcon : PeopleIcon // the lock: only some people can read it
   const fixed = peopleOnly(g) ? `Only the people of ${gname}` : 'Members only' // an event's or a closed group's note: every member reads it
   const current = choices.find((c) => c.pub === pub) ?? choices[0]
   const audLabel = choices.length ? current.title : fixed
@@ -237,8 +238,8 @@ export function NoteEditor({ groupId, note, initialBody, onClose, onPublished }:
   const discard = () => { saveNoteDraft(groupId, null); files.clear(); onClose() }
   const canPublish = !!title.trim() && !!body.trim() && !busy
   const audButton = choices.length
-    ? <button type="button" className="ne-aud" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>{pub ? <GlobeIcon /> : <LockIcon />}<span>{audLabel}</span><ChevronDownIcon /></button>
-    : <span className="ne-aud fixed"><LockIcon /><span>{audLabel}</span></span>
+    ? <button type="button" className="ne-aud" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>{pub ? <GlobeIcon /> : <AudIcon />}<span>{audLabel}</span><ChevronDownIcon /></button>
+    : <span className="ne-aud fixed"><AudIcon /><span>{audLabel}</span></span>
 
   return createPortal(
     <dialog ref={dlg} className={'note-editor' + (wide ? '' : ' full')} aria-labelledby={titleId} onMouseDown={(e) => { if (e.target === dlg.current) close() }}>
@@ -250,8 +251,8 @@ export function NoteEditor({ groupId, note, initialBody, onClose, onPublished }:
         </> : <>
           <button type="button" className="icon-btn ne-x" aria-label={note ? 'Close without saving' : 'Close (the draft is kept)'} onClick={close}><CloseIcon /></button>
           {/* at phone width the title holds the choice (notes/editor-web-phone, editor-iphone-visibility) */}
-          {choices.length ? <button type="button" className="ne-what tap" id={titleId} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>{pub ? <GlobeIcon /> : <LockIcon />}<span>{heading}</span><ChevronDownIcon /></button>
-            : <span className="ne-what" id={titleId}><LockIcon /><span>{heading}</span></span>}
+          {choices.length ? <button type="button" className="ne-what tap" id={titleId} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>{pub ? <GlobeIcon /> : <AudIcon />}<span>{heading}</span><ChevronDownIcon /></button>
+            : <span className="ne-what" id={titleId}><AudIcon /><span>{heading}</span></span>}
           <span className="sp" />
         </>}
         <button type="button" className="ne-pub" disabled={!canPublish} aria-busy={busy || undefined} onClick={() => void publish()}>
@@ -263,14 +264,14 @@ export function NoteEditor({ groupId, note, initialBody, onClose, onPublished }:
         <div className="ne-menu" role="menu" aria-label="Who can read it">
           {choices.map((c) => (
             <button key={c.id} type="button" role="menuitemradio" aria-checked={c.pub === pub} onClick={() => pick(c)}>
-              {c.pub ? <GlobeIcon /> : <LockIcon />}
+              {c.pub ? <GlobeIcon /> : <AudIcon />}
               <span><b>{c.title}</b>{c.address && <small className="addr">{c.address}</small>}<small>{c.line}</small></span>
               {c.pub === pub && <CheckIcon />}
             </button>
           ))}
         </div>
       )}
-      {!wide && !choices.length && <div className="ne-fixed"><LockIcon />{fixed}</div>}
+      {!wide && !choices.length && <div className="ne-fixed"><AudIcon />{fixed}</div>}
       <div className="ne-body">
         <input className="ne-title" placeholder="Title" aria-label="Title" value={title} maxLength={MAX_TITLE} onChange={(e) => setTitle(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); field.current?.focus() } }} />
@@ -373,7 +374,7 @@ export function NoteView({ groupId, who, d }: { groupId: string; who: string; d:
     return () => removeEventListener('keydown', k)
   }, [groupId]) // eslint-disable-line react-hooks/exhaustive-deps
   const g = group(groupId)
-  const frozen = !!g?.archived
+  const frozen = !!g?.archived, outside = readsOnly(g)
   const gone = author && noteDeleted(`30023:${author}:${d}`) && !note
   const bar = (
     <div className="nv-bar">
@@ -405,9 +406,9 @@ export function NoteView({ groupId, who, d }: { groupId: string; who: string; d:
         </div>
         <NoteBody note={note} />
         <div className="nv-after">
-          <ReactionChips chips={rx.map((r) => ({ emoji: r.emoji, who: r.at, mine: !!r.mine }))} disabled={!!note.ev.pending || frozen}
+          <ReactionChips chips={rx.map((r) => ({ emoji: r.emoji, who: r.at, mine: !!r.mine }))} disabled={!!note.ev.pending || frozen || outside}
             onToggle={(emoji) => { const r = rx.find((x) => x.emoji === emoji); void reactNote(note, emoji, r?.mine) }}
-            onAdd={note.ev.pending || frozen ? undefined : () => setActing('emoji')} />
+            onAdd={note.ev.pending || frozen || outside ? undefined : () => setActing('emoji')} />
           <section className="nv-replies" aria-label="Replies">
             {replies.length > 0 && <h3>{replies.length} {replies.length === 1 ? 'reply' : 'replies'}</h3>}
             {replies.map((m) => (
@@ -417,7 +418,8 @@ export function NoteView({ groupId, who, d }: { groupId: string; who: string; d:
               </div>
             ))}
           </section>
-          {!frozen && <Composer groupId={groupId} voice={false} placeholder="Reply" chip={{ label: 'Reply', place: 'to the note' }} draft={'note:' + note.addr}
+          {outside && <JoinBar g={g!} />}
+          {!frozen && !outside && <Composer groupId={groupId} voice={false} placeholder="Reply" chip={{ label: 'Reply', place: 'to the note' }} draft={'note:' + note.addr}
             onSend={(text, files) => postNoteReply(note, text, files)} />}
         </div>
       </article>

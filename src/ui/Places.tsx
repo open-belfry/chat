@@ -43,6 +43,7 @@ import { isBelfryAdmin } from '../core/people'
 import { inOrder } from '../core/order'
 import { goTab, Avatar, Btn, Form, fmtTime, go, listWhen, isOpen, Sheet, back, useRoute, useNow, useWide, WorkRing, XL } from './common'
 import { useCommunityName } from './community'
+import { whoSees } from './readline'
 import { ActivityIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GateIcon, HexIcon, HomeIcon, MessageIcon, PeopleIcon, PlusIcon, SearchIcon, TodoIcon, TownIcon, AtIcon, ArchiveIcon, PodShape, ClockIcon, CheckCircleIcon, SunIcon, HashIcon } from './icons'
 import { personActRows } from '../core/activity'
 import { LatestActRows } from './Activity'
@@ -841,7 +842,7 @@ function myLastIn(): Map<string, number> {
 }
 function TodoAdd({ onDone, here }: { onDone: () => void; /** the channel or group open beside Today */ here?: string }) {
   const [title, setTitle] = useState('')
-  const all_ = todoPlaces()
+  const all_ = todoPlaces(), community = useCommunityName(NAME)
   const start = (here && all_.some((g) => g.id === here) ? here : undefined) ?? all_.find((g) => g.id === 'general')?.id ?? all_.find((g) => isTownChannel(g.id))?.id ?? JUST_ME
   const [where, setWhere] = useState(start)
   useEffect(() => { setWhere(start) }, [start]) // another place opened beside Today: it becomes the default
@@ -859,7 +860,7 @@ function TodoAdd({ onDone, here }: { onDone: () => void; /** the channel or grou
           <option value={JUST_ME}>Just me</option>
           {rest.length > 0 && <optgroup label="All channels and groups">{rest.map((g) => <option key={g.id} value={g.id}>{label(g)}</option>)}</optgroup>}
         </select>
-        <span className="wd-say">{where === JUST_ME ? 'Only you see it.' : 'Yours; open it to assign it.'}</span>
+        <span className="wd-say">{where === JUST_ME ? 'Only you see it.' : `${whoSees(all_.find((g) => g.id === where), community)} Yours; open it to assign it.`}</span>
       </p>
     </form>
   )
