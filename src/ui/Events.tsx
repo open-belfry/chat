@@ -12,11 +12,11 @@ import { replaceHash } from '../core/nav'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BELFRY, NAME, type Backend, PRIMARY } from '../config'
 import { QrImg } from './QrCode'
-import { calendar, displayName, eventByCoord, eventUrl, group, messages, profiles, type CalEvent, type Media, type Rsvp } from '../core/model'
+import { ANNOUNCE, calendar, displayName, isAnnouncement, eventByCoord, eventUrl, group, messages, profiles, type CalEvent, type Media, type Rsvp } from '../core/model'
 import { useVersion } from '../core/store'
 import { isLocalOnly, me } from '../core/sync'
 import { reading } from '../core/guestmode'
-import { CHECK_ERRORS, CheckFailed, checkedLive, demoCode, eventRoles, mayCheckIn, onTheDay, roleWord, setGroupRole } from '../core/checkin'
+import { attendees, CHECK_ERRORS, CheckFailed, checkedLive, demoCode, eventRoles, mayCheckIn, onTheDay, roleWord, setGroupRole } from '../core/checkin'
 import { postMessage } from '../core/actions'
 import { CheckInScreen, TicketCard, TicketScreen } from './CheckIn'
 import { needs as ticketNeeds, requiredEvent, requiresWords, addCoHost, askVersions, eventEnd, eventStart, isPastEvent, apiTicket, refreshEvent, hiddenHost, withSales, applyFor, asks, dayInput, daysOff, formPriceTags, lastDayInput, pricesOf, isMoney, priceLabel, priceLine, type FormPrice, type Price, coHostLink, decide, eventByLink, eventLinkOf, goingList, isHost, localTz, myState, people, placesLeft, remoteEvent, rsvp, saveTicket, deleteTicket, setStatus, stillGoing, takeTicket, tickets, withdraw, fetchEvent, setPendingApplication, setUnsentApplication, setWelcomeBack, APPLY_REFUSED, unsentApplication, sendUnsentApplication, type ApiEvent, type People, type Ticket, type TicketForm } from '../core/events'
@@ -30,14 +30,16 @@ import { type Session } from '../core/auth'
 import { kvDel } from '../core/db'
 import { Avatar, back, fmtDay, go, Lightbox, openProfile, Sheet, Btn, Form, useMediaUrl, useNow, up } from './common'
 import { Conversation, useCommunityName } from './Chat'
-import { AnswerSheet, AskingRows, HostApplication, MyApplication, QuestionsForm, WithdrawSheet } from './Applications'
+import { AnswerSheet, answerWords, ApplicationSheet, AskingRows, HostApplication, MyApplication, QuestionsForm, WithdrawSheet } from './Applications'
 import { QuestionsBuilder } from './QuestionsBuilder'
-import { applyThreaded, askedFor, toAnswer, ensureHostsGroup, hostsList, myAnswers, myRecord, sendAnswers, forgetRecord, type AppRecord } from '../core/applications'
+import { applyThreaded, askedFor, toAnswer, ensureHostsGroup, hostsList, myAnswers, myRecord, sendAnswers, shownAnswers, forgetRecord, type AppRecord } from '../core/applications'
 import { threadedApplications } from '../core/access'
 import { ordersHere } from '../core/orders'
 import { OrderSheet } from './OrderSheet'
 import { DropHead } from './DropMenu'
-import { EventMenu, OnNowLine, whenWords, type EventAct } from './EventTop'
+import { PartTabs } from './PartTabs'
+import { attendeesCsv, csvName, NOT_HERE, shortTitle } from '../core/attendeescsv'
+import { EventMenu, onNow, OnNowLine, whenWords, type EventAct } from './EventTop'
 import { backToMenu } from './ChannelHeader'
 import { Markdown } from './markdown'
 import { ShareIcon, CheckIcon, CalendarIcon, CheckCircleIcon, ExternalIcon, CloseIcon, CopyIcon, QrIcon, DocIcon, GlobeIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, TrashIcon, Caret, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, ImageIcon, MessageIcon, PersonPlusIcon, PinIcon, ScanIcon, TicketIcon } from './icons'
@@ -112,12 +114,12 @@ function HostAppScreen({ e, api: given, thread }: { e: CalEvent; api?: ApiEvent;
   )
 }
 
-type ESheet = '' | 'codes' | 'editcodes' | 'answer' | 'withdraw' | 'people' | 'edit' | 'tickets' | 'guests' | 'qr' | 'cohost' | 'cancel' | 'take' | 'delete' | 'ticket' | 'checkin' | 'questions' | 'myanswer' | 'leave'
+type ESheet = '' | 'codes' | 'editcodes' | 'answer' | 'withdraw' | 'people' | 'edit' | 'tickets' | 'guests' | 'qr' | 'cohost' | 'cancel' | 'take' | 'delete' | 'ticket' | 'checkin' | 'questions' | 'myanswer' | 'leave' | 'alltickets'
 
 /** The event screen (CH-133, boards events/ev133-*; docs/checkin.md §4): the bar (its name over day · place, the caret)
- *  brings down the menu (EventTop.tsx); the facts (cover, when, where, who hosts and goes, my answer, the description)
- *  are the top of the scroll and the conversation follows. It opens at its top; "↓ 5 new messages" goes to the first
- *  unread. On the day a green line says until when, once the facts are out of view. Guests and Photos are its pages. */
+ *  brings down the menu (EventTop.tsx). Under it, as in the new design (docs/panes.md; Xavier, 25 Dec: "a short version
+ *  of the header", 60-80 px): what I can do now, then Updates · Chat · Attendees · Photos. The facts are in the panel the
+ *  bar pulls down; before I answered they are on the page too, and fold away. On the day a green line says until when. */
 function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e: CalEvent; api?: ApiEvent; activeThread?: string; ticketCode?: string; page?: 'people' | 'photos'; focus?: string }) {
   useVersion()
   const community = useCommunityName(NAME)
@@ -126,7 +128,9 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
   // back from one of its own pages (Guests, Photos: the same component): the menu again (UI-99)
   const wasPage = useRef(page)
   useLayoutEffect(() => { if (wasPage.current && !page) setMenu(backToMenu(e.groupId)); wasPage.current = page }, [page, e.groupId])
-  const factsRef = useRef<HTMLDivElement>(null)
+  // its parts, and what it is folded to one line so the chat has the room; null: folded once I answered
+  const [part, setPart] = useState<'updates' | 'chat' | 'people' | 'photos'>('chat')
+  const [unfolded, setUnfolded] = useState<boolean | null>(null)
   const [sheet, setSheet] = useState<ESheet>('')
   const [ticketFor, setTicketFor] = useState<Ticket | null>(null)
   const [card, setCard] = useState(ticketCode ?? '')
@@ -195,6 +199,13 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
   const mapsUrl = e.location ? `https://www.openstreetmap.org/search?query=${encodeURIComponent(e.location)}` : ''
 
   const ticketBtn = code && !e.meeting ? <button className="btn ev-main ev-show-ticket" onClick={() => setSheet('ticket')}><TicketIcon /> Show my ticket</button> : null
+  // someone who hasn't answered reads an open event's chat; writing comes with an answer
+  const peek = !!g && plain && !g.closed && !inside && !e.remote
+  const inChat = !!g && (inside || peek)
+  const openFacts = unfolded ?? !(host || holds || st === 'ticket' || st === 'cant')
+  // the green line while it is on, and the button it holds (then not in the strip under it too)
+  const lineOn = inChat && !openFacts && onNow(e, nowS * 1000)
+  const lineHas = !lineOn ? '' : may && !e.meeting && onTheDay(e) ? 'checkin' : ticketBtn && (host || st === 'ticket') ? 'ticket' : ''
   const answers = <RsvpRow e={e} p={p} tks={tks} st={st} onPick={pick} onWithdraw={() => withdraw(e)} asked={asked} />
   const control = (
     <div className="ev-control">
@@ -202,12 +213,12 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
         : stillGoing(e) ? <div className="ev-still"><span>The date or the place changed. Still going?</span><Btn className="btn small" onClick={() => rsvp(e, 'accepted', p.holders.get(me()))}>Yes</Btn><Btn className="btn small ghost" onClick={() => rsvp(e, 'declined', p.holders.get(me()))}>No</Btn></div>
         : rec?.kind === 'application' && (st === 'applied' || st === 'waitlist') ? <div className="row" style={{ gap: 8, justifyContent: 'space-between' }}><span>{STATE_LINE[st]}</span>{rec.state === 'pending' && <button className="btn small ghost" onClick={() => setSheet('withdraw')}>Withdraw</button>}</div>
         : st === 'applied' || st === 'waitlist' || st === 'declined' ? answers
-        : host ? <div className="ev-mine"><span className="ev-yes"><PeopleIcon /> You host it</span>{ticketBtn}</div>
+        : host ? ticketBtn && lineHas !== 'ticket' && <div className="ev-mine">{ticketBtn}</div> // "Hosted by you" says it (Xavier, 25 Dec)
         : !plain && !p.holders.has(me()) && !v?.ticket ? (open ? <Btn className="btn ev-main" onClick={take}><TicketIcon /> Get tickets</Btn> : null)
-        : st === 'ticket' ? <div className="ev-mine"><span className="ev-yes"><CheckIcon /> {ended(e) ? 'You went' : 'You’re going'}</span>{ticketBtn}</div>
+        : st === 'ticket' ? lineHas !== 'ticket' && <div className="ev-mine"><span className="ev-yes"><CheckIcon /> {ended(e) ? 'You went' : 'You’re going'}</span>{ticketBtn}</div>
         : open ? answers : null}
       {rec && inside && open && (() => { const a = myAnswers(rec.thread, e.d), n = toAnswer(askedFor(e, tks.find((t) => t.d === rec.ticket) ?? null), a); return n > 0 && <button className="btn small ev-answer" onClick={() => setSheet('answer')}>{a ? (n === 1 ? 'Answer the hosts’ new question' : `Answer the hosts’ ${n} new questions`) : 'Answer the hosts’ questions'}</button> })()}
-      {may && !e.meeting && onTheDay(e) && e.status !== 'cancelled' && <button className="btn ev-checkin" onClick={() => setSheet('checkin')}><ScanIcon /> Check people in</button>}
+      {may && !e.meeting && onTheDay(e) && e.status !== 'cancelled' && lineHas !== 'checkin' && <button className="btn ev-checkin" onClick={() => setSheet('checkin')}><ScanIcon /> Check people in</button>}
     </div>
   )
   const faces = (keys: string[]) => (
@@ -244,17 +255,15 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
   const others = going.filter((k) => !hostKeys.includes(k) && !hostOrder.includes(k))
   // who it is and my part in it: the top of the scroll (ev133-visitor, -going, -host)
   const facts = (
-    <div className="ev-facts" ref={factsRef}>
+    <div className="ev-facts">
       {e.cover && <Cover url={e.cover} />}
       <div className="ev-fact"><CalendarIcon /><span className="t"><b className="ev-when">{severalDays(e) ? spanWords(e) : <>{fmtDay(e.start)}{e.allDay ? '' : `, ${when(e)}`}</>}{tz}</b><small>{whenWords(e, nowS * 1000)}</small></span></div>
       {e.location ? <a className="ev-fact ev-where" href={mapsUrl} target="_blank" rel="noreferrer"><PinIcon /><span className="t"><b>{e.location}</b><small>{online ? 'and online · ' : ''}{community}</small></span></a>
         : online && <div className="ev-fact ev-where"><LinkIcon /><span className="t"><b>Online</b><small>{community}</small></span></div>}
-      <CohostBanner e={e} invite={v?.cohost_invite ?? null} />
       <button type="button" className="ev-fact ev-hosts" onClick={() => setSheet('people')} aria-label="Who hosts and who is going">
         {faces([...hostOrder, ...others].slice(0, 3))}
         <span className="t"><span>Hosted by {hostLine}</span><small>{[going.length ? `${going.length} going` : '', maybe.length ? `${maybe.length} maybe` : ''].filter(Boolean).join(' · ') || 'Nobody has answered yet'}</small></span>
       </button>
-      {control}
       {e.description && <EventAbout text={e.description} />}
       <div className="evr-rows">
               {parent && <button className="evr evr-partof" onClick={() => go('events/' + encodeURIComponent(linkOfEvent(parent)))}><span className="evr-t"><b>Part of {parent.title}</b><small>{fmtDay(parent.start)}</small></span><span aria-hidden="true">›</span></button>}
@@ -264,13 +273,12 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
               {e.website && <div className="evr"><span className="evr-t"><b>Event website</b><small>{e.website.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '')}</small></span>
                 <a className="icon-btn evr-ic" href={e.website} target="_blank" rel="noopener noreferrer" aria-label="Open the event website"><ExternalIcon /></a></div>}
             </div>
-      {!plain && <section><h3>Tickets</h3>{tks.map((t) => <TicketRow tz={e.tz} key={t.d} t={t} p={p} onPick={open && st === 'none' && !host ? () => pick(t) : undefined} />)}</section>}
       {parts.length > 0 && <section className="ev-parts"><h3>Events in {e.title}</h3><div className="ev-list">{parts.map((c) => <EventRow key={c.coord} e={c} />)}</div></section>}
     </div>
   )
   const base = 'events/' + encodeURIComponent(link)
   const peopleBody = e.meeting ? <div className="scroll ev-people pad-x"><MeetingPeople e={e} host={host} /></div>
-    : <EventPeople e={e} p={p} holders={holders} titles={titles} may={may} plain={plain} threads={hl && host ? new Map([...hl.holders, ...hl.applications].filter((r) => r.pubkey && r.answers_sent_at).map((r) => [r.pubkey!, r.thread])) : undefined} asking={host ? { threaded: hl?.applications.filter((a) => a.state === 'pending') ?? [], plain: p.applications, tks, onGuests: () => setSheet('guests') } : undefined} onCheckIn={() => setSheet('checkin')} />
+    : <EventPeople e={e} p={p} holders={holders} titles={titles} may={may} plain={plain} tks={tks} host={host} threads={hl && host ? new Map([...hl.holders, ...hl.applications].filter((r) => r.pubkey).map((r) => [r.pubkey!, r])) : undefined} asking={host ? { threaded: hl?.applications.filter((a) => a.state === 'pending') ?? [], plain: p.applications, tks, onGuests: () => setSheet('guests') } : undefined} onCheckIn={() => setSheet('checkin')} />
   const act = (a: EventAct) => { if (a === 'reopen') void setStatus(e, 'scheduled'); else setSheet(a) }
   const onIt = onTheDay(e) && e.status !== 'cancelled' && !e.meeting
   const sheets = <>
@@ -289,6 +297,10 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
       {sheet === 'take' && <TakeSheet e={e} tks={tks} p={p} t={ticketFor} threaded={threaded} onPick={setTicketFor} onClose={() => { setSheet(''); setTicketFor(null) }} />}
       {sheet === 'ticket' && ticketUrl && <TicketScreen e={e} url={ticketUrl} ticketTitle={myTicket && !myTicket.implicit ? myTicket.title : ''} checkedIn={checkedMine} wallet={v?.wallet} onClose={() => setSheet('')} />}
       {sheet === 'checkin' && <CheckInScreen e={e} holders={holders} titles={titles} onClose={() => setSheet('')} />}
+      {sheet === 'alltickets' && <Sheet title="Tickets" onClose={() => setSheet('')}>
+        {tks.map((t) => <TicketRow tz={e.tz} key={t.d} t={t} p={p} onPick={open && st === 'none' && !host ? () => pick(t) : undefined} />)}
+        {host && e.isNew && !e.remote && <button type="button" className="btn ghost" onClick={() => setSheet('tickets')}><PencilIcon /> Edit tickets</button>}
+      </Sheet>}
       {sheet === 'myanswer' && <Sheet title="Your answer" onClose={() => setSheet('')}><div className="ev-control">{answers}</div></Sheet>}
       {sheet === 'leave' && <Sheet title={`Leave ${e.title}?`} onClose={() => setSheet('')}>
         <p className="hint">Your place goes to someone else. You can answer again while there is room.</p>
@@ -298,15 +310,15 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
   if (page && inside && g) return (
     <div key={page} className="screen ev-page">
       <div className="topbar"><button className="icon-btn" aria-label="Back to the event" onClick={() => up(base)}>‹</button>
-        <h1>{page === 'photos' ? 'Photos' : e.meeting ? 'People' : 'Guests'}<small>{e.title}</small></h1>
+        <h1>{page === 'photos' ? 'Photos' : e.meeting ? 'People' : 'Attendees'}<small>{e.title}</small></h1>
         {page === 'people' && host && !e.meeting && <button type="button" className="btn small ghost ev-guestlist" onClick={() => setSheet('guests')}>Guest list</button>}
       </div>
       <div className="ev-content">{page === 'photos' ? <EventPhotos groupId={e.groupId} readOnly={readOnly || reading()} /> : peopleBody}</div>
       {sheets}
     </div>
   )
-  // someone who hasn't answered reads an open event's chat; writing comes with an answer
-  const peek = !!g && plain && !g.closed && !inside && !e.remote
+  const short = shortTitle(e.title)
+  const strip = <div className="ev-strip"><CohostBanner e={e} invite={v?.cohost_invite ?? null} />{control}</div>
   const bar = (
     <div className="topbar">
       <button className="icon-btn" aria-label="Back" onClick={() => back('events')}>‹</button>
@@ -317,14 +329,20 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
   return (
     <div key="event" className="screen ev-screen">
       <DropHead open={menu} onClose={closeMenu} right className="ev-drop" label="Event menu" bar={bar}>
-        <EventMenu e={e} inside={inside} host={host} mayCheck={may && onIt} answered={open && (st === 'ticket' || st === 'maybe' || st === 'cant')} going={open && st === 'ticket'} guests={going.length} asking={asking} open={act} onPick={closeMenu} />
+        <EventMenu e={e} inside={inside} host={host} mayCheck={may && onIt} answered={open && (st === 'ticket' || st === 'maybe' || st === 'cant')} going={open && st === 'ticket'} guests={going.length} asking={asking} tickets={plain ? 0 : tks.length} facts={facts} open={act} onPick={closeMenu} />
       </DropHead>
-      <OnNowLine e={e} now={nowS * 1000} top={factsRef} onCheckIn={may && onIt ? () => setSheet('checkin') : undefined} onTicket={ticketBtn ? () => setSheet('ticket') : undefined} />
+      {inChat && openFacts && <button type="button" className="ev-foldline" aria-expanded onClick={() => setUnfolded(false)}><span className="t">About the event</span><Caret open /></button>}
+      {lineOn && <OnNowLine e={e} onCheckIn={lineHas === 'checkin' ? () => setSheet('checkin') : undefined} onTicket={lineHas === 'ticket' ? () => setSheet('ticket') : undefined} now={nowS * 1000} />}
       {card && may && <TicketCard e={e} code={card} holders={holders} titles={titles} onDone={() => setCard('')} />}
       {(inside || peek) && g ? <div className="ev-content">
-        <Conversation id={e.groupId} fromTop focus={focus} lead={facts} readOnly={peek || readOnly || e.remote === true && !p.holders.has(me())} activeThread={activeThread} empty={emptyChat} placeholder={e.meeting ? undefined : `Message ${e.title}`} />
-      </div> : rec && !host ? <div className="ev-content"><MyApplication e={e} rec={rec} tks={tks} top={facts} onEdit={() => setSheet('answer')} onApplyAgain={take} /></div>
-        : <div className="scroll">{facts}<div className="empty ev-closed">
+        {strip /* my ticket, my answer, the door: in reach, folded or not */}
+        {openFacts && <div className="scroll ev-unfolded">{facts}</div>}
+        {inside && !peek && <PartTabs label="The event" on={part} onPick={(k) => { setPart(k); if (unfolded) setUnfolded(false) }}
+          items={[{ k: 'updates', label: 'Updates', n: messages(e.groupId).filter((m) => isAnnouncement(m, g)).length }, { k: 'chat', label: 'Chat' }, { k: 'people', label: e.meeting ? 'People' : 'Attendees', n: going.length }, { k: 'photos', label: 'Photos' }]} />}
+        {part === 'photos' && inside ? <EventPhotos groupId={e.groupId} readOnly={readOnly || reading()} /> : part === 'people' && inside ? peopleBody
+          : <Conversation key={part} id={e.groupId} topic={part === 'updates' && inside ? ANNOUNCE : undefined} focus={focus} readOnly={peek || readOnly || e.remote === true && !p.holders.has(me())} activeThread={activeThread} empty={emptyChat} place={short} placeholder={`Message ${short}`} />}
+      </div> : rec && !host ? <div className="ev-content"><MyApplication e={e} rec={rec} tks={tks} top={<>{facts}{strip}</>} onEdit={() => setSheet('answer')} onApplyAgain={take} /></div>
+        : <div className="scroll">{facts}{strip}<div className="empty ev-closed">
           {st === 'applied' || st === 'waitlist' ? 'The event’s chat opens once the hosts give you a place.' : e.status === 'cancelled' ? 'This event is cancelled.' : 'The chat, photos and people open once you have a place.'}
         </div></div>}
       {sheets}
@@ -413,7 +431,7 @@ const StatusMark = ({ s }: { s: MStatus }) => <span className={'meet-mark ' + s}
 
 /** Hosts first (Host / Co-host / Door under the name), then Going, then Maybe. Tap → the
  *  profile; the message button opens a conversation. A check for who is in, for those who check in. */
-function EventPeople({ e, p, holders, titles, may, plain, threads, asking, onCheckIn }: { e: CalEvent; p: People; holders: Map<string, string>; titles: Map<string, string>; may: boolean; plain: boolean; /** a host or co-host only: the thread of each person who SENT answers (Xavier 18 Dec: the icon only when an application was submitted), by pubkey */ threads?: Map<string, string>; /** a host: who asks to come, first in the list (Xavier 18 Dec: here with a number on the tab, not a button on the event) */ asking?: { threaded: AppRecord[]; plain: People['applications']; tks: Ticket[]; onGuests: () => void }; onCheckIn: () => void }) {
+function EventPeople({ e, p, holders, titles, may, plain, tks, host, threads, asking, onCheckIn }: { e: CalEvent; p: People; holders: Map<string, string>; titles: Map<string, string>; may: boolean; plain: boolean; tks: Ticket[]; host: boolean; /** a host or co-host only: each person's application (or a holder's answers) and its conversation, by pubkey */ threads?: Map<string, AppRecord>; /** a host: who asks to come, first in the list (Xavier 18 Dec: here with a number on the tab, not a button on the event) */ asking?: { threaded: AppRecord[]; plain: People['applications']; tks: Ticket[]; onGuests: () => void }; onCheckIn: () => void }) {
   useVersion()
   const going = goingList(e, p)
   const maybe = [...e.rsvps].filter(([, s]) => s === 'tentative').map(([k]) => k)
@@ -421,8 +439,10 @@ function EventPeople({ e, p, holders, titles, may, plain, threads, asking, onChe
   const staff = [e.creator, ...[...new Set([...(g?.admins ?? []), ...going, ...maybe, ...(g?.members ?? [])])].filter((k) => k !== e.creator && eventRoles(e, k).length > 0)]
   const rest = (keys: string[]) => keys.filter((k) => !staff.includes(k))
   const canDm = !reading()
+  const [reads, setReads] = useState<AppRecord | null>(null)
   const Row = ({ k, sub }: { k: string; sub?: string }) => {
     const checked = may && holders.has(k) ? checkedLive(e.groupId, k) : undefined
+    const rec = threads?.get(k)
     return (
       <div className="member ev-member">
         <button className="member-open" onClick={() => openProfile(k, e.groupId)} aria-label={`${displayName(k)}: profile`}><Avatar opens pubkey={k} /></button>
@@ -430,15 +450,18 @@ function EventPeople({ e, p, holders, titles, may, plain, threads, asking, onChe
           <span>{displayName(k)}{checked ? <span className="in-mark" title="Checked in" aria-label="checked in"> ✓</span> : null}</span>
           {sub && <small>{sub}</small>}
         </button>
-        {/* Xavier, 17 Dec: someone let in without an application (a paid or open ticket) answered too: their responses, where a host can ask more */}
-        {threads?.get(k) && <button className="icon-btn ev-responses" aria-label={`Open ${displayName(k)}’s responses`} title={`Open ${displayName(k)}’s responses`} onClick={() => go('events/' + encodeURIComponent(eventLinkOf(e)) + '/app/' + threads.get(k))}><DocIcon /></button>}
-        {canDm && k !== me() && <button className="icon-btn" aria-label={`Send a direct message to ${displayName(k)}`} title={`Send a direct message to ${displayName(k)}`} onClick={() => go('dm/' + encodeURIComponent('n:' + k))}><MessageIcon /></button>}
+        {/* Xavier, 25 Dec: the icon reads what they sent (only when they sent something), › opens the conversation between
+            them and the hosts; the picture or the name, their profile (a direct message starts there) */}
+        {rec?.answers_sent_at && <button className="icon-btn ev-responses" aria-label={`Read ${displayName(k)}’s ${rec.kind === 'holder' ? 'answers' : 'application'}`} title={rec.kind === 'holder' ? 'Answers' : 'Application'} onClick={() => setReads(rec)}><DocIcon /></button>}
+        {rec && <button className="icon-btn ev-conv" aria-label={`Open the conversation between ${displayName(k)} and the hosts`} title="Conversation with the hosts" onClick={() => go('events/' + encodeURIComponent(eventLinkOf(e)) + '/app/' + rec.thread)}><ChevronRightIcon /></button>}
+        {canDm && !rec && k !== me() && <button className="icon-btn" aria-label={`Send a direct message to ${displayName(k)}`} title={`Send a direct message to ${displayName(k)}`} onClick={() => go('dm/' + encodeURIComponent('n:' + k))}><MessageIcon /></button>}
       </div>
     )
   }
   const ticketOf = (k: string) => (plain ? '' : titles.get(holders.get(k) ?? '') ?? '')
   return (
     <div className="scroll ev-people">
+      {reads && <ApplicationSheet e={e} rec={reads} tks={tks} onClose={() => setReads(null)} />}
       {asking && asking.threaded.length + asking.plain.length > 0 && <>
         <div className="section-title ev-asking-title">Asking to come <span>{asking.threaded.length + asking.plain.length}</span></div>
         {asking.threaded.map((r) => { const t = asking.tks.find((x) => x.d === r.ticket); const name = r.person?.name || (r.pubkey ? displayName(r.pubkey) : 'Someone'); return (
@@ -454,12 +477,50 @@ function EventPeople({ e, p, holders, titles, may, plain, threads, asking, onChe
             <ChevronRightIcon />
           </button>))}
       </>}
+      {host && holders.size > 0 && <DownloadAttendees e={e} tks={tks} holders={holders} titles={titles} threads={threads} />}
       {may && onTheDay(e) && e.status !== 'cancelled' && <button className="pull-row ev-checkin-row" onClick={onCheckIn}><ScanIcon /><span className="t">Check people in<small>Scan tickets or pick from the list</small></span><ChevronRightIcon /></button>}
       <div className="section-title">Hosts</div>
       {staff.map((k) => <Row key={k} k={k} sub={hostWord(e, k) || undefined} />)}
       <div className="section-title">Going <span>{rest(going).length}</span></div>
       {rest(going).length ? rest(going).map((k) => <Row key={k} k={k} sub={ticketOf(k) || undefined} />) : <p className="hint pad-x">Nobody yet.</p>}
       {rest(maybe).length > 0 && <><div className="section-title">Maybe <span>{rest(maybe).length}</span></div>{rest(maybe).map((k) => <Row key={k} k={k} />)}</>}
+    </div>
+  )
+}
+
+/** A host: everyone who comes, with what they answered, as a file for a spreadsheet. Made here: the answers are
+ *  encrypted for the hosts and never leave the device but in this file. */
+function DownloadAttendees({ e, tks, holders, titles, threads }: { e: CalEvent; tks: Ticket[]; holders: Map<string, string>; titles: Map<string, string>; threads?: Map<string, AppRecord> }) {
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  const save = async () => {
+    setNote(''); setError('')
+    try {
+      const { people } = await attendees(e, holders, titles, true) // the addresses go into the file and nowhere else
+      let missing = 0
+      const rows = people.map((x) => {
+        const rec = threads?.get(x.pubkey)
+        const answers = new Map<string, string>()
+        if (rec) {
+          const { a, form } = shownAnswers(rec.thread, x.pubkey, e.d, askedFor(e, tks.find((t) => t.d === rec.ticket) ?? null))
+          if (!a && rec.answers_sent_at) missing++
+          for (const f of form.fields) answers.set(f.label, !a && rec.answers_sent_at ? NOT_HERE : answerWords(f, a?.values[f.id]))
+        }
+        return { name: x.name || displayName(x.pubkey), email: x.email, ticket: x.ticket_title, rsvp: x.rsvp, checkedIn: x.checked_in, answers }
+      })
+      const u = URL.createObjectURL(new Blob([attendeesCsv(rows)], { type: 'text/csv;charset=utf-8' }))
+      const a = document.createElement('a'); a.href = u; a.download = csvName(shortTitle(e.title))
+      document.body.appendChild(a); a.click(); a.remove()
+      setTimeout(() => URL.revokeObjectURL(u), 10_000)
+      setNote([people.length && people.every((x) => x.email === undefined) ? 'Without e-mail addresses: this belfry doesn’t give them yet.' : '',
+        missing ? `This device can’t read ${missing === 1 ? 'one person’s answers' : `${missing} people’s answers`} yet: the file says so in their place.` : ''].filter(Boolean).join(' '))
+    } catch (x) { setError(plainError(x)) }
+  }
+  return (
+    <div className="ev-csv pad-x">
+      <Btn className="btn small ghost" onClick={save}><DocIcon /> Download CSV</Btn>
+      {note && <p className="hint" role="status">{note}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </div>
   )
 }

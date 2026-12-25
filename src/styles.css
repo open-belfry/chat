@@ -3577,6 +3577,8 @@ a.ln.bare { display: inline-block; max-width: 100%; white-space: nowrap; overflo
   border: 0; background: transparent; border-radius: 0; box-shadow: none; outline: none; padding: 9px 6px; min-height: 40px;
   max-height: calc(6 * 1.35em + 18px); font-size: 16px; line-height: 1.35; }
 .composer .comp-box .comp-marks { padding: 9px 6px; }
+/* what the empty field says is always one line, cut with … (Xavier, 25 Dec) */
+.composer textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .composer .comp-box .plus { flex: none; width: 40px; height: 40px; border-radius: 20px; border: 0; background: var(--surface); color: var(--text); display: grid; place-items: center; }
 .composer .comp-box .plus svg, .composer .comp-box .send svg { width: 20px; height: 20px; }
 .composer .comp-box .send, :root[data-theme='belfry'] .composer .comp-box .send { flex: none; width: 40px; height: 40px; border-radius: 20px; background: var(--text); color: var(--bg); }
@@ -3622,6 +3624,8 @@ a.ln.bare { display: inline-block; max-width: 100%; white-space: nowrap; overflo
 .composer .comp-box .chip-wrap ~ .mic, .composer .comp-box .type-chip ~ .mic { margin-left: auto; }
 .composer .comp-box .type-chip { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; max-width: 100%; height: 40px; line-height: 40px; padding: 0 16px; border-radius: 20px; border: 0; background: var(--surface); color: var(--text); font-size: 15px; white-space: nowrap; overflow: hidden; }
 .composer .comp-box span.type-chip { flex: 0 1 auto; }
+/* a long name is cut, never put on a row of its own */
+.composer .comp-box .bar > .chip-wrap, .composer .comp-box .bar > span.type-chip { flex: 1 1 0; max-width: max-content; }
 .composer .comp-box .type-chip .tc-type { flex: none; font-weight: 500; }
 .composer .comp-box .type-chip .tc-place { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .composer .comp-box .chip-menu { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 30; min-width: 170px; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.18); padding: 4px; display: flex; flex-direction: column; }
@@ -4043,8 +4047,8 @@ html:not(:has(.screen.login)), body:not(:has(.screen.login)) { overflow: hidden;
 .ev-fact .t small { color: var(--muted); font-size: 14px; line-height: 20px; }
 .ev-hosts { align-items: center; cursor: pointer; }
 .ev-facts .ev-control { margin: 0; }
-.ev-facts .rsvp { gap: 8px; }
-.ev-facts .rsvp button, .ev-facts .rsvp a { min-height: 44px; font-size: 16px; }
+:is(.ev-facts, .ev-strip) .rsvp { gap: 8px; }
+:is(.ev-facts, .ev-strip) :is(.rsvp button, .rsvp a) { min-height: 44px; font-size: 16px; }
 .rsvp button.first { background: var(--accent); color: var(--on-accent); }
 .ev-mine { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; min-height: 28px; }
 .ev-yes { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; color: #1a7f37; }
@@ -4054,6 +4058,22 @@ html:not(:has(.screen.login)), body:not(:has(.screen.login)) { overflow: hidden;
 .ev-desc .ev-about > :first-child { margin-top: 0; } .ev-desc .ev-about > :last-child { margin-bottom: 0; }
 .ev-facts .evr-rows { margin: 0; } .ev-facts .evr-rows:empty { display: none; }
 .ev-facts section h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
+/* an event's facts (before I answered), what I can do now, its parts (docs/panes.md) */
+.ev-foldline { flex: none; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 14px 6px 16px; text-align: left; border-bottom: 1px solid var(--line); }
+.ev-foldline .t { flex: 1; min-width: 0; }
+.drop-top .ev-facts { border-bottom: 0; margin: 0; padding: 0 0 8px; }
+.ev-unfolded { flex: 0 1 auto !important; max-height: 62%; border-bottom: 1px solid var(--line); }
+.ev-unfolded .ev-facts { border-bottom: 0; margin-bottom: 0; }
+.ev-strip { flex: none; padding: 0 16px; border-bottom: 1px solid var(--line); }
+.ev-strip:not(:has(.ev-control > *)):not(:has(> :not(.ev-control))) { display: none; }
+.ev-strip .ev-control { margin: 0; padding: 8px 0; }
+/* while I write, the room is for the chat */
+html.kb:not(.kb-doc) .ev-screen :is(.ev-foldline, .ev-strip, .ev-unfolded, .ev-onnow) { display: none; }
+.ev-csv { padding-top: 12px; } .ev-csv .btn { display: inline-flex; align-items: center; gap: 6px; }
+.part-tabs { flex: none; display: flex; gap: 4px; overflow-x: auto; padding: 0 12px; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+.part-tabs button { flex: none; min-height: 44px; padding: 0 10px; font-weight: 500; color: var(--muted); border-bottom: 2.5px solid transparent; }
+.part-tabs button small { margin-left: 5px; font-weight: 400; }
+.part-tabs button[aria-selected='true'] { color: var(--text); font-weight: 650; border-color: var(--text); }
 .ev-drop h1 .ev-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ev-onnow { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px 0 16px; background: #e4f4e9; color: #14532d; border-bottom: 1px solid var(--line); font-size: 15px; }
 .ev-onnow b { flex: 1; min-width: 0; font-weight: 600; }

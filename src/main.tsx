@@ -98,6 +98,13 @@ if (vv) {
   vv.addEventListener('resize', later)
   vv.addEventListener('scroll', later)
   document.addEventListener('focusin', later)
+  // Safari pans the page while the keyboard slides in and doesn't always tell once it stands still: the app then hung
+  // too high, its top off the screen and a gap above the keyboard (Xavier's iPhone, an event's chat, 25 Dec). Measured
+  // again after it has settled.
+  let again: number[] = []
+  const settled = () => { again.forEach(clearTimeout); again = [150, 350, 700, 1200].map((t) => window.setTimeout(later, t)) }
+  document.addEventListener('focusin', settled)
+  vv.addEventListener('resize', settled)
   document.addEventListener('focusout', () => setTimeout(later, 50))
 }
 

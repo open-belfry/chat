@@ -11,7 +11,7 @@ import { displayName, group, type CalEvent } from '../core/model'
 import { plainError } from '../core/net'
 import { useVersion } from '../core/store'
 import { Conversation } from './Chat'
-import { Avatar, Btn, Sheet } from './common'
+import { Avatar, Btn, go as goTo, Sheet } from './common'
 import { CalendarIcon, ChevronRightIcon, LockIcon, PencilIcon, TicketIcon } from './icons'
 import { GroupWho } from './WhoCanRead'
 import { agentOwner } from '../core/access'
@@ -263,6 +263,21 @@ export function AskingRows({ e, tks, onOpen }: { e: CalEvent; tks: Ticket[]; onO
   </>
 }
 
+/** Someone's application (or a holder's answers), read by a host: from their conversation, or from the attendees. */
+export function ApplicationSheet({ e, rec, tks, line, onClose }: { e: CalEvent; rec: AppRecord; tks: Ticket[]; line?: string; onClose: () => void }) {
+  useVersion()
+  const form = askedFor(e, tks.find((x) => x.d === rec.ticket) ?? null)
+  const shown = rec.pubkey ? shownAnswers(rec.thread, rec.pubkey, e.d, form) : { a: null, form }
+  const first = (rec.person?.name || (rec.pubkey ? displayName(rec.pubkey) : 'Someone')).split(' ')[0]
+  return (
+    <Sheet title={`${first}’s ${rec.kind === 'holder' ? 'answers' : 'application'}`} onClose={onClose}>
+      <p className="hint">{line}{line ? ' · ' : ''}{e.title}</p>
+      <AnswersCard form={shown.form} values={shown.a?.values ?? {}} mine={false} />
+      {!shown.a && form.fields.length > 0 && <p className="hint">Answers not received yet.</p>}
+    </Sheet>
+  )
+}
+
 /** A host opens someone's application (host-application): a group conversation's header (the
  *  applicant's face, then the hosts'; a tap: who reads it), the application as the first item,
  *  Approve · Decline (or Mark paid) above the composer. */
@@ -274,7 +289,6 @@ export function HostApplication({ e, rec, tks, onClose }: { e: CalEvent; rec: Ap
   const t = tks.find((x) => x.d === rec.ticket)
   const form = askedFor(e, t ?? null)
   const a = rec.pubkey ? answersOf(rec.thread, rec.pubkey, e.d) : null
-  const shown = rec.pubkey ? shownAnswers(rec.thread, rec.pubkey, e.d, form) : { a: null, form }
   const miss = unanswered(form, a).length
   const name = rec.person?.name || (rec.pubkey ? displayName(rec.pubkey) : 'Someone')
   const first = name.split(' ')[0]
@@ -300,13 +314,9 @@ export function HostApplication({ e, rec, tks, onClose }: { e: CalEvent; rec: Ap
       </div>
       <Conversation id={rec.thread} placeholder={`Message ${first}`} bar={bar} empty={null}
         lead={<div className="app-lead"><AppGroupCard who={rec.pubkey} title={`${name} ${holder ? 'holds a ticket for' : 'applied to'} ${e.title} · ${appDay(e.start)}`}
-          onApplication={() => setAsk('answers')} onEvent={onClose}
+          onApplication={() => setAsk('answers')} onEvent={() => goTo('events/' + encodeURIComponent(link))}
           line="This group is for the co-hosts of this event to talk privately with the applicant." /></div>} />
-      {ask === 'answers' && <Sheet title={`${first}’s ${holder ? 'answers' : 'application'}`} onClose={() => setAsk('')}>
-        <p className="hint">{line}{line ? ' · ' : ''}{e.title}</p>
-        <AnswersCard form={shown.form} values={shown.a?.values ?? {}} mine={false} />
-        {!shown.a && form.fields.length > 0 && <p className="hint">Answers not received yet.</p>}
-      </Sheet>}
+      {ask === 'answers' && <ApplicationSheet e={e} rec={rec} tks={tks} line={line} onClose={() => setAsk('')} />}
       {ask === 'who' && <ThreadWho thread={rec.thread} applicant={rec.pubkey} holder={holder} onClose={() => setAsk('')} />}
       {ask === 'warn' && <Sheet title={`${first} hasn’t answered ${plural(miss, 'required question', 'required questions')}`} onClose={() => setAsk('')}>
         <p className="hint">You can approve anyway, or ask {first} here first.</p>
