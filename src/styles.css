@@ -3091,13 +3091,13 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .dmt-add.top { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; color: var(--muted); margin-bottom: 6px; }
 .dmt-pane .topbar h1 { flex: 1; display: flex; flex-direction: column; }
 .dmt-pane .topbar h1 small { color: var(--muted); font-size: 13px; font-weight: 400; }
-.dmt-line { display: flex; align-items: center; gap: 8px; justify-content: center; color: var(--muted); font-size: 13px; padding: 4px 0; flex-wrap: wrap; }
-.dmt-line time { font-size: 12px; }
+.dmt-line { display: flex; align-items: flex-start; gap: 8px; color: var(--muted); font-size: 14px; padding: 4px 0; }
+.dmt-line > svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.dmt-line time { margin-left: auto; padding-left: 4px; font-size: 12px; line-height: 20px; color: var(--faint); white-space: nowrap; }
+.step-run { padding: 4px 0; }
 .dmt-line.now { color: inherit; }
 .dmt-now { background: var(--accent, #2f6fde); color: #fff; border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 700; }
-.dmt-line.fold button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
-.dmt-line.fold ul { flex-basis: 100%; margin: 4px 0 0; padding-left: 20px; text-align: left; }
-.dmt-made { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.dmt-made { display: flex; flex-direction: column; gap: 4px; }
 .dmt-made .ptodo { max-width: 420px; width: 100%; }
 .dmt-seg { display: flex; gap: 6px; flex-wrap: wrap; }
 .dmt-seg button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 6px 12px; font: inherit; color: inherit; cursor: pointer; }

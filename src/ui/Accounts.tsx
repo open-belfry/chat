@@ -1,3 +1,4 @@
+import { screenWords } from './screenwords'
 import { firstRead } from '../core/catchup'
 import { lastTaps, tapsText } from '../core/perf'
 import { plainError } from '../core/net'
@@ -362,6 +363,7 @@ export function Diagnostics() {
         </ul>
         {/* MSG-115: the first read of everything, once per device (the lead: tell when a belfry passes 20,000 events) */}
         {(['groups', 'main'] as const).map((t) => { const r = firstRead(t); return r && <p key={t} className="hint diag-first">{t === 'groups' ? 'Channels and groups' : 'Private messages and people'}: {r.events.toLocaleString()} events read in {secs(r.ms)}, {r.pages} pages{r.done ? '' : ', still reading'}{r.events > 20_000 ? ' · more than 20,000' : ''}</p> })}
+        <p className="hint diag-screen">{screenWords()}</p>
         <p className="hint diag-catchup">{lastCatchUp() ? `Caught up on return at ${new Date(lastCatchUp()).toLocaleTimeString()}` : 'Not back from the background yet'}</p>
         <div className="place-section"><h3>New devices</h3></div>
         <ul className="diag-list">
