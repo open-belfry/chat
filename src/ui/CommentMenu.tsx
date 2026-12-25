@@ -42,9 +42,8 @@ export function CommentShell({ c, todo, place, off = false, className, children 
       onPointerDown={(e) => { if (e.pointerType === 'mouse' || (e.target as HTMLElement).closest('a, button')) return; clear(); t.current = setTimeout(() => setMenu('menu'), 500) }}
       onPointerUp={clear} onPointerCancel={clear} onPointerLeave={clear} onPointerMove={(e) => { if (Math.abs(e.movementY) > 4) clear() }}
       onContextMenu={(e) => { if ((e.target as HTMLElement).closest('a')) return; e.preventDefault(); clear(); setMenu('menu') }}>
-      {children(<>
-        <button type="button" className="cm-more" aria-label="More" title="More" onClick={() => setMenu('menu')}><MoreIcon /></button>
-      </>)}
+      {/* read only (moved away, or not my group): no button; a hold or a right-click still has Copy link */}
+      {children(off ? null : <button type="button" className="cm-more" aria-label="More" title="More" onClick={() => setMenu('menu')}><MoreIcon /></button>)}
       <ReactionChips chips={chips} disabled={off || waits} onToggle={toggle} onAdd={off || waits ? undefined : () => setMenu('emoji')} />
       {menu && <EmojiSheet title={menu === 'menu' ? 'Comment' : undefined} emojis={!off && !waits} onClose={() => setMenu('')} isOn={(e) => chips.some((r) => r.emoji === e && r.mine)} onPick={toggle}>
         {menu === 'menu' && <CopyItems text={c.text} link={link} onDone={() => setMenu('')} />}
