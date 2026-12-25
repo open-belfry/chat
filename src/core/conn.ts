@@ -81,6 +81,7 @@ export class Sock {
   }
 
   private gone() {
+    clearTimeout(this.noTimer); this.noTimer = undefined
     this.relay = undefined
     this.hooks.forEach((h) => h.down?.())
     this.later()
@@ -109,7 +110,7 @@ export class Sock {
   /** connections in a row that were open but never signed in (NIP-42) */
   unsigned = 0
   /** Open, but the relay doesn't sign us in: closed, and opened again after 1 s, 2 s, 4 s … 30 s. A check can't see this: any answer
-   *  counts as alive there, while nothing private comes (belfry-android, 25 Dec). signedIn() starts the waits over. */
+   *  counts as alive there, while nothing private comes (belfry-android, 25 Dec). Only a sign-in that works starts the waits over. */
   dropUnsigned(why: string) {
     const r = this.relay
     if (!r) return
@@ -119,7 +120,23 @@ export class Sock {
     this.attempts = this.unsigned++
     this.gone()
   }
-  signedIn() { this.unsigned = 0 }
+  private noes = 0
+  private noTimer?: ReturnType<typeof setTimeout>
+  /** The relay said no to our sign-in: this connection stays for what is public; another one after 30 s, 2 min, then every 5 min. */
+  refused() {
+    const r = this.relay
+    clearTimeout(this.noTimer)
+    this.noTimer = setTimeout(() => { this.noTimer = undefined; if (r && this.relay === r) this.drop('trying the sign-in again') }, [30_000, 120_000, 300_000][Math.min(this.noes++, 2)])
+  }
+  signedIn() { this.unsigned = this.noes = 0; clearTimeout(this.noTimer); this.noTimer = undefined }
+  /** The tab in front, the network back, Retry: no more waiting. False when there was nothing to wait for. */
+  now(): boolean {
+    if (this.noTimer !== undefined) { clearTimeout(this.noTimer); this.noTimer = undefined; if (this.connected) { this.drop('trying the sign-in again'); return true } }
+    if (this.connected || !this.wanted || !navigator.onLine) return false
+    clearTimeout(this.timer)
+    void this.get().catch(() => {})
+    return true
+  }
 
   /** Does the socket still answer? A tiny REQ that must end (EOSE or CLOSED) within CHECK_MS;
    *  no answer: dropped (and reconnected). True when it answered. */
@@ -184,7 +201,7 @@ export function onWake(f: () => void) { wakeListeners.add(f) }
 
 /** Check every open socket at once (dead ones are dropped and reconnect); reopen wanted ones. */
 export async function checkAll() {
-  await Promise.all(allSocks().map((s) => (s.connected ? s.check() : s.wanted && navigator.onLine ? s.get().then(() => true, () => false) : Promise.resolve(false))))
+  await Promise.all(allSocks().map((s) => (s.now() ? true : s.connected ? s.check() : s.wanted && navigator.onLine ? s.get().then(() => true, () => false) : Promise.resolve(false))))
 }
 
 let watching = false
