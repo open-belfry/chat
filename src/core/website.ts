@@ -3,7 +3,7 @@
 // mirror the server's website.valid_path / parse_paths exactly, so the chat never sends a scope the
 // belfry would refuse (an invalid scope is not published, it never falls back to the whole site).
 import { nip19 } from 'nostr-tools'
-import { queryOnce, me, queryAuthed } from './sync'
+import { me, queryAuthed } from './sync'
 import { all } from './store'
 
 export const MAX_PATHS = 10

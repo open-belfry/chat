@@ -1190,4 +1190,5 @@ export const encConvHere = (conv: string) => conv.startsWith('n:') && isEncConv(
 // tests against a local relay (TEST_RELAYS): public facts only, never a secret
 export const encProbe = async (h: string) => { const got = await queryPaged('groups', [{ kinds: [39002], '#d': [h] }], 5000).catch((e) => String(e)); return { got: Array.isArray(got) ? got.length : got, conn: connectionOf('groups'), members: [...(groupOf(h)?.members ?? [])].length, mine: !!groupOf(h)?.members.has(me()) } }
 export const encWhy = (e: NostrEvent) => { const h = hOf(e) ?? ''; return { private: isPrivateGroup(h), first: groupFirstAt(h) ?? null, clear: clearInGroup(e), refused: refuseClear(e), sig: !!e.sig } }
+export const testReadLists = readLists // (vectors/new-device.json: a read that begins when the case says)
 export const encTest = () => ({ device: encDevice(), waits: following.size, follows: followed().length, keys: encKeyCount(), unresolved: unresolvedCount(), listed: listedHere(), on: encOn(), convs: [...encConvs.keys()], relay: BELFRY.mainRelay })

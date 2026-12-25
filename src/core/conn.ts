@@ -8,6 +8,7 @@ import { Relay } from 'nostr-tools/relay'
 // - while the app is visible, asks a socket that has been quiet for 25 s whether it still answers;
 // - before a send, checks a socket that has been quiet for over 10 s (fresh());
 // - a timeout on a socket (publish, a signer call) drops it (drop());
+// - one that stays open without signing us in is dropped too (dropUnsigned());
 // - reconnects after 1 s, 2 s, 4 s, then backs off up to 30 s.
 
 export const CHECK_MS = 5_000 // an answer to a check within this, or the socket is dead
@@ -60,6 +61,15 @@ export class Sock {
     // every frame from the relay counts as a sign of life
     const onmessage = r._onmessage.bind(r)
     r._onmessage = (ev: MessageEvent) => { this.lastRx = Date.now(); onmessage(ev) }
+    // "That was all I had" is the relay's to say (EOSE). nostr-tools says it by itself 4.4 s after every REQ, answered or not, closed or
+    // not (its eoseTimeout): a slow relay's silence then read as a complete, empty answer, and a refused subscription as one that
+    // ended (25 Dec). No such timer here; whoever waits has a limit of its own, after which nothing is known (sync.ts queryComplete).
+    const prepare = r.prepareSubscription.bind(r)
+    r.prepareSubscription = (filters, params) => {
+      const s = prepare(filters, params)
+      s.fire = () => { void r.send('["REQ","' + s.id + '",' + JSON.stringify(s.filters).substring(1)) }
+      return s
+    }
     r._onauth = () => { if (this.relay === r) this.hooks.forEach((h) => h.auth?.(r)) }
     r.onclose = () => { if (this.relay === r) this.gone() }
     try {
@@ -80,6 +90,7 @@ export class Sock {
   }
 
   private gone() {
+    clearTimeout(this.noTimer); this.noTimer = undefined
     this.relay = undefined
     this.hooks.forEach((h) => h.down?.())
     this.later()
@@ -105,6 +116,39 @@ export class Sock {
     if (this.wanted && navigator.onLine) void this.get().catch(() => {})
   }
 
+  /** connections in a row that were open but never signed in (NIP-42) */
+  unsigned = 0
+  /** Open, but the relay doesn't sign us in: closed, and opened again after 1 s, 2 s, 4 s … 30 s. A check can't see this: any answer
+   *  counts as alive there, while nothing private comes (belfry-android, 25 Dec). Only a sign-in that works starts the waits over. */
+  dropUnsigned(why: string) {
+    const r = this.relay
+    if (!r) return
+    console.warn('dropping the socket', this.url, why); this.drops++; this.lastDrop = why
+    r.onclose = null
+    try { r.close() } catch { /* already closed */ }
+    this.attempts = this.unsigned++
+    this.gone()
+  }
+  private noes = 0
+  private noTimer?: ReturnType<typeof setTimeout>
+  /** The relay said no to our sign-in, or signed us in and still turns us away (a guest on the members' relay): this connection stays
+   *  for what is public; another one after 30 s, 2 min, then every 5 min, until it answers us (heard()). */
+  refused() {
+    const r = this.relay
+    if (this.noTimer !== undefined) return // counted already
+    this.noTimer = setTimeout(() => { this.noTimer = undefined; if (r && this.relay === r) this.drop('trying the sign-in again') }, [30_000, 120_000, 300_000][Math.min(this.noes++, 2)])
+  }
+  signedIn() { this.unsigned = 0; clearTimeout(this.noTimer); this.noTimer = undefined }
+  heard() { this.noes = 0 }
+  /** The tab in front, the network back, Retry: no more waiting. False when there was nothing to wait for. */
+  now(): boolean {
+    if (this.noTimer !== undefined) { clearTimeout(this.noTimer); this.noTimer = undefined; if (this.connected) { this.drop('trying the sign-in again'); return true } }
+    if (this.connected || !this.wanted || !navigator.onLine) return false
+    clearTimeout(this.timer)
+    void this.get().catch(() => {})
+    return true
+  }
+
   /** Does the socket still answer? A tiny REQ that must end (EOSE or CLOSED) within CHECK_MS;
    *  no answer: dropped (and reconnected). True when it answered. */
   check(): Promise<boolean> {
@@ -121,7 +165,7 @@ export class Sock {
         resolve(ok)
       }
       const t = setTimeout(() => end(false), CHECK_MS)
-      const s = r.subscribe([{ kinds: [0], limit: 1 }], { oneose: () => end(true), onevent: () => {}, onclose: () => end(true), eoseTimeout: CHECK_MS + 1000 })
+      const s = r.subscribe([{ kinds: [0], limit: 1 }], { oneose: () => end(true), onevent: () => {}, onclose: () => end(true) })
     }).finally(() => { this.checking = undefined }))
   }
 
@@ -168,7 +212,7 @@ export function onWake(f: () => void) { wakeListeners.add(f) }
 
 /** Check every open socket at once (dead ones are dropped and reconnect); reopen wanted ones. */
 export async function checkAll() {
-  await Promise.all(allSocks().map((s) => (s.connected ? s.check() : s.wanted && navigator.onLine ? s.get().then(() => true, () => false) : Promise.resolve(false))))
+  await Promise.all(allSocks().map((s) => (s.now() ? true : s.connected ? s.check() : s.wanted && navigator.onLine ? s.get().then(() => true, () => false) : Promise.resolve(false))))
 }
 
 let watching = false

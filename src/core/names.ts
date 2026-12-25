@@ -3,7 +3,7 @@
 // groups relay. While asked: "loading" (a grey bar where a name stands alone, PersonName); after:
 // "Somebody" / "An agent" (model.ts fallbackName), never a shortened npub.
 import { addEvents, touch } from './store'
-import { isLocalOnly, queryOnce, queryAuthed } from './sync'
+import { isLocalOnly, queryAuthed } from './sync'
 import { onMissingName, profiles } from './model'
 
 const asked = new Map<string, number>() // pubkey → when its kind 0 was last asked (ms)

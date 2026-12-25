@@ -8,7 +8,7 @@ import { ACCESS, DISCOVERY, getBackend, PLACE, setCommunityRelay, setConsole, se
 import { kvGet, kvSet } from './db'
 import { setBranding } from './branding'
 import { all, touch, type Ev } from './store'
-import { currentSigner, enqueue, me, publishNow, queryOnce, queryAuthed } from './sync'
+import { currentSigner, enqueue, me, publishNow, queryAuthed } from './sync'
 
 // Who may use the village, as Nostr events (Belfry skill, section 11). No API to call:
 // the read-only state comes from belfry.json, everything else is signed events on the
