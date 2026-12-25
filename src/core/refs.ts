@@ -16,7 +16,8 @@
 // are names inside the text. Anything else stays as written.
 import { nip19 } from 'nostr-tools'
 import { PRIMARY, OWN } from '../config'
-import { hashName, deleted, deletedGroup, displayName, eventByCoord, eventByLinkLocal, eventOfGroup, group, isPodId, isProposalId, proposals, tasklist, type CalEvent, type Group, type Proposal, type Task } from './model'
+import { deleted, deletedGroup, displayName, eventByCoord, eventByLinkLocal, eventOfGroup, group, isPodId, isProposalId, proposals, tasklist, type CalEvent, type Group, type Proposal, type Task } from './model'
+import { PLACE_NAMES } from './places'
 import { isGuest } from './invite'
 import { all, heldEvent, tag, type Ev } from './store'
 import { resolveNotes, type Note } from './notescore'
@@ -349,6 +350,7 @@ export function plainName(r: Ref, me: string): string | undefined {
     case 'note': return x.note ? '“' + x.note.title + '”' : undefined
     case 'event': return x.event?.title || (x.group && !x.group.unnamed ? x.group.name : undefined)
     case 'proposal': return x.proposal?.title || (x.group && !x.group.unnamed ? x.group.name : undefined)
-    default: return x.group && !x.group.unnamed ? hashName(x.group) : undefined
+    // a group too keeps its # in a preview (the shared cases, channel-refs.json and references.json); only the Town square has none
+    default: return x.group && !x.group.unnamed ? (x.group.name === PLACE_NAMES[x.group.id] ? x.group.name : '#' + x.group.name) : undefined
   }
 }
