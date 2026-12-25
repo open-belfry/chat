@@ -103,7 +103,7 @@ Every icon the same size in one column, the words start at one line. A person is
 
 ### A channel or a group `[group]`
 ‹, name, people and open to-dos as counts, ⌄. **Menu, in this order** (a row with nothing behind it isn't there, except those marked •):
-the description; "Group in Town square · by request" › (a group); who can read it •› with the channel's address under it; Search •; To-dos •; Pinned; Files (pictures and files); Events; Groups; To decide; Topics; Unverified senders (stewards); Notifications • ("Everything" / "For me" / "Nothing"; not for guests); Followers (a channel) or Members (a group) •; Invite people (who may); Activity log •; Settings (who may); "Leave <name>…" in red (a group's member).
+the description; "Group in Town square · by request" › (a group); who can read it •› (a public channel: its web page's address under it; never the e-mail address, which lives in Settings → E-mail only); Search •; To-dos •; Pinned; Files (pictures and files); Events; Groups; To decide; Topics; Unverified senders (stewards); Notifications • ("Everything" / "For me" / "Nothing"; not for guests); Followers (a channel) or Members (a group) •; Invite people (who may); Activity log •; Settings (who may); "Leave <name>…" in red (a group's member).
 All of them open panes; Leave asks in the menu (Stay · Leave).
 
 ### A thread `[thread]`
@@ -161,6 +161,7 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 
 ## 8. Changes
 - 25 Dec 2026: the single lock wherever an agent the belfry runs is among the people (MSG-110).
+- 25 Dec 2026: no e-mail address in a channel's menu.
 - 25 Dec 2026: the town's main channel is "Town square", two words and without #, while the group `general` has its default name (vectors/placenames.json, eb92ac6d; the older "Townsquare" counts as the default). A name a community chose stays, with its #. Only what is shown changes: never the id, the address or what is sent.
 - 25 Dec 2026: "Members" in All channels is called Contacts, as the place.
 - 25 Dec 2026: first version.
