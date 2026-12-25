@@ -755,6 +755,32 @@ export const sockFor = (target: Target) => sockOf(target)
 
 /** The connections (one Relay object each) that answered a NIP-42 challenge. */
 const signedIn = new WeakSet<Relay>()
+/** …where a sign-in is under way (my signer, or the relay's answer to it), and where the relay said "auth-required" since the last time it
+ *  answered the live subscription. */
+const signing = new WeakSet<Relay>(), toldToSignIn = new WeakSet<Relay>()
+const SIGN_IN_MS = 10_000
+/** Answers R's challenge. My signer may take its time (a person may have to say yes); once the signed answer is sent, the relay has
+ *  SIGN_IN_MS to say yes or no: without that limit a lost reply left the connection open and not signed in, and nothing private came
+ *  until it dropped by itself (belfry-android, 25 Dec). */
+async function signInto(r: Relay): Promise<void> {
+  signing.add(r)
+  try {
+    let isSent!: () => void
+    const sent = new Promise<void>((ok) => { isSent = ok })
+    const answered = r.auth(async (t) => { const ev = await signer!.sign(t); await testHold(22242); setTimeout(isSent, 0); return ev as VerifiedEvent })
+    answered.catch(() => {}) // (heard below, or too late)
+    await Promise.race([answered, sent.then(() => within(answered, SIGN_IN_MS, 'the relay did not answer the sign-in'))])
+    signedIn.add(r); toldToSignIn.delete(r)
+  } finally { signing.delete(r) }
+}
+/** SIGN_IN_MS after connecting, or after "auth-required": still not signed in and nothing under way: another connection. A relay that
+ *  never asks for a sign-in at all is let be after three. */
+function unstick(so: Sock, r: Relay, isIn: () => boolean) {
+  if (so.relay !== r || localOnly || !signer || signing.has(r)) return
+  const told = toldToSignIn.has(r)
+  if (!told && (isIn() || so.unsigned >= 3)) return
+  so.dropUnsigned(told ? 'asked to sign in, but no way to' : 'connected, never asked to sign in')
+}
 function sockOf(target: Target): Sock {
   const have = socks[target]
   if (have) return have
@@ -775,15 +801,14 @@ function sockOf(target: Target): Sock {
       void flush()
       // Diagnostics: still not signed in 10 s after connecting means every REQ there is refused and only stored
       // data shows (Xavier's stale event on OSV, 25 Nov): say so in the console
-      const gen = connGen[target]
-      setTimeout(() => { if (connGen[target] === gen && !authed[target] && signer && !localOnly) noteAuth(target, url, 'not yet', 'no sign-in 10 s after connecting: what this relay holds is refused; stored data only') }, 10_000)
+      const gen = connGen[target], r0 = so.relay
+      setTimeout(() => { if (connGen[target] === gen && !authed[target] && signer && !localOnly) noteAuth(target, url, 'not yet', 'no sign-in 10 s after connecting: what this relay holds is refused; stored data only'); if (r0) unstick(so, r0, () => !!authed[target]) }, SIGN_IN_MS)
     },
     down: () => { authed[target] = false; setRelay(url, 'down') },
     auth: (r) => {
       setRelay(url, 'auth')
-      r.auth((t) => signer!.sign(t) as Promise<VerifiedEvent>)
+      signInto(r)
         .then(() => {
-          signedIn.add(r)
           setRelay(url, 'up'); authed[target] = true; replay[target] = !replayed[target]; resubscribe(target); noteAuth(target, url, 'signed in')
           // the other target on this same connection (same URL) is signed in too, even if it joined after the challenge
           const other: Target = target === 'groups' ? 'main' : 'groups'
@@ -794,7 +819,7 @@ function sockOf(target: Target): Sock {
           noteRefusal(String(e?.message ?? e))
           noteAuth(target, url, 'failed', String(e?.message ?? e))
           // Never leave an unauthenticated socket sitting connected forever: drop it so it reconnects with backoff
-          if (so.relay === r) so.drop('sign-in failed')
+          if (so.relay === r) so.dropUnsigned('sign-in failed')
         })
     },
   })
@@ -840,8 +865,7 @@ async function publish(target: Target, ev: NostrEvent, step: (name: string) => v
       const msg = e instanceof Error ? e.message : String(e)
       if (!msg.startsWith('auth-required')) throw e
       step('signing in')
-      await within(r.auth((t) => signer!.sign(t) as Promise<VerifiedEvent>), 15000, 'sign-in to the relay')
-      signedIn.add(r)
+      try { await within(signInto(r), 15000, 'sign-in to the relay') } catch (x) { if (so.relay === r && !signing.has(r)) so.dropUnsigned('sign-in failed'); throw x }
       // signed in only now: the live subscription had the public part only
       authed[target] = true; replay[target] = !replayed[target]; resubscribe(target)
       last?.()
@@ -851,7 +875,7 @@ async function publish(target: Target, ev: NostrEvent, step: (name: string) => v
   } catch (e) {
     // a timeout on a socket that says it is open: it is dead (a proxy restart, a phone that slept).
     // Drop it; the manager reconnects at once and the outbox tries again on the new one.
-    if (/timed out|timeout/i.test(e instanceof Error ? e.message : String(e)) && so.relay === r) so.drop('publish: no answer')
+    if (/timed out|timeout/i.test(e instanceof Error ? e.message : String(e)) && so.relay === r && !signing.has(r)) so.drop('publish: no answer') // (not while my signer is asked: a person may have to say yes)
     throw e
   }
 }
@@ -1121,7 +1145,8 @@ function resubscribe(target: Target) {
     oneose: () => {
       if (--waiting > 0) return
       flushBuf()
-      if (relayAuthed(target)) { moveMark(target); if (wasReplay) replayed[target] = true }
+      toldToSignIn.delete(r)
+      if (relayAuthed(target)) { sockOf(target).signedIn(); moveMark(target); if (wasReplay) replayed[target] = true }
       if (target === 'groups' && !groupsAnswered && relayAuthed(target)) {
         for (const e of all()) if (e.kind === 39000) { const d = e.tags.find((t) => t[0] === 'd')?.[1]; if (d) knownGroups.add(d) }
         groupsAnswered = true
@@ -1134,7 +1159,11 @@ function resubscribe(target: Target) {
       void firstChannel()
     },
     onclose: (reason) => {
-      if (reason.startsWith('auth-required')) return // _onauth resubscribes
+      if (reason.startsWith('auth-required')) { // _onauth resubscribes; it never comes (no challenge, a sign-in the relay forgot): another connection
+        toldToSignIn.add(r)
+        setTimeout(() => { if (toldToSignIn.has(r)) unstick(sockOf(target), r, () => relayAuthed(target)) }, SIGN_IN_MS)
+        return
+      }
       // only the groups relay decides whether you're in: a channel's guest is in there, while
       // the community relay (members only) turns them away
       if (target === 'groups') noteRefusal(reason)

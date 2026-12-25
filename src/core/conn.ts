@@ -8,6 +8,7 @@ import { Relay } from 'nostr-tools/relay'
 // - while the app is visible, asks a socket that has been quiet for 25 s whether it still answers;
 // - before a send, checks a socket that has been quiet for over 10 s (fresh());
 // - a timeout on a socket (publish, a signer call) drops it (drop());
+// - one that stays open without signing us in is dropped too (dropUnsigned());
 // - reconnects after 1 s, 2 s, 4 s, then backs off up to 30 s.
 
 export const CHECK_MS = 5_000 // an answer to a check within this, or the socket is dead
@@ -104,6 +105,21 @@ export class Sock {
     this.attempts = 0
     if (this.wanted && navigator.onLine) void this.get().catch(() => {})
   }
+
+  /** connections in a row that were open but never signed in (NIP-42) */
+  unsigned = 0
+  /** Open, but the relay doesn't sign us in: closed, and opened again after 1 s, 2 s, 4 s … 30 s. A check can't see this: any answer
+   *  counts as alive there, while nothing private comes (belfry-android, 25 Dec). signedIn() starts the waits over. */
+  dropUnsigned(why: string) {
+    const r = this.relay
+    if (!r) return
+    console.warn('dropping the socket', this.url, why); this.drops++; this.lastDrop = why
+    r.onclose = null
+    try { r.close() } catch { /* already closed */ }
+    this.attempts = this.unsigned++
+    this.gone()
+  }
+  signedIn() { this.unsigned = 0 }
 
   /** Does the socket still answer? A tiny REQ that must end (EOSE or CLOSED) within CHECK_MS;
    *  no answer: dropped (and reconnected). True when it answered. */
