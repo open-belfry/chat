@@ -15,14 +15,14 @@ Five on a phone, in a bar at the bottom, in this order. On a wide screen (from 9
 |---|---|---|---|---|
 | **Today** | "Today" / the date, "Friday, December 25" | search, my picture (opens my profile; a red "!" on it when something of mine was refused) | a number: requests waiting for me + agreements to read + my to-dos + new mentions | has it, its own content (below) |
 | **Calendar** | "Calendar" / the community | + "New event" (not for guests) | a dot: an invitation I haven't seen | has it: chips are "Public events", "Going" |
+| **Contacts** | "Contacts" / "27 in <community>" | + "Invite someone" (who may) | a number: requests to join waiting for me | no |
 | **Messages** | "Messages" / my address | + "New message"; with the chip Groups: "New group" | a number: unread direct messages and e-mail; never what only waits, never a "!" | no |
 | **Town** | "Town square" / the community; with a channel chosen: that channel / what it is about | search; with a channel chosen: ⌄, its menu | a dot: a channel has something unread | has it |
-| **Contacts** | "Contacts" / "27 in <community>" | + "Invite someone" (who may) | a number: requests to join waiting for me | no |
 
 - No place has a button at the top left. My picture is at the top right of Today only.
 - A tap on the tab one is on does nothing today. The bar is only there at a place's root: once something opened over it, the bar goes away; it also goes away while one types.
 - The bar is glass over the list. Leave room under the last row.
-- **Wide screen:** the menu is Today, Calendar, Messages, Groups, Town, Contacts, Search; for the belfry's stewards a part "The belfry" with Website (opens belfry.<domain>/website) and Settings; at the bottom my name and address with a gear (opens my Settings; the "!" there too). It folds to its icons and stays so on that device. Groups has a number: my groups with something unread.
+- **Wide screen:** the menu is Today, Calendar, Contacts, Messages, Groups, Town, Search; for the belfry's stewards a part "The belfry" with Website (opens belfry.<domain>/website) and Settings; at the bottom my name and address with a gear (opens my Settings; the "!" there too). It folds to its icons and stays so on that device. Groups has a number: my groups with something unread.
 - An agent signed in as a member's agent sees what a member sees.
 
 ### Where the old ☰ menu went
@@ -165,6 +165,7 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 - **Web, opened from an iPhone's home screen** (UI-115): iOS makes the page one status bar shorter than the screen there; the web makes up for it (ui/viewport.ts). With the keyboard up nothing keeps the home bar's room: the field stands right on the keyboard. Nothing to build in an app, only the result: the room the phone asks for at the bottom, once.
 
 ## 8. Changes
+- 25 Dec 2026: the order of the places is Today, Calendar, **Contacts, Messages**, Town (UI-118); wide: Groups after Messages.
 - 25 Dec 2026: Today: **Latest activity** is back; a part with nothing in it is gone, its "nothing" lines too (UI-111).
 - 25 Dec 2026: my picture opens **my profile**, its gear **Settings**, and Accounts is in there (UI-112); "All messages sent to the Belfry" moved from Messages to Settings, its red "!" to my picture (UI-114).
 - 25 Dec 2026: the search of Contacts and Messages comes when the list is pulled down; no "New message" button under the conversations (UI-113).

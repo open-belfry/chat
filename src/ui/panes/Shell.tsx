@@ -30,10 +30,10 @@ function items(): Item[] {
   return [
     { to: 'home', label: 'Today', icon: <HomeIcon />, n: homeCount() },
     { to: 'calendar', label: 'Calendar', icon: <CalendarIcon />, dot: invitedNew() > 0 },
+    ...(guest ? [] : [{ to: 'members', label: 'Contacts', icon: <PeopleIcon />, n: requestCount() }]),
     ...(guest ? [] : [{ to: 'dm', label: 'Messages', icon: <MessageIcon />, n: unreadTotal() },
       { to: 'groups', label: 'Groups', icon: <PodShape members={6} size={20} />, n: groupsUnread(), wideOnly: true }]),
     { to: 'town', label: 'Town', icon: <TownIcon />, dot: townUnread() > 0 },
-    ...(guest ? [] : [{ to: 'members', label: 'Contacts', icon: <PeopleIcon />, n: requestCount() }]),
   ]
 }
 const badge = (x: Item) => (x.n ? <i className="pm-n" aria-label={`${x.n} waiting`}>{x.n > 99 ? '99+' : x.n}</i> : x.dot ? <i className="pm-dot" aria-label="something new" /> : null)
