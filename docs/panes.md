@@ -168,7 +168,7 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 ## 7. Where an app differs on purpose
 - **iPhone** (belfry-ios, 25 Dec): a second tap on a tab goes to the place's root; All channels has a search field on top (the lead asked for it); Today has the community's name in the middle of the bar (a tap switches account or belfry) and the date as the big title under it.
 
-- **Web, opened from an iPhone's home screen** (UI-115): iOS makes the page one status bar shorter than the screen there; the web makes up for it (ui/viewport.ts). With the keyboard up nothing keeps the home bar's room: the field stands right on the keyboard. Nothing to build in an app, only the result: the room the phone asks for at the bottom, once.
+- **Web, opened from an iPhone's home screen** (UI-115): iOS makes the page one status bar shorter than the screen there and draws nothing below it; the web keeps no second room for the home bar then (ui/viewport.ts). With the keyboard up nothing keeps the home bar's room: the field stands right on the keyboard. Nothing to build in an app, only the result: the room the phone asks for at the bottom, once.
 
 ## 8. Changes
 - 25 Dec 2026: reactions and links on a to-do's comments, Copy link in private conversations, a to-do in a feed opens and says how it stands (CH-134 to CH-136); long messages shortened from the first time (MSG-92).
@@ -178,7 +178,7 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 - 25 Dec 2026: my picture opens **my profile**, its gear **Settings**, and Accounts is in there (UI-112); "All messages sent to the Belfry" moved from Messages to Settings, its red "!" to my picture (UI-114).
 - 25 Dec 2026: the search of Contacts and Messages comes when the list is pulled down; no "New message" button under the conversations (UI-113).
 - 25 Dec 2026: **Today's first to-do is an empty one**, in place of the + and its form (UI-111); its place says "Town square", never "#Townsquare".
-- 25 Dec 2026: from the home screen of an iPhone the web app fills the screen, and the field stands on the keyboard (UI-115).
+- 25 Dec 2026: from the home screen of an iPhone the field stands on the keyboard (UI-115). (Making the page taller there was taken out the same day: iOS draws nothing in that strip and cut the bar.)
 - 25 Dec 2026: **a link into a closed group opens** for every member (the group, a message, a thread, a to-do, a note): read only, "Ask to join" where the field would be, ticks and reactions there do nothing. Unchanged, shut: a private group ("a closed group", no name), anything closed for a guest, and an event's chat (Xavier decides about those).
 - 25 Dec 2026: a comment under an e-mail is tagged "Not e-mailed", without a lock ("team only" with the lock in a private group only); the lock sheet of an e-mail in a channel: "Every member's devices", "Comments never leave the belfry; every member can read them."
 - 25 Dec 2026: the lock icon is for private places only, everything else has the people icon. A new to-do says who sees it, following the place chosen: "Every member of <community> can see it." / "Everyone in <group> sees it." (private) / "Only you see it." (Just me).

@@ -1,8 +1,8 @@
 // UI-115: opened from the home screen of an iPhone, the page is too short. With the see-through status bar (index.html,
-// black-translucent) iOS lays it out one status bar shorter than the screen, from the top: what stands at the bottom stands that
-// much too high (Xavier's iPhone, 24 Dec: 844 points high, 797 of them the page's). --short is what is missing, 0px where nothing is:
-// styles.css makes the app, and what is fixed to the screen's edges, that much taller. Only when it is exactly that: a home-screen
-// app of iOS (navigator.standalone), short by no more than the status bar; never Safari, an iPad's window, or an iOS that gets it right.
+// black-translucent) iOS lays it out one status bar shorter than the screen, from the top (Xavier's iPhone, 24 Dec: 844 points high, 797
+// of them the page's), and it draws nothing below: a taller page is only cut off there (25 Dec: the bar's words, the field's edge). What
+// we can do: that strip already lies under the home bar, so the page keeps no room for it a second time (html.short, styles.css). Only
+// when it is exactly that: a home-screen app of iOS (navigator.standalone), short by no more than the status bar.
 export function fillScreen() {
   if ((navigator as { standalone?: boolean }).standalone !== true) return
   const probe = document.createElement('div')
@@ -15,7 +15,6 @@ export function fillScreen() {
     const short = (innerWidth > innerHeight && innerWidth > w ? w : h) - innerHeight
     const is = short > 0 && short <= bar + 1
     if (root.classList.contains('kb') && !is) return // the keyboard may shrink the page: what was true stays
-    root.style.setProperty('--short', is ? `${short}px` : '0px')
     root.classList.toggle('short', is)
   }
   fit()

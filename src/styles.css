@@ -16,17 +16,14 @@
   --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --top: env(safe-area-inset-top);
   --bottom: env(safe-area-inset-bottom);
-  --short: 0px; /* ui/viewport.ts: how much too short iOS makes a home-screen app's page */
   color-scheme: dark;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body, #root { height: 100%; margin: 0; }
 html, body { overflow-x: hidden; }
-html.short:not(.kb) #root:not(:has(.screen.login)) { position: fixed; left: 0; right: 0; top: 0; height: calc(100% + var(--short)); }
-html.short :is(.sheet-bg, .lightbox, .opening, .ticket-screen, .checkin-screen, .tc-view, .ev-overlay, .note-view, .tc-scrim) { bottom: calc(-1 * var(--short)); }
-html.short:not(.kb) .sheet { bottom: calc(-1 * var(--short)); }
-html.short:not(.kb) dialog.note-editor.full { height: calc(100dvh + var(--short)); }
+/* ui/viewport.ts: the strip iOS leaves undrawn below the page already lies under the home bar: its room isn't kept a second time */
+html.short { --bottom: 0px; }
 /* the keyboard covers the home bar: its room isn't kept a second time above the keys */
 html.kb:not(.kb-doc) { --bottom: 0px; }
 body {
