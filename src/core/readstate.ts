@@ -12,7 +12,7 @@ import { reading } from './guestmode'
 import { isGuest } from './invite'
 import { READ_D, covers, empty, mark, merge, parse, prune, readUpTo as upTo, serialize, type ReadState, type Section } from './readcore'
 import { addEvents, all, dropOutbox, outboxItems, subscribe, touch } from './store'
-import { currentSigner, enqueue, isLocalOnly, me, onEose } from './sync'
+import { connectionOf, currentSigner, enqueue, isLocalOnly, me, onEose, queryPaged } from './sync'
 
 const KV = 'readstate'
 /** When this device signed in on the account (unix s): nothing dated before it is unread here,
@@ -76,10 +76,20 @@ function schedule() {
   timer = setTimeout(() => void publish(), wait)
 }
 
+let ownReadOn = -2 // the connection my own read state was last read whole on
 async function publish() {
   clearTimeout(timer)
   timer = undefined
   if (!checked || !shared() || !me()) return
+  // one replaceable event per person: written without having read what another device wrote, it would undo it. So first a finished read of my
+  // own, on this connection; "not known" stays on the device and is tried again (MSG-115)
+  if (!isLocalOnly() && ownReadOn !== connectionOf('main')) {
+    const conn = connectionOf('main'), got = conn < 0 ? null : await queryPaged('main', [{ kinds: [30078], authors: [me()], '#d': [READ_D] }], 8000, 5).catch(() => null)
+    if (!got) { retryStep = Math.min(retryStep + 1, RETRY_STEPS.length); schedule(); return }
+    addEvents(got)
+    await scan()
+    ownReadOn = conn
+  }
   const now = nowS()
   if (covers(remote.state, local, now)) return
   const out = prune(merge(local, remote.state), now)

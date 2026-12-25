@@ -1,3 +1,4 @@
+import { notesFrom } from './catchup'
 import { useSyncExternalStore } from 'react'
 import type { NostrEvent } from 'nostr-tools'
 import { db, type OutboxItem } from './db'
@@ -48,7 +49,11 @@ export async function loadAll() {
   events.clear()
   outbox.clear()
   replaceableBest.clear()
-  for (const e of await d.getAll('events')) {
+  // the events and what was noted about reading them (catchup.ts), as of one moment
+  const tx = d.transaction(['events', 'kv']), kv = tx.objectStore('kv'), range = IDBKeyRange.bound(NOTE, NOTE + '\uffff')
+  const [held, noteKeys, noteVals] = await Promise.all([tx.objectStore('events').getAll(), kv.getAllKeys(range), kv.getAll(range)])
+  notesFrom(noteKeys.map((k, i) => [k.slice(NOTE.length), noteVals[i]]), (k, v) => { noteQueue.set(k, v); writeSoon() })
+  for (const e of held) {
     if (refuse(e)) continue
     const addr = addressOf(e)
     if (addr) {
@@ -65,24 +70,39 @@ export async function loadAll() {
   bump()
 }
 
+const NOTE = 'read:'
+const noteQueue = new Map<string, unknown>() // undefined: gone
 const writeQueue: NostrEvent[] = []
 const deleteQueue: string[] = []
 let writeTimer: ReturnType<typeof setTimeout> | null = null
 const replaceableBest = new Map<string, Ev>()
 
-function flushWritesNow() {
+let writing: Promise<void> = Promise.resolve()
+const writeSoon = (ms = 150) => { writeTimer ??= setTimeout(() => { flushWritesNow().catch(() => {}) }, ms) }
+/** Everything that waits, in one transaction, after the one on its way. What can't be written goes back and waits for the next try: it was
+ *  forgotten before (the lead, 25 Dec), in memory only, and nothing ever asked for it again. */
+async function writeOnce() {
+  const batch = writeQueue.splice(0).filter((e) => events.has(e.id)), drops = deleteQueue.splice(0).filter((id) => !events.has(id)), noted = [...noteQueue]
+  noteQueue.clear()
+  if (!batch.length && !drops.length && !noted.length) return
+  try {
+    const tx = (await db()).transaction(['events', 'kv'], 'readwrite'), ev = tx.objectStore('events'), kv = tx.objectStore('kv')
+    await Promise.all([...batch.map((e) => ev.put(e)), ...drops.map((id) => ev.delete(id)), ...noted.map(([k, v]) => (v === undefined ? kv.delete(NOTE + k) : kv.put(v, NOTE + k))), tx.done])
+  } catch (e) {
+    writeQueue.unshift(...batch); deleteQueue.unshift(...drops)
+    for (const [k, v] of noted) if (!noteQueue.has(k)) noteQueue.set(k, v) // (a newer one stands)
+    writeSoon(30_000)
+    throw e
+  }
+}
+/** Resolves when all that waits now is on this device; throws when it isn't. */
+export function flushWritesNow(): Promise<void> {
   if (writeTimer) { clearTimeout(writeTimer); writeTimer = null }
-  const batch = writeQueue.splice(0)
-  const drops = deleteQueue.splice(0)
-  if (!batch.length && !drops.length) return
-  void db().then(async (d) => {
-    const tx = d.transaction('events', 'readwrite')
-    await Promise.all([...batch.map((e) => tx.store.put(e)), ...drops.map((id) => tx.store.delete(id)), tx.done])
-  }).catch(() => {})
+  return (writing = writing.catch(() => {}).then(writeOnce))
 }
 if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', flushWritesNow)
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushWritesNow() })
+  window.addEventListener('pagehide', () => { flushWritesNow().catch(() => {}) })
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushWritesNow().catch(() => {}) })
 }
 
 /** Already held (a relay's copy of it is skipped before its signature is checked: sync.ts). */
@@ -137,8 +157,7 @@ export function addEvents(list: NostrEvent[]) {
   if (!added.length) return
   writeQueue.push(...added)
   bump()
-  // batch IndexedDB writes: relays can deliver hundreds of events at once
-  writeTimer ??= setTimeout(flushWritesNow, 150)
+  writeSoon() // batch IndexedDB writes: relays can deliver hundreds of events at once
 }
 
 // Outbox order never depends on the second (the lead, 2026-12-08): each item gets a per-device
@@ -174,6 +193,9 @@ export async function outboxSent(localId: string, ev?: NostrEvent, echo?: Outbox
   outboxVer++
   const tx = d.transaction(['events', 'outbox'], 'readwrite')
   const done = Promise.all([...added.map((e) => tx.objectStore('events').put(e)), ...drops.map((id) => tx.objectStore('events').delete(id)), tx.objectStore('outbox').delete(localId), tx.done])
+    .catch((e) => { writeQueue.unshift(...added); deleteQueue.unshift(...drops); writeSoon(30_000); throw e })
+  writing = writing.catch(() => {}).then(async () => { await done }) // (a page's mark that counts on this event waits for it)
+  writing.catch(() => {})
   bump()
   await done
 }

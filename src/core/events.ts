@@ -17,7 +17,7 @@ import { bytesToHex } from '@noble/hashes/utils'
 import { BELFRY, getBackend, TZ, PRIMARY, OWN } from '../config'
 import { eventByCoord, eventLink, calendar, eventByLinkLocal, EVENT_D, EVENT_STATUS_NS, eventUrl, group, groups, type CalEvent, type Rsvp, type Visibility } from './model'
 import { all, addEvents, touch, type Ev } from './store'
-import { currentSigner, enqueue, isLocalOnly, me, newId, queryComplete, signedFetch, uploadBlob } from './sync'
+import { currentSigner, enqueue, isLocalOnly, me, newId, queryPaged, signedFetch, uploadBlob } from './sync'
 import { isGuest } from './invite'
 import { isAdmin } from './access'
 import { editGroupMeta, relayAdmin, setGroupRole } from './checkin'
@@ -498,9 +498,9 @@ export function askVersions(ds: string[]) {
     versionsTimer = undefined
     const batch = versionsQueue.splice(0, 100)
     // asked only on a socket the members-only relay has signed in (a REQ before AUTH is CLOSED "auth-required":
-    // queryOnce took that for "nothing", and the event was never asked again; Xavier, OSV h9ptvr, 25 Nov).
+    // a one-off read once took that for "nothing", and the event was never asked again; Xavier, OSV h9ptvr, 25 Nov).
     // No complete answer: asked again a few seconds later (5 tries)
-    void queryComplete('main', [{ kinds: [31922, 31923], '#d': batch, limit: 1000 }], 8000, false, true).then((got) => {
+    void queryPaged('main', [{ kinds: [31922, 31923], '#d': batch }], 8000, 20).then((got) => {
       if (got) { if (got.length) addEvents(got); return }
       for (const d of batch) versionsAsked.delete(d)
       const n = (versionsTries.get(batch[0]) ?? 0) + 1

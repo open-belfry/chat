@@ -171,6 +171,7 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 - **Web, opened from an iPhone's home screen** (UI-115): iOS makes the page one status bar shorter than the screen there and draws nothing below it; the web keeps no second room for the home bar then (ui/viewport.ts). With the keyboard up nothing keeps the home bar's room: the field stands right on the keyboard. Nothing to build in an app, only the result: the room the phone asks for at the bottom, once.
 
 ## 8. Changes
+- 25 Dec 2026: every device reads everything once more after this update, newest first and in pages; what was written while a connection was broken comes too (MSG-115). Nothing looks different; Diagnostics says how much was read.
 - 25 Dec 2026: reactions and links on a to-do's comments, Copy link in private conversations, a to-do in a feed opens and says how it stands (CH-134 to CH-136); long messages shortened from the first time (MSG-92).
 - 25 Dec 2026: the card about a new device says what it is; a sign-in on the community's website gets no card and never earlier messages, it is listed in Devices ("Chrome on Mac, on <website>"); a key the belfry can't name: "A device this app can't name", Remove only (ENC-112).
 - 25 Dec 2026: the order of the places is Today, Calendar, **Contacts, Messages**, Town (UI-118); wide: Groups after Messages.

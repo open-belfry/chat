@@ -1,3 +1,4 @@
+import { startGroupEntry } from '../core/groupentry'
 import { startPrivReceipts } from '../core/privsend'
 import { startSettings } from '../core/settings'
 import { dismissNotice, notices } from '../core/notice'
@@ -255,6 +256,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
           if (TEST_RELAYS) Object.assign(window, { __sealed: { device: devicePub, inHead: deviceIn, ready: readyChain, sealed: isSealedConv, keys: keyCount, askNow, signRoster: testSignRoster, signerIn: signerCallsIn, signerCalls: () => signerCalls.map((c) => c.method), has: hasEvent, root: (pk: string) => chainOf(pk)?.rosters[0].id ?? '', fresh: (pk: string) => !!freshStart(pk), notices: () => sealedNotices().map((n) => n.device), itWasMe: (dev: string) => itWasMe(dev) } })
         }
         watchDms() // others typing to me (typing.ts): one live subscription on the community relay
+        startGroupEntry() // a closed or private group I come into: read from its beginning
         startNames() // names never known: asked for, never a shortened npub
         startAppGroups() // EV-94: the names, faces and tags of applications' groups, worked out on this device
         void groupsKey()

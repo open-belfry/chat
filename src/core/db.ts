@@ -97,7 +97,9 @@ export function db() {
         d.createObjectStore('blobs')
         d.createObjectStore('kv')
       },
+      terminated() { dbp = null }, // the browser closed it (storage cleared, a crash of its process): opened anew at the next use
     })
+    dbp.catch(() => { dbp = null })
   }
   return dbp
 }

@@ -17,7 +17,7 @@ export const belfryNostrKey = () => W.belfry, belfryGroupsKey = () => '', encryp
 export const kvGet = async () => undefined, kvSet = async () => {}
 export const all = () => W.list, addEvents = (l) => W.add(l), latestCreatedAt = () => 0, outboxItems = () => [], recheck = () => {}, setRefuse = () => {}, subscribe = (f) => { W.subs.push(f) }
 export const allGroups = () => W.groups, group = (h) => W.groups.find((g) => g.id === h), setEncryptedHere = () => {}
-export const connectionOf = () => 1, enqueueSigned = async () => {}, me = () => W.me, onEose = () => {}, onOutbox = () => {}, setEncryptsFiles = () => {}, setExtraGroupsFilters = () => {}, setExtraMainFilters = () => {}, setGroupWrap = () => {}, setPagedMainFilters = () => {}, syncMark = () => 1
+export const connectionOf = () => 1, enqueueSigned = async () => {}, me = () => W.me, onEose = () => {}, onOutbox = () => {}, setEncryptsFiles = () => {}, setExtraGroupsFilters = () => {}, setExtraMainFilters = () => {}, setGroupWrap = () => {}, setPagedMainFilters = () => {}, setStreams = () => {}, syncMark = () => 1
 export const queryPaged = (t, f) => (f[0].kinds.length === 1 && f[0].kinds[0] === 8570 ? W.read(f[0]['#p']) : new Promise(() => {}))
 export const isKeyedGroup = () => false, openKeyed = () => 'no', startThreads = () => {}, threadsMaybeChanged = () => {}, keyedStill = () => true, wrapKeyed = async () => null
 export const ensureMyHostsGroups = () => {}

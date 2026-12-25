@@ -8,7 +8,7 @@ import { bytesToHex } from '@noble/hashes/utils'
 import { nip19 } from 'nostr-tools'
 import { BELFRY, LABEL_NS, getBackend, OWN, PRIMARY } from '../config'
 import { addEvents, all, heldEvent, tag, type Ev } from './store'
-import { isLocalOnly, me, queryComplete, setWriteGuard, groupWrapReady, setPrivateVerdict } from './sync'
+import { isLocalOnly, me, queryPaged, setWriteGuard, groupWrapReady, setPrivateVerdict } from './sync'
 import { plainName, plainOf } from './refs'
 import { plainMarkdown } from './plainmd'
 import { agentOwner, belfryAdminKeys, belfryGroupsKey, isAdmin as isAdminNow, isBelfryAdmin, accessInfo as accessInfoNow, encryptedFormat, encSeen, agentGivenName } from './access'
@@ -1281,7 +1281,7 @@ function wantAdmins(groupId: string) {
     wantTimer = undefined
     const ids = wantedAdmins.splice(0, 200)
     // (on a signed-in socket: a REQ before AUTH is CLOSED, and that's no answer; asked again later)
-    void queryComplete('groups', [{ kinds: [9007, 9000, 9001], '#h': ids, limit: 3000 }], 6000, false, true).then((got) => { if (got) { if (got.length) addEvents(got) } else { ids.forEach((i) => askedAdmins.delete(i)); setTimeout(() => ids.forEach(wantAdmins), 5000) } }) // (an event's hosts: its creator and co-hosts by role, EV-14)
+    void queryPaged('groups', [{ kinds: [9007, 9000, 9001], '#h': ids }], 6000, 40).then((got) => { if (got) { if (got.length) addEvents(got) } else { ids.forEach((i) => askedAdmins.delete(i)); setTimeout(() => ids.forEach(wantAdmins), 5000) } }) // (an event's hosts: its creator and co-hosts by role, EV-14)
   }, 200)
 }
 

@@ -3,6 +3,7 @@ import { b64json } from './b64'
 import { encryptFile } from './dmfiles'
 import type { Relay, Subscription } from 'nostr-tools/relay'
 import { allSocks, addTrace, backoffMs, onWake, sock, watchConnections, within, type Sock } from './conn'
+import { catcher, forget, forgetAll, markOf, note, readingAs, setNote, sinceOf, type Stream } from './catchup'
 import type { EventTemplate, Filter, NostrEvent, VerifiedEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
@@ -12,7 +13,7 @@ import { guestInfo, type Signer } from './auth'
 import { myRole } from './myrole'
 import { GUEST_MODE, askToJoin, reading, guestTopicPost } from './guestmode'
 import { db, type Attachment, type OutboxItem, type Target } from './db'
-import { demoReorderOutbox, heldEvent, addEvents, all, dropOutbox, outboxSent, hasEvent, latestCreatedAt, nextOutboxSeq, outboxItem, outboxItems, putOutbox, subscribe, setRelay, setStatus, status } from './store'
+import { demoReorderOutbox, heldEvent, addEvents, flushWritesNow, all, dropOutbox, outboxSent, hasEvent, latestCreatedAt, nextOutboxSeq, outboxItem, outboxItems, putOutbox, subscribe, setRelay, setStatus, status } from './store'
 
 // Offline first: every write lands in the outbox (IndexedDB) and shows in the UI
 // at once. A flush loop signs, uploads attachments and publishes when it can.
@@ -809,7 +810,6 @@ function sockOf(target: Target): Sock {
       // in carries that sign-in (a hook added after the challenge never hears one). Kept per Relay
       // object, so a reconnect (a new Relay) never inherits the old connection's sign-in.
       authed[target] = !!so.relay && signedIn.has(so.relay)
-      if (authed[target]) replay[target] = !replayed[target]
       connGen[target] = (connGen[target] ?? 0) + 1 // answers given on an earlier socket say nothing about this one
       setRelay(url, 'up')
       resubscribe(target) // catches up from the mark
@@ -824,10 +824,10 @@ function sockOf(target: Target): Sock {
       setRelay(url, 'auth')
       signInto(so, r)
         .then(() => {
-          setRelay(url, 'up'); authed[target] = true; replay[target] = !replayed[target]; resubscribe(target); noteAuth(target, url, 'signed in')
+          setRelay(url, 'up'); authed[target] = true; resubscribe(target); noteAuth(target, url, 'signed in')
           // the other target on this same connection (same URL) is signed in too, even if it joined after the challenge
           const other: Target = target === 'groups' ? 'main' : 'groups'
-          if (socks[other] === so && so.relay === r && !authed[other]) { authed[other] = true; replay[other] = !replayed[other]; resubscribe(other); noteAuth(other, url, 'signed in') }
+          if (socks[other] === so && so.relay === r && !authed[other]) { authed[other] = true; resubscribe(other); noteAuth(other, url, 'signed in') }
         })
         .catch((e) => {
           if (signedIn.has(r)) return // it is in all the same
@@ -863,7 +863,7 @@ if (typeof window !== 'undefined' && TEST_RELAYS) (window as unknown as { __lose
 const holds = new Set<number | string>()
 let held: (() => void)[] = []
 async function testHold(what: number | string) { if (TEST_RELAYS && holds.has(what)) { holds.delete(what); await new Promise<void>((r) => held.push(r)) } }
-if (typeof window !== 'undefined' && TEST_RELAYS) Object.assign(window, { __slow: (w: number | string) => { holds.add(w) }, __slowHeld: () => held.length, __slowGo: () => { const l = held; held = []; l.forEach((r) => r()) } })
+if (typeof window !== 'undefined' && TEST_RELAYS) Object.assign(window, { __mark: markOf, __readAll: () => { forgetAll(); for (const t of ['groups', 'main'] as Target[]) void catching.again(t) }, __slow: (w: number | string) => { holds.add(w) }, __slowHeld: () => held.length, __slowGo: () => { const l = held; held = []; l.forEach((r) => r()) } })
 /** Signed with my account; what is about to be published looks once more after it (publish's LAST). */
 export async function signLate(t: EventTemplate): Promise<NostrEvent> { const ev = await signer!.sign(t); await testHold(t.kind); return ev }
 
@@ -890,7 +890,7 @@ async function publish(target: Target, ev: NostrEvent, step: (name: string) => v
         throw x
       }
       // signed in only now: the live subscription had the public part only
-      authed[target] = true; replay[target] = !replayed[target]; resubscribe(target)
+      authed[target] = true; resubscribe(target)
       last?.()
       step('publishing')
       await within(r.publish(ev), 15000, 'the relay did not answer')
@@ -990,7 +990,7 @@ export async function queryPaged(target: Target, filters: Filter[], timeoutMs = 
 /** Ask the relays again whether this key is in (after a request, an invite code or an approval). */
 export function recheckAccess() {
   for (const t of ['groups', 'main'] as Target[]) {
-    if (socks[t]?.connected) resubscribe(t)
+    if (socks[t]?.connected) { knownOn = -1; resubscribe(t) } // (its end asks the relay's member list again, and goes on reading)
     else void connect(t)
   }
 }
@@ -1004,15 +1004,6 @@ const eoseListeners = new Set<(target: Target) => void>()
 /** Called each time a relay has sent what it stored for the live subscription (EOSE). */
 export function onEose(f: (target: Target) => void) { eoseListeners.add(f) }
 
-// Once signed in to a relay (NIP-42), the next subscription replays from the start: what came
-// before the sign-in was only what anyone may read, and its newer timestamps must not become the
-// `since` that hides the members-only events (Xavier, 2026-11-18: channels missing, the charter's
-// older agreement missing).
-// Only once per page load (the lead, 2026-11-19, from an iOS bug): resent from 0 on every
-// reconnect, live events queued behind a 2000-event replay (the 15 s watchdog makes reconnects
-// frequent on a phone). Later connections still resend after AUTH, from the mark.
-const replay: Partial<Record<Target, boolean>> = {}
-const replayed: Partial<Record<Target, boolean>> = {} // a replay's EOSE came, signed in, this page load
 // groups known at this page's first answer: one learned later gets its own history from 0
 const knownGroups = new Set<string>()
 let groupsAnswered = false
@@ -1021,22 +1012,94 @@ function learnGroup(e: NostrEvent) {
   if (!d || knownGroups.has(d)) return
   knownGroups.add(d)
   if (!groupsAnswered) return
-  void queryAuthed('groups', { kinds: KINDS_GROUPS, '#h': [d], limit: 2000 }, 10000).then(addEvents).catch(() => {})
+  readGroup(d)
 }
 // signed in to that relay (NIP-42) on its current connection: only then does an empty answer mean
 // "it has nothing" (groupstate.ts), not "you may not see it yet"
 const authed: Partial<Record<Target, boolean>> = {}
 export const relayAuthed = (target: Target) => !!authed[target] && !!socks[target]?.connected
-// The catch-up mark: up to when this device has everything the relay would show it signed in. It
-// moves only at an EOSE received after AUTH (an answer given before the sign-in is the public part
-// only, and its newer events must not hide the rest at the next reconnect or start). Per account
-// (a belfry- key: accounts.ts keeps one copy per account).
-const MARK = (t: Target) => 'belfry-sync-mark:' + t
-export const syncMark = (t: Target): number => { try { return Number(localStorage.getItem(MARK(t)) || 0) } catch { return 0 } }
-function moveMark(t: Target) {
-  const kinds = t === 'groups' ? KINDS_GROUPS : KINDS_MAIN
-  const at = latestCreatedAt((e) => kinds.includes(e.kind)) // relay events only (store.ts: not the outbox)
-  if (at > syncMark(t)) try { localStorage.setItem(MARK(t), String(at)) } catch { /* private mode */ }
+// Up to when, and from when on, this device has what a relay would show it: a mark per stream (catchup.ts, MSG-115).
+/** The groups somebody came into: read from their beginning, whatever the marks say (they, or a guest, may have seen less before). */
+const ONE = 'one-by-one'
+const oneGroups = (): string[] => (note<string[]>(ONE) ?? []).filter((h) => markOf('g:one:' + h)?.t !== 0)
+export function readGroup(h: string) {
+  forget('g:one:' + h); forget('g:enc:' + h)
+  setNote(ONE, [...new Set([...oneGroups(), h])])
+  void catching.run('groups')
+}
+const streamsBy = new Map<string, () => Stream[]>()
+/** NAME's own streams (enc/runtime.ts: its messages and keys, each private group's). */
+export function setStreams(f: () => Stream[], name: string) { streamsBy.set(name, f) }
+const THREE_DAYS = 3 * 86400 // gift wraps are back-dated up to two days (NIP-59)
+function streams(target: Target): Stream[] {
+  if (!signer || localOnly) return []
+  const p = signer.pubkey, own = [...streamsBy.values()].flatMap((f) => f()).filter((s) => s.target === target)
+  if (target === 'groups') return [{ name: 'g:all', target, filter: { kinds: KINDS_GROUPS } }, ...own, ...oneGroups().map((h) => ({ name: 'g:one:' + h, target, filter: { kinds: KINDS_GROUPS, '#h': [h] } }))]
+  if (looksAs() !== 'member') return [] // the community relay turns a guest away
+  return [
+    ...own,
+    { name: 'm:wraps', target, filter: { kinds: [1059], '#p': [p] }, overlap: THREE_DAYS },
+    { name: 'm:4in', target, filter: { kinds: [4], '#p': [p] } }, { name: 'm:4out', target, filter: { kinds: [4], authors: [p] } },
+    { name: 'm:all', target, filter: { kinds: KINDS_MAIN } },
+    { name: 'm:profile', target, filter: { kinds: [30078], '#d': ['belfry:profile', 'belfry:channel-order'] } },
+  ]
+}
+/** What replaces itself or is a list, asked for whole on each connection, in pages (a relay cuts at its limit: a quiet group would be missing). */
+const METADATA: Filter[] = [{ kinds: [39000] }, { kinds: [39001] }, { kinds: [39002] }, { kinds: [39003] }]
+const whole = (target: Target): Filter[] => !signer || localOnly ? []
+  : target === 'groups' ? [...METADATA, ...(extraGroupsBy.get('receipts')?.() ?? [])]
+  : looksAs() === 'member' ? extraPaged() : []
+/** What the relays show me: all a member sees, a guest's part, or what anyone sees (guest mode); undefined: not known yet. */
+function looksAs(): 'member' | 'guest' | 'looking' {
+  return reading() ? 'looking' : guestInfo() || myRole() === 'guest' ? 'guest' : 'member'
+}
+let tapAt = 0
+if (typeof window !== 'undefined') for (const t of ['pointerdown', 'keydown', 'wheel', 'touchmove']) window.addEventListener(t, () => { tapAt = performance.now() }, { capture: true, passive: true })
+const catching = catcher({
+  ask: (target, f) => askPage(target, f),
+  keep: addEvents,
+  written: flushWritesNow,
+  conn: connectionOf,
+  // my outbox and my taps go before a page of history (at most 10 s: something that can't go out must not stop the reading)
+  quiet: async () => {
+    const t0 = performance.now()
+    while (performance.now() - t0 < 10_000 && (performance.now() - tapAt < 400 || (flushing && outboxItems().some((o) => o.status === 'queued')))) await new Promise((r) => setTimeout(r, 120))
+  },
+  now: () => Math.floor(Date.now() / 1000),
+}, streams, whole)
+/** One page: what the relay had up to its own end; null when it didn't come to one. 15 s without anything new is no answer. */
+function askPage(target: Target, f: Filter): Promise<NostrEvent[] | null> {
+  const r = relayOf(target), conn = connectionOf(target)
+  if (!r || conn < 0) return Promise.resolve(null)
+  return new Promise((resolve) => {
+    const out: NostrEvent[] = []
+    let over = false, timer: ReturnType<typeof setTimeout>
+    const end = (v: NostrEvent[] | null) => { if (over) return; over = true; clearTimeout(timer); setTimeout(() => { try { sub.close() } catch { /* closed */ } }, 0); resolve(v !== null && connectionOf(target) === conn ? v : null) }
+    const wait = () => { clearTimeout(timer); timer = setTimeout(() => end(null), 15_000) }
+    wait()
+    const sub = r.subscribe([f], { onevent: (e) => { wait(); out.push(e) }, oneose: () => end(out), onclose: () => end(null), alreadyHaveEvent: (id: string) => { const e = heldEvent(id); if (e) { wait(); out.push(e) } return !!e } })
+  })
+}
+function catchOn(target: Target) {
+  if (!signer || localOnly || !relayAuthed(target)) return
+  if (reading() || guestInfo() || myRole()) readingAs(looksAs())
+  void catching.run(target)
+  if (target === 'groups') void askKnown()
+}
+/** A new member's first seconds: the belfry says "member", but the groups relay may still know them as a guest, and what it then gives comes
+ *  to a real end. Its own member list, which it shows to members alone, tells: the first time it has me, everything is read again. */
+const MEMBERS = 13534, KNOWN = 'relay-knows-me'
+let knownOn = -1
+async function askKnown() {
+  const conn = connectionOf('groups'), p = signer?.pubkey
+  if (conn < 0 || conn === knownOn || !p) return
+  knownOn = conn
+  const got = await askPage('groups', { kinds: [MEMBERS], limit: 1 })
+  if (got === null) { if (knownOn === conn) knownOn = -1; return } // not known: asked again with the next answer
+  const has = got.some((e) => e.tags.some((t) => t[1] === p))
+  if (has === !!note(KNOWN)) return
+  setNote(KNOWN, has || undefined)
+  if (has) { forgetAll(); for (const t of ['groups', 'main'] as Target[]) if (relayAuthed(t)) void catching.run(t) }
 }
 
 // sealed conversations (sealedrt.ts): its own filters on the community relay (rosters, anchors,
@@ -1050,67 +1113,37 @@ const extraMain = () => [...extraMainBy.values()].flatMap((f) => f())
 /** NAME's own live filters on the community relay (sealedrt.ts 'sealed', enc/runtime.ts 'enc'). */
 export function setExtraMainFilters(f: () => Filter[], name = 'sealed') { extraMainBy.set(name, f); resubscribe('main') }
 /** Read the gift wraps again from the start once (a device that just received keys, §4). */
-export function replayWraps() { setFromZero(true); void pageMain() }
-const ZERO = 'belfry-wraps-from-zero' // per account (accounts.ts keeps one copy per account)
-const fromZero = () => { try { return localStorage.getItem(ZERO) === '1' } catch { return false } }
-const setFromZero = (on: boolean) => { try { if (on) localStorage.setItem(ZERO, '1'); else localStorage.removeItem(ZERO) } catch { /* private mode */ } }
-let lastWrapsSince = 0
+export function replayWraps() { forget('m:wraps'); void catching.run('main') }
 const extraPagedBy = new Map<string, () => Filter[]>()
 const extraPaged = () => [...extraPagedBy.values()].flatMap((f) => f())
 /** NAME's filters that must be read whole (sealedrt.ts: rosters, anchors, wraps; enc: lists, keys, messages). */
 export function setPagedMainFilters(f: () => Filter[], name = 'sealed') { extraPagedBy.set(name, f) }
-/** After an EOSE on the community relay: the gift wraps since the catch-up mark (or from 0 after
- *  replayWraps) and the sealed filters, read page by page (a REQ gives at most PAGE per filter). */
-let paging = false, pageAgain = false
-async function pageMain() {
-  if (!signer || localOnly) return
-  if (paging) { pageAgain = true; return } // asked during a read: run again after it
-  paging = true
-  try {
-    do {
-      pageAgain = false
-      const p = signer.pubkey
-      const zero = fromZero()
-      const got = await queryPaged('main', [{ kinds: [1059], '#p': [p], since: zero ? 0 : lastWrapsSince }, ...extraPaged()])
-      if (got) { addEvents(got); if (zero) setFromZero(false) } // "from 0" done only once a read from 0 completed
-    } while (pageAgain && signer)
-  } finally { paging = false }
-}
-
 function filters(target: Target): Filter[] {
   const kinds = target === 'groups' ? KINDS_GROUPS : KINDS_MAIN
-  // from the catch-up mark (moved only at an EOSE after the relay signed us in), overlapping by
-  // an hour: relays may deliver late events with older timestamps. No mark yet: from the start.
-  const m = syncMark(target)
-  const since = replay[target] || !m ? 0 : Math.max(0, m - 3600)
+  // the live subscription: what is new from now on, with what the last finished read may have missed (an hour: late events). What came
+  // meanwhile and the history come in pages (catchup.ts); without a mark the newest page comes here, so that the app has something at once
+  const from = (name: string, overlap?: number) => { const since = sinceOf(name, overlap); return since === undefined ? { limit: PAGE } : { since, limit: 1000 } }
   // every group's metadata and the charter, always whole: a device that saw less before (a guest,
   // a sign-in after the first answer) still gets every channel and every agreement
   if (target === 'groups') return [
-    { kinds, since, limit: 2000 },
+    { kinds, ...from('g:all') },
     ...extraGroups(),
     // each kind its own filter: one cap of 1000 for the four left some groups' admins out on a big belfry
     // (OSV: an event's co-host versions were dropped as not a host's: model.calendar, 25 Nov)
     { kinds: [39000], limit: 3000 }, { kinds: [39001], limit: 3000 }, { kinds: [39002], limit: 3000 }, { kinds: [39003], limit: 1000 },
     { kinds: [2100, 2101, 2102, 2103], '#h': ['charter'], limit: 2000 },
   ]
-  if (!signer) return [{ kinds, since, limit: 2000 }]
-  // direct messages and e-mail (dm.ts) on the community relay, my DM relay (10050): gift wraps
-  // are back-dated up to two days (NIP-59), so they overlap by three
+  if (!signer) return [{ kinds, limit: PAGE }]
+  // direct messages and e-mail (dm.ts) on the community relay, my DM relay (10050)
   const p = signer.pubkey
-  const nowS = Math.floor(Date.now() / 1000)
-  const wrapsSince = !m ? 0 : Math.max(0, Math.min(latestCreatedAt((e) => e.kind === 1059 && e.tags.some((t) => t[0] === 'p' && t[1] === p)), nowS) - 3 * 86400)
-  lastWrapsSince = wrapsSince
-  const oldSince = !m ? 0 : Math.max(0, Math.min(latestCreatedAt((e) => e.kind === 4), nowS) - 3600)
-  // members' tags and places (people.ts): one replaceable event each, members-only relay
-  const extrasSince = !m ? 0 : Math.max(0, Math.min(latestCreatedAt((e) => e.kind === 30078 && e.tags.some((t) => t[0] === 'd' && t[1] === 'belfry:profile')), nowS) - 3600)
   return [
-    { kinds, since, limit: 2000 },
-    { kinds: [30078], '#d': ['belfry:profile', 'belfry:channel-order'], since: extrasSince, limit: 2000 },
+    { kinds, ...from('m:all') },
+    { kinds: [30078], '#d': ['belfry:profile', 'belfry:channel-order'], ...from('m:profile') },
     // my read state (readstate.ts): one replaceable event, always the exact d
     { kinds: [30078], authors: [p], '#d': ['belfry:read', 'belfry:settings'], limit: 10 },
-    { kinds: [1059], '#p': [p], since: wrapsSince, limit: PAGE }, // more than a page: pageWraps
-    { kinds: [4], '#p': [p], since: oldSince, limit: 500 },
-    { kinds: [4], authors: [p], since: oldSince, limit: 500 },
+    { kinds: [1059], '#p': [p], ...from('m:wraps', THREE_DAYS) },
+    { kinds: [4], '#p': [p], ...from('m:4in') },
+    { kinds: [4], authors: [p], ...from('m:4out') },
     ...extraMain(),
   ]
 }
@@ -1120,12 +1153,13 @@ function filters(target: Target): Filter[] {
  *  the tab slept arrives even when the socket survived and the relay dropped or never delivered
  *  the live one. A dead socket is reconnected by the check (conn.ts) and resubscribes after AUTH.
  *  Once per 2 s (visibility, pageshow and online can come together). */
-let caughtUpAt = 0
+let caughtUpAt = 0, askedAgainAt = Date.now()
 export const lastCatchUp = () => caughtUpAt
 function catchUp() {
   if (localOnly || !signer || Date.now() - caughtUpAt < 2000) return
   caughtUpAt = Date.now()
   for (const t of ['groups', 'main'] as Target[]) if (relayOf(t)?.connected) resubscribe(t) // before AUTH: auth-required, then _onauth resubscribes
+  if (caughtUpAt - askedAgainAt > 60_000) { askedAgainAt = caughtUpAt; for (const t of ['groups', 'main'] as Target[]) if (relayAuthed(t)) void catching.again(t) }
 }
 
 function resubscribe(target: Target) {
@@ -1133,8 +1167,6 @@ function resubscribe(target: Target) {
   if (!r) return
   subs[target]?.close()
   const fs = filters(target)
-  const wasReplay = !!replay[target]
-  replay[target] = false
   const buf: NostrEvent[] = []
   let flushBufTimer: ReturnType<typeof setTimeout> | null = null
   const flushBuf = () => {
@@ -1154,7 +1186,7 @@ function resubscribe(target: Target) {
     if (over[i]) return
     over[i] = true; refusedParts++
     if (--waiting > 0) return
-    flushBuf(); eoseListeners.forEach((f) => f(target))
+    flushBuf(); eoseListeners.forEach((f) => f(target)); catchOn(target)
   }
   const live = parts.map((part, i) => r.subscribe(part, {
     alreadyHaveEvent: hasEvent, // known events skipped before the signature check
@@ -1169,15 +1201,14 @@ function resubscribe(target: Target) {
       over[i] = true
       if (--waiting > 0) return
       flushBuf()
-      if (refusedParts) { eoseListeners.forEach((f) => f(target)); return }
+      if (refusedParts) { eoseListeners.forEach((f) => f(target)); catchOn(target); return }
       toldToSignIn.delete(r)
-      if (relayAuthed(target)) { sockOf(target).heard(); moveMark(target); if (wasReplay) replayed[target] = true }
+      if (relayAuthed(target)) { sockOf(target).heard(); catchOn(target) }
       if (target === 'groups' && !groupsAnswered && relayAuthed(target)) {
         for (const e of all()) if (e.kind === 39000) { const d = e.tags.find((t) => t[0] === 'd')?.[1]; if (d) knownGroups.add(d) }
         groupsAnswered = true
       }
       eoseListeners.forEach((f) => f(target))
-      if (target === 'main' && relayAuthed('main')) void pageMain()
       if (target !== 'groups') return
       if (status.access !== 'ok') setStatus({ access: 'ok', accessReason: '' })
       markSeenIn(); refusalBackoff = 0 // the groups relay answered our subscription to its end: let in
@@ -1278,6 +1309,7 @@ export async function start(s: Signer, opts: { localOnly: boolean }) {
   signer = s
   localOnly = opts.localOnly
   lastCreatedAt = Math.max(lastCreatedAt, latestCreatedAt((e) => e.pubkey === s.pubkey))
+  try { for (const k of ['belfry-sync-mark:groups', 'belfry-sync-mark:main', 'belfry-wraps-from-zero']) localStorage.removeItem(k) } catch { /* private mode */ } // (before MSG-115: they could hide a hole)
   watchNetwork()
   if (localOnly) {
     if (!latestCreatedAt((e) => e.kind === 39000)) {
