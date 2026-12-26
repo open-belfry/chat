@@ -44,5 +44,21 @@ if (HERE) {
 
   if (typeof BroadcastChannel !== 'undefined') { const B = BroadcastChannel; window.BroadcastChannel = class extends B { constructor(n: string) { super(P + n) } } }
   if (typeof LockManager !== 'undefined') { const L = LockManager.prototype, ask = L.request as (...a: unknown[]) => Promise<unknown>; L.request = function (this: LockManager, n: string, ...a: unknown[]) { return ask.call(this, P + n, ...a) } as typeof L.request }
+
+  // the join cookie is written by a community's own chat host; here every community would share one
+  Object.defineProperty(document, 'cookie', { configurable: true, get: () => '', set: () => { /* none */ } })
+  // a page that isn't on show is hidden, whatever the tab is: what arrives behind another community stays unread, and no receipt
+  // says somebody saw it (belfry-encryption, 26 Dec)
+  const D = Document.prototype, state = Object.getOwnPropertyDescriptor(D, 'visibilityState')!.get!, focus = D.hasFocus
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (onShow ? state.call(document) : 'hidden') })
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => document.visibilityState !== 'visible' })
+  document.hasFocus = () => onShow && focus.call(document)
 }
+/** Is the app itself in front (its tab), whichever community is on show? For keeping connections and lists fresh; whether somebody
+ *  SEES this page is document.visibilityState. */
+const realState = typeof Document === 'undefined' ? undefined : Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState')?.get
+export const appInFront = () => typeof document === 'undefined' || !realState || realState.call(document) === 'visible'
+let onShow = false // until the shell says so
+/** The shell shows this page, or something else in its place. */
+export function setOnShow(on: boolean) { if (!HERE || on === onShow) return; onShow = on; document.dispatchEvent(new Event('visibilitychange')) }
 type F = IDBFactory

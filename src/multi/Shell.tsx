@@ -3,7 +3,7 @@
 // frame for what was opened, or whole when that one is chosen in the title.
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { CalendarIcon, ChevronDownIcon, DocIcon, GlobeIcon, HomeIcon, MessageIcon, NoteIcon, PeopleIcon, PlusIcon, TodoIcon, TownIcon } from '../ui/icons'
-import { DEMO, find, forget, hue, load, loadPick, mix, parseAddress, save, savePick, type Community, type Found, type Mixed } from './places'
+import { cleanFeed, DEMO, find, forget, hue, KEY, load, loadPick, mix, parseAddress, save, savePick, type Community, type Found, type Mixed } from './places'
 import { prefixOf } from '../core/scope'
 import { TABS, type Asked, type Face, type Feed, type Tab, type Told } from './wire'
 
@@ -104,9 +104,21 @@ export function MultiShell() {
     else waiting.current.set(domain, [...(waiting.current.get(domain) ?? []).filter((x) => x.t !== m.t), m])
   }, [])
 
+  // another tab of the app took a community off: its page goes here too, and what that one wrote meanwhile
+  const had = useRef(list); had.current = list
+  useEffect(() => {
+    const f = (e: StorageEvent) => { if (e.key !== KEY) return; const l = load(), gone = had.current.filter((c) => !l.some((x) => x.domain === c.domain)); setList(l); for (const c of gone) setTimeout(() => forget(c.domain), 300) }
+    addEventListener('storage', f)
+    return () => removeEventListener('storage', f)
+  }, [])
+  const takeOff = (c: Community) => { change((l) => l.filter((x) => x.domain !== c.domain)); setFeeds((o) => { const n = new Map(o); n.delete(c.domain); return n }); ready.current.delete(c.domain); waiting.current.delete(c.domain); setTimeout(() => forget(c.domain), 300) }
+  const [ticked, setTicked] = useState<Set<string>>(new Set()) // to-dos ticked here, on their way
+  const tick = (r: Mixed) => { setTicked((o) => new Set(o).add(r.of.domain + r.id)); say(r.of.domain, { t: 'done', id: r.id }) }
+  // written from All: that community's own place, for this once; the tab's choice stays
+  const [once, setOnce] = useState('')
   const inside = useMemo(() => list.filter((c) => c.in), [list])
-  const one = inside.find((c) => c.domain === pick[tab]) // the community chosen in this tab
-  const shown = joining || (one ? one.domain : opened?.domain ?? '')
+  const one = inside.find((c) => c.domain === (once || pick[tab])) // the community chosen in this tab
+  const shown = joining || (adding ? '' : one ? one.domain : opened?.domain ?? '')
   const now = useRef({ joining, one, opened, tab }); now.current = { joining, one, opened, tab }
 
   // what the pages tell
@@ -115,7 +127,7 @@ export function MultiShell() {
       if (e.origin !== location.origin || !e.data || typeof e.data !== 'object') return
       const domain = [...frames.current].find(([, f]) => f.contentWindow === e.source)?.[0]
       if (!domain) return
-      const m = e.data, s = now.current, front = s.joining || s.one?.domain || s.opened?.domain
+      const m: Told = e.data.t === 'feed' ? { t: 'feed', feed: cleanFeed(e.data.feed) } : e.data, s = now.current, front = s.joining || s.one?.domain || s.opened?.domain
       if (m.t === 'hello') {
         ready.current.add(domain)
         const w = waiting.current.get(domain) ?? []
@@ -131,6 +143,7 @@ export function MultiShell() {
         if (!m.feed.signedIn && s.opened?.domain === domain) setOpened(null)
         return
       }
+      if (m.t === 'undone') { setTicked((o) => { const n = new Set(o); n.delete(domain + m.id); return n }); return }
       if (domain !== front) return
       if (m.t === 'close') setOpened(null)
       else if (m.t === 'choose') { const f = frames.current.get(domain)!.getBoundingClientRect(); setMenu({ x: f.left + m.x, y: f.top + m.y }) }
@@ -146,8 +159,8 @@ export function MultiShell() {
   useEffect(() => { setBelow(false) }, [tab, one?.domain])
 
   const open = (r: Mixed) => { setOpened({ domain: r.of.domain, to: r.to }); say(r.of.domain, { t: 'show', mode: 'part', to: r.to, push: true }) }
-  const goTab = (t: Tab) => { setTab(t); setOpened(null); setMenu(null); setAdding(false) }
-  const choose = (d: string) => { setPick((p) => { const n = { ...p, [tab]: d }; savePick(n); return n }); setOpened(null); setMenu(null); setAdding(false) }
+  const goTab = (t: Tab) => { setTab(t); setOnce(''); setOpened(null); setMenu(null); setAdding(false) }
+  const choose = (d: string) => { setOnce(''); setPick((p) => { const n = { ...p, [tab]: d }; savePick(n); return n }); setOpened(null); setMenu(null); setAdding(false) }
   const start = (c: Community, to: string) => {
     const have = list.find((x) => x.domain === c.domain)
     if (!have) { change((l) => [...l, { ...c, in: false }]); try { localStorage.setItem(prefixOf(c.domain) + 'belfry-community-name', c.name) } catch { /* private mode */ } } // (its page says it from its first moment)
@@ -155,14 +168,14 @@ export function MultiShell() {
     setJoining(c.domain)
     say(c.domain, { t: 'show', mode: 'whole', ...(to ? { to } : {}) })
   }
-  const make = (d: string) => { const t = tab as 'dm' | 'calendar'; choose(d); setTimeout(() => say(d, { t: 'make', what: t }), 350) }
+  const make = (d: string) => { const t = tab as 'dm' | 'calendar' | 'town'; setOpened(null); setMenu(null); setOnce(d); setTimeout(() => say(d, { t: 'make', what: t }), 350) }
   const sum = (t: Tab) => inside.reduce((n, c) => n + (feeds.get(c.domain)?.counts[t] ?? 0), 0)
   const dot = (t: Tab) => inside.some((c) => feeds.get(c.domain)?.dots[t])
   const badge = (t: Tab) => (sum(t) ? <N n={sum(t)} /> : dot(t) ? <i className="pm-dot" aria-label="something new" /> : null)
 
   const all = useMemo(() => mix(tab, inside, feeds), [tab, inside, feeds])
   const rows = tab === 'dm' && aud !== 'all' ? all.filter((r) => r.kind === aud) : all
-  const line = (r: Mixed) => <Line key={r.of.domain + r.id} r={r} name={inside.length > 1} open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} />
+  const line = (r: Mixed) => r.part === 'todo' ? <div key={r.of.domain + r.id} className={'mu-todo' + (ticked.has(r.of.domain + r.id) ? ' done' : '')}><button type="button" className="check claimed" aria-label={`Mark “${r.title}” as done`} disabled={ticked.has(r.of.domain + r.id)} onClick={() => tick(r)}>{ticked.has(r.of.domain + r.id) ? '✓' : ''}</button><Line r={{ ...r, face: undefined }} name={inside.length > 1} open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} /></div> : <Line key={r.of.domain + r.id} r={r} name={inside.length > 1} open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} />
   const body = (): ReactNode => {
     if (!inside.every((c) => feeds.has(c.domain)) && !rows.length) return <div className="empty">Opening your communities…</div>
     if (tab === 'home') {
@@ -179,7 +192,7 @@ export function MultiShell() {
 
   const first = !inside.length
   const pages = list.map((c) => {
-    const on = c.domain === shown && !(adding && !joining)
+    const on = c.domain === shown
     return <iframe key={c.domain} title={c.name} className={'mu-frame' + (on ? ' on' : '')} {...quiet(!on)} src={`/frame.html?in=${encodeURIComponent(c.domain)}${DEMO ? '&backend=demo' : ''}`} ref={(el) => { if (el) frames.current.set(c.domain, el); else frames.current.delete(c.domain) }} />
   })
   const joinC = list.find((c) => c.domain === joining)
@@ -187,10 +200,10 @@ export function MultiShell() {
     setJoining('')
     let asked = false
     try { asked = Object.keys(localStorage).some((k) => k.startsWith(`@${joining}/`) && /applicant|apply/i.test(k)) } catch { asked = true }
-    if (!asked && joinC && !joinC.in) { const d = joining; change((l) => l.filter((c) => c.domain !== d)); setTimeout(() => forget(d), 300) }
+    if (!asked && joinC && !joinC.in) takeOff(joinC)
   }
   const listOn = !joining && !one && !first && (wide || !opened) && !adding
-  const makes = tab === 'dm' ? 'New message' : tab === 'calendar' ? 'New event' : ''
+  const makes = tab === 'dm' ? 'New message' : tab === 'calendar' ? 'New event' : tab === 'town' ? 'Write in the town' : ''
   return (
     <div className={'mu pane-shell ' + (wide ? 'wide' : 'phone') + (joining || first ? ' alone' : '')}>
       {wide && !first && !joining && (
@@ -222,7 +235,8 @@ export function MultiShell() {
       )}
       {!joining && !first && adding && (
         <main className="mu-add screen"><div className="topbar"><button type="button" className="icon-btn" aria-label="Back" onClick={() => setAdding(false)}>‹</button><h1>Add a community</h1></div>
-          <div className="scroll"><Finder have={list} onChoose={start} /><h3 className="pane-sec">Yours</h3>{list.map((c) => <button key={c.domain} type="button" className="found" onClick={() => (c.in ? choose(c.domain) : setJoining(c.domain))}><Mark c={c} size={36} /><span className="t"><b>{c.name}</b><small>{c.domain}</small></span><small>{c.in ? 'Joined' : 'Not signed in'}</small></button>)}</div>
+          <div className="scroll"><Finder have={list} onChoose={start} /><h3 className="pane-sec">Yours</h3>{list.map((c) => <button key={c.domain} type="button" className="found" onClick={() => (c.in ? choose(c.domain) : setJoining(c.domain))}><Mark c={c} size={36} /><span className="t"><b>{c.name}</b><small>{c.domain}</small></span><small>{c.in ? 'Joined' : 'Not signed in'}</small></button>)}
+            {list.some((c) => !c.in) && <><h3 className="pane-sec">Take off this app</h3>{list.filter((c) => !c.in).map((c) => <button key={c.domain} type="button" className="found" onClick={() => takeOff(c)}><Mark c={c} size={36} /><span className="t"><b>Remove {c.name}</b><small>Everything this browser keeps of it goes</small></span></button>)}</>}</div>
         </main>
       )}
       {!wide && !first && !joining && !adding && (
@@ -232,7 +246,7 @@ export function MultiShell() {
         </nav>
       )}
       {menu && <Choice at={menu} onClose={() => setMenu(null)}>
-        {menu.making ? <p className="hint">{makes} in</p> : <button type="button" role="menuitemradio" aria-checked={!one} onClick={() => choose('')}><GlobeIcon /><span>All communities</span><N n={sum(tab)} /></button>}
+        {menu.making ? <p className="hint">{makes === 'Write in the town' ? 'Write in the town of' : `${makes} in`}</p> : <button type="button" role="menuitemradio" aria-checked={!one} onClick={() => choose('')}><GlobeIcon /><span>All communities</span><N n={sum(tab)} /></button>}
         {inside.map((c) => <button key={c.domain} type="button" role={menu.making ? 'menuitem' : 'menuitemradio'} aria-checked={menu.making ? undefined : one === c} onClick={() => (menu.making ? make(c.domain) : choose(c.domain))}><Mark c={c} /><span>{c.name}</span><N n={menu.making ? 0 : feeds.get(c.domain)?.counts[tab] ?? 0} /></button>)}
         {!menu.making && <button type="button" role="menuitem" className="add" onClick={() => { setMenu(null); setOpened(null); setAdding(true) }}><PlusIcon /><span>Add a community</span></button>}
       </Choice>}

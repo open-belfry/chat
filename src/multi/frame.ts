@@ -1,9 +1,9 @@
 // The community's page inside the app for all communities (scope.ts HERE): what it tells the shell, and what the shell asks.
 // Loaded in every build and idle everywhere else.
 import { useEffect, useState } from 'react'
-import { HERE } from '../core/scope'
+import { HERE, setOnShow } from '../core/scope'
 import { mentions, isNew, preview } from '../ui/Mentions'
-import { amGuest, comingUp, groupsUnread, homeCount, invitedNew, isTownChannel, lastLine, myTodos, todoPath, todoPlace } from '../ui/Places'
+import { amGuest, comingUp, groupsUnread, homeCount, invitedNew, isTownChannel, lastLine, myTodos, todoDone, todoPath, todoPlace } from '../ui/Places'
 import { eventPath, stateLabel, upcoming, when } from '../ui/Calendar'
 import { faceOf, go } from '../ui/common'
 import { replaceHash } from '../core/nav'
@@ -99,11 +99,12 @@ export function FrameFeed() {
 }
 
 if (HERE) tell({ t: 'hello' }) // (its listener below is set in this same step)
-const MAKE = { dm: 'New message', calendar: 'New event' }
+const MAKE = { dm: '[aria-label="New message"]', calendar: '[aria-label="New event"]', town: '.town-square .composer textarea' }
 if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
   if (e.origin !== location.origin || e.source !== window.parent || !e.data || typeof e.data !== 'object') return
   const m = e.data
-  if (m.t === 'make') { document.querySelector<HTMLElement>(`[aria-label="${MAKE[m.what]}"]`)?.click(); return }
+  if (m.t === 'make') { const s = Object.hasOwn(MAKE, m.what) ? MAKE[m.what] : ''; const el = s ? document.querySelector<HTMLElement>(s) : null; if (m.what === 'town') el?.focus(); else el?.click(); return }
+  if (m.t === 'done') { const x = myTodos().mine.find((t) => t.id === m.id); if (x) void Promise.resolve(todoDone(x)).catch(() => tell({ t: 'undone', id: m.id })); return }
   if (m.t !== 'show') return
   const was = mode
   mode = m.mode
@@ -117,5 +118,6 @@ if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
     // one thing alone: under it in this page's history lies a place, so the browser's Back ends there: the shell's list
     if (m.push && location.hash !== to) { coming = performance.now() + 1500; replaceHash('#/home'); go(m.to) } else { replaceHash(to); dispatchEvent(new HashChangeEvent('hashchange')) }
   }
+  setOnShow(mode !== 'away')
   if (was !== mode) for (const f of redraw) f()
 })

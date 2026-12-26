@@ -1,10 +1,10 @@
 // The communities of this app: which ones, how one is found from what somebody types or pastes, and what each tab shows.
 import { wellKnown } from '../core/wellknown'
 import { prefixOf } from '../core/scope'
-import type { Feed, Row, Tab } from './wire'
+import { TABS, type Face, type Feed, type Row, type Tab } from './wire'
 
 export interface Community { domain: string; name: string; logo?: string; primary?: string; /** somebody is signed in there */ in?: boolean }
-const KEY = 'belfry-app:communities', PICK = 'belfry-app:pick'
+export const KEY = 'belfry-app:communities', PICK = 'belfry-app:pick'
 const HOST = /^(?=.{3,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z][a-z0-9-]*[a-z0-9]$/
 const text = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '')
 const colour = (v: unknown) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined)
@@ -49,11 +49,29 @@ export async function find(domain: string): Promise<Found> {
   } catch { return { ok: false, why: navigator.onLine ? 'none' : 'offline' } }
 }
 
-/** What this browser keeps of DOMAIN, gone (a community taken off the app before anybody signed in there). */
-export function forget(domain: string) {
-  const P = prefixOf(domain)
+/** What a community's page told, once more taken for what it is: texts are texts, a colour is #rrggbb, a picture https or data. React
+ *  writes texts as texts; a colour goes to one style property, a picture to one src. */
+export function cleanFeed(f: Feed): Feed {
+  const face = (x?: Face): Face | undefined => (x && typeof x === 'object' ? { name: text(x.name, 120), pic: picture(x.pic), color: colour(x.color), icon: x.icon && ['group', 'todo', 'people', 'doc', 'note'].includes(x.icon) ? x.icon : undefined } : undefined)
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+  const rows = {} as Feed['rows'], counts = {} as Feed['counts'], dots = {} as Feed['dots']
+  for (const t of TABS) {
+    rows[t] = (Array.isArray(f.rows?.[t]) ? f.rows[t] : []).slice(0, 2000).map((r) => ({ id: text(r.id, 300), to: text(r.to, 600), title: text(r.title, 300), line: text(r.line, 300), face: face(r.face), at: num(r.at), n: num(r.n), part: r.part, kind: r.kind, allDay: !!r.allDay }))
+    counts[t] = Math.max(0, num(f.counts?.[t]) ?? 0); dots[t] = !!f.dots?.[t]
+  }
+  return { signedIn: f.signedIn === true, name: text(f.name, 60), logo: picture(f.logo), primary: colour(f.primary), me: face(f.me), counts, dots, rows }
+}
+
+/** What this browser keeps of DOMAIN, gone (a community taken off the app). */
+export function forget(domain: string, again = true) {
+  const P = prefixOf(domain), names = new Set([P + 'osv-village'])
+  // (a browser that can't list its databases: those its page wrote down)
+  for (const k of ['belfry-accounts', 'belfry-old-dbs']) try { for (const x of JSON.parse(localStorage.getItem(P + k) ?? '[]') as (string | { db?: string })[]) { const n = typeof x === 'string' ? x : x?.db; if (n) names.add(P + n) } } catch { /* nothing kept */ }
   for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) if (k.startsWith(P)) s.removeItem(k)
+  for (const n of names) indexedDB.deleteDatabase(n) // (waits by itself for a page that still has it open)
   void indexedDB.databases?.().then((l) => { for (const d of l) if (d.name?.startsWith(P)) indexedDB.deleteDatabase(d.name) }).catch(() => {})
+  // its page may have written once more while it went
+  if (again) setTimeout(() => forget(domain, false), 1500)
 }
 
 export type Mixed = Row & { of: Community }

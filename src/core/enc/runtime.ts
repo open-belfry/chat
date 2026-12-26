@@ -5,6 +5,7 @@
 // always. Every signed-in chat session runs it, guests too (the lead's ruling: they are devices).
 //
 // Keys live in this account's own database (kv 'enc-keys'), never localStorage, never logged.
+import { appInFront } from '../scope'
 import { stillHere } from '../accounts'
 import { belfryFetch } from '../net'
 import { b64json } from '../b64'
@@ -373,7 +374,7 @@ async function startEncNow(clientSecret: string) {
   // removed by another device? at start, every 5 minutes, and back in the foreground (§16.6)
   void checkRemoved()
   setInterval(() => void checkRemoved(), 5 * 60e3)
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void checkRemoved() })
+  document.addEventListener('visibilitychange', () => { if (appInFront()) void checkRemoved() })
 }
 
 // ---- receiving -------------------------------------------------------------------------------

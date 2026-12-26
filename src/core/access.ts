@@ -1,3 +1,4 @@
+import { appInFront } from './scope'
 import { finalizeEvent, generateSecretKey, nip44, type NostrEvent } from 'nostr-tools'
 import { wellKnown } from './wellknown'
 import { setMailFrom } from './mailfrom'
@@ -155,7 +156,7 @@ export async function freshFormat(ms = 3000): Promise<1 | 3 | undefined> {
   const now = format as 1 | 3 | undefined // (loadAccessInfo may have changed it)
   return now === 3 ? 3 : Date.now() - lastRead < 5 * 60e3 ? now : undefined
 }
-if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && format !== 3 && Date.now() - lastRead > 5 * 60e3) void loadAccessInfo() })
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (appInFront() && format !== 3 && Date.now() - lastRead > 5 * 60e3) void loadAccessInfo() })
 /** Resolved once the format is known (a successful belfry.json read now or before), or after MS
  *  (then still unknown: the caller holds). */
 export const formatReady = (ms = 5000) => format !== undefined ? Promise.resolve() : new Promise<void>((r) => { formatWaiters.push(r); setTimeout(r, ms) })

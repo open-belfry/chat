@@ -13,6 +13,7 @@
 // A change of my roster (§3.2) is done only when the relay accepted the roster and the anchor
 // naming it and, read again, the roster is on the anchored path; otherwise it is done again on the
 // new head, and the action shows as not done until then.
+import { appInFront } from './scope'
 import { stillHere } from './accounts'
 import { keptGet, keptNow, keptSet } from './keep'
 import { b64json } from './b64'
@@ -224,7 +225,7 @@ export async function startSealed(clientSecret: string) {
     // or one put off (notNow), never waits for the next relay event (Xavier's Android, 2026-11-22)
     const again = () => { t ??= setTimeout(() => { t = null; void onStore() }, 400) }
     kick = again
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') again() })
+    document.addEventListener('visibilitychange', () => { if (appInFront()) again() })
     addEventListener('focus', again)
     setInterval(again, 60e3)
     scheduleMyDevice(3000)

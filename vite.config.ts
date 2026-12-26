@@ -2,6 +2,8 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 // @ts-ignore: the project has no Node types (only vite.config.ts runs in Node)
 import { execSync } from 'node:child_process'
+// @ts-ignore: as above
+import { readFileSync } from 'node:fs'
 
 declare const process: { env: Record<string, string | undefined> }
 
@@ -43,7 +45,7 @@ function belfryNames(): Plugin {
           // the box puts its community's name in place of this one (`belfry apply`, app_brand: it
           // renames "Open Source Village"), as it does for the home-screen title: an installed chat
           // is "Belfry Brussels" in the dock, not one more "Chat"
-          name: 'Open Source Village', short_name: 'Village',
+          ...(process.env.VITE_MULTI === '1' ? { name: 'Belfry', short_name: 'Belfry' } : { name: 'Open Source Village', short_name: 'Village' }),
           id: '/', start_url: '/', scope: '/', display: 'standalone',
           // a click on the dock icon brings back the open window instead of a second one
           launch_handler: { client_mode: 'focus-existing' },
@@ -72,7 +74,17 @@ const version = (() => {
 // app.<domain>, all communities in one app (VITE_MULTI=1): the shell is its index.html, a community's chat its frame.html
 const MULTI = process.env.VITE_MULTI === '1'
 function multiPages(): Plugin {
-  return { name: 'multi-pages', apply: 'build', enforce: 'post', generateBundle(_o, b) { const m = b['multi.html']; if (m) m.fileName = 'index.html' } }
+  return {
+    name: 'multi-pages', apply: 'build', enforce: 'post',
+    generateBundle(_o, b) {
+      const m = b['multi.html']
+      if (m) m.fileName = 'index.html'
+      // kept whole on the device, but the big parts few open (the members map, the QR scanner's reader)
+      const files = ['/index.html', '/frame.html', '/boot.js', '/manifest.webmanifest', '/icons/belfry/icon-192.png', ...Object.values(b).map((x) => '/' + x.fileName).filter((f) => f.startsWith('/assets/') && !/MembersMap|jsQR/.test(f))]
+      const list = [...new Set(files)].sort(), build = version.replace(/[^\w.-]+/g, '_') + '-' + Object.values(b).filter((x) => /(multi|frame)-.*js$/.test(x.fileName)).map((x) => x.fileName.replace(/.*-|\.js/g, '')).sort().join('-')
+      this.emitFile({ type: 'asset', fileName: 'sw.js', source: readFileSync('src/multi/sw.js', 'utf8').replace('__BUILD__', build).replace('= __FILES__', '= ' + JSON.stringify(list)) })
+    },
+  }
 }
 
 export default defineConfig({
