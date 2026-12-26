@@ -289,12 +289,12 @@ export function MultiShell() {
       {!joining && !about && first && (
         <main className="screen login start mu-start"><img className="mu-logo" src="/icons/belfry/icon-192.png" alt="" /><h1>Log in or join</h1><p className="hint">Type your community’s address, or paste the invitation link you were sent.</p>
           <Finder first have={list} onChoose={start} />
-          {list.map((c) => <button key={c.domain} type="button" className="found" onClick={() => setAbout(c.domain)}><Mark c={c} size={36} /><span className="t"><b>{c.name}</b><small>{c.off ? 'No longer accepts this app' : 'Not signed in'}</small></span></button>)}
+          {list.map((c) => <button key={c.domain} type="button" className="found" onClick={() => setAbout(c.domain)}><Mark c={c} size={36} /><span className="t"><b>{c.name}</b><small>{c.off ? 'No longer accepts this app' : c.kept ? 'Signed out' : 'Not signed in'}</small></span></button>)}
         </main>
       )}
       {!joining && !first && adding && !about && (
         <main className="mu-add screen"><div className="topbar"><button type="button" className="icon-btn" aria-label="Back" onClick={() => setAdding(false)}>‹</button><h1>Add a community</h1></div>
-          <div className="scroll"><Finder have={list} onChoose={start} />{list.length > 0 && <h3 className="pane-sec">Yours</h3>}{list.map((c) => <button key={c.domain} type="button" className="found" onClick={() => setAbout(c.domain)}><Mark c={c} size={36} /><span className="t"><b>{c.name}</b><small>{c.off ? 'No longer accepts this app' : c.in ? signedInAs(c) : 'Not signed in'}</small></span></button>)}</div>
+          <div className="scroll"><Finder have={list} onChoose={start} />{list.length > 0 && <h3 className="pane-sec">Yours</h3>}{list.map((c) => <button key={c.domain} type="button" className="found" onClick={() => setAbout(c.domain)}><Mark c={c} size={36} /><span className="t"><b>{c.name}</b><small>{c.off ? 'No longer accepts this app' : c.in ? signedInAs(c) : c.kept ? 'Signed out' : 'Not signed in'}</small></span></button>)}</div>
         </main>
       )}
       {!joining && aboutC && (
