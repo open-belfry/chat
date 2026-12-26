@@ -635,6 +635,21 @@ export function unresolvedCount(): number {
   }
   return n
 }
+/** §25, Reading: from which date on this device can't tell whether a conversation has a key: the oldest envelope or encrypted message
+ *  for my account that doesn't open here and is older than this device's first place on my list (a key made later has an entry for it).
+ *  Infinity: everything of then opens. */
+export function closedFrom(): number {
+  const m = me(), c = chainOnly(m)
+  if (!device) return Infinity
+  const listed = c?.lists.find((l) => l.devices.includes(device!.pub))?.created_at ?? Infinity
+  let from = Infinity
+  for (const e of all(m)) {
+    if ((e.kind !== E.KEY && e.kind !== E.MSG) || e.created_at >= listed || e.created_at >= from || hOf(e) || !e.tags.some((t) => t[0] === 'p' && t[1] === m)) continue
+    const d = E.named(e)
+    if (d && !byAlias.has(d)) from = e.created_at
+  }
+  return from
+}
 /** My devices listed before this one (they hold what this device misses; §17.6). */
 export function olderDevices(): string[] {
   const c = chainOnly(me())

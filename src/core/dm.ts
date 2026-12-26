@@ -26,7 +26,7 @@ import { belfryNostrKey, demoSetOutside, onAccessInfo } from './access'
 import { placeOf, type OutsidePeople, type Place } from './outsidecore'
 import { outsideHere, outsideName } from './outside'
 import type { Rumor } from './sealedcore'
-import { Held as EncHeld, encConvOfCopy, onV1Secrets, setGuestTest, setV1Provider, repairKey, encCaughtUp, encWaits, encDevice, encFirstAt, encryptFor, ensureEncCaughtUp, heldText, isEncConv, onEncKeys, openEnc, setEncPartners, whenEncLoaded, writesFormat3 } from './enc/runtime'
+import { closedFrom, Held as EncHeld, encConvOfCopy, onV1Secrets, setGuestTest, setV1Provider, repairKey, encCaughtUp, encWaits, encDevice, encFirstAt, encryptFor, ensureEncCaughtUp, heldText, isEncConv, onEncKeys, openEnc, setEncPartners, whenEncLoaded, writesFormat3 } from './enc/runtime'
 import { encSeen, encryptedFormat, formatReady, freshFormat, readThisRun } from './access'
 import { KEY as ENC_KEY, MSG as ENC_MSG } from './enc/core'
 import { factsOf, type SendFacts } from './sendfacts'
@@ -443,11 +443,24 @@ async function unwrap(wrap: NostrEvent): Promise<NostrEvent | null> {
  *  encrypted and dated after its first key are marked "Not encrypted"; clear reactions there stop counting (§17.2). */
 /** My keys aren't all read on this connection: whether a conversation has one isn't known yet. */
 const cantTell = () => !isLocalOnly() && !!encDevice() && encryptedFormat() !== 1 && !encCaughtUp()
+/** §25, Reading: all is read; the unencrypted messages dated from the oldest thing on that this device can't open carry the mark, in
+ *  every conversation, the others don't. True: something changed. */
+function judgeUnsure(): boolean {
+  if (cantTell() || isLocalOnly() || encryptedFormat() === 1) return false
+  const from = closedFrom()
+  let changed = false
+  for (const d of items.values()) {
+    if (d.sealed || d.opening || d.pending || (d.kind !== 14 && d.kind !== 15) || !d.conv.startsWith('n:')) continue
+    const unsure = d.at >= from
+    if (!!d.unsure !== unsure) { if (unsure) d.unsure = true; else delete d.unsure; changed = true }
+  }
+  return changed
+}
 function rejudgeClear() {
   let changed = false
   const lateIn = (conv: Conv, at: number) => { if (!conv.startsWith('n:')) return false; const people = [...peers(conv), me()]; const f = isEncConv(people) ? encFirstAt(people) : undefined; return f !== undefined && at > f }
   for (const d of items.values()) if (!d.sealed && !d.clear && !d.opening && d.kind !== 1301 && lateIn(d.conv, d.at)) { d.clear = true; changed = true }
-  if (!cantTell()) for (const d of items.values()) if (d.unsure) { delete d.unsure; changed = true }
+  if (judgeUnsure()) changed = true
   for (const [id, r] of dmReacts) { const t = items.get(r.target); if (r.clear && t && lateIn(t.conv, r.at)) { dmReacts.delete(id); changed = true } }
   if (changed) save()
 }
@@ -474,7 +487,7 @@ async function process() {
     // (only with a device key and a known format 3; after a minute the old messages show, their
     // reactions and take-backs wait until caught up: the third read)
     const waitOn = !isLocalOnly() && !!encDevice() && encryptedFormat() === 3 && !encCaughtUp()
-    if (!cantTell()) for (const d of items.values()) if (d.unsure) { rejudgeClear(); break }
+    if (judgeUnsure()) save()
     if (waitOn) { ensureEncCaughtUp(); oldWaitSince ??= Date.now() } else oldWaitSince = null
     const oldWait = waitOn && Date.now() - (oldWaitSince ?? Date.now()) < 60_000
     const actsWait = waitOn
@@ -543,7 +556,7 @@ async function process() {
               const had = d && items.get(d.rid)
               if (had && (after || late)) { had.plain = true; if (bothWays(had)) { had.clear = true; save() } d = null } // (it never replaces the one held)
               else if (d && late) d.clear = true
-              else if (d && d.conv.startsWith('n:') && !isEncConv(people) && cantTell()) d.unsure = true
+              else if (d && d.conv.startsWith('n:') && (cantTell() || (encryptedFormat() !== 1 && rumor.created_at >= closedFrom()))) d.unsure = true
             }
           }
         } else if (e.pubkey === self || e.tags.some((t) => t[0] === 'p' && t[1] === self)) {
@@ -562,6 +575,7 @@ async function process() {
           const now: Dm = { ...d, mine: d.mine || !!old?.mine, sealed: d.sealed || old?.sealed, dev: d.dev || old?.dev, pending: old?.pending, failed: old?.failed, notTo: old?.notTo }
           if (d.plain || old?.plain) now.plain = true
           if (bothWays(now)) now.clear = true
+          if (now.sealed) delete now.unsure
           items.set(d.rid, now)
         }
         markSeen(e)
