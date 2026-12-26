@@ -64,3 +64,6 @@
 .mu-ask .two { display: flex; gap: 10px; margin-top: 16px; }
 .mu-ask .two .btn { flex: 1; }
 .mu-ask .btn.danger { background: var(--danger); color: #fff; }
+.mu-note { z-index: 40; }
+.mu .trust-line { margin-top: 12px; color: var(--muted); }
+.mu-about a.line { color: inherit; text-decoration: none; }

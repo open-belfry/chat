@@ -1,7 +1,10 @@
+import { HERE } from './scope'
 import { getBackend } from '../config'
 
 // ---- every call to the belfry (UI-76): a timeout, and plain words when it can't be reached --------
 
+let turnedOff = () => { /* multi/frame.ts */ }
+export const onAppOff = (f: () => void) => { turnedOff = f }
 /** How long a call to the belfry may take before it counts as no answer (UI-76). */
 export const BELFRY_MS = 20_000
 export const NO_CONNECTION = 'No connection to the belfry. Try again.'
@@ -21,7 +24,10 @@ export async function belfryFetch(url: string, init: RequestInit = {}, ms = BELF
   const outer = init.signal
   if (outer) { if (outer.aborted) ctl.abort(); else outer.addEventListener('abort', () => ctl.abort(), { once: true }) }
   try {
-    return await fetch(url, { ...init, signal: ctl.signal })
+    const r = await fetch(url, { ...init, signal: ctl.signal })
+    // docs/multi-app.md §2: this community accepts the app for all communities no more
+    if (HERE && r.status === 403) void r.clone().json().then((j: { error?: unknown } | null) => { if (j?.error === 'app_off') turnedOff() }, () => { /* another refusal */ })
+    return r
   } catch (e) {
     if (outer?.aborted) throw e // the caller cancelled it: theirs to handle
     throw new BelfryUnreachable(ctl.signal.aborted ? 'timeout' : 'offline')

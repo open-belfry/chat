@@ -16,7 +16,8 @@ import { isAgent } from '../core/invite'
 import { isCardLine } from '../ui/Chat'
 import { channelUnread } from '../core/unread'
 import { tag, useVersion } from '../core/store'
-import { isUnsent, me } from '../core/sync'
+import { isUnsent, me, stop } from '../core/sync'
+import { onAppOff } from '../core/net'
 import { waitingItems } from '../core/db'
 import { onlyDevice } from '../core/sealed'
 import { reading } from '../core/guestmode'
@@ -80,8 +81,12 @@ export function rows(): Feed['rows'] {
 const none = <T,>(v: () => T): Record<'home' | 'calendar' | 'members' | 'dm' | 'town', T> => ({ home: v(), calendar: v(), members: v(), dm: v(), town: v() })
 const brandBits = () => ({ name: communityNow() || NAME || PRIMARY, logo: branding().logo || undefined, primary: branding().primary || undefined })
 
+/** The community accepts this app no more: this page asks, sends and keeps up nothing further; what it holds stays until it is taken off. */
+let off = false, wasOnly = false
+function goQuiet(say: boolean) { if (off) return; off = true; wasOnly = onlyDevice(); stop(); if (say) tell({ t: 'off' }) }
+if (HERE) onAppOff(() => goQuiet(true))
 let last = ''
-const send = (feed: Feed) => { const s = JSON.stringify(feed); if (s !== last) { last = s; tell({ t: 'feed', feed }) } }
+const send = (feed: Feed) => { if (off) return; const s = JSON.stringify(feed); if (s !== last) { last = s; tell({ t: 'feed', feed }) } }
 /** Nobody is signed in on this page. */
 export function useSignedOut(out: boolean) { useEffect(() => { if (HERE && out) send({ signedIn: false, ...brandBits(), counts: none(() => 0), dots: none(() => false), rows: none(() => []) }) }, [out]) }
 
@@ -122,7 +127,8 @@ if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
   const m = e.data
   if (m.t === 'make') { const s = Object.hasOwn(MAKE, m.what) ? MAKE[m.what] : ''; const el = s ? document.querySelector<HTMLElement>(s) : null; if (m.what === 'town') el?.focus(); else el?.click(); return }
   if (m.t === 'done') { const x = myTodos().mine.find((t) => t.id === m.id); if (x) void Promise.resolve(todoDone(x)).catch(() => tell({ t: 'undone', id: m.id })); return }
-  if (m.t === 'ask') { void waits().then((w) => tell({ t: 'leaving', waits: w, only: onlyDevice() })); return }
+  if (m.t === 'off') { goQuiet(false); return }
+  if (m.t === 'ask') { void waits().then((w) => tell({ t: 'leaving', waits: w, only: off ? wasOnly : onlyDevice() })); return }
   if (m.t === 'leave') { if (leaveHere) void leaveHere().then((told) => tell({ t: 'left', told }), () => tell({ t: 'left', told: false })); else tell({ t: 'left', told: true }); return }
   if (m.t !== 'show') return
   const was = mode

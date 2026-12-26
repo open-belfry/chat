@@ -28,7 +28,8 @@ function belfryNames(): Plugin {
     transformIndexHtml(html) {
       if (!on) return html
       return html
-        .replace(/<title>[^<]*<\/title>/, '<title>Chat</title>')
+        .replace(/<title>[^<]*<\/title>/, `<title>${process.env.VITE_MULTI === '1' ? 'Belfry' : 'Chat'}</title>`)
+        .replace(/(apple-mobile-web-app-title" content=")[^"]*/, process.env.VITE_MULTI === '1' ? '$1Belfry' : '$&')
         .replace(/(<meta name="theme-color" content=")[^"]*/, '$1#ffffff')
         .replace('./icons/apple-touch-icon.png', './icons/belfry/apple-touch-icon.png')
         .replace('./icons/icon-192.png', './icons/belfry/icon-192.png')

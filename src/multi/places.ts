@@ -3,7 +3,7 @@ import { wellKnown } from '../core/wellknown'
 import { prefixOf } from '../core/scope'
 import { TABS, type Face, type Feed, type Row, type Tab } from './wire'
 
-export interface Community { domain: string; name: string; logo?: string; primary?: string; /** somebody is signed in there */ in?: boolean }
+export interface Community { domain: string; name: string; logo?: string; primary?: string; /** somebody is signed in there */ in?: boolean; /** it accepts this app no more */ off?: boolean }
 export const KEY = 'belfry-app:communities', PICK = 'belfry-app:pick'
 const HOST = /^(?=.{3,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z][a-z0-9-]*[a-z0-9]$/
 const text = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '')
@@ -11,7 +11,7 @@ const colour = (v: unknown) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(
 const picture = (v: unknown) => (typeof v === 'string' && /^(https:\/\/[^\s"<>]+|data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)$/.test(v) ? v : undefined)
 
 export function load(): Community[] {
-  try { return (JSON.parse(localStorage.getItem(KEY) ?? '[]') as Community[]).filter((c) => HOST.test(c?.domain)).map((c) => ({ domain: c.domain, name: text(c.name, 60) || c.domain, logo: picture(c.logo), primary: colour(c.primary), in: !!c.in })) } catch { return [] }
+  try { return (JSON.parse(localStorage.getItem(KEY) ?? '[]') as Community[]).filter((c) => HOST.test(c?.domain)).map((c) => ({ domain: c.domain, name: text(c.name, 60) || c.domain, logo: picture(c.logo), primary: colour(c.primary), in: !!c.in, off: !!c.off })) } catch { return [] }
 }
 export const save = (l: Community[]) => { try { localStorage.setItem(KEY, JSON.stringify(l)) } catch { /* private mode */ } }
 /** Each tab keeps its own choice; '' : all of them. */
@@ -35,8 +35,9 @@ export type Found = { ok: true; c: Community; accepts: boolean } | { ok: false; 
 // two made-up communities, only in a build made for trying (VITE_MULTI_DEMO=1): nothing of them is asked for on the network
 export const DEMO = import.meta.env.VITE_MULTI_DEMO === '1'
 const MADE_UP: Record<string, Community> = { 'riverside.example': { domain: 'riverside.example', name: 'Riverside Commons', primary: '#2e7d4f' }, 'hilltop.example': { domain: 'hilltop.example', name: 'Hilltop Makers', primary: '#c0622d' }, 'closed.example': { domain: 'closed.example', name: 'Closed Garden' } }
-export async function find(domain: string): Promise<Found> {
-  if (DEMO && MADE_UP[domain]) return { ok: true, c: MADE_UP[domain], accepts: domain !== 'closed.example' }
+if (DEMO) for (let i = 1; i <= 6; i++) MADE_UP[`c${i}.example`] = { domain: `c${i}.example`, name: `Community ${i}` } // (multiperf.cjs)
+export async function find(domain: string, step = true): Promise<Found> {
+  if (DEMO && MADE_UP[domain]) return { ok: true, c: MADE_UP[domain], accepts: domain !== 'closed.example' && localStorage.getItem('belfry-app:demo-off') !== domain }
   try {
     const r = await wellKnown(domain, 'belfry.json', '', { cache: 'no-store' })
     if (!r.ok) return { ok: false, why: 'none' }
@@ -44,7 +45,11 @@ export async function find(domain: string): Promise<Found> {
     if (!j?.relays) return { ok: false, why: 'none' }
     // a community of several names is kept under its first one, once; that one has to say so itself
     const first = text(j.domains?.primary, 253).toLowerCase()
-    if (first && first !== domain && HOST.test(first)) { const f = await find(first); if (f.ok) return f }
+    if (first && first !== domain && HOST.test(first)) {
+      if (!step) return { ok: false, why: 'none' } // (one step only: what it names has to name itself)
+      const f = await find(first, false)
+      if (f.ok) return f
+    }
     return { ok: true, accepts: j.multi_app === location.origin, c: { domain, name: text(j.name, 60) || domain, logo: picture(j.branding?.logo), primary: colour(j.branding?.primary) } }
   } catch { return { ok: false, why: navigator.onLine ? 'none' : 'offline' } }
 }
@@ -75,6 +80,8 @@ export function forget(domain: string, again = true) {
   if (again) setTimeout(() => forget(domain, false), 1500)
 }
 
+/** Whose page this is, for a sentence: app.openbelfry.org → openbelfry.org. */
+export const HOME = location.hostname.replace(/^app\./, '')
 export type Mixed = Row & { of: Community }
 /** One tab's rows of several communities, in one order. */
 export function mix(tab: Tab, l: Community[], feeds: Map<string, Feed>): Mixed[] {
