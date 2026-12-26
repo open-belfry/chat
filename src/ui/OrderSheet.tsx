@@ -31,6 +31,7 @@ export function OrderSheet({ e, t, p, others, onClose, onChange }: { e: CalEvent
   const [outside, setOutside] = useState(false) // the belfry wants an address this account hasn't proven: the ticket page
   // the order is made and waits for a tap: the browser kept the new tab from opening, or its total isn't the one shown
   const [ready, setReady] = useState<{ pay: string; gross: number; differs: boolean } | null>(null)
+  const [paid, setPaid] = useState(false) // the order was paid already (in another tab)
   const [initial, setInitial] = useState<Values | undefined>()
   // one client_id per wish: the same one again would answer the first order, whatever is asked now
   const ids = useRef(new Map<string, string>())
@@ -103,6 +104,7 @@ export function OrderSheet({ e, t, p, others, onClose, onChange }: { e: CalEvent
       if (extras) await setPaying(link, o.order)
       if (own) await keepOrder(link, { order: o.order, ticket: t.d, thread: o.questions?.thread })
       if (v && asked && o.questions) { await sendAnswers(link, o.questions, e, t.d, form, v); setInitial(v) }
+      if (orderIs(o) === 'paid') { w?.close(); forgetRecord(link); refreshEvent(link); setPaid(true); return }
       if (!o.pay) throw new Error('The checkout could not be opened. Try again.')
       forgetRecord(link)
       // the order's own total is what is paid: when it isn't the one shown, it is shown first
@@ -123,6 +125,12 @@ export function OrderSheet({ e, t, p, others, onClose, onChange }: { e: CalEvent
     <Sheet title={t.title} onClose={onClose}>
       <p className="hint">This ticket is bought on the community’s ticket page.</p>
       <a className="btn" href={t.checkout} target="_blank" rel="noopener noreferrer" onClick={onClose}>Buy <ExternalIcon /></a>
+    </Sheet>
+  )
+  if (paid) return (
+    <Sheet title="This order is paid" onClose={onClose}>
+      <p className="hint">There is nothing more to pay. {own ? 'Your ticket shows on the event' : 'The links show on the event'}{own && extras > 0 ? ', and so do the links to give away' : ''}.</p>
+      <button type="button" className="btn" onClick={onClose}>OK</button>
     </Sheet>
   )
   if (ready) return (
@@ -151,7 +159,7 @@ export function OrderSheet({ e, t, p, others, onClose, onChange }: { e: CalEvent
         </div>
         <p className="hint ord-links">{extras ? `${own ? 'Your ticket and ' : ''}${links(extras)} to give away. ${extras > 1 ? 'Each link' : 'It'} works once; whoever uses it sees only your first name.` : 'The first ticket is yours. Each one more is a link to give away.'}</p>
         {applied ? (
-          <div className="ord-row ord-applied"><span className="t"><b>{applied.code}</b>{applied.unsure ? <small>The reduction shows before you pay.</small> : <small className="good">{cut}{count > 1 ? ` · ${applied.tickets < count ? `${applied.tickets} of ${count}` : count} tickets` : ''}</small>}</span>
+          <div className="ord-row ord-applied"><span className="t"><b>{applied.code}</b><small className="good">{cut}{count > 1 ? ` · ${applied.tickets < count ? `${applied.tickets} of ${count}` : count} tickets` : ''}</small></span>
             <button type="button" className="link" onClick={() => { asking.current++; setChecking(false); setApplied(null); setCodeErr('') }}>Remove</button></div>
         ) : (
           <form className="ord-code" onSubmit={(x) => { x.preventDefault(); x.stopPropagation(); if (normCode(code)) void check(code, count) }}>
