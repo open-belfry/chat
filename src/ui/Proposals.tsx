@@ -1,3 +1,4 @@
+import { shownTitle } from '../core/model'
 import { PRIMARY } from '../config'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createProposal, markSeen, reviseProposal, setProposalStatus, vote, type NewProposal } from '../core/actions'
@@ -33,7 +34,7 @@ export function ProposalCard({ id, fallback }: { id: string; fallback: string })
     <div className="ev-card pod-card" role="button" tabIndex={0} onClick={() => go('c/' + encodeURIComponent(id))}>
       <div className="date pod-ic">📝</div>
       <span className="info">
-        <b>{p.title}</b>
+        <b>{shownTitle(p.title)}</b>
         {p.summary && <small>{p.summary}</small>}
         <small><StatusBadge s={p.status} /> v{p.version}{p.poll && p.status === 'voting' ? ` · ${t.yes ?? 0} yes · ${t.no ?? 0} no` : ''}</small>
       </span>
@@ -294,7 +295,7 @@ export function ProposalView({ id, left, topic, onTopic, focus, activeThread }: 
       <div className={'evh-body' + (level === 2 ? ' full' : '')}>
         <div className="evh-main prop-main">
           <p className="prop-meta"><StatusBadge s={p.status} /><span className="hint">Proposal by <button className="link who" onClick={() => openProfile(p.author)}>{displayName(p.author)}</button> · version {p.version}</span></p>
-          <h2 className="prop-title">{p.title}</h2>
+          <h2 className="prop-title">{shownTitle(p.title)}</h2>
           {p.website && p.paths.length > 0 && <p className="prop-scope"><GlobeIcon /> Changes only {scopeWords(p.paths)}</p>}
           {p.text ? <Markdown className={'prop-text' + (level === 1 ? ' teaser' : '')} text={p.text} /> : <p className="hint">No text yet.</p>}
           {level === 1 && p.text && <button className="link prop-more" onClick={() => setLevel(2)}>Read the full proposal</button>}
@@ -320,7 +321,7 @@ export function ProposalView({ id, left, topic, onTopic, focus, activeThread }: 
         {left}
         {level === 0 ? (
           <button className="prop-bar" onClick={() => setLevel(1)} aria-label={`Show the proposal: ${p.title}, ${STATUS_LABEL[p.status] ?? p.status}${tallyText ? ', ' + tallyText : ''}`}>
-            <b>{p.title}<Caret open={false} /></b>
+            <b>{shownTitle(p.title)}<Caret open={false} /></b>
             <small><StatusBadge s={p.status} />{p.poll && <FitText className="prop-tally" forms={tallyForms(opts, count)} title={tallyText} />}</small>
           </button>
         ) : (

@@ -55,10 +55,10 @@ export function RefName({ r }: { r: Ref }) {
   const tap = (e: React.MouseEvent) => { e.stopPropagation(); if (x.href) openOut(x.href); else go(x.route!) }
   if (x.kind === 'dm') return <button type="button" className="mention channel-ref" onClick={tap}>{x.task ? (x.task.done ? '☑ ' : '☐ ') + x.task.title : `a message from ${displayName(x.pubkey!)}`}</button>
   if (x.kind === 'person') return <button type="button" className="mention" onClick={tap}>@{displayName(x.pubkey!)}</button>
-  if (x.kind === 'todo') return <button type="button" className="mention channel-ref" onClick={tap}>{x.task!.done ? '☑ ' : '☐ '}{x.task!.title}</button>
+  if (x.kind === 'todo') return <button type="button" className="mention channel-ref" onClick={tap}>{x.task!.done ? '☑ ' : '☐ '}{shownTitle(x.task!.title)}</button>
   if (x.kind === 'message') return <button type="button" className="mention channel-ref" onClick={tap}>a message from {displayName(x.msg!.pubkey)}</button>
   if (x.kind === 'drop') return <button type="button" className="mention channel-ref" onClick={tap}>📥 the drop box{x.group ? ` of ${hashName(x.group)}` : ''}</button>
-  if (x.kind === 'note') return <button type="button" className="mention channel-ref" onClick={tap}>📝 {x.note!.title}</button>
+  if (x.kind === 'note') return <button type="button" className="mention channel-ref" onClick={tap}>📝 {shownTitle(x.note!.title)}</button>
   const name = x.event?.title || x.proposal?.title || x.group!.name
   const icon = x.kind === 'channel' || x.kind === 'group' ? channelIcon(x.group) : mark(x.kind)
   return (

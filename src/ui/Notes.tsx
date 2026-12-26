@@ -1,3 +1,4 @@
+import { shownTitle } from '../core/model'
 import { noKeys } from '../core/nokeys'
 import { peopleOnly, readsOnly } from './readline'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -25,6 +26,8 @@ import { useCommunityName } from './community'
 import { mayPin } from './ChannelLine'
 import { ownOrigin } from '../config'
 
+const short = (u?: string) => u && noKeys(u.replace(/^https:\/\//, '')) // a note of somebody with no name on the web has a key in its address
+
 // Notes (CH-93; boards notes/* on the Notes canvas; contract docs/notes.md): the card in the feed,
 // the editor, the reading view, and the box a link to one shows.
 
@@ -38,8 +41,8 @@ export function NoteCard({ note, onOpen }: { note: Note; onOpen: () => void }) {
   return (
     <button type="button" className="note-card" aria-label={`Read the note ${note.title}`} onClick={(e) => { e.stopPropagation(); onOpen() }}>
       <span className="nk"><NoteIcon />NOTE{note.public && <span className="npub" title="Public: anyone on the web can read it"><GlobeIcon /></span>}</span>
-      <span className="nt">{note.title}</span>
-      <span className="nl">{noteLead(note)}</span>
+      <span className="nt">{shownTitle(note.title)}</span>
+      <span className="nl">{shownTitle(noteLead(note))}</span>
       <span className="nf2"><b>{n ? `${n} ${n === 1 ? 'reply' : 'replies'}` : 'Reply'}</b>{note.edited && <span>edited</span>}</span>
     </button>
   )
@@ -95,8 +98,8 @@ function NoteActions({ note, onClose, onOpen, emojiOnly = false, onEdit }: { not
       {!emojiOnly && <div className="act-group">
         {onOpen && <button className="act" onClick={() => { onClose(); onOpen() }}><NoteIcon /><span>Read the note</span></button>}
         <button className="act" onClick={() => void copy('chat', chatLink(note))}><LinkIcon /><span>{copied === 'chat' ? 'Copied' : 'Copy link'}</span></button>
-        {web.public && <button className="act" onClick={() => void copy('public', web.public!)}><GlobeIcon /><span>{copied === 'public' ? 'Copied' : 'Copy the public address'}<small>{web.public.replace(/^https:\/\//, '')}</small></span></button>}
-        {web.members && !web.public && <button className="act" onClick={() => void copy('members', web.members!)}><CopyIcon /><span>{copied === 'members' ? 'Copied' : 'Copy the members’ address'}<small>{web.members.replace(/^https:\/\//, '')}</small></span></button>}
+        {web.public && <button className="act" onClick={() => void copy('public', web.public!)}><GlobeIcon /><span>{copied === 'public' ? 'Copied' : 'Copy the public address'}<small>{short(web.public)}</small></span></button>}
+        {web.members && !web.public && <button className="act" onClick={() => void copy('members', web.members!)}><CopyIcon /><span>{copied === 'members' ? 'Copied' : 'Copy the members’ address'}<small>{short(web.members)}</small></span></button>}
         {runsGroup(g) && !note.ev.pending && <button className="act" onClick={() => { onClose(); void pinNote(note, !pinnedNow) }}><PushPinIcon /><span>{pinnedNow ? 'Unpin from the channel' : 'Pin to the channel'}</span></button>}
         {mine && !note.ev.pending && <button className="act" onClick={() => (onEdit ? (onClose(), onEdit()) : setEditing(true))}><PencilIcon /><span>Edit</span></button>}
         {(mine || steward) && !note.ev.pending && <button className="act danger" onClick={() => setConfirm(true)}><TrashIcon /><span>Delete</span></button>}
@@ -159,7 +162,6 @@ export function NoteEditor({ groupId, note, initialBody, onClose, onPublished }:
   const username = usernameOf(me())
   const slug = note?.d ?? (slugOf(title || 'note'))
   const addr = (p: boolean) => addressesFor(aud, username, slug, p, PRIMARY)
-  const short = (u?: string) => u && noKeys(u.replace(/^https:\/\//, '')) // a note of somebody with no name on the web has a key in its address
   const gname = g?.name ?? 'this group'
   const choices: Choice[] = !username || aud === 'private' || aud === 'event' ? [] : [
     aud === 'closed'
@@ -398,7 +400,7 @@ export function NoteView({ groupId, who, d }: { groupId: string; who: string; d:
     <div className="note-view" role="main" aria-label={note.title}>
       {bar}
       <article className="nv-col">
-        <h1>{note.title}</h1>
+        <h1>{shownTitle(note.title)}</h1>
         <div className="nv-meta">
           <button type="button" className="face" onClick={() => openProfile(note.author)} aria-label={`${displayName(note.author)}: profile`}><Avatar pubkey={note.author} size={32} /></button>
           <b><PersonName pubkey={note.author} /></b><AgentTag pk={note.author} />
@@ -461,7 +463,7 @@ export function NoteLinkBox({ who, d }: { who: string; d: string }) {
   return (
     <a className="note-link" href={'#/' + noteHash(note)} onClick={(e) => e.stopPropagation()}>
       <span className="ni"><NoteIcon /></span>
-      <span className="nb"><span className="s">Note in {placeName(note.h)} · {displayName(note.author)}</span><b>{note.title}</b><span className="l">{noteLead(note, 120)}</span></span>
+      <span className="nb"><span className="s">Note in {placeName(note.h)} · {displayName(note.author)}</span><b>{shownTitle(note.title)}</b><span className="l">{shownTitle(noteLead(note, 120))}</span></span>
     </a>
   )
 }
