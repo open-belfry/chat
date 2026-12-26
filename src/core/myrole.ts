@@ -36,7 +36,7 @@ export async function refreshMyRole(): Promise<void> {
     v = d?.people?.[pk]
   } catch { return }
   if ((v !== 'member' && v !== 'guest' && v !== 'agent') || me() !== pk) return
-  saidAt.set(pk, at)
+  saidAt.set(pk, at); none.delete(pk)
   applyRole(v)
 }
 
@@ -59,10 +59,13 @@ const asked = new Set<string>()
 /** When the belfry last said what somebody is: the moment it was ASKED, on this page load only (a kept role has none). */
 const saidAt = new Map<string, number>()
 const ROLE_FRESH_MS = 60_000
+/** Keys the belfry's latest answer left out (§25): no guests, whatever an old tag or a kept role says, until it names them again. */
+const none = new Set<string>()
+export const roleNone = (pk: string) => none.has(pk)
 /** The belfry said what PK is within the last minute. */
 export const roleSaid = (pk: string) => { const age = Date.now() - (saidAt.get(pk) ?? -Infinity); return age >= 0 && age < ROLE_FRESH_MS }
 /** docs/encrypted.md §25, a guest's word must be fresh: true when the belfry said what every one of PKS is within the last minute,
- *  asking now where it didn't. False: no answer, or one that leaves a key out (that is not a guest). Their roles are up to date after. */
+ *  asking now where it didn't (a key it leaves out is no guest: roleNone). False: no answer. Their roles are up to date after. */
 export async function askRoles(pks: string[], ms = 5000): Promise<boolean> {
   const mine = me()
   const need = [...new Set(pks)].filter((pk) => !roleSaid(pk))
@@ -74,12 +77,13 @@ export async function askRoles(pks: string[], ms = 5000): Promise<boolean> {
       const r = await signedFetch(`${BELFRY.api}/whois`, 'POST', { pubkeys: batch })
       if (!r.ok || me() !== mine) return
       const d = (await r.json().catch(() => null)) as { people?: Record<string, unknown> } | null
-      if (me() !== mine) return
+      if (me() !== mine || !d?.people || typeof d.people !== 'object') return // (no answer to this question)
       let any = false
       for (const k of batch) {
         const v = d?.people?.[k]
-        if (v !== 'member' && v !== 'guest' && v !== 'agent') continue
         saidAt.set(k, at)
+        if (v !== 'member' && v !== 'guest' && v !== 'agent') { if (!none.has(k)) { none.add(k); any = true } continue }
+        none.delete(k)
         if (k === mine) applyRole(v); else if (roles.get(k) !== v) { roles.set(k, v); any = true }
       }
       if (any) touch()
@@ -113,7 +117,7 @@ async function flush() {
     const d = (await r.json().catch(() => null)) as { people?: Record<string, unknown>; agent_descriptions?: unknown; agent_pictures?: unknown } | null
     takeAgentCare(d, batch) // SRV-142: the pictures and descriptions of the agents among them
     let any = false
-    for (const k of batch) { const v = d?.people?.[k]; if (v === 'member' || v === 'guest' || v === 'agent') { roles.set(k, v); saidAt.set(k, at); any = true } }
+    for (const k of batch) { const v = d?.people?.[k]; if (v === 'member' || v === 'guest' || v === 'agent') { roles.set(k, v); saidAt.set(k, at); none.delete(k); any = true } }
     if (any) touch()
   } catch { batch.forEach((k) => asked.delete(k)) } // (offline: asked again next time it's needed)
 }
