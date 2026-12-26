@@ -5,6 +5,7 @@
 // runtime.ts starts it (startThreads) and routes pod-hosts- / pod-apply- messages here.
 //
 // Never log or throw a secret or a rumor's text.
+import { appInFront } from '../scope'
 import { stillHere } from '../accounts'
 import { bytesToHex } from '@noble/hashes/utils'
 import { b64json } from '../b64'
@@ -127,7 +128,7 @@ function forOf(thread: string): string | undefined {
 }
 function schedule() {
   setInterval(() => void work(), 15 * 60e3)
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void work() })
+  document.addEventListener('visibilitychange', () => { if (appInFront()) void work() })
 }
 /** runtime.ts: the store changed: work again when the set of keyed groups or their 8571s changed. */
 export function threadsMaybeChanged() {

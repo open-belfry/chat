@@ -67,6 +67,7 @@ import { NewDmTodoSheet, TodoHeadLine, dmTasks, dmTodoFeed, type FeedRow } from 
 import { StepRun } from './Activity'
 import { lineKey, runsOf } from '../core/activitycore'
 import { convEditLines } from './TodoColumn'
+import { backNow, clearBack } from '../core/back'
 
 // Direct messages and e-mail in one place (#/dm, #/dm/<conv>): members by NIP-17, anyone else
 // by e-mail through the belfry. Your address here is name@domain; mail to it lands here too.
@@ -92,6 +93,19 @@ function typingNow(conv: Conv): string[] {
   return place ? typingIn(place, (pk) => thread(conv).reduce((m, d) => (d.from === pk && d.at > m ? d.at : m), 0)) : []
 }
 
+/** After an account was opened again here (core/closed.ts; board encrypted/signed-out-unsent): what became of what waited, until it is read. */
+function BackLine() {
+  const [b, setB] = useState(backNow)
+  if (!b) return null
+  const n = (k: number, one: string, more: string) => (k === 1 ? one : more.replace('N', String(k)))
+  return (
+    <button type="button" className="back-line" onClick={() => { clearBack(); setB(null); if (b.conv) go('dm/' + enc(b.conv)) }}>
+      {b.sending > 0 && <span>{n(b.sending, '1 message you wrote before is being sent now.', 'N messages you wrote before are being sent now.')}</span>}
+      {b.unsent > 0 && <span>{n(b.unsent, '1 message wasn’t sent. Send it again if you still want to.', 'N messages weren’t sent. Send them again if you still want to.')}</span>}
+    </button>
+  )
+}
+
 export function MessagesList() {
   useVersion()
   const [, tick] = useState(0)
@@ -113,6 +127,7 @@ export function MessagesList() {
         <PullHint pull={pull} />
         {/* your belfry (UI-75): hidden above the list until pulled; pinned while something waits */}
         <BelfryRow revealed={revealed} />
+        <BackLine />
         <AddedBanner />
         <AddedCards />
         {anyLockedHere() && <LockedBanner />}
@@ -494,7 +509,7 @@ function HeldState({ d }: { d: Dm }) {
   return (
     <span className="dm-state queued">
       {line}{' · '}
-      {why && !failed && <><Btn className="link" onClick={() => retryHeldNow()}>Try again</Btn>{' · '}</>}
+      {why && !failed && <><Btn className="link" onClick={() => retryHeldNow(d.rid)}>Try again</Btn>{' · '}</>}
       <button className="link" onClick={async () => {
         const text = await cancelHeld(d.rid)
         if (text === null) { setSent(true); setTimeout(() => setSent(false), 2000); return } // the send won: "Already sent" for two seconds

@@ -1,3 +1,4 @@
+import { appInFront } from './scope'
 import { Relay } from 'nostr-tools/relay'
 
 // The one connection manager (the lead, from Xavier, 2026-11-21: DMs stuck on "sending…" on iOS).
@@ -225,11 +226,11 @@ export function watchConnections() {
     // the sockets are dead even if they don't know it yet: drop them, reconnect when back
     for (const s of allSocks()) { const w = s.wanted; s.wanted = false; s.drop(); s.wanted = w }
   })
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake() })
+  document.addEventListener('visibilitychange', () => { if (appInFront()) wake() })
   window.addEventListener('pageshow', wake)
   // while visible: a socket quiet for 25 s is asked whether it still answers
   setInterval(() => {
-    if (document.visibilityState !== 'visible' || !navigator.onLine) return
+    if (!appInFront() || !navigator.onLine) return
     for (const s of allSocks()) if (s.connected && s.quietFor() > KEEPALIVE_MS) void s.check()
   }, 5_000)
 }
