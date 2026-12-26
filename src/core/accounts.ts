@@ -158,6 +158,7 @@ export function leave() {
 export function stillHere(): boolean { if (!notHere()) return true; if (!ownWay) leave(); return false }
 /** this page itself is signing out or changing account: it finishes that, then goes */
 let ownWay = false
+export const signingOut = () => ownWay
 
 const rawSet = typeof Storage === 'undefined' ? undefined : Storage.prototype.setItem, rawRemove = typeof Storage === 'undefined' ? undefined : Storage.prototype.removeItem
 /** What this module itself takes away, whoever the browser stands on by then. */

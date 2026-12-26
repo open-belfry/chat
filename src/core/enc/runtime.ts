@@ -5,6 +5,7 @@
 // always. Every signed-in chat session runs it, guests too (the lead's ruling: they are devices).
 //
 // Keys live in this account's own database (kv 'enc-keys'), never localStorage, never logged.
+import { stillHere } from '../accounts'
 import { belfryFetch } from '../net'
 import { b64json } from '../b64'
 import { hideWaitingCopy } from '../receiptscore'
@@ -1169,7 +1170,7 @@ export const onRemoved = (l: () => void) => { removedListeners.add(l) }
 /** GET /api/v1/sessions/removed, NIP-98 signed by this DEVICE's key (a revoked session can't sign
  *  through the signer any more): {removed: false} | {removed: true, at, by_name?} | 404. */
 export async function checkRemoved(): Promise<void> {
-  if (!device || removed) return
+  if (!device || removed || !stillHere()) return
   const url = `${BELFRY.api}/sessions/removed`
   const auth = finalizeEvent({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000), tags: [['u', url], ['method', 'GET']] }, device.secret)
   let d: { removed?: unknown; at?: unknown; by_name?: unknown }

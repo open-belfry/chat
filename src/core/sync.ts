@@ -745,6 +745,7 @@ async function upload(blob: Blob, a: Attachment, progress?: (sent: number) => vo
     }
     q.onerror = () => reject(new Error('timeout: no connection for the upload'))
     q.ontimeout = () => reject(new Error('timeout: the upload took too long'))
+    if (!stillHere()) throw new Error('Signed out.')
     q.send(blob)
   })
 }
@@ -872,10 +873,12 @@ export async function signLate(t: EventTemplate): Promise<NostrEvent> { const ev
 
 /** LAST: asked with the connection ready and the event signed, right before it leaves; throws when it must not go. */
 async function publish(target: Target, ev: NostrEvent, step: (name: string) => void = () => {}, last?: () => void) {
+  if (!stillHere()) throw new Error('Signed out.')
   const so = sockOf(target)
   step(so.connected ? 'checking the connection' : 'connecting')
   // before a send: a socket quiet for over 10 s is checked first (conn.ts)
   const r = await within(so.fresh(), 15000, 'no connection to the relay')
+  if (!stillHere()) throw new Error('Signed out.') // (while the connection was made)
   last?.()
   try {
     step('publishing')
@@ -1274,7 +1277,7 @@ async function confirmNoPass(reason: string) {
 }
 
 function connect(target: Target): Promise<void> {
-  if (localOnly || !signer) return Promise.resolve()
+  if (localOnly || !signer || !stillHere()) return Promise.resolve()
   const so = sockOf(target)
   so.wanted = true
   if (so.connected) return Promise.resolve()
