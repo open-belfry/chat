@@ -220,6 +220,8 @@ export interface Group {
   name: string
   /** The group's own name as the relay has it (what an edit writes back). */
   rawName: string
+  /** `name` before a key in it was hidden (UI-120): what a form shows to be changed and saved */
+  whole: string
   /** no name known yet: NAME is a neutral word ("this channel"), never something to save */
   unnamed?: boolean
   about: string
@@ -314,8 +316,10 @@ export function personOfKey(word: string): string {
   try { const d = nip19.decode(word.toLowerCase()); return d.type === 'npub' ? d.data as string : d.type === 'nprofile' ? (d.data as { pubkey: string }).pubkey : '' } catch { return '' }
 }
 /** Somebody whose name this belfry knows. */
-export const knownPerson = (pk: string) => pk === me() || displayName(pk) !== fallbackName(pk)
-const nameOfKey = (word: string) => { const pk = personOfKey(word); return pk && knownPerson(pk) ? '@' + (realName(pk) || displayName(pk)) : '' }
+export const knownPerson = (pk: string) => !!nameKnown(pk)
+/** Their name, '' when not known. Never through displayName: that reads the groups, whose own names are made with this. */
+const nameKnown = (pk: string) => realName(pk) || agentGivenName(pk) || (pk === me() ? 'You' : '')
+const nameOfKey = (word: string) => { const pk = personOfKey(word); const n = pk && nameKnown(pk); return n ? '@' + n : '' }
 /** One-line texts read the same as the message, only plain (the lead, 26 Dec; vectors/no-keys.json): a key as a word is the
  *  name of somebody known here, else "…"; 64 hex stay. */
 const keysAsNames = (text: string) => inWords(text, (t) => t.replace(KEY_WORD, (_, word: string) => nameOfKey(word) || '…'))
@@ -427,7 +431,7 @@ const rawGroupSets: () => GroupSets = perLog((list) => {
   const get = (id: string, at: number) => {
     let g = map.get(id)
     if (!g) {
-      g = { id, name: id, rawName: id, about: '', createdAt: at, lastActivity: at, members: new Set(), reading: new Set(), isEvent: id.startsWith('ws-') || id.startsWith('ev-'), isPod: isPodId(id), isProposal: isProposalId(id), closed: false, vouches: 0, tags: [], inviteOnly: false, admins: new Set(), roleAdmins: new Set(), stewards: new Set(), applications: [], pending: false, archived: false, known: false, metaAt: {} }
+      g = { id, name: id, rawName: id, whole: id, about: '', createdAt: at, lastActivity: at, members: new Set(), reading: new Set(), isEvent: id.startsWith('ws-') || id.startsWith('ev-'), isPod: isPodId(id), isProposal: isProposalId(id), closed: false, vouches: 0, tags: [], inviteOnly: false, admins: new Set(), roleAdmins: new Set(), stewards: new Set(), applications: [], pending: false, archived: false, known: false, metaAt: {} }
       map.set(id, g)
     }
     return g
@@ -582,6 +586,7 @@ const rawGroupSets: () => GroupSets = perLog((list) => {
     g.name = t ?? (g.isEvent ? 'this event' : g.isProposal ? 'this proposal' : g.isPod ? 'this group' : 'this channel')
     if (!t) g.unnamed = true
   }
+  for (const g of map.values()) { g.whole = g.name; g.name = shownTitle(g.name) }
   const kept = [...map.values()].filter((g) => !gone.has(g.id))
   // the charter (19.32) and the requests to join (`joining`) are groups of the relay, never a channel
   // or a group in any list (they stay reachable by id: group())
@@ -1217,6 +1222,8 @@ export interface CalEvent {
   coord: string // kind:creator:d
   /** EV-95: the event this one is part of, as its coordinate (the `a` tag marked "parent", else a plain `a` tag to a calendar event) */
   parent?: string
+  /** the title as its host wrote it (`title` hides a key in it, UI-120): what is saved again */
+  whole: string
   d: string
   ev: Ev
   title: string
@@ -1371,7 +1378,7 @@ const calendarIndex: () => CalendarIndex = perLog((list) => {
     const m = rsvps.get(coord) ?? new Map()
     out.push({
       coord, d, ev: e, versions: sorted.filter((v) => hosts.has(v.pubkey)),
-      title: tag(e, 'title') || tag(e, 'name') || 'Untitled',
+      title: shownTitle(tag(e, 'title') || tag(e, 'name') || 'Untitled'), whole: tag(e, 'title') || tag(e, 'name') || 'Untitled',
       description: e.content,
       location: tag(e, 'location'),
       links: e.tags.filter((t) => t[0] === 'r' && /^https:\/\//.test(t[1] ?? '')).map((t) => t[1]),

@@ -15,7 +15,7 @@ import { nip19 } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
 import { BELFRY, getBackend, TZ, PRIMARY, OWN } from '../config'
-import { eventByCoord, eventLink, calendar, eventByLinkLocal, EVENT_D, EVENT_STATUS_NS, eventUrl, group, groups, type CalEvent, type Rsvp, type Visibility } from './model'
+import { shownTitle, eventByCoord, eventLink, calendar, eventByLinkLocal, EVENT_D, EVENT_STATUS_NS, eventUrl, group, groups, type CalEvent, type Rsvp, type Visibility } from './model'
 import { all, addEvents, touch, type Ev } from './store'
 import { currentSigner, enqueue, isLocalOnly, me, newId, queryPaged, signedFetch, uploadBlob } from './sync'
 import { isGuest } from './invite'
@@ -137,7 +137,7 @@ export function fromApi(a: ApiEvent): CalEvent {
   const parse = (v: string | null) => (!v ? undefined : allDay ? new Date(v.slice(0, 10) + 'T00:00:00') : new Date(v))
   const fake: Ev = { id: 'api-' + a.d, pubkey: creator, kind: Number(kind), created_at: 0, content: a.description, tags: [['d', a.d]], sig: '' }
   return {
-    coord: a.coord, d: a.d, ev: fake, versions: [fake], title: a.title, description: a.description, location: a.location || undefined,
+    coord: a.coord, d: a.d, ev: fake, versions: [fake], title: shownTitle(a.title), whole: a.title, description: a.description, location: a.location || undefined,
     allDay, start: parse(a.start) ?? new Date(), end: parse(a.end), tz: a.tz || undefined, groupId: a.group, links: a.links, website: typeof a.website === 'string' && /^https:\/\//.test(a.website) ? a.website : undefined,
     channels: [], rsvps: new Map(a.me?.rsvp ? [[me(), a.me.rsvp]] : []), rsvpEvents: new Map(), isNew: true, creator, meeting: false, invited: [],
     hosts: new Set((a.hosts ?? []).map((h) => h.pubkey)), cover: a.cover ?? undefined, visibility: a.visibility, slug: a.link !== a.d ? a.link : undefined,
@@ -477,14 +477,14 @@ export async function editEvent(e: CalEvent, n: EventForm, extra: string[][] = [
   const tags = [...kept, ...extra.filter((x) => !kept.some((k) => k.join() === x.join())), ...(cur.status === 'cancelled' ? [['status', 'cancelled']] : [])]
   await enqueue('main', { kind: v.kind, content: n.description === was.description ? cur.ev.content : n.description, tags })
   const g = group(e.groupId)
-  if (g && (g.name !== n.title.trim() || (n.cover && g.picture !== n.cover)))
+  if (g && (g.whole !== n.title.trim() || (n.cover && g.picture !== n.cover)))
     await editGroupMeta(e.groupId, [['name', n.title.trim()], ['about', g.about], ...(n.cover ? [['picture', n.cover]] : [])], { name: n.title.trim(), ...(n.cover ? { picture: n.cover } : {}) })
 }
 
 export function formOf(e: CalEvent): EventForm {
   const tz = e.tz || localTz()
   return {
-    title: e.title, description: e.description, allDay: e.allDay,
+    title: e.whole, description: e.description, allDay: e.allDay,
     start: e.allDay ? tag(e.ev, 'start') ?? '' : utcToZoned(e.start, tz),
     end: e.end ? (e.allDay ? tag(e.ev, 'end') ?? '' : utcToZoned(e.end, tz)) : '',
     tz, location: e.location ?? '', online: e.links[0] ?? '', website: e.website ?? '', visibility: e.visibility, slug: e.slug ?? '', cover: e.cover, parent: e.parent ?? '',
