@@ -341,6 +341,7 @@ async function makeSignerRaw(s: Session, live: boolean): Promise<Signer> {
   const text = (v: string) => v
   // The pubkey is cached so the app opens offline; the bunker is reached only to sign.
   let pubkey = live ? await kvGet<string>('pubkey') : s.pubkey
+  if (live && s.pubkey && pubkey !== s.pubkey) pubkey = undefined // the session's own word first
   if (!pubkey && s.pubkey) { pubkey = s.pubkey; await kvSet('pubkey', pubkey) }
   if (!pubkey) {
     pubkey = await call('get_public_key', [], text)

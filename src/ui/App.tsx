@@ -21,6 +21,7 @@ import type { SignedIn } from '../core/guestjoin'
 import { CheckIcon } from './icons'
 import { loadAccessInfo, onAccessInfo } from '../core/access'
 import { claimEmpty, waitingItems, wipe } from '../core/db'
+import { claimDatabase } from '../core/owner'
 import { endHere } from '../core/signout'
 import { accounts, activeId, discardActiveFor, dropSlot, leave, markIn, noteAccount, sweep, takenHere, unmark, outboxCountOf, readOf, slotAge, takeAlready } from '../core/accounts'
 import { roleBadge } from '../core/roles'
@@ -235,8 +236,11 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
     let cancelled = false
     void (async () => {
       try {
-        await loadAll()
         const signer = await makeSigner(session)
+        if (cancelled) return
+        await claimDatabase(signer.pubkey) // whose it is, before anything of it is shown, signed or sent (owner.ts)
+        if (cancelled) return
+        await loadAll()
         if (cancelled) return
         await start(signer, { localOnly: session.backend === 'demo' && !TEST_RELAYS })
         // signed in from the start screen: the applicant key leaves its slot once the saved
