@@ -2,7 +2,7 @@ import { setLeave, useSignedOut } from '../multi/frame'
 import { startGroupEntry } from '../core/groupentry'
 import { startPrivReceipts } from '../core/privsend'
 import { startSettings } from '../core/settings'
-import { dismissNotice, notices } from '../core/notice'
+import { notice, dismissNotice, notices } from '../core/notice'
 import { plainError } from '../core/net'
 import { startReceipts } from '../core/receipts'
 import { refreshMyRole } from '../core/myrole'
@@ -88,7 +88,10 @@ function RemovedScreen({ r }: { r: { at: number; by?: string; others?: boolean }
 export function App() {
   const [phase, setPhase] = useState<Phase>({ p: 'loading' })
   // another of my devices removed this one (§16.6): its data goes at once, then one screen
-  const [removedHere, setRemovedHere] = useState(() => removedNow() ?? takeRemoved())
+  const [removedHere, setRemovedHere] = useState(() => removedNow() ?? (takenHere() ? null : takeRemoved()))
+  // another account of this browser cleared itself, and the one signed in opened: a line over it, not the whole screen, which would read as
+  // if THIS one had been removed
+  useEffect(() => { if (takenHere() && takeRemoved()) { forgetRemoved(); notice('Another account was removed from this browser: its messages here were deleted.') } }, [])
   useEffect(() => onRemoved(() => void (async () => {
     const r = removedNow(); if (r) noteRemoved(r) // (said also when the page starts again meanwhile)
     await endHere(undefined, true) // (the belfry knows: another device removed this one)
