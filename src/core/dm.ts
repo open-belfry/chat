@@ -405,6 +405,7 @@ export async function attachmentsOf(d: Dm): Promise<Part[]> {
 
 const parsed = (s: string): NostrEvent | null => { try { const o = JSON.parse(s) as unknown; return o && typeof o === 'object' ? o as NostrEvent : null } catch { return null } }
 /** What the signer says of something that can never be opened. Any other answer (signed out, busy, unknown words) may pass. */
+const signerAway = (msg: string) => /timeout|connection closed|not connected|offline/i.test(msg)
 const NEVER_WORDS = /invalid mac|invalid padding|invalid base64|invalid payload|payload must be|unknown encryption version|invalid data length/i
 /** …and it counts only for an envelope to this account, opened with this account's key (never in a page whose account just changed). */
 const neverOpens = (e: { tags: string[][] }, self: string, msg: string) => NEVER_WORDS.test(msg) && me() === self && currentSigner()?.pubkey === self && e.tags.some((t) => t[0] === 'p' && t[1] === self)
@@ -431,11 +432,12 @@ function failedToOpen(id: string): boolean {
   badPages.set(id, p); keepBad()
   return false
 }
+/** tests over a local relay: the signer answers with these words */
+const testFails = () => { const f = TEST_RELAYS && (window as unknown as { __openFails?: string }).__openFails; if (f) throw new Error(f) }
 async function unwrap(wrap: NostrEvent): Promise<NostrEvent | null> {
   const s = currentSigner()
   if (!s) throw new Error('not connected') // (no signer right now says nothing about the message)
-  const fails = TEST_RELAYS && (window as unknown as { __openFails?: string }).__openFails
-  if (fails) throw new Error(fails)
+  testFails()
   const seal = parsed(await s.decrypt(wrap.pubkey, wrap.content))
   if (seal?.kind !== 13 || !countedVerify(seal)) return null
   const rumor = parsed(await s.decrypt(seal.pubkey, seal.content))
@@ -567,6 +569,7 @@ async function process() {
           if (HEX64.test(peer)) {
             const s = currentSigner()
             if (!s) throw new Error('not connected')
+            testFails()
             const text = s.decrypt04 ? await s.decrypt04(peer, e.content) : '(an old-style message this app cannot read)'
             const people = [self, peer]
             const first = isEncConv(people) ? encFirstAt(people) : undefined
@@ -585,7 +588,7 @@ async function process() {
         markSeen(e)
       } catch (x) {
         const msg = String(x).toLowerCase()
-        if (msg.includes('timeout') || msg.includes('connection closed') || msg.includes('not connected') || msg.includes('offline')) break // the signer is away: next time
+        if (signerAway(msg)) break // the signer is away: next time
         if (e.kind === 1059 ? !neverOpens(e, self, msg) : e.kind === 4 && !NEVER_WORDS.test(msg)) {
           if (!failedToOpen(e.id)) continue
         }
@@ -661,10 +664,17 @@ function lookAtOld() {
   void startOldLook({
     ready: () => loadDone && !busy && navigator.onLine && !!currentSigner() && encryptedFormat() !== undefined && !cantTell() && !outboxItems().some((o) => o.status === 'queued' && Date.now() - (o.queuedAt ?? 0) < 60_000), // (what the person sends goes first)
     me,
-    seen: () => all(self).filter((e) => e.kind === 1059 && !isSealedWrap(e) && !e.pending && wasSeen(e) && e.tags.some((t) => t[0] === 'p' && t[1] === self)),
-    open: async (id) => { const e = wrap(id), r = e && await unwrap(e); if (r) r.id = getEventHash(r); return r ?? null },
-    never: (id, err) => { const e = wrap(id); return !e || neverOpens(e, self, err.toLowerCase()) },
-    missed: (r) => [14, 15, 1301].includes(r.kind) && !items.has(r.id),
+    // (a kind 4 is known by its own id: only one that isn't here asks the signer)
+    seen: () => all(self).filter((e) => !e.pending && wasSeen(e) && (e.kind === 1059 ? !isSealedWrap(e) && e.tags.some((t) => t[0] === 'p' && t[1] === self)
+      : e.kind === 4 && !items.has(e.id) && (e.pubkey === self || e.tags.some((t) => t[0] === 'p' && t[1] === self)))),
+    open: async (id) => {
+      const e = wrap(id)
+      if (e?.kind === 4) { const s = currentSigner(); if (!s) throw new Error('not connected'); if (!s.decrypt04) return null; testFails(); await s.decrypt04(e.pubkey === self ? tag(e, 'p') ?? self : e.pubkey, e.content); return { rid: e.id, at: e.created_at } }
+      const r = e && await unwrap(e), rid = r && getEventHash(r)
+      return r && rid && [14, 15, 1301].includes(r.kind) && !items.has(rid) ? { rid, at: r.created_at } : null
+    },
+    never: (id, err) => { const e = wrap(id); return !e || (e.kind === 4 ? NEVER_WORDS.test(err) : neverOpens(e, self, err)) },
+    away: signerAway,
     again: (id) => { readAgain(id); tabs?.postMessage(id) },
     settled: (id) => seen.has(id) && !busy, // (read, and the lists are up to date)
     from: (rid) => { const x = items.get(rid); return x && !x.mine && visible(x.conv, dmIndex().byConv.get(x.conv) ?? []).some((y) => y.rid === rid) ? { key: x.from, name: x.fromName || (HEX64.test(x.from) ? (isOutside(x.conv) ? outsideName(x.from) : displayName(x.from)) : x.from) } : undefined },

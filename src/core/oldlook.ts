@@ -2,7 +2,6 @@
 // remembered a message as seen for good after ONE failed opening, whatever had failed (the signer busy, signed out). Once per account and
 // browser the old-style envelopes of the last 30 days are opened again; one whose message isn't here goes back to the normal reading,
 // with all of its rules (dm.ts). Slowly: each takes two signer calls, and what the person does goes first.
-import type { NostrEvent } from 'nostr-tools'
 import { kvGet, kvSet } from './db'
 import { notice } from './notice'
 
@@ -12,11 +11,12 @@ export interface LookDeps {
   me: () => string
   /** the envelopes already remembered as seen, in any order */
   seen: () => { id: string; created_at: number }[]
-  open: (id: string) => Promise<NostrEvent | null>
+  /** opened: the message in it and its date, when it is one that isn't here; null for anything else (a receipt, a reaction, one that is here) */
+  open: (id: string) => Promise<{ rid: string; at: number } | null>
   /** ERR proves that this one can never be opened */
   never: (id: string, err: string) => boolean
-  /** a message (not a receipt or a reaction) of the last 30 days that isn't here */
-  missed: (r: NostrEvent) => boolean
+  /** ERR says the signer is away: nothing about this one */
+  away: (err: string) => boolean
   /** give it back to the normal reading, here and in this browser's other tabs */
   again: (id: string) => void
   /** read again, whatever came of it */
@@ -24,7 +24,7 @@ export interface LookDeps {
   /** who wrote it, when it is shown now and isn't mine */
   from: (rid: string) => { key: string; name: string } | undefined
 }
-interface State { until: number; at?: [number, string]; found: [string, string][]; opened: number; failed: number; done?: boolean; back?: number }
+interface State { until: number; at?: [number, string]; found: [string, string][]; opened: number; failed: number; done?: boolean; back?: number; /** the envelope it stopped at because the signer was away, and on how many page loads */ stopped?: [string, number] }
 
 const KV = 'dm-old-look1', DAY = 86400, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 let state: State | undefined, touched = 0
@@ -63,11 +63,20 @@ async function look(d: LookDeps, self: string) {
       try {
         const r = await d.open(e.id)
         s.opened++
-        if (r && r.created_at >= s.until - 30 * DAY && d.missed(r)) { s.found.push([e.id, r.id]); await keep(); d.again(e.id) }
+        if (r && r.at >= s.until - 30 * DAY) { s.found.push([e.id, r.rid]); await keep(); d.again(e.id) }
         break
       } catch (x) {
         if (d.never(e.id, String(x))) { s.opened++; break }
-        if (n >= 3) { s.failed++; break }
+        if (n >= 3) {
+          // the signer is away: this one isn't passed over; it goes on from here at the next page load (after three such loads it is)
+          if (d.away(String(x))) {
+            const loads = (s.stopped?.[0] === e.id ? s.stopped[1] : 0) + 1
+            s.stopped = [e.id, loads]
+            if (loads <= 3) { await keep(); return }
+          }
+          s.failed++
+          break
+        }
         await sleep(20_000 * n)
       }
     }
