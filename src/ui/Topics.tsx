@@ -1,3 +1,4 @@
+import { Mention } from './KeyName'
 import { noKeys } from '../core/nokeys'
 import { useRef, useState, type ReactNode } from 'react'
 import { setTopics } from '../core/actions'
@@ -126,13 +127,6 @@ export function RefText({ text, className }: { text: string; className?: string 
     return out
   }
   return <Markdown text={text} className={className} plain={withRefLinks(plain)} />
-}
-
-function Mention({ npub }: { npub: string }) {
-  let pk = ''
-  try { const d = nip19.decode(npub); if (d.type === 'npub') pk = d.data } catch { /* shown as is */ }
-  if (!pk) return <>{'nostr:' + npub}</>
-  return <button type="button" className={'mention' + (pk === me() ? ' me' : '')} onClick={() => openProfile(pk)}>@{realName(pk) || <PersonName pubkey={pk} />}</button>
 }
 
 /** The pinned topics, a scrolling line; the open one highlighted (shown even if not pinned). */

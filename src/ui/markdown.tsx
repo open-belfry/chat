@@ -1,5 +1,6 @@
-import { noKeys } from '../core/nokeys'
-import type { ReactNode } from 'react'
+import { noKeys, noSecrets } from '../core/nokeys'
+import { keyed } from './KeyName'
+import { Fragment, type ReactNode } from 'react'
 
 // A small Markdown subset for descriptions, rendered as React elements (never as HTML, so a
 // description can't inject markup): paragraphs, line breaks, # headings, - / * / 1. lists,
@@ -29,17 +30,19 @@ export function Linkify({ text }: { text: string }) {
   let last = 0
   let n = 0
   for (const m of text.matchAll(URL_RE)) {
-    if (m.index! > last) out.push(text.slice(last, m.index))
+    if (m.index! > last) out.push(...keyed(text.slice(last, m.index), 'l' + n))
     out.push(<Bare key={n++} url={m[0]} />)
     last = m.index! + m[0].length
   }
-  if (last < text.length) out.push(text.slice(last))
+  if (last < text.length) out.push(...keyed(text.slice(last), 'l' + n))
   return <>{out}</>
 }
 
 const INLINE_RE = /(\*\*([^*]+)\*\*|(?<![\p{L}\p{N}_])__([^_]+)__(?![\p{L}\p{N}_])|`([^`]+)`|~~([^~]+)~~|\[([^\]]+)\]\(([^)\s]+)\)|\*([^*\s][^*]*)\*|(?<![\p{L}\p{N}_/])_([^_\s][^_]*)_(?![\p{L}\p{N}_])|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])|!\[([^\]\n]*)\]\(([^)\s]+)\))/gu
 
-function inline(text: string, key: string, plain: Plain = asIs): ReactNode[] {
+function inline(text: string, key: string, plain0: Plain = asIs, inLink = false): ReactNode[] {
+  // the caller's names and topics first, then a key left as a word: a name or "…" (KeyName.tsx)
+  const plain: Plain = Object.assign((t: string, k: string) => plain0(t, k).flatMap((x, i) => (typeof x === 'string' ? keyed(x, `${k}-${i}`, inLink) : [x])), { link: plain0.link, image: plain0.image })
   const out: ReactNode[] = []
   let last = 0
   let i = 0
@@ -47,14 +50,14 @@ function inline(text: string, key: string, plain: Plain = asIs): ReactNode[] {
     const idx = m.index!
     if (idx > last) out.push(...plain(text.slice(last, idx), `${key}-t${i}`))
     const k = `${key}-${i++}`
-    if (m[2] ?? m[3]) out.push(<strong key={k}>{inline(m[2] ?? m[3], k, plain)}</strong>)
-    else if (m[4]) out.push(<code key={k}>{m[4]}</code>)
-    else if (m[5]) out.push(<s key={k}>{inline(m[5], k, plain)}</s>)
+    if (m[2] ?? m[3]) out.push(<strong key={k}>{inline(m[2] ?? m[3], k, plain0, inLink)}</strong>)
+    else if (m[4]) out.push(<code key={k}>{noSecrets(m[4])}</code>)
+    else if (m[5]) out.push(<s key={k}>{inline(m[5], k, plain0, inLink)}</s>)
     else if (m[6] && m[7]) {
       out.push(SAFE_URL.test(m[7])
-        ? <a key={k} href={m[7]} target="_blank" rel="noreferrer noopener">{inline(m[6], k)}</a>
-        : m[0])
-    } else if (m[8] ?? m[9]) out.push(<em key={k}>{inline(m[8] ?? m[9], k, plain)}</em>)
+        ? <a key={k} href={m[7]} target="_blank" rel="noreferrer noopener">{inline(m[6], k, asIs, true)}</a>
+        : <Fragment key={k}>{keyed(m[0], k)}</Fragment>)
+    } else if (m[8] ?? m[9]) out.push(<em key={k}>{inline(m[8] ?? m[9], k, plain0, inLink)}</em>)
     else if (m[10] && plain.link?.(m[10], k)) out.push(plain.link(m[10], k))
     else if (m[10]) out.push(<Bare key={k} url={m[10]} />)
     else if (m[12] !== undefined) { // a picture: only where the caller shows it, else its words (a link when it is one)
@@ -91,7 +94,7 @@ export function Markdown({ text, className, style, plain = asIs }: { text: strin
       i++
       while (i < src.length && !/^```/.test(src[i])) code.push(src[i++])
       i++
-      blocks.push(<pre key={key}><code>{code.join('\n')}</code></pre>)
+      blocks.push(<pre key={key}><code>{noSecrets(code.join('\n'))}</code></pre>)
       continue
     }
     const h = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line)
