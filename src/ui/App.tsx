@@ -116,8 +116,15 @@ export function App() {
       let s = await loadSession().catch(() => { answered = false; return undefined }) // (no database at all: a private window of an old browser)
       clearTimeout(slow)
       if (s && !takenHere()) markIn() // (signed in before the slots knew it)
+      if (s && s.backend !== backend && s.backend !== 'demo') {
+        // an address with ?backend=demo opened where a real account is signed in: a link never costs anybody anything. As it was
+        try { localStorage.setItem('osv-backend', 'belfry') } catch { /* private mode */ }
+        const q = new URLSearchParams(location.search); q.delete('backend')
+        location.replace(location.pathname + (String(q) ? '?' + q : '') + location.hash)
+        return
+      }
       if (s && s.backend !== backend) {
-        // switching demo <-> belfry: never mix the two event logs
+        // from the demo to the belfry: the demo's own things go (never mix the two event logs)
         await clearSession()
         await wipe()
         s = undefined
