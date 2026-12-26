@@ -13,7 +13,7 @@ import { replaceHash } from '../core/nav'
 import { isVisual } from '../core/pictures'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTyping, writingWords } from './Typing'
-import { outsideSteward, runsGroup } from '../core/access'
+import { outsideSteward, mustAsk, runsGroup } from '../core/access'
 import { CHECK_ERRORS, CheckFailed, channelIsEmpty, deleteChannel, forgetPowers, groupPowers, groupRole, setGroupRole } from '../core/checkin'
 import { reading } from '../core/guestmode'
 import { isGuest } from '../core/invite'
@@ -235,7 +235,7 @@ export function ChannelPage({ id, page, pane = false }: { id: string; page: stri
   const ev = g?.isEvent ? calendar().find((e) => e.groupId === id) : undefined // an event's chat: back is the event
   const parent = ev ? 'events/' + encodeURIComponent(eventLinkOf(ev)) : 'c/' + encodeURIComponent(id)
   const name = g ? `${channelIcon(g)}${g.isPod || g.isProposal ? ' ' : ''}${g.name}` : id
-  const mayInvite = !!g && !g.archived && !reading() && !(outsideSteward(g) && !g.members.has(me()))
+  const mayInvite = !!g && !g.archived && !reading() && !mustAsk(g) && !(outsideSteward(g) && !g.members.has(me()))
   const f = channelFacts(id)
   let body: ReactNode = null
   if (!g) body = <div className="empty">This channel isn’t on this device.</div>

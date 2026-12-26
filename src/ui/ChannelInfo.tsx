@@ -34,7 +34,7 @@ import { parseMedia, mediaFrom, allGroups, archivable, authorOf, viaAirtable, fo
 import { isGuest } from '../core/invite'
 import { useVersion } from '../core/store'
 import { InviteSheet } from './Invite'
-import { canAdmin, runsGroup } from '../core/access'
+import { canAdmin, mustAsk, runsGroup } from '../core/access'
 import { me } from '../core/sync'
 import { Avatar, listWhen, useMailAlias, useMediaUrl, back, devMode, fmtDay, fmtTime, go, Guard, MediaGrid, openProfile, Sheet, SheetOrPopover, Btn, Form, Tabs, useNow, WorkRing, type Anchor } from './common'
 import { all, type Ev } from '../core/store'
@@ -122,11 +122,11 @@ export function About({ id, compact = false }: { id: string; compact?: boolean }
             {active.slice(0, 6).map((a) => <Avatar key={a.pubkey} pubkey={a.pubkey} size={24} />)}
             <span><b>{active.length}/{g.members.size}</b> active members</span>
           </button>
-          <span className="sep">·</span>
-          <button className="link" onClick={() => setInviting(true)}>Invite</button>
+          {!mustAsk(g) && <><span className="sep">·</span>
+          <button className="link" onClick={() => setInviting(true)}>Invite</button></>}
         </div>
       )}
-      {compact && <p className="about-line"><button className="link" onClick={() => setInviting(true)}>Invite people</button>{runsGroup(g) && <> · <button className="link" onClick={() => setSettings(true)}>Settings</button></>}</p>}
+      {compact && <p className="about-line">{!mustAsk(g) && <button className="link" onClick={() => setInviting(true)}>Invite people</button>}{runsGroup(g) && <> · <button className="link" onClick={() => setSettings(true)}>Settings</button></>}</p>}
       {g.isPod && !compact && parent && (
         <p className="about-line">Group in <button className="link" onClick={() => go('c/' + encodeURIComponent(parent.id))}>{channelIcon(parent)} {parent.name}</button> · {g.inviteOnly ? 'private: its stewards add people' : g.closed ? (g.vouches > 0 ? `by request: ${g.vouches === 1 ? 'one vouch' : `${g.vouches} vouches`} or an admin lets people in` : 'by request: its admins let people in') : 'open: any member joins'} · <button className="link" onClick={() => go(`c/${encodeURIComponent(id)}/group`)}>Group page</button></p>
       )}
