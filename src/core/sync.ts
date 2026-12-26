@@ -14,7 +14,7 @@ import { guestInfo, type Signer } from './auth'
 import { myRole } from './myrole'
 import { GUEST_MODE, askToJoin, reading, guestTopicPost } from './guestmode'
 import { db, type Attachment, type OutboxItem, type Target } from './db'
-import { demoReorderOutbox, heldEvent, addEvents, flushWritesNow, all, dropOutbox, outboxSent, hasEvent, latestCreatedAt, nextOutboxSeq, outboxItem, outboxItems, putOutbox, subscribe, setRelay, setStatus, status } from './store'
+import { setOutboxOwner, demoReorderOutbox, heldEvent, addEvents, flushWritesNow, all, dropOutbox, outboxSent, hasEvent, latestCreatedAt, nextOutboxSeq, outboxItem, outboxItems, putOutbox, subscribe, setRelay, setStatus, status } from './store'
 
 // Offline first: every write lands in the outbox (IndexedDB) and shows in the UI
 // at once. A flush loop signs, uploads attachments and publishes when it can.
@@ -492,6 +492,9 @@ async function sendApi(item: OutboxItem): Promise<NostrEvent> {
 
 async function send(item: OutboxItem, step: (name: string) => void): Promise<NostrEvent> {
   if (!stillHere()) throw new Error('Signed out.')
+  // just before it goes: whose it is. Never in another's name, and never something nobody is known to have made (owner.ts gave the
+  // ones from before this rule their owner, or took them away)
+  if (!item.by || item.by !== signer?.pubkey) throw new Error('error: Not sent: it was not written by the account that is signed in here.')
   if (item.http) { step('calling the belfry'); return sendApi(item) }
   if (item.signed) {
     if (localOnly) { await demoSendHook?.(item); return item.signed }
@@ -1344,6 +1347,7 @@ async function firstChannel() {
 }
 
 whenLeaving(() => stop())
+setOutboxOwner(() => signer?.pubkey ?? '')
 export function stop() {
   for (const t of ['groups', 'main'] as Target[]) {
     subs[t]?.close()

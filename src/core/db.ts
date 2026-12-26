@@ -36,6 +36,8 @@ export interface OutboxItem {
   signed?: NostrEvent
   /** A plain event signed on an earlier try: reused on retries (same id, no duplicate signing). */
   signedOnce?: NostrEvent
+  /** Whose it is: the account that made it. Sending checks it against the key that signs (sync.ts send): never another's. */
+  by?: string
   /** Its files uploaded on an earlier try: the content and tags they made (SEALED: encrypted first, a private
    *  group's), reused on retries so a retry never uploads or encrypts again and the message keeps its id. */
   made?: { content: string; tags: string[][]; sealed: boolean }

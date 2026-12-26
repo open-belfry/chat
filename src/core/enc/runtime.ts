@@ -12,7 +12,8 @@ import { hideWaitingCopy } from '../receiptscore'
 import { PRIV_RECEIPT_KIND, takeGroupReceipt } from '../privreceipts'
 import { asReceiptCopy } from '../receiptscore'
 const receiptCopy = <T extends { tags: string[][] }>(e: T, receipt: boolean): T => (receipt ? { ...e, tags: asReceiptCopy(e.tags) } : e)
-import { metadataPinned } from '../relayself'
+import { metadataPinned, relaySelf } from '../relayself'
+import { groupOfKey, PackKeys, type Place } from './packkeys'
 import { hexToBytes } from '@noble/hashes/utils'
 import { finalizeEvent, getPublicKey, nip19, type Filter, type NostrEvent } from 'nostr-tools'
 import { BELFRY } from '../../config'
@@ -44,21 +45,24 @@ interface KeyRec extends E.HeldKey {
   /** what rebuilds those envelopes for the SAME key with fresh dates (N1): its rumor and recipients */
   made?: { rumor: E.Rumor; per: { account: string; devices: string[] }[] }
   /** a people key's rumor as received (what a key pack hands on, §7.5) */ rumor?: E.Rumor
+  /** a group key from a key pack: packkeys.ts */ pack?: 'new' | 'held'
   /** a group key's entry set as its maker claims it (adopted only once the entries add up: P1.3) */ claimed?: string
   /** a group key I made whose envelopes aren't confirmed out (P2.2) */ unconfirmedGroup?: { kind: number; created_at: number; tags: string[][]; content: string }[]
 }
 const keys = new Map<string, KeyRec>() // K → key
+/** Group keys from key packs: set aside until the relay says whose group it is (packkeys.ts). */
+const packs_ = new PackKeys<KeyRec>(keys, (k) => envelopeOf(k))
 const byAlias = new Map<string, string>() // alias(K, me) → K
 /** Conversations (peopleId) known to be encrypted here, with the date of their first key (§17.2, §18.6). */
 const encConvs = new Map<string, number>()
 const KV_KEYS = 'enc-keys', KV_CONVS = 'enc-convs'
 const lockOr = <T,>(f: () => Promise<T>): Promise<T> => (navigator.locks?.request ? navigator.locks.request('belfry-enc-' + me(), f) as Promise<T> : f())
 /** Saved merged with what another tab of this device saved (never last-writer-wins). */
-async function saveKeys() {
+async function saveKeys(without: string[] = []) {
   await lockOr(async () => {
     for (let i = 0; i < 2; i++) {
       try {
-        for (const r of (await kvGet<KeyRec[]>(KV_KEYS)) ?? []) if (r && E.isKey(r.K) && E.isKey(r.k)) holdKey(r)
+        for (const r of (await kvGet<KeyRec[]>(KV_KEYS)) ?? []) if (r && E.isKey(r.K) && E.isKey(r.k) && !without.includes(r.K)) holdKey(r)
         const convs = (await kvGet<[string, number][]>(KV_CONVS)) ?? []
         for (const [c, at] of Array.isArray(convs) ? convs : []) if (typeof c === 'string' && typeof at === 'number') noteConv(c, at)
         await kvSet(KV_KEYS, [...keys.values()])
@@ -73,6 +77,7 @@ function noteConv(conv: string, at: number) {
   if (was === undefined || at < was) { encConvs.set(conv, at); if (conv.startsWith('g:')) queueMicrotask(() => recheck()) } // a group's first key: clear events after it go (§17.2)
 }
 function holdKey(r: KeyRec) {
+  if (r.group && !r.pack) packs_.enveloped(r.K) // from the group itself (or made here)
   const had = keys.get(r.K)
   if (had) { // §17.12: the first valid declaration of a K fixes its people; unconfirmed may clear or live envelope upgrade pack metadata
     let updated = false
@@ -270,6 +275,8 @@ export const whenEncLoaded = () => loading ?? Promise.resolve()
 // the re-read's P1-4: old-style wraps wait until a complete read of my envelopes and messages on this connection
 let caughtUpOn = -2, catchingUp = false, lastTry = 0
 export const encCaughtUp = () => caughtUpOn === connectionOf('main')
+/** How many envelopes and messages can't be judged yet (a device list has to be read first). */
+export const encWaits = () => following.size
 /** Start that read once per connection (a failed one again after 10 s); dm.ts processes again
  *  when it completed (onEncKeys). */
 export function ensureEncCaughtUp() {
@@ -301,6 +308,10 @@ async function startEncNow(clientSecret: string) {
   for (const r of (await kvGet<KeyRec[]>(KV_KEYS).catch(() => undefined)) ?? []) if (r && E.isKey(r.K) && E.isKey(r.k)) holdKey(r)
   const convs = (await kvGet<[string, number][]>(KV_CONVS).catch(() => undefined)) ?? []
   for (const [c, at] of Array.isArray(convs) ? convs : []) if (typeof c === 'string' && typeof at === 'number') noteConv(c, at)
+  for (const a of (await kvGet<{ rec: KeyRec; from: string }[]>(KV_ASIDE).catch(() => undefined)) ?? []) if (a?.rec && E.isKey(a.rec.K) && E.isKey(a.rec.k) && !keys.has(a.rec.K)) packs_.aside.set(a.rec.K, a)
+  for (const d of (await kvGet<string[]>(KV_DROPPED).catch(() => undefined)) ?? []) packs_.dropped.add(d)
+  const old = packs_.setAsideOld()
+  if (old.length) { await saveAside(); await saveKeys(old) }
   asked = (await kvGet<Asked>(KV_ASKED).catch(() => undefined)) ?? null
   firstN = (await kvGet<number>(KV_FIRST).catch(() => undefined)) ?? 0
   firstScreenSeen = !!(await kvGet<boolean>(KV_FIRST_SCREEN).catch(() => undefined)) || firstN > 0 // (an earlier build already saw its first list)
@@ -355,6 +366,7 @@ async function startEncNow(clientSecret: string) {
     gt = null
     const ids = myPrivateGroups().sort().join(); if (ids !== groupIds) { groupIds = ids; setExtraGroupsFilters(live, 'enc') }
     void openGroupMessages()
+    if (packs_.aside.size && packs_.judge(new Map()).held.map(holdKey).some(Boolean)) { void saveAside(); void saveKeys() } // (an envelope that can be judged now)
     threadsMaybeChanged()
     ensureMyHostsGroups() // a host: the hosts group (then key n = 1) of every event it hosts, not only the opened one
   }, 200) })
@@ -676,7 +688,8 @@ async function takePacks(): Promise<boolean> {
         const K = k.rumor.tags.find((t) => t[0] === 'K')![1]
         if (holdKey({ K, k: k.rumor.content, rumor: k.rumor, conv: E.peopleId(people), people, mine: false, lists: E.peopleLists(k.rumor.tags.filter((t) => t[0] === 'list').map((t) => ({ account: t[1], id: t[2] }))), at: k.rumor.created_at })) changed = true
       } else if (k.kind === 'group') {
-        if (holdKey({ K: k.K, k: k.k, conv: 'g:' + k.group, group: true, mine: false, lists: '', at: e.created_at })) { changed = true; gotGroupKeys = true }
+        const rec: KeyRec = { K: k.K, k: k.k, conv: 'g:' + k.group, group: true, pack: 'new', mine: false, lists: '', at: e.created_at }
+        if (packs_.take(e.id, rec)) gotGroupKeys = true // (never used or handed on before the relay said it is mine: settlePacked)
       } else v1.push({ lb: k.lb, secret: k.secret })
     }
     if (v1.length) v1Listeners.forEach((l) => l(v1))
@@ -684,7 +697,7 @@ async function takePacks(): Promise<boolean> {
     await kvSet(KV_SHARED, sharedBy).catch(() => {})
     changed = true
   }
-  if (gotGroupKeys) void openGroupMessages()
+  if (gotGroupKeys) void saveAside().then(settlePacked)
   return changed
 }
 
@@ -812,16 +825,67 @@ export async function shareWith(to: AddedDevice, progress: (done: number, total:
       for (const e of ggot) if (e.kind === E.KEY) { const h = hOf(e), K = E.named(e); if (h && K) groupKeyFor(h, K) }
     }
   }
-  const list: E.PackKey[] = []
+  // group keys only of groups whose list names me now; without a whole answer nothing is handed on
+  const place = await myPlaceIn([...new Set([...keys.values()].filter((k) => k.group).map(groupOfKey))]), mayGive = place && packs_.gives(place)
+  if (!mayGive) throw new Error('offline')
+  const list: E.PackKey[] = mayGive.map((k) => ({ kind: 'group', k: k.k, K: k.K, group: groupOfKey(k) }))
   for (const k of keys.values()) {
-    if (k.group) list.push({ kind: 'group', k: k.k, K: k.K, group: k.conv.replace(/^g:/, '') })
-    else if (k.people?.includes(me()) || k.conv.split(',').includes(me())) list.push({ kind: 'people', rumor: k.rumor ?? k.made?.rumor ?? E.keyRumor(device.pub, k.k, (k.people ?? k.conv.split(',')).map((a) => ({ account: a })), k.at) })
+    if (k.group) continue
+    if (k.people?.includes(me()) || k.conv.split(',').includes(me())) list.push({ kind: 'people', rumor: k.rumor ?? k.made?.rumor ?? E.keyRumor(device.pub, k.k, (k.people ?? k.conv.split(',')).map((a) => ({ account: a })), k.at) })
   }
   for (const v of v1Provider()) list.push({ kind: 'v1', secret: v.secret, lb: v.lb })
   const packs = E.packs(device.secret, me(), to.device, list)
   for (const [i, p] of packs.entries()) { await enqueueSigned('main', p); progress(i + 1, packs.length) }
   await answerDevice(to, 'shared')
 }
+// ---- group keys from key packs (packkeys.ts) ----
+const KV_ASIDE = 'enc-aside', KV_DROPPED = 'enc-pack-dropped'
+const saveAside = async () => { await kvSet(KV_ASIDE, [...packs_.aside.values()]).catch(() => {}); await kvSet(KV_DROPPED, [...packs_.dropped].slice(-5000)).catch(() => {}) }
+/** What the groups relay says of my place in GROUPS now, whole and signed by itself; null: no such answer (nothing is decided then). */
+async function myPlaceIn(ids: string[]): Promise<Map<string, Place> | null> {
+  const out = new Map<string, Place>()
+  if (!ids.length) return out
+  const by = relaySelf()
+  if (!by) return null
+  for (let i = 0; i < ids.length; i += 100) {
+    const some = ids.slice(i, i + 100)
+    const got = await queryPaged('groups', [{ kinds: [39000, 39002], '#d': some }], 8000, 20, 20000).catch(() => null)
+    if (!got) return null
+    for (const h of some) {
+      const of = got.filter((e) => e.pubkey === by && e.tags.some((t) => t[0] === 'd' && t[1] === h)), list = of.filter((e) => e.kind === 39002).sort((a, b) => b.created_at - a.created_at)[0]
+      out.set(h, list ? (list.tags.some((t) => t[0] === 'p' && t[1] === me()) ? 'in' : 'out') : of.length ? 'out' : 'unknown')
+    }
+  }
+  return out
+}
+/** The group's own envelope of a key a pack brought: judged like any other (groupKeyFor), as if the pack had never been here. */
+function envelopeOf(k: KeyRec): 'good' | 'waits' | 'none' {
+  const h = groupOfKey(k)
+  if (!all(me()).some((e) => e.kind === E.KEY && hOf(e) === h && e.tags.some((t) => t[0] === 'd' && t[1] === k.K))) return 'none'
+  const had = keys.get(k.K)
+  if (had) keys.delete(k.K)
+  const got = groupKeyFor(h, k.K)
+  if (got && got !== 'wait') return 'good' // (held now by its envelope)
+  if (had) keys.set(k.K, had)
+  return got === 'wait' ? 'waits' : 'none'
+}
+let settling = false
+async function settlePacked() {
+  if (settling || !device) return
+  const ids = packs_.asks()
+  if (!ids.length) return
+  settling = true
+  try {
+    const place = await myPlaceIn(ids)
+    if (!place) return
+    const { held } = packs_.judge(place)
+    for (const k of held) holdKey(k)
+    await saveAside()
+    if (held.length) await saveKeys()
+    if (held.length) void openGroupMessages()
+  } finally { settling = false }
+}
+onEose((t) => { if (t === 'groups') void settlePacked() })
 /** §7.7 the answer, for every device of mine at once. */
 export async function answerDevice(to: AddedDevice, what: 'shared' | 'removed') {
   if (!device) return

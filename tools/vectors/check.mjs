@@ -627,6 +627,41 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
   console.log('no-keys.json sha256 ' + createHash('sha256').update(readFileSync(f)).digest('hex'))
 }
 
+// group-key-packs.json (belfry-android): group keys from key packs, against src/core/enc/packkeys.ts
+{
+  const o = path.join(root, 'tools/vectors/.packkeys.mjs')
+  await build({ entryPoints: [path.join(root, 'src/core/enc/packkeys.ts')], bundle: true, platform: 'node', format: 'esm', outfile: o, logLevel: 'error' })
+  const { PackKeys } = await import(o + '?' + Date.now())
+  const f = path.join(root, 'vectors/group-key-packs.json'), v = JSON.parse(readFileSync(f, 'utf8'))
+  // what the relay's words become here: no answer, or one that isn't whole, gives no place; a list not signed by the relay is no list
+  const PLACE = { 'names me': 'in', 'without me': 'out', '39000 only': 'out', nothing: 'unknown', 'signed by somebody else': 'unknown', '39000, and a list by somebody else': 'out', 'older names me, newer doesn\'t': 'out' }
+  for (const c of v.cases) {
+    let relay = {}, saved = null; const env = new Set(), waits = new Set(), all = []
+    const make = () => { const held = new Map(saved ? saved.held : []), p = new PackKeys(held, (k) => waits.has(k.K) ? 'waits' : env.has(k.K) ? 'good' : 'none'); if (saved) { for (const [K, a] of saved.aside) p.aside.set(K, a); for (const d of saved.dropped) p.dropped.add(d) } return { held, p } }
+    for (const s of c.stored_before ?? []) { if (s.from.includes('envelope')) env.add(s.key) }
+    if (c.stored_before) saved = { held: c.stored_before.map((s) => [s.key, { K: s.key, conv: 'g:' + s.group, group: true, mine: false }]), aside: [], dropped: [] }
+    let { held, p } = make()
+    p.setAsideOld()
+    const place = (ids) => new Map(ids.map((g) => [g, relay[g] === undefined ? 'unknown' : PLACE[relay[g]]]).filter(([, x]) => x))
+    const look = () => { for (const k of p.judge(place(p.asks())).held) held.set(k.K, k) }
+    c.steps.forEach((s, i) => {
+      let gave
+      if (s.do === 'relay') relay = s.groups
+      if (s.do === 'pack') { all.push(s); if (s.keys.map((k) => p.take(s.id, { K: k.key, conv: 'g:' + k.group, group: true, mine: false })).some(Boolean)) look() }
+      if (s.do === 'envelope' && s.maker) waits.add(s.key)
+      if (s.do === 'maker known') { for (const K of waits) env.add(K); waits.clear(); look() }
+      if (s.do === 'envelope' && !s.maker) { env.add(s.key); p.enveloped(s.key); if (!held.has(s.key)) held.set(s.key, { K: s.key, conv: 'g:' + s.group, group: true, mine: false, claimed: 'x' }) }
+      if (s.do === 'restart') { saved = JSON.parse(JSON.stringify({ held: [...held], aside: [...p.aside], dropped: [...p.dropped] })); ({ held, p } = make()); for (const a of all) for (const k of a.keys) p.take(a.id, { K: k.key, conv: 'g:' + k.group, group: true, mine: false }); look() }
+      if (s.do === 'look') look()
+      if (s.do === 'share') gave = p.gives(place([...held.values()].map((k) => k.conv.slice(2))))
+      if (!s.held) return
+      const got = { held: [...held.keys()].sort(), aside: [...p.aside.keys()].sort(), ...(s.do === 'share' ? { gives: gave && gave.map((k) => k.K).sort() } : {}) }
+      check(`group-key-packs ${c.name}: step ${i + 1} (${s.do})`, eq(got.held, [...s.held].sort()) && eq(got.aside, [...s.aside].sort()) && (s.do !== 'share' || eq(got.gives, s.try_again ? null : [...s.gives].sort())), got)
+    })
+  }
+  console.log('group-key-packs.json sha256 ' + createHash('sha256').update(readFileSync(f)).digest('hex'))
+}
+
 // todo-move.json (CH-109): the old place, the new place, and what a move sends, against src/core/convtodos.ts
 {
   const o = path.join(root, 'tools/vectors/.convtodosm2.mjs')

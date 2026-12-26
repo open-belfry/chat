@@ -165,7 +165,12 @@ export function addEvents(list: NostrEvent[]) {
 let lastSeq = 0
 export function nextOutboxSeq() { lastSeq = Math.max(Date.now(), lastSeq + 1); return lastSeq }
 
+let ownerOf: () => string = () => ''
+/** Who makes the items of this page (sync.ts). */
+export const setOutboxOwner = (f: () => string) => { ownerOf = f }
+
 export async function putOutbox(o: OutboxItem) {
+  if (!o.by) { const by = ownerOf(); if (by) o = { ...o, by } }
   outbox.set(o.localId, o)
   outboxVer++
   await (await db()).put('outbox', o)

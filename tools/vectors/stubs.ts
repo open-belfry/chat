@@ -116,3 +116,4 @@ export const TEST_RELAYS = false // config.ts's value
 export const threadedApplications = nothing as any
 export const uploadBlob = nothing as any
 export const uploadCipher = nothing as any
+export const setOutboxOwner = () => {}

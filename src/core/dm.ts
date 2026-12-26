@@ -25,7 +25,7 @@ import { belfryNostrKey, demoSetOutside, onAccessInfo } from './access'
 import { placeOf, type OutsidePeople, type Place } from './outsidecore'
 import { outsideHere, outsideName } from './outside'
 import type { Rumor } from './sealedcore'
-import { Held as EncHeld, encConvOfCopy, onV1Secrets, setGuestTest, setV1Provider, repairKey, encCaughtUp, encDevice, encFirstAt, encryptFor, ensureEncCaughtUp, heldText, isEncConv, onEncKeys, openEnc, setEncPartners, whenEncLoaded, writesFormat3 } from './enc/runtime'
+import { Held as EncHeld, encConvOfCopy, onV1Secrets, setGuestTest, setV1Provider, repairKey, encCaughtUp, encWaits, encDevice, encFirstAt, encryptFor, ensureEncCaughtUp, heldText, isEncConv, onEncKeys, openEnc, setEncPartners, whenEncLoaded, writesFormat3 } from './enc/runtime'
 import { encSeen, encryptedFormat, formatReady, freshFormat, readThisRun } from './access'
 import { KEY as ENC_KEY, MSG as ENC_MSG } from './enc/core'
 import { factsOf, type SendFacts } from './sendfacts'
@@ -1021,7 +1021,7 @@ function sealedWrapsOf(r: Rumor, to: string[], self: boolean, conv: Conv): Nostr
 
 // held: decided neither sealed nor old yet (§6), one kv entry each (this account's own database,
 // like the messages), sent at the first complete answer
-interface Held { rumor: Rumor; to: string[]; self: boolean; conv: Conv; failed?: string; /** format 3: why it couldn't be encrypted yet (tried again; state-held) */ enc?: string; /** whose new device isn't ready (a locked conversation with nobody to lock it to) */ who?: string; /** a file's ciphertext, uploaded once it goes */ upload?: Blob }
+interface Held { rumor: Rumor; to: string[]; self: boolean; conv: Conv; /** kept when the database was cleaned (owner.ts): my keys are read from the relay first, or it would make one it doesn't need */ afterRead?: boolean; failed?: string; /** format 3: why it couldn't be encrypted yet (tried again; state-held) */ enc?: string; /** whose new device isn't ready (a locked conversation with nobody to lock it to) */ who?: string; /** a file's ciphertext, uploaded once it goes */ upload?: Blob }
 const KV_HELD = 'dm-held:', KV_OUT = 'dm-out:'
 const held = new Map<string, Held>()
 /** Held on this device until it can be decided (shown as waiting). */
@@ -1081,7 +1081,10 @@ async function sendHeld(refresh = false) {
   void flush()
 }
 /** format 3: a held message encrypted again (lists refreshed); still not possible: its reason updated. */
+let readSinceAt = 0
 async function sendHeldEnc(h: Held) {
+  // (a key's envelope may still wait for a list to be read: at most a minute, so that a bad one never holds a message back)
+  if (h.afterRead && !isLocalOnly() && encDevice() && (!encCaughtUp() || (encWaits() > 0 && Date.now() - (readSinceAt ||= Date.now()) < 60_000))) { ensureEncCaughtUp(); setTimeout(() => void sendHeld(), 2000); return }
   // as deliver: a known 1 (and nothing encrypted seen) is 1; otherwise read fresh, and still unknown = it stays held
   // (the lead, 22 Dec: unknown never sends the version-1 way; before, unknown counted as 1 here and deliver held it again)
   const f = isLocalOnly() || !!guestInfo() || isGuest(me()) || (encryptedFormat() === 1 && !encSeen() && readThisRun()) ? 1 : await freshFormat() // (a guest: the old way, §25)
