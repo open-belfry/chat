@@ -217,6 +217,7 @@ export function MultiShell() {
     const st = starts.get(c.domain)
     return <iframe key={c.domain + '#' + (st?.n ?? 0)} title={c.name} className={'mu-frame' + (on ? ' on' : '')} {...quiet(!on)} src={`/frame.html?in=${encodeURIComponent(c.domain)}${DEMO ? '&backend=demo' : ''}${st ? '#/' + st.to : ''}`} ref={(el) => { if (el) frames.current.set(c.domain, el); else frames.current.delete(c.domain) }} />
   })
+  const signedInAs = (c: Community) => { const n = feeds.get(c.domain)?.me?.name; return n ? `Signed in as ${n}` : 'Signed in' } // (a guest has no name yet)
   const joinC = list.find((c) => c.domain === joining), aboutC = list.find((c) => c.domain === about)
   // signing out may ask something first (messages not sent, "This is your only device"): on that community's own page, in sight
   const signOut = (c: Community) => { setAbout(''); setAdding(false); setOnce(''); setPick((p) => ({ ...p, [tab]: '' })); setOpened({ domain: c.domain, to: 'me' }); say(c.domain, { t: 'show', mode: 'part', to: 'me', push: true }); setTimeout(() => say(c.domain, { t: 'make', what: 'out' }), 600) }
@@ -267,14 +268,14 @@ export function MultiShell() {
       )}
       {!joining && !first && adding && !about && (
         <main className="mu-add screen"><div className="topbar"><button type="button" className="icon-btn" aria-label="Back" onClick={() => setAdding(false)}>‹</button><h1>Add a community</h1></div>
-          <div className="scroll"><Finder have={list} onChoose={start} />{list.length > 0 && <h3 className="pane-sec">Yours</h3>}{list.map((c) => <button key={c.domain} type="button" className="found" onClick={() => setAbout(c.domain)}><Mark c={c} size={36} /><span className="t"><b>{c.name}</b><small>{c.in ? `Signed in as ${feeds.get(c.domain)?.me?.name || '…'}` : 'Not signed in'}</small></span></button>)}</div>
+          <div className="scroll"><Finder have={list} onChoose={start} />{list.length > 0 && <h3 className="pane-sec">Yours</h3>}{list.map((c) => <button key={c.domain} type="button" className="found" onClick={() => setAbout(c.domain)}><Mark c={c} size={36} /><span className="t"><b>{c.name}</b><small>{c.in ? signedInAs(c) : 'Not signed in'}</small></span></button>)}</div>
         </main>
       )}
       {!joining && aboutC && (
         <main className="mu-add mu-about screen"><div className="topbar"><button type="button" className="icon-btn" aria-label="Back" onClick={() => setAbout('')}>‹</button><h1>{aboutC.name}</h1></div>
           <div className="scroll">
             <div className="who"><Mark c={aboutC} size={56} /><span className="t"><b>{aboutC.name}</b><small>{aboutC.domain}</small></span></div>
-            {aboutC.in ? <div className="lines"><div className="line"><FaceOf f={feeds.get(aboutC.domain)?.me} /><span>Signed in as {feeds.get(aboutC.domain)?.me?.name || '…'}</span></div><button type="button" className="line" onClick={() => signOut(aboutC)}>Sign out</button></div>
+            {aboutC.in ? <div className="lines"><div className="line"><FaceOf f={feeds.get(aboutC.domain)?.me} /><span>{signedInAs(aboutC)}</span></div><button type="button" className="line" onClick={() => signOut(aboutC)}>Sign out</button></div>
               : <div className="lines"><button type="button" className="line" onClick={() => { setAbout(''); setJoining(aboutC.domain) }}><span className="t">Log in<small>Not signed in here</small></span></button></div>}
             <h3 className="pane-sec">Take off this app</h3>
             <div className="lines"><button type="button" className="line danger" disabled={going} aria-busy={going || undefined} onClick={() => (aboutC.in ? (setLeaving(null), setAsking(true), say(aboutC.domain, { t: 'ask' })) : remove(aboutC))}>{going ? 'Removing…' : `Remove ${aboutC.name}`}</button></div>
@@ -313,7 +314,7 @@ function Ask({ title, ok, busy, onCancel, onGo, children }: { title: string; ok:
 
 function Me({ c, feeds, n }: { c?: Community; feeds: Map<string, Feed>; n: number }) {
   const f = c && feeds.get(c.domain)?.me
-  return <div className="mu-me"><FaceOf f={f ?? { name: '?' }} /><span className="t"><b>{f?.name ?? ''}</b><small>{n === 1 ? '1 community' : `${n} communities`}</small></span></div>
+  return <div className="mu-me"><FaceOf f={f ? { ...f, name: f.name || 'You' } : { name: '?' }} /><span className="t"><b>{f?.name || 'You'}</b><small>{n === 1 ? '1 community' : `${n} communities`}</small></span></div>
 }
 
 function Choice({ at, onClose, children }: { at: { x: number; y: number }; onClose: () => void; children: ReactNode }) {

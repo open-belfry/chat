@@ -94,7 +94,7 @@ export function FrameFeed() {
     if (!HERE) return
     const f = () => {
       const guest = amGuest(), town = groups().some((g) => isTownChannel(g.id) && channelUnread(g.id) > 0)
-      send({ signedIn: true, ...brandBits(), me: faceOf(me()), rows: rows(),
+      send({ signedIn: true, ...brandBits(), me: { ...faceOf(me()), name: profiles().get(me())?.name || profiles().get(me())?.nip05 || '' }, rows: rows(),
         counts: { home: homeCount(), calendar: 0, members: guest ? 0 : requestCount(), dm: guest ? 0 : unreadTotal() + groupsUnread(), town: 0 },
         dots: { ...none(() => false), calendar: invitedNew() > 0, town } })
     }
