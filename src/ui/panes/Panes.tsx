@@ -3,7 +3,7 @@
 //   the address changes (a tap, a link, back and forward) → routes.ts says which panes that is → the engine goes there;
 //   a pane is slid away by hand or closed with its ‹      → the address becomes what is on top.
 // Every history entry keeps the strip it was (history.state.strip), so back, forward and a reload find the same panes.
-import { closePart, part, tellAt } from '../../multi/frame'
+import { closePart, part, takeSingle, tellAt } from '../../multi/frame'
 import { createContext, memo, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { Panes, type PaneSize } from './engine.js'
@@ -82,6 +82,7 @@ export function PaneStage({ render, menu, folded, onDepth, children }: {
       const top = strip(p.keys)
       const steps = kept?.length && keyOf(kept.at(-1)!) === keyOf(r.length ? r : ['home']) ? [...kept.slice(0, -1), r.length ? r : ['home']]
         : src.length ? stepsFor(r, src) : stepsAlone(r, from.current?.menu ? [] : top)
+      if (part() && steps.length > 1 && !isPlace(r) && takeSingle()) steps.splice(0, steps.length - 1)
       if (part() && steps.length > 1 && isPlace(steps[0])) steps.shift() // the shell's own list is its place (multi/frame.ts)
       busy.current = true
       // the same pane, another part of it (a message of this channel, a topic)

@@ -102,11 +102,18 @@ export function MultiShell() {
   useEffect(() => { const m = matchMedia('(min-width: 900px)'), f = () => setWide(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
 
   const change = (f: (l: Community[]) => Community[]) => setList((l) => { const n = f(l); if (n !== l) save(n); return n })
+  // a link pasted for a community where nobody is signed in: its page starts with it in its address, as chat.<domain> does
+  const [starts, setStarts] = useState<Map<string, { to: string; n: number }>>(new Map())
+  const lastAt = useRef(new Map<string, string>()), invited = useRef(new Set<string>())
   const say = useCallback((domain: string, m: Asked) => {
     if (m.t === 'show') m = { ...m, beside: wideNow() }
     const w = frames.current.get(domain)?.contentWindow
     if (w && ready.current.has(domain)) w.postMessage(m, location.origin)
-    else waiting.current.set(domain, [...(waiting.current.get(domain) ?? []).filter((x) => x.t !== m.t), m])
+    else {
+      const w = waiting.current.get(domain) ?? [], was = w.find((x) => x.t === 'show')
+      if (m.t === 'show' && m.to === undefined && was?.t === 'show' && was.to !== undefined && m.mode !== 'away') m = { ...m, to: was.to, push: was.push } // (shown again before it was up: still that thing)
+      waiting.current.set(domain, [...w.filter((x) => x.t !== m.t), m])
+    }
   }, [])
 
   // another tab of the app took a community off: its page goes here too, and what that one wrote meanwhile
@@ -144,12 +151,18 @@ export function MultiShell() {
       if (m.t === 'feed') {
         setFeeds((o) => new Map(o).set(domain, m.feed))
         change((l) => { const c = l.find((x) => x.domain === domain); return !c || (c.in === m.feed.signedIn && c.name === m.feed.name && c.logo === m.feed.logo && (!m.feed.primary || c.primary === m.feed.primary)) ? l : l.map((x) => (x === c ? { ...x, in: m.feed.signedIn, name: m.feed.name || x.name, logo: m.feed.logo ?? x.logo, primary: m.feed.primary ?? x.primary } : x)) })
-        if (m.feed.signedIn && s.joining === domain) { setJoining(''); setAdding(false); setOpened(null) }
+        if (m.feed.signedIn && s.joining === domain) {
+          setJoining(''); setAdding(false)
+          const to = invited.current.has(domain) ? lastAt.current.get(domain) : '' // an invitation: the channel it was for
+          invited.current.delete(domain)
+          setOpened(to ? { domain, to } : null)
+        }
         if (!m.feed.signedIn && s.opened?.domain === domain) setOpened(null)
         return
       }
       if (m.t === 'leaving') { setLeaving({ waits: (Array.isArray(m.waits) ? m.waits : []).slice(0, 500).map((x) => String(x).slice(0, 80)), only: m.only === true }); return }
       if (m.t === 'left') { leftOf.current?.(); return }
+      if (m.t === 'at') lastAt.current.set(domain, m.root ? '' : String(m.to))
       if (m.t === 'undone') { setTicked((o) => { const n = new Set(o); n.delete(domain + m.id); return n }); return }
       if (domain !== front) return
       if (m.t === 'close') setOpened(null)
@@ -173,7 +186,8 @@ export function MultiShell() {
     if (!have) { change((l) => [...l, { ...c, in: false }]); try { localStorage.setItem(prefixOf(c.domain) + 'belfry-community-name', c.name) } catch { /* private mode */ } } // (its page says it from its first moment)
     if (have?.in) { setAdding(false); if (to) { setPick((p) => ({ ...p, [tab]: '' })); setOpened({ domain: c.domain, to }); say(c.domain, { t: 'show', mode: 'part', to, push: true }) } else choose(c.domain); return }
     setJoining(c.domain)
-    say(c.domain, { t: 'show', mode: 'whole', ...(to ? { to } : {}) })
+    if (/^(join|g)\//.test(to)) invited.current.add(c.domain)
+    if (to) { ready.current.delete(c.domain); setStarts((o) => new Map(o).set(c.domain, { to, n: (o.get(c.domain)?.n ?? 0) + 1 })) }
   }
   const make = (d: string) => { const t = tab as 'dm' | 'calendar' | 'town'; setOpened(null); setMenu(null); setOnce(d); setTimeout(() => say(d, { t: 'make', what: t }), 350) }
   const sum = (t: Tab) => inside.reduce((n, c) => n + (feeds.get(c.domain)?.counts[t] ?? 0), 0)
@@ -200,7 +214,8 @@ export function MultiShell() {
   const first = !inside.length
   const pages = list.map((c) => {
     const on = c.domain === shown
-    return <iframe key={c.domain} title={c.name} className={'mu-frame' + (on ? ' on' : '')} {...quiet(!on)} src={`/frame.html?in=${encodeURIComponent(c.domain)}${DEMO ? '&backend=demo' : ''}`} ref={(el) => { if (el) frames.current.set(c.domain, el); else frames.current.delete(c.domain) }} />
+    const st = starts.get(c.domain)
+    return <iframe key={c.domain + '#' + (st?.n ?? 0)} title={c.name} className={'mu-frame' + (on ? ' on' : '')} {...quiet(!on)} src={`/frame.html?in=${encodeURIComponent(c.domain)}${DEMO ? '&backend=demo' : ''}${st ? '#/' + st.to : ''}`} ref={(el) => { if (el) frames.current.set(c.domain, el); else frames.current.delete(c.domain) }} />
   })
   const joinC = list.find((c) => c.domain === joining), aboutC = list.find((c) => c.domain === about)
   // signing out may ask something first (messages not sent, "This is your only device"): on that community's own page, in sight

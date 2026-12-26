@@ -19,6 +19,7 @@ import { tag, useVersion } from '../core/store'
 import { isUnsent, me } from '../core/sync'
 import { waitingItems } from '../core/db'
 import { onlyDevice } from '../core/sealed'
+import { reading } from '../core/guestmode'
 import { charter, toAgree } from '../core/charter'
 import { nip19 } from 'nostr-tools'
 import { NAME, PRIMARY } from '../config'
@@ -34,6 +35,9 @@ export function useMode() { const [, set] = useState(0); useEffect(() => { const
 /** ‹ on the first pane: the shell's list again. */
 export const closePart = () => { if (!part()) return false; tell({ t: 'close' }); return true }
 export const askChoice = (el: Element) => { const r = el.getBoundingClientRect(); tell({ t: 'choose', x: r.left, y: r.bottom }) }
+let single = false
+/** Opened from the shell's list: that thing alone, not what it belongs to under it (‹ leads back to the list). Said once. */
+export const takeSingle = () => { const s = single; single = false; return s }
 let coming = 0 // something is about to open: the place laid under it is not told
 export const tellAt = (to: string, root: boolean) => { if (root && performance.now() < coming) return; if (!root) coming = 0; tell({ t: 'at', to, root }) }
 export const tellTyping = (on: boolean) => tell({ t: 'typing', on })
@@ -84,7 +88,8 @@ export function useSignedOut(out: boolean) { useEffect(() => { if (HERE && out) 
 /** Signed in: the shell gets this community's rows, a moment after anything changed, only when they did. */
 export function FrameFeed() {
   useVersion()
-  useEffect(() => { if (HERE) void loadDirectory() }, [])
+  const may = HERE && !reading() && !amGuest() // (a guest may not ask who the members are: the app would answer with its Join sheet)
+  useEffect(() => { if (may) void loadDirectory() }, [may])
   useEffect(() => {
     if (!HERE) return
     const f = () => {
@@ -130,7 +135,7 @@ if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
   if (m.to !== undefined) {
     const to = '#/' + m.to
     // one thing alone: under it in this page's history lies a place, so the browser's Back ends there: the shell's list
-    if (m.push && location.hash !== to) { coming = performance.now() + 1500; replaceHash('#/home'); go(m.to) } else { replaceHash(to); dispatchEvent(new HashChangeEvent('hashchange')) }
+    if (m.push && location.hash !== to) { coming = performance.now() + 1500; replaceHash('#/home'); single = true; go(m.to) } else { replaceHash(to); dispatchEvent(new HashChangeEvent('hashchange')) }
   }
   setOnShow(mode !== 'away')
   if (was !== mode) for (const f of redraw) f()

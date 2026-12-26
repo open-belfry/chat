@@ -28,7 +28,7 @@ export function parseAddress(raw: string): { domain: string; to: string } | null
   const host = u.hostname.toLowerCase(), domain = host.replace(/^(chat|belfry|www)\.(?=[^.]+\.)/, '')
   if (!HOST.test(domain)) return null
   const at = host.startsWith('chat.') || /^\/(join|login|g)\//.test(u.pathname) ? (u.pathname.length > 1 ? u.pathname.slice(1) : u.hash.replace(/^#\/?/, '')) : ''
-  return { domain, to: /^(join|login|g|events)\/[A-Za-z0-9._~%-]{1,200}$/.test(at) ? at : '' }
+  return { domain, to: /^(join\/[A-Za-z0-9_-]{20,200}|(login|g|events)\/[A-Za-z0-9._~%-]{1,200})$/.test(at) ? at : '' } // (an invitation as core/auth.ts reads it)
 }
 
 export type Found = { ok: true; c: Community; accepts: boolean } | { ok: false; why: 'none' | 'offline' }
@@ -68,6 +68,7 @@ export function forget(domain: string, again = true) {
   // (a browser that can't list its databases: those its page wrote down)
   for (const k of ['belfry-accounts', 'belfry-old-dbs']) try { for (const x of JSON.parse(localStorage.getItem(P + k) ?? '[]') as (string | { db?: string })[]) { const n = typeof x === 'string' ? x : x?.db; if (n) names.add(P + n) } } catch { /* nothing kept */ }
   for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) if (k.startsWith(P)) s.removeItem(k)
+  try { localStorage.removeItem('belfry-wk:' + domain) } catch { /* private mode */ } // (where the shell found its belfry.json)
   for (const n of names) indexedDB.deleteDatabase(n) // (waits by itself for a page that still has it open)
   void indexedDB.databases?.().then((l) => { for (const d of l) if (d.name?.startsWith(P)) indexedDB.deleteDatabase(d.name) }).catch(() => {})
   // its page may have written once more while it went
