@@ -1,5 +1,7 @@
 import { HERE } from '../core/scope'
-import { setLeave, useSignedOut } from '../multi/frame'
+import { setLeave, useSignedOut, waits } from '../multi/frame'
+import { onlyDevice } from '../core/sealed'
+import { closedAtStart, closeHere, takeSeat } from '../core/closed'
 import { startGroupEntry } from '../core/groupentry'
 import { startPrivReceipts } from '../core/privsend'
 import { startSettings } from '../core/settings'
@@ -22,7 +24,7 @@ import { releaseApplicantKey } from '../core/direct'
 import type { SignedIn } from '../core/guestjoin'
 import { CheckIcon } from './icons'
 import { loadAccessInfo, onAccessInfo } from '../core/access'
-import { claimEmpty, waitingItems, wipe } from '../core/db'
+import { waitingItems, wipe } from '../core/db'
 import { claimDatabase } from '../core/owner'
 import { endHere } from '../core/signout'
 import { accounts, activeId, discardActiveFor, dropSlot, leave, markIn, noteAccount, sweep, takenHere, unmark, outboxCountOf, readOf, slotAge, takeAlready } from '../core/accounts'
@@ -45,7 +47,7 @@ import { fmtDay, fmtTime, go, useRoute } from './common'
 import { Logo, dropCode, OpenInvite, MembershipScreen, WelcomeScreen } from './Login'
 import { placesOn } from './Places'
 import { cardNow, hashtagSlug, setDemoMake, takeCardFromUrl } from '../core/cards'
-import { encProbe, encTest, encWhy, typingWhy, onRemoved, removedNow, shareWith, startEnc } from '../core/enc/runtime'
+import { encLastKeys, encProbe, encTest, onClosing, encWhy, typingWhy, onRemoved, removedNow, shareWith, startEnc } from '../core/enc/runtime'
 import { testFormat3 } from '../core/access'
 import { UndoBar } from './Requests'
 import { AllowPrompt, FreshElsewherePrompt } from './Sealed'
@@ -92,6 +94,14 @@ export function App() {
     setRemovedHere(removedNow())
   })()), [])
   useSignedOut(phase.p === 'out' || !!removedHere)
+  // signed out from elsewhere, but not removed by the person: closed, nothing cleared (core/closed.ts)
+  useEffect(() => onClosing((why, at) => void (async () => {
+    const pk = me()
+    if (!pk) return
+    const w = await Promise.race([waits(), new Promise<string[]>((r) => setTimeout(() => r([]), 2000))]).catch(() => []), only = onlyDevice() || encLastKeys()
+    stop()
+    await closeHere({ pk, why, at, waits: w.slice(0, 50), only, name: profiles().get(pk)?.name })
+  })()), [])
   const backend = getBackend()
   const [signInFirst, setSignInFirst] = useState(false)
   const [, setCardTick] = useState(0)
@@ -126,7 +136,7 @@ export function App() {
         s = undefined
       }
       // a guest link and nobody signed in: the loading screen from here until its channel is drawn
-      if (!s && answered) unmark() // the database is the truth: a mark without a session never keeps anybody out
+      if (!s && answered && !(await closedAtStart().catch(() => undefined))) unmark() // the database is the truth: a mark without a session never keeps anybody out
       if (!s && backend === 'belfry' && logoutIfDue()) return // signed out without a connection last time
       sweep() // databases of accounts signed out before, that another page still had open then
       if (!s && pendingInvite()) setOpening({})
@@ -138,9 +148,9 @@ export function App() {
   /** Somebody signs in on this page: the slot is theirs from here on (accounts.ts), with nothing of another account in it.
    *  False: another tab signed somebody in on it meanwhile; this page starts again as the browser stands. */
   const makeRoom = async (s: Session): Promise<boolean> => {
-    if (!(await claimEmpty(s))) { await revokeWith(s); leave(); return false } // the session just made would stay a device nobody uses
-    markIn()
-    return true
+    const seat = await takeSeat(s, async () => s.pubkey ?? (await makeSigner(s, false)).pubkey)
+    if (seat === 'no') { await revokeWith(s); leave() } // the session just made would stay a device nobody uses
+    return seat === 'here' // ('moved': this page is starting again on the account's own slot)
   }
   const enter = async (s: Session) => { if (await makeRoom(s)) setPhase({ p: 'in', s }) }
   // a start screen, and in another tab somebody signs in here: this tab opens as they

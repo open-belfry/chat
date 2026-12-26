@@ -135,7 +135,7 @@ export function MultiShell() {
   const inside = useMemo(() => list.filter((c) => c.in && !c.off), [list])
   const [notes, setNotes] = useState<string[]>([]) // said once, until OK
   const note = (t: string) => setNotes((l) => [...l.filter((x) => x !== t), t].slice(-3))
-  const turnedOff = (domain: string) => change((l) => { const c = l.find((x) => x.domain === domain); if (!c || c.off) return l; if (c.in) note(offWords(c)); return l.map((x) => (x === c ? { ...x, off: true } : x)) })
+  const turnedOff = (domain: string) => change((l) => { const c = l.find((x) => x.domain === domain); if (!c || c.off) return l; if (c.in || c.kept) note(offWords(c)); return l.map((x) => (x === c ? { ...x, off: true } : x)) })
   // does each still accept this app? Asked at the start and when one comes back to it after a while; no answer decides nothing
   useEffect(() => {
     let at = 0
@@ -165,7 +165,7 @@ export function MultiShell() {
       }
       if (m.t === 'feed') {
         setFeeds((o) => new Map(o).set(domain, m.feed))
-        change((l) => { const c = l.find((x) => x.domain === domain); return !c || (c.in === m.feed.signedIn && c.name === m.feed.name && c.logo === m.feed.logo && (!m.feed.primary || c.primary === m.feed.primary)) ? l : l.map((x) => (x === c ? { ...x, in: m.feed.signedIn, name: m.feed.name || x.name, logo: m.feed.logo ?? x.logo, primary: m.feed.primary ?? x.primary } : x)) })
+        change((l) => { const c = l.find((x) => x.domain === domain); return !c || (c.in === m.feed.signedIn && !!c.kept === !!m.feed.kept && c.name === m.feed.name && c.logo === m.feed.logo && (!m.feed.primary || c.primary === m.feed.primary)) ? l : l.map((x) => (x === c ? { ...x, in: m.feed.signedIn, kept: m.feed.kept, name: m.feed.name || x.name, logo: m.feed.logo ?? x.logo, primary: m.feed.primary ?? x.primary } : x)) })
         if (m.feed.signedIn && s.joining === domain) {
           setJoining(''); setAdding(false)
           const to = invited.current.has(domain) ? lastAt.current.get(domain) : '' // an invitation: the channel it was for
@@ -245,12 +245,12 @@ export function MultiShell() {
   const remove = (c: Community) => {
     setGoing(true)
     const off = (told: boolean) => {
-      if (!leftOf.current && c.in) return
+      if (!leftOf.current && (c.in || c.kept)) return
       leftOf.current = null
-      if (!told && !c.off) note(`${c.name} could not be told. This browser is still in your list of devices there: remove it in its own chat.`)
+      if (!told && !c.off && c.in) note(`${c.name} could not be told. This browser is still in your list of devices there: remove it in its own chat.`)
       takeOff(c); setTimeout(() => { setGoing(false); setAsking(false); setAbout('') }, 400)
     }
-    if (!c.in) return off(true)
+    if (!c.in && !c.kept) return off(true)
     leftOf.current = off
     say(c.domain, { t: 'leave' }) // it ends its session with the community itself
     setTimeout(() => off(false), 12_000) // no answer: it goes all the same
@@ -301,10 +301,10 @@ export function MultiShell() {
         <main className="mu-add mu-about screen"><div className="topbar"><button type="button" className="icon-btn" aria-label="Back" onClick={() => setAbout('')}>‹</button><h1>{aboutC.name}</h1></div>
           <div className="scroll">
             <div className="who"><Mark c={aboutC} size={56} /><span className="t"><b>{aboutC.name}</b><small>{aboutC.domain}</small></span></div>
-            {aboutC.off ? <><p>{aboutC.name} no longer accepts this app.</p><div className="lines"><a className="line" href={`https://chat.${aboutC.domain}/`} target="_blank" rel="noopener">Open its own chat</a></div></> : aboutC.in ? <div className="lines"><div className="line"><FaceOf f={feeds.get(aboutC.domain)?.me} /><span>{signedInAs(aboutC)}</span></div><button type="button" className="line" onClick={() => signOut(aboutC)}>Sign out</button></div>
-              : <div className="lines"><button type="button" className="line" onClick={() => { setAbout(''); setJoining(aboutC.domain) }}><span className="t">Log in<small>Not signed in here</small></span></button></div>}
+            {aboutC.off ? <><p>{aboutC.name} no longer accepts this app.{(aboutC.in || aboutC.kept) && ' Your messages are kept here.'}</p><div className="lines"><a className="line" href={`https://chat.${aboutC.domain}/`} target="_blank" rel="noopener">Open its own chat</a></div></> : aboutC.in ? <div className="lines"><div className="line"><FaceOf f={feeds.get(aboutC.domain)?.me} /><span>{signedInAs(aboutC)}</span></div><button type="button" className="line" onClick={() => signOut(aboutC)}>Sign out</button></div>
+              : <div className="lines"><button type="button" className="line" onClick={() => { setAbout(''); setJoining(aboutC.domain) }}><span className="t">Log in<small>{aboutC.kept ? 'Your messages are kept here' : 'Not signed in here'}</small></span></button></div>}
             <h3 className="pane-sec">Take off this app</h3>
-            <div className="lines"><button type="button" className="line danger" disabled={going} aria-busy={going || undefined} onClick={() => (aboutC.in ? (setLeaving(null), setAsking(true), say(aboutC.domain, { t: 'ask' })) : remove(aboutC))}>{going ? 'Removing…' : `Remove ${aboutC.name}`}</button></div>
+            <div className="lines"><button type="button" className="line danger" disabled={going} aria-busy={going || undefined} onClick={() => (aboutC.in || aboutC.kept ? (setLeaving(null), setAsking(true), say(aboutC.domain, { t: 'ask' })) : remove(aboutC))}>{going ? 'Removing…' : `Remove ${aboutC.name}`}</button></div>
             <p className="hint">{aboutC.in && !aboutC.off ? 'Signs you out here, and everything this browser keeps of it goes.' : 'Everything this browser keeps of it goes.'}</p>
           </div>
         </main>

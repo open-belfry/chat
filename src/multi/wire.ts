@@ -6,7 +6,7 @@ export interface Face { name: string; pic?: string; color?: string; /** a drawn 
 export interface Row { id: string; /** its address in the community's page */ to: string; title: string; line: string; face?: Face
   /** seconds: what the list is ordered by */ at?: number; n?: number; /** Today: which part */ part?: 'wait' | 'todo' | 'today' | 'new'
   /** Messages: who with */ kind?: 'direct' | 'groups' | 'agents'; /** Calendar: whole day */ allDay?: boolean }
-export interface Feed { signedIn: boolean; name: string; logo?: string; primary?: string; me?: Face; counts: Record<Tab, number>; dots: Record<Tab, boolean>; rows: Record<Tab, Row[]> }
+export interface Feed { signedIn: boolean; /** nobody is, but what somebody had here is kept, closed (core/closed.ts) */ kept?: boolean; name: string; logo?: string; primary?: string; me?: Face; counts: Record<Tab, number>; dots: Record<Tab, boolean>; rows: Record<Tab, Row[]> }
 /** page → shell */
 export type Told = { /** the community accepts this app no more (app_off) */ t: 'off' } | { /** what would be lost by leaving: messages not sent, and whether earlier encrypted ones can be read nowhere else */ t: 'leaving'; waits: string[]; only: boolean } | { /** signed out here; TOLD: the community knows */ t: 'left'; told: boolean } | { /** it couldn't be: back in the list */ t: 'undone'; id: string } | { /** the page started (again): how is it on show? */ t: 'hello' } | { t: 'feed'; feed: Feed } | { t: 'at'; to: string; /** only a place is on show */ root: boolean } | { t: 'close' } | { t: 'choose'; x: number; y: number } | { t: 'typing'; on: boolean }
 /** shell → page */

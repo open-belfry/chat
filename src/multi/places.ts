@@ -3,7 +3,7 @@ import { wellKnown } from '../core/wellknown'
 import { prefixOf } from '../core/scope'
 import { TABS, type Face, type Feed, type Row, type Tab } from './wire'
 
-export interface Community { domain: string; name: string; logo?: string; primary?: string; /** somebody is signed in there */ in?: boolean; /** it accepts this app no more */ off?: boolean }
+export interface Community { domain: string; name: string; logo?: string; primary?: string; /** somebody is signed in there */ in?: boolean; /** it accepts this app no more */ off?: boolean; /** nobody is signed in there, but an account's messages are kept, closed */ kept?: boolean }
 export const KEY = 'belfry-app:communities', PICK = 'belfry-app:pick'
 const HOST = /^(?=.{3,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z][a-z0-9-]*[a-z0-9]$/
 const text = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '')
@@ -11,7 +11,7 @@ const colour = (v: unknown) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(
 const picture = (v: unknown) => (typeof v === 'string' && /^(https:\/\/[^\s"<>]+|data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)$/.test(v) ? v : undefined)
 
 export function load(): Community[] {
-  try { return (JSON.parse(localStorage.getItem(KEY) ?? '[]') as Community[]).filter((c) => HOST.test(c?.domain)).map((c) => ({ domain: c.domain, name: text(c.name, 60) || c.domain, logo: picture(c.logo), primary: colour(c.primary), in: !!c.in, off: !!c.off })) } catch { return [] }
+  try { return (JSON.parse(localStorage.getItem(KEY) ?? '[]') as Community[]).filter((c) => HOST.test(c?.domain)).map((c) => ({ domain: c.domain, name: text(c.name, 60) || c.domain, logo: picture(c.logo), primary: colour(c.primary), in: !!c.in, off: !!c.off, kept: !!c.kept })) } catch { return [] }
 }
 export const save = (l: Community[]) => { try { localStorage.setItem(KEY, JSON.stringify(l)) } catch { /* private mode */ } }
 /** Each tab keeps its own choice; '' : all of them. */
@@ -64,7 +64,7 @@ export function cleanFeed(f: Feed): Feed {
     rows[t] = (Array.isArray(f.rows?.[t]) ? f.rows[t] : []).slice(0, 2000).map((r) => ({ id: text(r.id, 300), to: text(r.to, 600), title: text(r.title, 300), line: text(r.line, 300), face: face(r.face), at: num(r.at), n: num(r.n), part: r.part, kind: r.kind, allDay: !!r.allDay }))
     counts[t] = Math.max(0, num(f.counts?.[t]) ?? 0); dots[t] = !!f.dots?.[t]
   }
-  return { signedIn: f.signedIn === true, name: text(f.name, 60), logo: picture(f.logo), primary: colour(f.primary), me: face(f.me), counts, dots, rows }
+  return { signedIn: f.signedIn === true, kept: f.kept === true, name: text(f.name, 60), logo: picture(f.logo), primary: colour(f.primary), me: face(f.me), counts, dots, rows }
 }
 
 /** What this browser keeps of DOMAIN, gone (a community taken off the app). */

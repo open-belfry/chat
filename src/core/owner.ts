@@ -5,7 +5,7 @@
 // envelopes and packs made for this device.
 import { keysOf } from './scope'
 import { STORES } from './accounts'
-import { db } from './db'
+import { db, type OutboxItem } from './db'
 import { notice } from './notice'
 
 const OWNER = 'owner'
@@ -28,6 +28,25 @@ function foreign(me: string, kv: Map<string, unknown>, events: { kind: number; p
   return ''
 }
 
+/** copies, keys, receipts: made again, or of no use later */
+export const PRIVATE = new Set([1059, 8571, 8572, 8573, 8574, 8575, 8576, 28572, 38576])
+/** Of what waits in a database, what ME can still send, whatever device had sealed it (KV: its values by name). */
+export function heldAgain(kv: Map<string, unknown>, waiting: OutboxItem[], me: string): { held: Map<string, Held>; keep: OutboxItem[]; lost: number } {
+  // What this account still has to send. A private message on its way is kept with its sealed copies as it was written (dm-encout:, dm-held:),
+  // its author in it: it becomes a held message again, sealed anew with today's date and a good key (dm.ts), whatever became of its copies;
+  // who got it already knows it by its id. A plain item counts when this account signed it. Nothing sealed goes as it is, no pack ever.
+  const held = new Map<string, Held>()
+  for (const [k, v] of kv) {
+    const h = v as Partial<Held> | undefined
+    if (!/^dm-(encout|held):/.test(k) || h?.rumor?.pubkey !== me || typeof h.rumor.id !== 'string' || !Array.isArray(h.to) || typeof h.conv !== 'string') continue
+    held.set(h.rumor.id, { rumor: h.rumor, to: h.to, self: h.self !== false, conv: h.conv, afterRead: true, enc: h.enc ?? 'It is encrypted again before it goes.', ...(h.upload ? { upload: h.upload } : {}), ...(h.failed ? { failed: h.failed } : {}) })
+  }
+  const keep = waiting.filter((o) => o.by ? o.by === me : o.signedOnce?.pubkey === me).map((o) => ({ ...o, by: me }))
+  const lost = waiting.filter((o) => !o.by && o.signedOnce?.pubkey !== me && !o.signed && !PRIVATE.has(o.kind)).length
+    + [...kv.keys()].filter((n) => /^dm-out:/.test(String(n)) && !held.has(String(n).slice(7))).length // (the oldest way of sending: who it was for isn't kept with it)
+  return { held, keep, lost }
+}
+
 /** Before anything of the database is read into the app. ME is who signs here. True: it was cleaned. */
 export async function claimDatabase(me: string): Promise<boolean> {
   const d = await db()
@@ -44,20 +63,8 @@ export async function claimDatabase(me: string): Promise<boolean> {
     await tx.done
     return false
   }
-  // What this account still has to send. A private message on its way is kept with its sealed copies as it was written (dm-encout:, dm-held:),
-  // its author in it: it becomes a held message again, sealed anew with today's date and a good key (dm.ts), whatever became of its copies;
-  // who got it already knows it by its id. A plain item counts when this account signed it. Nothing sealed goes as it is, no pack ever.
-  const held = new Map<string, Held>()
-  for (const [k, v] of kv) {
-    const h = v as Partial<Held> | undefined
-    if (!/^dm-(encout|held):/.test(k) || h?.rumor?.pubkey !== me || typeof h.rumor.id !== 'string' || !Array.isArray(h.to) || typeof h.conv !== 'string') continue
-    held.set(h.rumor.id, { rumor: h.rumor, to: h.to, self: h.self !== false, conv: h.conv, afterRead: true, enc: h.enc ?? 'It is encrypted again before it goes.', ...(h.upload ? { upload: h.upload } : {}), ...(h.failed ? { failed: h.failed } : {}) })
-  }
+  const { held, keep, lost } = heldAgain(kv, waiting, me)
   const shown = ((kv.get('dm-items') as { rid: string; mine?: boolean; from?: string }[] | undefined) ?? []).filter((m) => m && held.has(m.rid) && m.from === me).map((m) => ({ ...m, pending: true }))
-  const keep = waiting.filter((o) => o.by ? o.by === me : o.signedOnce?.pubkey === me).map((o) => ({ ...o, by: me }))
-  const PRIVATE = new Set([1059, 8571, 8572, 8573, 8574, 8575, 8576, 28572, 38576]) // copies, keys, receipts: made again, or of no use later
-  const lost = waiting.filter((o) => !o.by && o.signedOnce?.pubkey !== me && !o.signed && !PRIVATE.has(o.kind)).length
-    + names.filter((n) => /^dm-out:/.test(String(n)) && !held.has(String(n).slice(7))).length // (the oldest way of sending: who it was for isn't kept with it)
   const blobs = new Map<string, Blob>()
   for (const o of keep) for (const key of [o.upload?.blobKey, ...o.attachments.map((a) => a.blobKey)]) if (key) { const b = await d.get('blobs', key); if (b) blobs.set(key, b) }
   // in one step: nothing half cleaned if the page goes

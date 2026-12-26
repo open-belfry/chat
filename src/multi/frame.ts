@@ -16,16 +16,16 @@ import { isAgent } from '../core/invite'
 import { isCardLine } from '../ui/Chat'
 import { channelUnread } from '../core/unread'
 import { tag, useVersion } from '../core/store'
-import { isUnsent, me, stop } from '../core/sync'
+import { isUnsent, me } from '../core/sync'
 import { onAppOff } from '../core/net'
 import { waitingItems } from '../core/db'
 import { onlyDevice } from '../core/sealed'
 import { reading } from '../core/guestmode'
 import { charter, toAgree } from '../core/charter'
 import { nip19 } from 'nostr-tools'
-import { BELFRY, NAME, PRIMARY } from '../config'
-import { wellKnown } from '../core/wellknown'
-import { encLastKeys, setEndedByApp } from '../core/enc/runtime'
+import { NAME, PRIMARY } from '../config'
+import { closedHere } from '../core/accounts'
+import { closeNow, encLastKeys } from '../core/enc/runtime'
 import type { Asked, Feed, Row, Told } from './wire'
 
 const tell = (m: Told) => { if (HERE) window.parent.postMessage(m, location.origin) }
@@ -84,26 +84,13 @@ const none = <T,>(v: () => T): Record<'home' | 'calendar' | 'members' | 'dm' | '
 const brandBits = () => ({ name: communityNow() || NAME || PRIMARY, logo: branding().logo || undefined, primary: branding().primary || undefined })
 
 /** The community accepts this app no more: this page asks, sends and keeps up nothing further; what it holds stays until it is taken off. */
-let off = false, wasOnly = false, wasMe = ''
-function goQuiet(say: boolean) { if (off) return; off = true; wasMe = me(); wasOnly = onlyDevice() || encLastKeys(); stop(); if (say) tell({ t: 'off' }) }
+let off = false
+function goQuiet(say: boolean) { if (off) return; off = true; if (say) tell({ t: 'off' }); if (me()) closeNow('app_off') }
 if (HERE) onAppOff(() => goQuiet(true))
-/** Before this device clears itself: does the community still accept the app? Its answers may lag behind the end of the sessions, so it
- *  is asked for 20 seconds. A removal with a name was made by one of my devices: no question. */
-if (HERE) setEndedByApp(async (d) => {
-  if (off || (d as { why?: unknown }).why === 'app_off') { goQuiet(true); return true }
-  if (typeof d.by_name === 'string' && d.by_name.trim()) return false
-  for (const wait of [0, 4000, 6000, 10_000]) {
-    await new Promise((r) => setTimeout(r, wait))
-    if (off) return true
-    const j = await wellKnown(BELFRY.domain, 'belfry.json', '', { cache: 'no-store' }).then((r) => r.json() as Promise<{ relays?: unknown; multi_app?: unknown }>, () => null)
-    if (j?.relays && j.multi_app !== location.origin) { goQuiet(true); return true }
-  }
-  return false
-})
 let last = ''
-const send = (feed: Feed) => { if (off) return; const s = JSON.stringify(feed); if (s !== last) { last = s; tell({ t: 'feed', feed }) } }
+const send = (feed: Feed) => { const s = JSON.stringify(feed); if (s !== last) { last = s; tell({ t: 'feed', feed }) } }
 /** Nobody is signed in on this page. */
-export function useSignedOut(out: boolean) { useEffect(() => { if (HERE && out) send({ signedIn: false, ...brandBits(), counts: none(() => 0), dots: none(() => false), rows: none(() => []) }) }, [out]) }
+export function useSignedOut(out: boolean) { useEffect(() => { if (HERE && out) send({ signedIn: false, kept: !!closedHere(), ...brandBits(), counts: none(() => 0), dots: none(() => false), rows: none(() => []) }) }, [out]) }
 
 /** Signed in: the shell gets this community's rows, a moment after anything changed, only when they did. */
 export function FrameFeed() {
@@ -130,8 +117,8 @@ let leaveHere: (() => Promise<boolean>) | null = null
 /** App.tsx: how this page signs out, everything asked already. */
 export const setLeave = (f: (() => Promise<boolean>) | null) => { leaveHere = f }
 /** What is still to be sent, each in a few words: "to Lina Moreau", "in # general". */
-async function waits(): Promise<string[]> {
-  const out = threads().flatMap((t) => thread(t.conv).filter((d) => d.mine && (d.pending || isHeld(d.rid))).map(() => 'to ' + (t.conv === 'n:' + (wasMe || me()) ? 'yourself' : convName(t.conv))))
+export async function waits(): Promise<string[]> {
+  const out = threads().flatMap((t) => thread(t.conv).filter((d) => d.mine && (d.pending || isHeld(d.rid))).map(() => 'to ' + (t.conv === 'n:' + me() ? 'yourself' : convName(t.conv))))
   const l = await waitingItems().catch(() => [])
   for (const o of l) if (isUnsent(o) && o.kind === 9) { const h = o.tags.find((x) => x[0] === 'h')?.[1] ?? ''; out.push('in ' + (group(h) ? hashName(group(h)!) : 'a channel')) }
   return out
@@ -143,7 +130,7 @@ if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
   if (m.t === 'make') { const s = Object.hasOwn(MAKE, m.what) ? MAKE[m.what] : ''; const el = s ? document.querySelector<HTMLElement>(s) : null; if (m.what === 'town') el?.focus(); else el?.click(); return }
   if (m.t === 'done') { const x = myTodos().mine.find((t) => t.id === m.id); if (x) void Promise.resolve(todoDone(x)).catch(() => tell({ t: 'undone', id: m.id })); return }
   if (m.t === 'off') { goQuiet(false); return }
-  if (m.t === 'ask') { void waits().then((w) => tell({ t: 'leaving', waits: w, only: off ? wasOnly : onlyDevice() })); return }
+  if (m.t === 'ask') { void waits().then((w) => tell({ t: 'leaving', waits: closedHere()?.waits ?? w, only: closedHere()?.only ?? onlyDevice() })); return }
   if (m.t === 'leave') { if (leaveHere) void leaveHere().then((told) => tell({ t: 'left', told }), () => tell({ t: 'left', told: false })); else tell({ t: 'left', told: true }); return }
   if (m.t !== 'show') return
   const was = mode
