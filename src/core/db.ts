@@ -1,6 +1,6 @@
 import { openDB, type IDBPDatabase } from 'idb'
 import type { NostrEvent } from 'nostr-tools'
-import { dbName, emptyDb, notHere, stillHere, STORES, whenLeaving } from './accounts'
+import { dbName, emptyDb, leave, notHere, stillHere, STORES, whenLeaving } from './accounts'
 
 // Everything the app knows lives in IndexedDB first. The UI reads from memory
 // (loaded from here at start), writes go here before they go anywhere else.
@@ -101,8 +101,13 @@ export function db(): Promise<IDBPDatabase<Schema>> {
         d.createObjectStore('blobs')
         d.createObjectStore('kv')
       },
-      // another page wants this database gone (or newer): never in its way
-      blocking() { if (notHere()) return void stillHere(); const was = dbp; dbp = null; void was?.then((d) => d.close(), () => {}); setTimeout(() => stillHere(), 0) },
+      // another page wants this database gone or newer: never in its way. Gone (the site's data cleared, an older version of the app
+      // signing out in another tab): there is nothing to go on with here, the page starts again. (A page that signs out empties it first.)
+      blocking(_now, next) {
+        if (notHere()) return void stillHere()
+        if (next === null) return leave()
+        const was = dbp; dbp = null; void was?.then((d) => d.close(), () => {})
+      },
       terminated() { dbp = null }, // the browser closed it (storage cleared, a crash of its process): opened anew at the next use
     })
     dbp.catch(() => { dbp = null })
