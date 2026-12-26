@@ -325,6 +325,7 @@ export function MultiShell() {
       {menu && <Choice at={menu} onClose={() => setMenu(null)}>
         {menu.making ? <p className="hint">{makes === 'Write in the town' ? 'Write in the town of' : `${makes} in`}</p> : <button type="button" role="menuitemradio" aria-checked={!one} onClick={() => choose('')}><GlobeIcon /><span>All communities</span><N n={sum(tab)} /></button>}
         {inside.map((c) => <button key={c.domain} type="button" role={menu.making ? 'menuitem' : 'menuitemradio'} aria-checked={menu.making ? undefined : one === c} onClick={() => (menu.making ? make(c.domain) : choose(c.domain))}><Mark c={c} /><span>{c.name}</span><N n={menu.making ? 0 : feeds.get(c.domain)?.counts[tab] ?? 0} /></button>)}
+        {!menu.making && list.filter((c) => c.off).map((c) => <button key={c.domain} type="button" role="menuitem" className="is-off" onClick={() => { setMenu(null); setOpened(null); setAbout(c.domain) }}><Mark c={c} /><span>{c.name}<small>No longer accepts this app</small></span></button>)}
         {!menu.making && <button type="button" role="menuitem" className="add" onClick={() => { setMenu(null); setOpened(null); setAdding(true) }}><PlusIcon /><span>Add a community</span></button>}
       </Choice>}
     </div>

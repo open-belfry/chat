@@ -67,3 +67,4 @@
 .mu-note { z-index: 40; }
 .mu .trust-line { margin-top: 12px; color: var(--muted); }
 .mu-about a.line { color: inherit; text-decoration: none; }
+.mu-choice .is-off small { display: block; color: var(--muted); font-size: 13px; }

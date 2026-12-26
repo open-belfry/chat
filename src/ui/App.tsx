@@ -1,8 +1,4 @@
-import { HERE } from '../core/scope'
 import { setLeave, useSignedOut } from '../multi/frame'
-import { waits } from '../core/waits'
-import { onlyDevice } from '../core/sealed'
-import { closedAtStart, closeHere, takeSeat } from '../core/closed'
 import { startGroupEntry } from '../core/groupentry'
 import { startPrivReceipts } from '../core/privsend'
 import { startSettings } from '../core/settings'
@@ -48,13 +44,17 @@ import { fmtDay, fmtTime, go, useRoute } from './common'
 import { Logo, dropCode, OpenInvite, MembershipScreen, WelcomeScreen } from './Login'
 import { placesOn } from './Places'
 import { cardNow, hashtagSlug, setDemoMake, takeCardFromUrl } from '../core/cards'
-import { encLastKeys, encProbe, encTest, onClosing, encWhy, typingWhy, onRemoved, removedNow, shareWith, startEnc } from '../core/enc/runtime'
+import { deviceSecret, encLastKeys, knownBelfryKey, onClosing, encProbe, encTest, encWhy, typingWhy, onRemoved, removedNow, shareWith, startEnc } from '../core/enc/runtime'
 import { testFormat3 } from '../core/access'
 import { UndoBar } from './Requests'
 import { AllowPrompt, FreshElsewherePrompt } from './Sealed'
 import { CardScreen } from './Card'
 import { Shell } from './panes/Shell'
 import { welcomeDue } from './Charter'
+import { askWhileClosed, closedAtStart, closeHere, forgetRemoved, noteRemoved, takeRemoved, takeSeat } from '../core/closed'
+import { waits } from '../core/waits'
+import { onlyDevice } from '../core/sealed'
+import { appInFront, HERE } from '../core/scope'
 
 const EventJoinScreen = lazy(() => import('./Events').then((m) => ({ default: m.EventJoinScreen })))
 const EventWaitScreen = lazy(() => import('./Events').then((m) => ({ default: m.EventWaitScreen })))
@@ -80,7 +80,7 @@ function RemovedScreen({ r }: { r: { at: number; by?: string; others?: boolean }
     <div className="screen login removed-device" role="alert">
       <h2>This device was removed</h2>
       <p>{r.by ? `${r.by} removed it` : 'Another of your devices removed it'}{when ? ` ${when}` : ''}. Your messages were deleted from this device.{r.others ? ' They’re still on your other devices.' : ''}</p>
-      <button className="btn" onClick={() => { location.hash = ''; location.reload() }}>Sign in again</button>
+      <button className="btn" onClick={() => { forgetRemoved(); location.hash = ''; location.reload() }}>Sign in again</button>
     </div>
   )
 }
@@ -88,21 +88,29 @@ function RemovedScreen({ r }: { r: { at: number; by?: string; others?: boolean }
 export function App() {
   const [phase, setPhase] = useState<Phase>({ p: 'loading' })
   // another of my devices removed this one (§16.6): its data goes at once, then one screen
-  const [removedHere, setRemovedHere] = useState(removedNow())
+  const [removedHere, setRemovedHere] = useState(() => removedNow() ?? takeRemoved())
   useEffect(() => onRemoved(() => void (async () => {
+    const r = removedNow(); if (r) noteRemoved(r) // (said also when the page starts again meanwhile)
     await endHere(undefined, true) // (the belfry knows: another device removed this one)
     document.documentElement.classList.remove('signing-out')
     setRemovedHere(removedNow())
   })()), [])
-  useSignedOut(phase.p === 'out' || !!removedHere)
+  // a closed account asks one thing: did its owner remove this device after all?
+  useEffect(() => {
+    const ask = () => { if (appInFront()) void askWhileClosed() }
+    const t = setTimeout(ask, 800), every = setInterval(ask, 5 * 60e3)
+    document.addEventListener('visibilitychange', ask); addEventListener('online', ask)
+    return () => { clearTimeout(t); clearInterval(every); document.removeEventListener('visibilitychange', ask); removeEventListener('online', ask) }
+  }, [])
   // signed out from elsewhere, but not removed by the person: closed, nothing cleared (core/closed.ts)
   useEffect(() => onClosing((why, at) => void (async () => {
     const pk = me()
     if (!pk) return
     const w = await Promise.race([waits(), new Promise<string[]>((r) => setTimeout(() => r([]), 2000))]).catch(() => []), only = onlyDevice() || encLastKeys()
     stop()
-    await closeHere({ pk, why, at, waits: w.slice(0, 50), only, name: profiles().get(pk)?.name })
+    await closeHere({ pk, why, at, waits: w.slice(0, 50), only, name: profiles().get(pk)?.name }, deviceSecret(), knownBelfryKey())
   })()), [])
+  useSignedOut(phase.p === 'out' || !!removedHere)
   const backend = getBackend()
   const [signInFirst, setSignInFirst] = useState(false)
   const [, setCardTick] = useState(0)
