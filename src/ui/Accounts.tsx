@@ -1,4 +1,5 @@
 import { HERE } from '../core/scope'
+import { oldLook } from '../core/oldlook'
 import { screenWords } from './screenwords'
 import { firstRead } from '../core/catchup'
 import { lastTaps, tapsText } from '../core/perf'
@@ -372,6 +373,7 @@ export function Diagnostics() {
         <ul className="diag-list">
           <li className="diag-auto"><b>Last automatic add</b><small>{auto ? `${new Date(auto.at).toLocaleString()} · ${auto.name}: ${auto.result}` : 'No new device has asked in this browser.'}</small></li>
           <li><b>Signer requests</b><small>{signerCallsIn(1000)} in the first second · {signerCallsIn(10_000)} in the first 10 s · {signerCalls.length} since the page opened</small></li>
+          {oldLook() && <li className="diag-oldlook"><b>Second look at older private messages</b><small>{oldLook()!.opened} opened again{oldLook()!.failed ? ` · ${oldLook()!.failed} didn’t open` : ''} · {oldLook()!.done ? `${oldLook()!.back ?? 0} came back` : 'still looking'}</small></li>}
           {groupsKeyAnnounced() === false && <li className="diag-nogk"><b>Groups key</b><small>This belfry doesn’t say its groups key: buttons in private groups can’t open.</small></li>}
           <li><b>Last check</b><small>{pass ? new Date(pass).toLocaleTimeString() : 'Not yet'}{build ? ` · build ${build}` : ''}</small></li>
         </ul>

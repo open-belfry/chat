@@ -16,6 +16,7 @@ import { kvDel, kvGet, kvPrefix, kvSet, waitingItems } from './db'
 import { FILE_KIND, MAX_FILE, MAX_FILE_GUEST, UNREADABLE, encryptFile, fileRefOf, fileTags, openFile, tooLarge, type FileRef } from './dmfiles'
 import { isGuest } from './invite'
 import { askRoles, roleNone, roleSaid } from './myrole'
+import { startOldLook } from './oldlook'
 import { addressOf, buildMail, parseMail, type Part } from './mime'
 import { displayName, profiles, realName } from './model'
 import { addEvents, all, outboxItems, putOutbox, subscribe, touch, dropOutbox } from './store'
@@ -404,7 +405,9 @@ export async function attachmentsOf(d: Dm): Promise<Part[]> {
 
 const parsed = (s: string): NostrEvent | null => { try { const o = JSON.parse(s) as unknown; return o && typeof o === 'object' ? o as NostrEvent : null } catch { return null } }
 /** What the signer says of something that can never be opened. Any other answer (signed out, busy, unknown words) may pass. */
-const NEVER_OPENS = /invalid mac|invalid padding|invalid base64|invalid payload|payload must be|unknown encryption version|invalid data length/i
+const NEVER_WORDS = /invalid mac|invalid padding|invalid base64|invalid payload|payload must be|unknown encryption version|invalid data length/i
+/** …and it counts only for an envelope to this account, opened with this account's key (never in a page whose account just changed). */
+const neverOpens = (e: { tags: string[][] }, self: string, msg: string) => NEVER_WORDS.test(msg) && me() === self && currentSigner()?.pubkey === self && e.tags.some((t) => t[0] === 'p' && t[1] === self)
 /** Old-style messages that didn't open for another reason (26 Dec: one passing error of the signer lost a message for good): tried again,
  *  later each time, five times on a page load, ten of them at once. Each try asks the signer, and anyone can send such things: one that
  *  failed all five on three page loads on which the signer did open others is remembered as seen. */
@@ -583,7 +586,7 @@ async function process() {
       } catch (x) {
         const msg = String(x).toLowerCase()
         if (msg.includes('timeout') || msg.includes('connection closed') || msg.includes('not connected') || msg.includes('offline')) break // the signer is away: next time
-        if ((e.kind === 1059 || e.kind === 4) && !NEVER_OPENS.test(msg)) {
+        if (e.kind === 1059 ? !neverOpens(e, self, msg) : e.kind === 4 && !NEVER_WORDS.test(msg)) {
           if (!failedToOpen(e.id)) continue
         }
         markSeen(e) // not for me, or broken
@@ -645,6 +648,27 @@ async function rereadTodos(self: string) {
     await kvSet('dm-todos-reread2', true)
     if (found) { save(); touch() }
   } finally { rereading = false }
+}
+
+/** The second look at old-style messages (oldlook.ts). */
+function lookAtOld() {
+  if (isLocalOnly() || !me()) return
+  const self = me(), wrap = (id: string) => all(self).find((e) => e.id === id)
+  let tabs: BroadcastChannel | undefined
+  const readAgain = (id: string) => { notOpened.delete(id); if (seen.delete(id)) { save(); void process() } }
+  // the other tabs read it again too: each keeps the whole list, and would write it back without this message
+  try { tabs = new BroadcastChannel('belfry-old-look-' + self); tabs.onmessage = (m) => { if (typeof m.data === 'string' && me() === self) readAgain(m.data) } } catch { /* no other tab to tell */ }
+  void startOldLook({
+    ready: () => loadDone && !busy && navigator.onLine && !!currentSigner() && encryptedFormat() !== undefined && !cantTell() && !outboxItems().some((o) => o.status === 'queued' && Date.now() - (o.queuedAt ?? 0) < 60_000), // (what the person sends goes first)
+    me,
+    seen: () => all(self).filter((e) => e.kind === 1059 && !isSealedWrap(e) && !e.pending && wasSeen(e) && e.tags.some((t) => t[0] === 'p' && t[1] === self)),
+    open: async (id) => { const e = wrap(id), r = e && await unwrap(e); if (r) r.id = getEventHash(r); return r ?? null },
+    never: (id, err) => { const e = wrap(id); return !e || neverOpens(e, self, err.toLowerCase()) },
+    missed: (r) => [14, 15, 1301].includes(r.kind) && !items.has(r.id),
+    again: (id) => { readAgain(id); tabs?.postMessage(id) },
+    settled: (id) => seen.has(id) && !busy, // (read, and the lists are up to date)
+    from: (rid) => { const x = items.get(rid); return x && !x.mine && visible(x.conv, dmIndex().byConv.get(x.conv) ?? []).some((y) => y.rid === rid) ? { key: x.from, name: x.fromName || (HEX64.test(x.from) ? (isOutside(x.conv) ? outsideName(x.from) : displayName(x.from)) : x.from) } : undefined },
+  })
 }
 
 let started = false
@@ -712,6 +736,7 @@ export function startDms() {
   setGuestTest(takenForGuest, sureOfGuests) // format 3: guests stay out of encryption for now (the lead)
   setInterval(() => { if (held.size && navigator.onLine) void sendHeld(true) }, 15_000) // a silent relay: asked again
   onWake(() => { if (held.size) void sendHeld(true); void askAboutClear() })
+  setTimeout(lookAtOld, TEST_RELAYS ? 3000 : 20_000)
   window.addEventListener('pagehide', flushSaveNow)
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSaveNow() })
   // §8: a history shared with this device: its messages, marked (sealedrt keeps who shared them);
