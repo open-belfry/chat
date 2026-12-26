@@ -19,9 +19,11 @@ import type { Session } from './auth'
 type Any = IDBPDatabase<any> // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** This page's account closes: the session goes in one step with the word about it, then the page starts again. */
-export async function closeHere(c: Closed, device: string) {
+/** DEVICE: this device's key, for its one question. BELFRY: the belfry's key as it is known now: what is learnt later, over the same
+ *  connection as an answer, never judges a list for a closed account (belfry-encryption, 26 Dec). */
+export async function closeHere(c: Closed, device: string, belfry: string) {
   const tx = (await db()).transaction('kv', 'readwrite')
-  void tx.store.delete('session'); void tx.store.put(c, 'closed'); if (device) void tx.store.put(device, 'closed-device')
+  void tx.store.delete('session'); void tx.store.put(c, 'closed'); if (device) void tx.store.put(device, 'closed-device'); if (belfry) void tx.store.put(belfry, 'closed-belfry')
   await tx.done
   markClosed(c)
   leave()
@@ -75,7 +77,7 @@ export async function reopen(d: Any, session: Session, me: string): Promise<bool
     // it sets a state: with today's date it would beat what others did meanwhile
     else dropped.push('kind ' + o.kind)
   }
-  for (const n of names) if (/^(closed|closed-device|enc-asked|enc-shared-by|enc-first-n|enc-first-screen|enc-answered|dm-encout:.*|dm-held:.*|dm-out:.*|read:.*|sealed:.*)$/.test(String(n))) void kv.delete(n)
+  for (const n of names) if (/^(closed|closed-device|closed-belfry|enc-asked|enc-shared-by|enc-first-n|enc-first-screen|enc-answered|dm-encout:.*|dm-held:.*|dm-out:.*|read:.*|sealed:.*)$/.test(String(n))) void kv.delete(n)
   // the conversation keys stay; the envelopes the old device had signed for them, kept to be sent once more, don't
   for (const n of ['enc-keys', 'enc-aside']) { const l = all.get(n); if (Array.isArray(l)) void kv.put(l.map(unsigned), n) }
   void tx.objectStore('outbox').clear()
@@ -117,7 +119,7 @@ export async function askWhileClosed(): Promise<void> {
       const d = await openSlot(a.db)
       let gone: { others: boolean } | null = null, at = 0
       try {
-        const [secret, belfry, c] = await Promise.all([d.get('kv', 'closed-device'), d.get('kv', 'belfry-nostr-key'), d.get('kv', 'closed')]) as [string | undefined, string | undefined, Closed | undefined]
+        const [secret, belfry, c] = await Promise.all([d.get('kv', 'closed-device'), d.get('kv', 'closed-belfry'), d.get('kv', 'closed')]) as [string | undefined, string | undefined, Closed | undefined]
         if (!c || typeof secret !== 'string' || !/^[0-9a-f]{64}$/.test(secret) || typeof belfry !== 'string') continue
         const sk = hexToBytes(secret), url = `${BELFRY.api}/sessions/removed`
         const auth = finalizeEvent({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000), tags: [['u', url], ['method', 'GET']] }, sk)

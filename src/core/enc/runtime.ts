@@ -1277,6 +1277,8 @@ export async function checkRemoved(): Promise<void> {
   closeNow(d.why === 'app_off' ? 'app_off' : 'other', at)
 }
 /** This account closes on this browser (closed.ts): App stops it, keeps what it holds, and starts the page again. */
+/** The belfry's key as this page judges lists by it (closed.ts keeps it with a closed account). */
+export const knownBelfryKey = () => belfry() ?? ''
 /** This device's own key, for the one question a closed browser still asks (closed.ts). */
 export const deviceSecret = () => (device ? bytesToHex(device.secret) : '')
 export function closeNow(why: 'app_off' | 'other', at = Math.floor(Date.now() / 1000)) {

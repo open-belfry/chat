@@ -8,7 +8,7 @@
 //              declined = said so. Opening the chat later in this browser asks first.
 // One address and one code per device: never asked twice.
 import { closedHere } from '../core/accounts'
-import { KeptClear, KeptWords } from './Kept'
+import { KeptClear, KeptRows, KeptWords } from './Kept'
 import { plainError } from '../core/net'
 import { CodeHelp } from './CodeHelp'
 import { useEffect, useRef, useState } from 'react'
@@ -225,6 +225,7 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
         </div>
         <button className="link start-apply" onClick={() => go({ s: 'apply' })}>Apply to join</button>
         <KeptClear />
+        <KeptRows />
       </div>
     )
 

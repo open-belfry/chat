@@ -56,7 +56,7 @@ import { Guard, back, Btn, devMode, fmtDay, fmtTime, go, openProfile, setDevMode
 import { Logo, dropCode, OpenInvite, MembershipScreen, WelcomeScreen } from './Login'
 import { ApplyScreen, CalendarPlace, GroupsScreen, HomeScreen, SidePlaces, TabBar, TodayWidgets, TodosScreen, noteRecent, placeOf, placesOn, townPath } from './Places'
 import { cardNow, hashtagSlug, setDemoMake, takeCardFromUrl } from '../core/cards'
-import { deviceSecret, encLastKeys, onClosing, encProbe, encTest, encWhy, typingWhy, messageIdFor, onRemoved, removedNow, shareWith, startEnc } from '../core/enc/runtime'
+import { deviceSecret, encLastKeys, knownBelfryKey, onClosing, encProbe, encTest, encWhy, typingWhy, messageIdFor, onRemoved, removedNow, shareWith, startEnc } from '../core/enc/runtime'
 import { testFormat3 } from '../core/access'
 import { RequestScreen, UndoBar } from './Requests'
 import { AllowPrompt, DevicesScreen, EncryptionScreen, FreshElsewherePrompt, OnlyDeviceAlert, ShowHowScreen } from './Sealed'
@@ -158,7 +158,7 @@ export function App() {
     if (!pk) return
     const w = await Promise.race([waits(), new Promise<string[]>((r) => setTimeout(() => r([]), 2000))]).catch(() => []), only = onlyDevice() || encLastKeys()
     stop()
-    await closeHere({ pk, why, at, waits: w.slice(0, 50), only, name: profiles().get(pk)?.name }, deviceSecret())
+    await closeHere({ pk, why, at, waits: w.slice(0, 50), only, name: profiles().get(pk)?.name }, deviceSecret(), knownBelfryKey())
   })()), [])
   const backend = getBackend()
   const [signInFirst, setSignInFirst] = useState(false)

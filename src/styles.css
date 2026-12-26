@@ -4121,5 +4121,6 @@ html.signing-out::after { content: 'Signing out…'; position: fixed; inset: 0; 
 /* encrypted/signed-out-laptop: a closed account's words on the start screen, and its quiet last step (ui/Kept.tsx) */
 .kept-closed { box-sizing: border-box; width: 100%; max-width: 440px; margin: 0 auto; padding: 12px 24px 0; }
 .login [role=status] h3, .kept-closed h3 { margin: 8px 0 4px; font-size: 18px; }
+.login > .kept-row { margin-top: 28px; border: 1px solid var(--line); border-radius: 12px; }
 .link.kept-clear { align-self: center; margin-top: 28px; color: var(--muted); font-size: 14px; }
 .back-line { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 10px 16px; text-align: left; font-size: 14px; color: var(--muted); border-bottom: 1px solid var(--line); }
