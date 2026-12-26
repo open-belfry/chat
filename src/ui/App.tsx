@@ -56,7 +56,7 @@ import { Guard, back, Btn, devMode, fmtDay, fmtTime, go, openProfile, setDevMode
 import { Logo, dropCode, OpenInvite, MembershipScreen, WelcomeScreen } from './Login'
 import { ApplyScreen, CalendarPlace, GroupsScreen, HomeScreen, SidePlaces, TabBar, TodayWidgets, TodosScreen, noteRecent, placeOf, placesOn, townPath } from './Places'
 import { cardNow, hashtagSlug, setDemoMake, takeCardFromUrl } from '../core/cards'
-import { encLastKeys, onClosing, encProbe, encTest, encWhy, typingWhy, messageIdFor, onRemoved, removedNow, shareWith, startEnc } from '../core/enc/runtime'
+import { deviceSecret, encLastKeys, onClosing, encProbe, encTest, encWhy, typingWhy, messageIdFor, onRemoved, removedNow, shareWith, startEnc } from '../core/enc/runtime'
 import { testFormat3 } from '../core/access'
 import { RequestScreen, UndoBar } from './Requests'
 import { AllowPrompt, DevicesScreen, EncryptionScreen, FreshElsewherePrompt, OnlyDeviceAlert, ShowHowScreen } from './Sealed'
@@ -67,8 +67,9 @@ import { UnverifiedRoute } from './Unverified'
 import { CardScreen } from './Card'
 import { GroupWho } from './WhoCanRead'
 import { CharterScreen, WelcomeFlow, welcomeDue } from './Charter'
-import { closedAtStart, closeHere, takeSeat } from '../core/closed'
+import { askWhileClosed, closedAtStart, closeHere, takeRemoved, takeSeat } from '../core/closed'
 import { waits } from '../core/waits'
+import { appInFront } from '../core/scope'
 
 // Route-level code splitting: secondary screens load on demand instead of inflating the initial bundle.
 const lazyOf = <K extends string, M extends Record<K, ComponentType<any>>>(load: () => Promise<M>, k: K) =>
@@ -138,19 +139,26 @@ function RemovedScreen({ r }: { r: { at: number; by?: string; others?: boolean }
 export function App() {
   const [phase, setPhase] = useState<Phase>({ p: 'loading' })
   // another of my devices removed this one (§16.6): its data goes at once, then one screen
-  const [removedHere, setRemovedHere] = useState(removedNow())
+  const [removedHere, setRemovedHere] = useState(() => removedNow() ?? takeRemoved())
   useEffect(() => onRemoved(() => void (async () => {
     await endHere(undefined, true) // (the belfry knows: another device removed this one)
     document.documentElement.classList.remove('signing-out')
     setRemovedHere(removedNow())
   })()), [])
+  // a closed account asks one thing: did its owner remove this device after all?
+  useEffect(() => {
+    const ask = () => { if (appInFront()) void askWhileClosed() }
+    const t = setTimeout(ask, 800), every = setInterval(ask, 5 * 60e3)
+    document.addEventListener('visibilitychange', ask); addEventListener('online', ask)
+    return () => { clearTimeout(t); clearInterval(every); document.removeEventListener('visibilitychange', ask); removeEventListener('online', ask) }
+  }, [])
   // signed out from elsewhere, but not removed by the person: closed, nothing cleared (core/closed.ts)
   useEffect(() => onClosing((why, at) => void (async () => {
     const pk = me()
     if (!pk) return
     const w = await Promise.race([waits(), new Promise<string[]>((r) => setTimeout(() => r([]), 2000))]).catch(() => []), only = onlyDevice() || encLastKeys()
     stop()
-    await closeHere({ pk, why, at, waits: w.slice(0, 50), only, name: profiles().get(pk)?.name })
+    await closeHere({ pk, why, at, waits: w.slice(0, 50), only, name: profiles().get(pk)?.name }, deviceSecret())
   })()), [])
   const backend = getBackend()
   const [signInFirst, setSignInFirst] = useState(false)

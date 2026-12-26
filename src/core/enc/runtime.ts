@@ -15,7 +15,7 @@ import { asReceiptCopy } from '../receiptscore'
 const receiptCopy = <T extends { tags: string[][] }>(e: T, receipt: boolean): T => (receipt ? { ...e, tags: asReceiptCopy(e.tags) } : e)
 import { metadataPinned, relaySelf } from '../relayself'
 import { groupOfKey, PackKeys, type Place } from './packkeys'
-import { hexToBytes } from '@noble/hashes/utils'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils'
 import { finalizeEvent, getPublicKey, nip19, type Filter, type NostrEvent } from 'nostr-tools'
 import { BELFRY } from '../../config'
 import { belfryGroupsKey, belfryNostrKey, encryptedFormat, loadAccessInfo, onAccessInfo } from '../access'
@@ -24,6 +24,7 @@ import { addEvents, all, outboxItems, recheck, setRefuse, subscribe } from '../s
 import { allGroups, group as groupOf, setEncryptedHere } from '../model'
 import { connectionOf, enqueueSigned, me, onEose, onOutbox, queryPaged, setEncryptsFiles, setExtraGroupsFilters, setExtraMainFilters, setGroupWrap, setPagedMainFilters, setStreams } from '../sync'
 import { sinceOf } from '../catchup'
+import { proofOfDrop } from './removed'
 import * as E from './core'
 import { isKeyedGroup, openKeyed, startThreads, threadsMaybeChanged, keyedStill, wrapKeyed } from './threads'
 import { ensureMyHostsGroups } from '../applications'
@@ -1264,10 +1265,9 @@ export async function checkRemoved(): Promise<void> {
   const at = typeof d.at === 'number' ? d.at : typeof d.at === 'string' ? Math.floor(Date.parse(d.at) / 1000) || 0 : 0
   // §16.6: it clears itself only when the person removed it ('you') AND the belfry's signed lists prove the drop: those held here and the
   // one in the answer (an ended session can read nothing on the relay) judged as ONE chain, none of them trusted for itself
-  const c = E.chainOf([...all(me()).filter((e) => e.kind === E.LIST), ...(d.list && typeof d.list === 'object' ? [d.list] : [])], belfry(), me())
-  const dropped = !!c && !c.fork && !c.invalidAbove && !E.current(c).devices.includes(device.pub) && c.lists.some((l) => l.devices.includes(device!.pub))
-  if (d.why === 'you' && dropped) {
-    removed = { at, others: E.current(c!).devices.some((x) => x !== device!.pub), ...(typeof d.by_name === 'string' && d.by_name.trim() ? { by: d.by_name.trim().slice(0, 80) } : {}) }
+  const proof = proofOfDrop(all(me()).filter((e) => e.kind === E.LIST), d.list, belfry(), me(), device.pub)
+  if (d.why === 'you' && proof) {
+    removed = { at, others: proof.others, ...(typeof d.by_name === 'string' && d.by_name.trim() ? { by: d.by_name.trim().slice(0, 80) } : {}) }
     removedListeners.forEach((l) => l())
     return
   }
@@ -1277,6 +1277,8 @@ export async function checkRemoved(): Promise<void> {
   closeNow(d.why === 'app_off' ? 'app_off' : 'other', at)
 }
 /** This account closes on this browser (closed.ts): App stops it, keeps what it holds, and starts the page again. */
+/** This device's own key, for the one question a closed browser still asks (closed.ts). */
+export const deviceSecret = () => (device ? bytesToHex(device.secret) : '')
 export function closeNow(why: 'app_off' | 'other', at = Math.floor(Date.now() / 1000)) {
   if (closing || removed) return
   closing = true

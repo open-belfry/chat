@@ -1,9 +1,15 @@
 // A closed account (docs/encrypted.md §16.6, 26 Dec: a steward's switch had cleared a member's only keys). Its session here was ended, but
 // not by the person from another device: nobody else may destroy what a person keeps. So it stays in its slot, unopened: the session is
-// gone, with the old device's key, for good; nothing connects or is sent; the start screen says so. It opens again only when the SAME
-// account signs in: a new session with a new device key. "Closed" means hidden by the app: it is NOT encrypted on the computer's disk.
+// gone; nothing connects or is sent; the start screen says so. The old device's key stays for ONE thing: asking the belfry, at each start
+// and return, whether the person removed this device after all (a stolen laptop opened before the proof was out); then it clears itself.
+// It opens again only when the SAME account signs in: a new session with a new device key, the old one gone in the same step. "Closed" means hidden by the app: it is NOT encrypted on the computer's disk.
 import type { IDBPDatabase } from 'idb'
-import { activeId, clearClosed, closedHere, closedSlots, leave, markClosed, markIn, moveToFresh, moveToSlot, openSlot, putNext, STORES, type Closed } from './accounts'
+import { finalizeEvent, getPublicKey } from 'nostr-tools'
+import { hexToBytes } from '@noble/hashes/utils'
+import { BELFRY } from '../config'
+import { belfryFetch } from './net'
+import { proofOfDrop } from './enc/removed'
+import { activeId, clearClosed, closedHere, closedSlots, dropClosed, leave, markClosed, markIn, moveToFresh, moveToSlot, openSlot, putNext, STORES, type Closed } from './accounts'
 import { claimEmpty, db, type OutboxItem } from './db'
 import { heldAgain, PRIVATE } from './owner'
 import { addTrace } from './conn'
@@ -13,9 +19,9 @@ import type { Session } from './auth'
 type Any = IDBPDatabase<any> // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** This page's account closes: the session goes in one step with the word about it, then the page starts again. */
-export async function closeHere(c: Closed) {
+export async function closeHere(c: Closed, device: string) {
   const tx = (await db()).transaction('kv', 'readwrite')
-  void tx.store.delete('session'); void tx.store.put(c, 'closed')
+  void tx.store.delete('session'); void tx.store.put(c, 'closed'); if (device) void tx.store.put(device, 'closed-device')
   await tx.done
   markClosed(c)
   leave()
@@ -26,6 +32,9 @@ export async function closedAtStart(): Promise<Closed | undefined> {
   if (c && !closedHere()) markClosed(c)
   return c
 }
+
+/** A kept key without what the old device had signed for it (an aside key has its record in `rec`). */
+const unsigned = (r: Record<string, unknown>): Record<string, unknown> => { if (!r || typeof r !== 'object') return r; const { unconfirmed: _a, unconfirmedGroup: _b, ...k } = r; return k.rec && typeof k.rec === 'object' ? { ...k, rec: unsigned(k.rec as Record<string, unknown>) } : k }
 
 /** §16.6, what waited when it closed, by its age when the account is opened again: texts go when younger than a day, else they wait for
  *  Try again; what is made or taken back goes whatever its age; everything else sets a state and is dropped after a day. */
@@ -66,7 +75,9 @@ export async function reopen(d: Any, session: Session, me: string): Promise<bool
     // it sets a state: with today's date it would beat what others did meanwhile
     else dropped.push('kind ' + o.kind)
   }
-  for (const n of names) if (/^(closed|enc-asked|enc-shared-by|enc-first-n|enc-first-screen|enc-answered|dm-encout:.*|dm-held:.*|dm-out:.*|read:.*|sealed:.*)$/.test(String(n))) void kv.delete(n)
+  for (const n of names) if (/^(closed|closed-device|enc-asked|enc-shared-by|enc-first-n|enc-first-screen|enc-answered|dm-encout:.*|dm-held:.*|dm-out:.*|read:.*|sealed:.*)$/.test(String(n))) void kv.delete(n)
+  // the conversation keys stay; the envelopes the old device had signed for them, kept to be sent once more, don't
+  for (const n of ['enc-keys', 'enc-aside']) { const l = all.get(n); if (Array.isArray(l)) void kv.put(l.map(unsigned), n) }
   void tx.objectStore('outbox').clear()
   for (const o of keep) void tx.objectStore('outbox').put(o)
   for (const [rid, h] of held) void kv.put(h, 'dm-held:' + rid)
@@ -94,3 +105,34 @@ export async function takeSeat(session: Session, whose: () => Promise<string>): 
 }
 /** The person takes away what is kept of the closed account here. */
 export async function discardClosed() { const d = await db(); await Promise.all(STORES.map((s) => d.clear(s))); clearClosed(); location.reload() }
+
+/** Every closed account of this browser: did its owner remove this device after all? The old key signs this question and nothing else.
+ *  Cleared only by the same rule as an open one (§16.6): the belfry says 'you', and its signed lists prove it. */
+let asking = false
+export async function askWhileClosed(): Promise<void> {
+  if (asking || !closedSlots().length || (typeof navigator !== 'undefined' && !navigator.onLine)) return
+  asking = true
+  try {
+    for (const a of closedSlots()) {
+      const d = await openSlot(a.db)
+      let gone: { others: boolean } | null = null, at = 0
+      try {
+        const [secret, belfry, c] = await Promise.all([d.get('kv', 'closed-device'), d.get('kv', 'belfry-nostr-key'), d.get('kv', 'closed')]) as [string | undefined, string | undefined, Closed | undefined]
+        if (!c || typeof secret !== 'string' || !/^[0-9a-f]{64}$/.test(secret) || typeof belfry !== 'string') continue
+        const sk = hexToBytes(secret), url = `${BELFRY.api}/sessions/removed`
+        const auth = finalizeEvent({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000), tags: [['u', url], ['method', 'GET']] }, sk)
+        const r = await belfryFetch(url, { headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)) } })
+        if (!r.ok) continue
+        const j = await r.json() as { removed?: unknown; why?: unknown; list?: unknown; at?: unknown }
+        if (j.removed !== true || j.why !== 'you') continue
+        gone = proofOfDrop((await d.getAll('events')).filter((e: { kind: number }) => e.kind === 8570), j.list, belfry, c.pk, getPublicKey(sk))
+        at = typeof j.at === 'number' ? j.at : 0
+        if (gone) await Promise.all(STORES.map((s) => d.clear(s)))
+      } catch { /* no answer: nothing changes */ } finally { d.close() }
+      if (gone) { dropClosed(a.id); if (a.id === activeId()) { try { sessionStorage.setItem(REMOVED, JSON.stringify({ at, others: gone.others })) } catch { /* private mode */ } location.reload(); return } }
+    }
+  } finally { asking = false }
+}
+/** said once after a closed account cleared itself (not a belfry- key: it is no account's) */
+const REMOVED = 'removed-while-closed'
+export function takeRemoved(): { at: number; others: boolean } | null { try { const v = sessionStorage.getItem(REMOVED); sessionStorage.removeItem(REMOVED); return v ? JSON.parse(v) as { at: number; others: boolean } : null } catch { return null } }

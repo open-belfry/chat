@@ -185,6 +185,8 @@ export const closedHere = () => active().closed
 export const closedSlots = () => accounts().filter((a) => a.closed)
 const openedClosed = !!closedHere()
 export function markClosed(closed: Closed) { const cur = active(); write(REG, [...accounts().filter((a) => a.id !== cur.id), { id: cur.id, db: cur.db, closed }]) }
+/** A closed account that cleared itself is no longer listed (the slot the browser stands on stays, empty). */
+export function dropClosed(id: string) { try { localStorage.removeItem(SNAP + id) } catch { /* private mode */ } if (id === activeId()) { clearLive(); clearClosed(); return } const a = accounts().find((x) => x.id === id); write(REG, accounts().filter((x) => x.id !== id)); if (a) { bury(a.db); sweep() } }
 export function clearClosed() { const cur = active(); write(REG, accounts().map((a) => (a.id === cur.id ? { id: a.id, db: a.db } : a))) }
 /** The browser stands on slot ID (somebody's session was just put there); an empty slot left behind goes, a closed one stays. */
 export function moveToSlot(id: string, then?: () => void) {

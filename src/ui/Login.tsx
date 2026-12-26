@@ -1,4 +1,3 @@
-import { closedHere } from '../core/accounts'
 import { belfryFetch, plainError } from '../core/net'
 import { replaceHash } from '../core/nav'
 import { takeStillListed } from '../core/signout'
@@ -6,7 +5,7 @@ import { useCommunityName } from './community'
 import { AgreementAbout } from './Charter'
 import { accounts, activeId, discardActiveFor } from '../core/accounts'
 import { useEffect, useRef, useState } from 'react'
-import { Btn, Form, Sheet } from './common'
+import { Btn, Form } from './common'
 import { INVITE_CLOSED, demoSession, inviteInfo, joinAsNew, setGuestInfo, setPendingInvite, startSignIn, type InviteInfo, type Session } from '../core/auth'
 import { openingNow, setOpening } from '../core/guestmode'
 import { accessInfo, lastRequest, loadAccessInfo, normalizeCode, onAccessInfo, requestAccess } from '../core/access'
@@ -16,7 +15,7 @@ import { loadRemoteCharter, type RemoteAgreement } from '../core/charter'
 import { CheckCircleIcon } from './icons'
 import { StartScreen } from './Join'
 import type { SignedIn } from '../core/guestjoin'
-import { discardClosed } from '../core/closed'
+import { KeptClear, KeptWords } from './Kept'
 
 // The arms: a tower over water on a shield (the Belfry mark).
 export const Arms = ({ size = 18 }: { size?: number }) => (
@@ -119,27 +118,10 @@ function StillListed() {
   return on ? <p className="hint still-listed" role="status">You are signed out on this browser. The belfry could not be told, so it is still in your list of devices: sign in and remove it there.</p> : null
 }
 
-/** Boards encrypted/signed-out-laptop, -clear, -clear-other: this account was signed out from elsewhere; what it had here is kept, closed
- *  (core/closed.ts), until the same account signs in, or the person clears it. */
-function KeptClosed() {
-  const c = closedHere()
-  const [asking, setAsking] = useState(false)
-  if (!c) return null
-  return (
-    <div className="kept-closed" role="status">
-      <h3>You were signed out in this browser.</h3>
-      <p className="hint">Your messages are kept here. They open again when you sign in with the same account.</p>
-      {c.waits.length > 0 && <p className="hint">{c.waits.length === 1 ? `Your message ${c.waits[0]} hasn’t been sent yet.` : `${c.waits.length} messages haven’t been sent yet.`}</p>}
-      <button type="button" className="link quiet" onClick={() => setAsking(true)}>Clear everything here</button>
-      {asking && <Sheet title="Clear everything here?" onClose={() => setAsking(false)}>
-        <p>{c.only ? 'This is the only device with your messages. Clearing them can’t be undone.' : 'Your messages stay on your other devices.'}</p>
-        <div className="row-btns two"><button type="button" className="btn ghost" onClick={() => setAsking(false)}>Cancel</button><Btn className="btn danger" onClick={() => discardClosed()}>Clear</Btn></div>
-      </Sheet>}
-    </div>
-  )
+export function WelcomeScreen(p: Parameters<typeof WelcomeForms>[0]) {
+  const own = THEME === 'belfry' && !savedCode() && (p.backend !== 'demo' || new URLSearchParams(location.search).has('direct')) // (the start screen says it itself, in its place)
+  return <><StillListed />{!own && <div className="kept-closed"><KeptWords /></div>}<WelcomeForms {...p} />{!own && <div className="kept-closed"><KeptClear /></div>}</>
 }
-
-export function WelcomeScreen(p: Parameters<typeof WelcomeForms>[0]) { return <><StillListed /><KeptClosed /><WelcomeForms {...p} /></> }
 function WelcomeForms({ backend, error, onDemo, invited, onIn }: { backend: Backend; error?: string; onDemo: (email: string) => void; invited?: boolean; /** signed in from the start screen (Log in, or an application accepted) */ onIn: (r: SignedIn) => Promise<void> | void }) {
   // the chat's own start screen (Xavier 19 Nov: Log in, or Apply to join, all on chat.<domain>);
   // demo: with ?direct (the tests)

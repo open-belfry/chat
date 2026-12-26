@@ -7,6 +7,8 @@
 //   Pending  → asked every 5 s and when the tab comes back: approved = in the chat, no reload;
 //              declined = said so. Opening the chat later in this browser asks first.
 // One address and one code per device: never asked twice.
+import { closedHere } from '../core/accounts'
+import { KeptClear, KeptWords } from './Kept'
 import { plainError } from '../core/net'
 import { CodeHelp } from './CodeHelp'
 import { useEffect, useRef, useState } from 'react'
@@ -215,13 +217,14 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
     return (
       <div className="screen login start">
         {head}
-        <p className="hint start-line">Channels, events and files for its members. No password: a 6-digit code by e-mail.</p>
+        {closedHere() ? <KeptWords /> : <p className="hint start-line">Channels, events and files for its members. No password: a 6-digit code by e-mail.</p>}
         {invited && <div className="card" role="status" style={{ marginBottom: 16 }}>After logging in, your invite opens its channel.</div>}
         {err}
         <div className="login-ctas">
           <button className="btn" onClick={() => go({ s: 'login-email' })}>Log in</button>
         </div>
         <button className="link start-apply" onClick={() => go({ s: 'apply' })}>Apply to join</button>
+        <KeptClear />
       </div>
     )
 

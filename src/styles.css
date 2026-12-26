@@ -4118,8 +4118,8 @@ button.file-row { width: 100%; text-align: left; }
 html.signing-out #root { visibility: hidden; }
 html.signing-out::after { content: 'Signing out…'; position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); }
 
-/* encrypted/signed-out-laptop: above the start screen of an account that was signed out from elsewhere */
-.kept-closed { box-sizing: border-box; width: 100%; max-width: 440px; margin: 0 auto; padding: calc(var(--top) + 24px) 24px 0; }
-.kept-closed h3 { margin: 0 0 4px; font-size: 18px; }
-.kept-closed .link.quiet { color: var(--muted); font-size: 14px; padding-left: 0; }
+/* encrypted/signed-out-laptop: a closed account's words on the start screen, and its quiet last step (ui/Kept.tsx) */
+.kept-closed { box-sizing: border-box; width: 100%; max-width: 440px; margin: 0 auto; padding: 12px 24px 0; }
+.login [role=status] h3, .kept-closed h3 { margin: 8px 0 4px; font-size: 18px; }
+.link.kept-clear { align-self: center; margin-top: 28px; color: var(--muted); font-size: 14px; }
 .back-line { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 10px 16px; text-align: left; font-size: 14px; color: var(--muted); border-bottom: 1px solid var(--line); }
