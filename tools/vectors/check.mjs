@@ -616,6 +616,26 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
   }
   for (const d of pv.drop) check(`personal-todos as a conversation of one, dropped: ${d.why}`, C.dropWhy(d.rumor, [pv.me]) !== null)
 }
+// read-on-show.json (belfry-android; docs/panes.md rule 11): what counts as read in the town's feed, against src/core/onshow.ts
+{
+  const o = path.join(root, 'tools/vectors/.onshow.mjs')
+  await build({ entryPoints: [path.join(root, 'src/core/onshow.ts')], bundle: true, platform: 'node', format: 'esm', outfile: o, logLevel: 'error' })
+  const { OnShow } = await import(o + '?' + Date.now())
+  const f = path.join(root, 'vectors/read-on-show.json'), v = JSON.parse(readFileSync(f, 'utf8'))
+  for (const c of v.cases) {
+    const s = new OnShow(), marks = { ...c.marks }, got = {}
+    const set = (ch, at) => { if (at > (marks[ch] ?? 0)) { marks[ch] = at; got[ch] = at } }
+    for (const step of [...c.remote.map((r) => ({ ...r, remote: true })), ...c.looks].sort((a, b) => a.t - b.t)) {
+      if (step.remote) { set(step.channel, step.at); continue }
+      s.look(step.t, step.front, step.drawn, v.viewport)
+      for (const [ch, at] of s.marks(c.messages, c.messages.filter((m) => m.named), (m) => m.at > Math.max(c.mentions, marks[m.channel] ?? 0), (ch) => marks[ch] ?? 0)) set(ch, at)
+    }
+    const sorted = (x) => Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))
+    check(`read-on-show: ${c.name}`, eq(sorted(got), sorted(c.want)), { got, want: c.want })
+  }
+  console.log('read-on-show.json sha256 ' + createHash('sha256').update(readFileSync(f)).digest('hex'))
+}
+
 // todo-move.json (CH-109): the old place, the new place, and what a move sends, against src/core/convtodos.ts
 {
   const o = path.join(root, 'tools/vectors/.convtodosm2.mjs')

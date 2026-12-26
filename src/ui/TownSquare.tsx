@@ -8,6 +8,7 @@ import { reading } from '../core/guestmode'
 import { mailThreads } from '../core/mailthreads'
 import { authorOf, displayName, group, groups, hashName, isAnnouncement, messages, plainRefs, profiles, reactions, threadsOf, type Group, type Message } from '../core/model'
 import { inOrder } from '../core/order'
+import { OnShow } from '../core/onshow'
 import { markRead, readUpTo } from '../core/readstate'
 import { isNew, mentions } from './Mentions'
 import { newQuestionCard } from '../core/applications'
@@ -80,29 +81,31 @@ export function TownSquare({ channel }: { channel?: string }) {
 
   // what counts as read (the lead, 25 Dec): a channel up to the newest of ITS messages that stood on show for a second, never
   // past one that names me and wasn't: that one stays in Today until it was seen or opened
-  const shownNow = useRef(new Set<string>())
+  const onShow = useRef(new OnShow())
   useEffect(() => {
     const el = scroller.current
     if (!el || typeof IntersectionObserver !== 'function') return
-    const wait = new Map<Element, ReturnType<typeof setTimeout>>()
-    const seen = (id: string) => {
-      if (document.visibilityState !== 'visible' || covered(el)) return
-      const x = feed.find((f) => f.m.ev.id === id)
-      if (!x) return
-      shownNow.current.add(id)
-      let at = x.m.ev.created_at
-      for (const e of mentions(99)) if (e.kind === 9 && tag(e, 'h') === x.g.id && e.created_at <= at && !shownNow.current.has(e.id) && isNew(e)) at = Math.min(at, e.created_at - 1)
-      if (at > readUpTo('c', x.g.id)) markRead('c', x.g.id, at)
+    const inView = new Set<HTMLElement>()
+    let was = false
+    const look = () => {
+      const box = el.getBoundingClientRect(), s = onShow.current
+      const front = document.visibilityState === 'visible' && !covered(el), back = front && !was
+      was = front
+      const more = s.look(performance.now(), front, [...inView].map((x) => {
+        const r = x.getBoundingClientRect()
+        return { id: x.dataset.said!, height: r.height, visible: Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top) }
+      }), box.height)
+      if (!more && !(back && s.seen.size)) return // back: a mention that held newer ones may have been read in its own place
+      const saidOf = (id: string, channel: string, at: number) => ({ id, channel, at })
+      const named = mentions(99).filter((e) => e.kind === 9 && isNew(e)).map((e) => saidOf(e.id, tag(e, 'h') ?? '', e.created_at))
+      for (const [g, at] of s.marks(feed.map((x) => saidOf(x.m.ev.id, x.g.id, x.m.ev.created_at)), named, () => true, (g) => readUpTo('c', g))) markRead('c', g, at)
     }
-    const io = new IntersectionObserver((l) => {
-      for (const e of l) {
-        clearTimeout(wait.get(e.target))
-        // on show: half of it, or half of the screen for a long one
-        if (e.isIntersecting && (e.intersectionRatio >= 0.5 || e.intersectionRect.height >= el.clientHeight / 2)) wait.set(e.target, setTimeout(() => seen((e.target as HTMLElement).dataset.said!), 1000))
-      }
-    }, { root: el, threshold: [0, 0.25, 0.5, 0.75, 1] })
-    for (const x of el.querySelectorAll('[data-said]')) io.observe(x)
-    return () => { io.disconnect(); for (const t of wait.values()) clearTimeout(t) }
+    const io = new IntersectionObserver((l) => { for (const e of l) { if (e.isIntersecting) inView.add(e.target as HTMLElement); else inView.delete(e.target as HTMLElement) } look() }, { root: el })
+    for (const x of el.querySelectorAll<HTMLElement>('[data-said]')) io.observe(x)
+    // a scroll within a message, a pane that comes over the feed or goes: nothing says so, so it looks while something waits to be seen
+    const t = setInterval(() => { if (!was || [...inView].some((x) => !onShow.current.seen.has(x.dataset.said!))) look() }, 250)
+    document.addEventListener('visibilitychange', look)
+    return () => { io.disconnect(); clearInterval(t); document.removeEventListener('visibilitychange', look) }
   }, [shown.map((x) => x.m.ev.id).join()]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const todoIn = todo && feed.find((x) => x.m.ev.id === todo.from)?.g.id
