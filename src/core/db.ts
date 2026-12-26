@@ -134,6 +134,17 @@ export async function kvDel(key: string) {
   await (await db()).delete('kv', key)
 }
 
+/** Somebody signs in: this account's database is theirs, empty, with their session in it. One transaction: it checks, empties and stores,
+ *  or does nothing. False: somebody's session is here already (another tab was first), and it stays untouched. */
+export async function claimEmpty(session: unknown): Promise<boolean> {
+  const tx = (await db()).transaction([...STORES], 'readwrite'), kv = tx.objectStore('kv')
+  if (await kv.get('session')) { await tx.done; return false }
+  for (const s of STORES) void tx.objectStore(s).clear()
+  void kv.put(session, 'session')
+  await tx.done
+  return true
+}
+
 export async function wipe() {
   const d = await db()
   await Promise.all((['events', 'outbox', 'blobs', 'kv'] as const).map((s) => d.clear(s)))

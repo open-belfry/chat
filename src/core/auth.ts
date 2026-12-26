@@ -246,7 +246,7 @@ export async function revokeWith(s: Session): Promise<boolean> {
   try {
     return await Promise.race([
       (async () => {
-        const signer = await makeSigner(s)
+        const signer = await makeSigner(s, false)
         const url = `${BELFRY.api}/me/sessions/revoke`
         const text = JSON.stringify({ bunker_pubkey: bunker })
         const auth = await signer.sign({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000),
@@ -295,7 +295,6 @@ export function demoSession(email: string): Session {
 // ---- session + signer -----------------------------------------------------------------
 
 export const loadSession = () => kvGet<Session>('session')
-export const saveSession = (s: Session) => kvSet('session', s)
 export const clearSession = () => kvDel('session')
 
 /** Signer calls of this page load (Diagnostics; the lead asked how many go out in the first second). */
@@ -314,8 +313,9 @@ function counted(sg: Signer): Signer {
   }
 }
 
-export async function makeSigner(s: Session): Promise<Signer> { return counted(await makeSignerRaw(s)) }
-async function makeSignerRaw(s: Session): Promise<Signer> {
+/** LIVE false: another session than the one this page runs on (to end it): its key is never read from, or kept in, the live account's database. */
+export async function makeSigner(s: Session, live = true): Promise<Signer> { return counted(await makeSignerRaw(s, live)) }
+async function makeSignerRaw(s: Session, live: boolean): Promise<Signer> {
   if (s.demoSecret) {
     const sk = hexToBytes(s.demoSecret)
     const key = (peer: string) => nip44.v2.utils.getConversationKey(sk, peer)
@@ -336,11 +336,11 @@ async function makeSignerRaw(s: Session): Promise<Signer> {
   const call = async <T,>(method: string, params: string[], parse: (v: string) => T): Promise<T> => parse(await remote.call(method, params))
   const text = (v: string) => v
   // The pubkey is cached so the app opens offline; the bunker is reached only to sign.
-  let pubkey = await kvGet<string>('pubkey')
+  let pubkey = live ? await kvGet<string>('pubkey') : s.pubkey
   if (!pubkey && s.pubkey) { pubkey = s.pubkey; await kvSet('pubkey', pubkey) }
   if (!pubkey) {
     pubkey = await call('get_public_key', [], text)
-    await kvSet('pubkey', pubkey)
+    if (live) await kvSet('pubkey', pubkey)
   }
   const pk = pubkey
   return {

@@ -20,7 +20,7 @@ import { Backdrop, Col, isListRoute, tapIn, useColumnWheel, useListColumn, useRa
 import { branding } from '../core/branding'
 import { closeDrawer, useDrawer } from './drawer'
 import { Phone } from './Phone'
-import { belfrySignOut, endSession, logoutIfDue, logoutLater, revokeWith, clearSession, demoSession, finishSignIn, openAfterSignIn, pendingInvite, setOpenAfterSignIn, setPendingInvite, startSignIn, takeInviteFromUrl, loadSession, makeSigner, signerCalls, signerCallsIn, saveSession, setGuestInfo, guestInfo, type Session } from '../core/auth'
+import { belfrySignOut, endSession, logoutIfDue, logoutLater, revokeWith, clearSession, demoSession, finishSignIn, openAfterSignIn, pendingInvite, setOpenAfterSignIn, setPendingInvite, startSignIn, takeInviteFromUrl, loadSession, makeSigner, signerCalls, signerCallsIn, setGuestInfo, guestInfo, type Session } from '../core/auth'
 import { closeJoin, openingNow, reading, setOpening, useGuestMode } from '../core/guestmode'
 import { GuestJoinHost, MemberInviteScreen, MemberNameScreen, OpeningScreen } from './GuestJoin'
 import { nameNext } from '../core/guestjoin'
@@ -30,9 +30,9 @@ import type { SignedIn } from '../core/guestjoin'
 import { CheckIcon, FoldLeftIcon, FoldRightIcon } from './icons'
 import { accessState, agentOwner, isAdmin, loadAccessInfo, myGrant, onAccessInfo, remoteAppsOn, mailClientsOn } from '../core/access'
 import { isAgent, isGuest } from '../core/invite'
-import { waitingItems, wipe } from '../core/db'
+import { claimEmpty, waitingItems, wipe } from '../core/db'
 import { endHere, forgetEverything } from '../core/signout'
-import { accounts, activeId, allAccounts, discardActiveFor, dropSlot, leave, markIn, noteAccount, sweep, takenHere, outboxCountOf, readOf, slotAge, takeAlready } from '../core/accounts'
+import { accounts, activeId, allAccounts, discardActiveFor, dropSlot, leave, markIn, noteAccount, sweep, takenHere, unmark, outboxCountOf, readOf, slotAge, takeAlready } from '../core/accounts'
 import { roleBadge } from '../core/roles'
 import { replyRoot, deletedGroup, displayName, group, groups, profiles, nameOf, eventByCoord, eventOfGroup, setEncryptedHere } from '../core/model'
 import { createChannel, createPod } from '../core/actions'
@@ -163,8 +163,9 @@ export function App() {
       // Offline first: a stored session opens straight into the app, from cache.
       // (a database that doesn't answer in 2 s, held by another page, never leaves the page blank: nobody known on this
       // slot, the start screen; somebody known, a line that says it is opening)
-      let slow = setTimeout(() => setPhase(takenHere() ? { p: 'slow' } : { p: 'out' }), 2000)
-      let s = await loadSession()
+      let answered = true
+      const slow = setTimeout(() => setPhase(takenHere() ? { p: 'slow' } : { p: 'out' }), 2000)
+      let s = await loadSession().catch(() => { answered = false; return undefined }) // (no database at all: a private window of an old browser)
       clearTimeout(slow)
       if (s && !takenHere()) markIn() // (signed in before the slots knew it)
       if (s && s.backend !== backend) {
@@ -174,6 +175,7 @@ export function App() {
         s = undefined
       }
       // a guest link and nobody signed in: the loading screen from here until its channel is drawn
+      if (!s && answered) unmark() // the database is the truth: a mark without a session never keeps anybody out
       if (!s && backend === 'belfry' && logoutIfDue()) return // signed out without a connection last time
       sweep() // databases of accounts signed out before, that another page still had open then
       if (!s && pendingInvite()) setOpening({})
@@ -185,17 +187,16 @@ export function App() {
   /** Somebody signs in on this page: the slot is theirs from here on (accounts.ts), with nothing of another account in it.
    *  False: another tab signed somebody in on it meanwhile; this page starts again as the browser stands. */
   const makeRoom = async (s: Session): Promise<boolean> => {
-    if (takenHere() || await loadSession()) { leave(); return false }
-    markIn() // first: a start screen in another tab goes at once
-    await wipe()
-    await saveSession(s)
+    if (!(await claimEmpty(s))) { await revokeWith(s); leave(); return false } // the session just made would stay a device nobody uses
+    markIn()
     return true
   }
   const enter = async (s: Session) => { if (await makeRoom(s)) setPhase({ p: 'in', s }) }
   // a start screen, and in another tab somebody signs in here: this tab opens as they
   useEffect(() => {
     if (phase.p !== 'out') return
-    const look = () => { if (takenHere()) leave() }
+    const before = takenHere() // (a database that couldn't be read says nothing about a mark that was there already)
+    const look = () => { if (!before && takenHere()) leave() }
     addEventListener('storage', look); addEventListener('focus', look); document.addEventListener('visibilitychange', look)
     return () => { removeEventListener('storage', look); removeEventListener('focus', look); document.removeEventListener('visibilitychange', look) }
   }, [phase.p])

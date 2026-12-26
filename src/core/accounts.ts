@@ -86,7 +86,7 @@ function snapshot(id: string) {
 }
 function clearLive() {
   for (const store of [localStorage, sessionStorage]) {
-    try { for (const k of Object.keys(store)) if (mine(k)) store.removeItem(k) } catch { /* private mode */ }
+    try { for (const k of Object.keys(store)) if (mine(k)) drop(store, k) } catch { /* private mode */ }
   }
 }
 function restore(id: string) {
@@ -151,7 +151,7 @@ export function leave() {
   if (!first) return
   for (const f of leaving) try { f() } catch { /* the others too */ }
   document.getElementById('root')?.replaceChildren()
-  try { for (const k of Object.keys(sessionStorage)) if (mine(k)) sessionStorage.removeItem(k) } catch { /* private mode */ }
+  try { for (const k of Object.keys(sessionStorage)) if (mine(k)) drop(sessionStorage, k) } catch { /* private mode */ }
   location.reload()
 }
 /** Every use of the database, the key and the connections asks this first. */
@@ -159,10 +159,14 @@ export function stillHere(): boolean { if (!notHere()) return true; if (!ownWay)
 /** this page itself is signing out or changing account: it finishes that, then goes */
 let ownWay = false
 
-const rawSet = typeof Storage === 'undefined' ? undefined : Storage.prototype.setItem
+const rawSet = typeof Storage === 'undefined' ? undefined : Storage.prototype.setItem, rawRemove = typeof Storage === 'undefined' ? undefined : Storage.prototype.removeItem
+/** What this module itself takes away, whoever the browser stands on by then. */
+const drop = (store: Storage, k: string) => (rawRemove ?? store.removeItem).call(store, k)
 // (the sign-in on its way, and the channel to open after it, belong to whoever signs in next)
 const FOR_NEXT = new Set(['osv-oauth-flow', 'belfry-open-channel'])
 if (rawSet) Storage.prototype.setItem = function (this: Storage, k: string, v: string) { if (mine(String(k)) && !FOR_NEXT.has(String(k)) && notHere()) return; rawSet.call(this, k, v) }
+// (nor does it take away the next person's key of the same name)
+if (rawRemove) Storage.prototype.removeItem = function (this: Storage, k: string) { if (this === localStorage && mine(String(k)) && !FOR_NEXT.has(String(k)) && notHere()) return; rawRemove.call(this, k) }
 if (typeof window !== 'undefined') {
   const look = () => { if (document.visibilityState === 'visible' || !document.hidden) stillHere() }
   addEventListener('storage', (e) => { if (e.key === ACTIVE || e.key === null) stillHere() })
@@ -198,8 +202,11 @@ export function moveOut(fresh = false): { another: boolean } {
   chan?.postMessage({ active: activeId() })
   return { another: !!next }
 }
-/** Somebody signed in on this slot: a start screen in another tab of the same slot goes, so two people never share one. */
+/** Somebody signed in on this slot: a start screen in another tab of the same slot opens as they. Only a hint, set once the session is
+ *  stored: whether somebody is signed in is what the database says (db.ts claimEmpty). */
 export function markIn() { const cur = active(); write(REG, [...accounts().filter((a) => a.id !== cur.id), { ...cur, in: true }]) }
+/** The database answered: nobody is signed in on this slot. A mark left on it (an older version, a database the browser threw away) goes. */
+export function unmark() { const cur = active(); if (takenHere()) write(REG, accounts().map((a) => (a.id === cur.id ? { id: a.id, db: a.db } : a))) }
 export const takenHere = () => { const a = accounts().find((x) => x.id === activeId()); return !!a && (!!a.in || !!a.pubkey) }
 
 /** An account's database, by itself (not the live connection): for what a page does with another slot. */
@@ -240,7 +247,7 @@ export function forgetAll(): string[] {
   const dbs = [...new Set([LEGACY_DB, ...accounts().map((a) => a.db), active().db, ...read<string[]>(DEAD, [])])]
   ownWay = left = true
   for (const store of [localStorage, sessionStorage]) {
-    try { for (const k of Object.keys(store)) if (/^(belfry|osv)[-:]/.test(k) && k !== 'osv-backend') store.removeItem(k) } catch { /* private mode */ }
+    try { for (const k of Object.keys(store)) if (/^(belfry|osv)[-:]/.test(k) && k !== 'osv-backend') drop(store, k) } catch { /* private mode */ }
   }
   const slot = freshSlot()
   write(DEAD, dbs); write(REG, [slot]); setActive(slot.id)
