@@ -64,7 +64,7 @@ import { useLastFirst } from './lastfirst'
 import { ChannelHeader } from './ChannelHeader'
 import { encOn, isPrivateGroup, messageIdFor } from '../core/enc/runtime'
 import { takeMid } from '../core/cards'
-import { agentOwner, belfryGroupsKey, canAdmin, isAdmin, keepsSafe, outsideSteward, runsGroup, encryptedFormat } from '../core/access'
+import { agentOwner, belfryGroupsKey, canAdmin, isAdmin, keepsSafe, outsideSteward, mustAsk, runsGroup, encryptedFormat } from '../core/access'
 import { coHostToken, guestInfo } from '../core/auth'
 import { askToJoin, guestTopic, reading, useGuestMode } from '../core/guestmode'
 import { switchToLogin } from '../core/signedin'
@@ -854,7 +854,9 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   // a guest who opens a channel the relay doesn't show them: say so, no composer; the empty channel's
   // Invite people only for someone who may invite (a guest can't: Xavier, 27 Nov)
   const noAccess = !g && !isLocalOnly() && amGuest()
-  const mayInviteHere = !amGuest() && !guestReading && !g?.archived
+  // nor somebody who still has to ask to join it themselves
+  const askFirst = mustAsk(g)
+  const mayInviteHere = !amGuest() && !guestReading && !g?.archived && !askFirst
   const frozen = !!g?.archived // archived: nothing is written, reacted to, edited or pinned
   if (frozen) readOnly = true
   const admin = runsGroup(g) && !frozen
@@ -1008,7 +1010,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
             ? <div className="empty">{topic === ANNOUNCE ? 'No announcements yet. Only the admins post them.' : `Nothing in #${topic} yet. What you send here carries it.`}</div>
             // a channel that isn't here for me (a guest: the relay shows only their own channels): never "… is new"
             : !g ? (noAccess ? <div className="empty">You don’t have access to this channel yet.</div> : null)
-            : guestReading || frozen ? <div className="empty">No messages here{frozen ? '' : ' yet'}.</div> : empty !== undefined ? empty : !mayInviteHere || isAppGroupId(id) ? <div className="empty">No messages yet. Say hi.</div> : <div className="empty-start">
+            : guestReading || frozen ? <div className="empty">No messages here{frozen ? '' : ' yet'}.</div> : empty !== undefined ? empty : !mayInviteHere || isAppGroupId(id) ? <div className="empty">{askFirst ? 'No messages yet.' : 'No messages yet. Say hi.'}</div> : <div className="empty-start">
                 <b>{`${channelIcon(g)}${g.isPod || g.isEvent || g.isProposal ? ' ' : ''}${g.name}`} is new</b>
                 <p>No messages yet. Bring the people who belong here, then say hi.</p>
                 <button className="btn" onClick={() => setInviting(true)}>Invite people</button>

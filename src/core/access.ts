@@ -290,6 +290,9 @@ export const keepsSafe = (g?: Runnable) => !!g && (runsGroup(g) || (closedGroup(
 /** A belfry steward in a closed group they don't run: the safety actions only, "As a steward of …". */
 export const outsideSteward = (g?: Runnable) => !!g && closedGroup(g) && !runsGroup(g) && isAdmin()
 
+/** Do I still have to ask to join G? Then I invite nobody into it either. */
+export const mustAsk = (g?: { closed: boolean; members: Set<string>; admins: Set<string> }) => !!g?.closed && !g.members.has(me()) && !g.admins.has(me())
+
 // ---- asking to get in -----------------------------------------------------------------
 
 const TWO_DAYS = 2 * 24 * 3600
