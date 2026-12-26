@@ -492,11 +492,15 @@ export const encPeopleTyping = (accounts: string[]) => isEncConv(accounts) || (w
 /** A guest among these accounts (a channel's guest, or this session's own guest account). */
 let guestTest: (pk: string) => boolean = () => false
 /** dm.ts: how to tell a guest (core/invite isGuest, auth guestInfo for my own session). */
-export const setGuestTest = (f: (pk: string) => boolean) => { guestTest = f }
+export const setGuestTest = (f: (pk: string) => boolean, sure: (accounts: string[]) => Promise<boolean>) => { guestTest = f; guestsAsked = sure }
+let guestsAsked: (accounts: string[]) => Promise<boolean> = () => Promise.resolve(false)
+/** §25: whoever of ACCOUNTS is taken for a guest was said to be one by the belfry within the last minute (asked now if not). Before
+ *  anything goes out unencrypted because of a guest; false: it doesn't go. Look at who is a guest again after it. */
+export const guestsSure = (accounts: string[]) => guestsAsked(accounts)
 const guestIn = (accounts: string[]) => accounts.some((a) => guestTest(a))
 
 export class Held extends Error {
-  constructor(public reason: 'no_list' | 'not_listed' | 'no_device' | 'too_many' | 'full' | 'fork' | 'mail' | 'format' | 'guest', public who?: string) { super('held: ' + reason) }
+  constructor(public reason: 'no_list' | 'not_listed' | 'no_device' | 'too_many' | 'full' | 'fork' | 'mail' | 'format' | 'guest' | 'role', public who?: string) { super('held: ' + reason) }
 }
 /** Words for a held message (state-held; §17.4, §17.5). */
 export function heldText(h: Held, name: (pk: string) => string): string {
@@ -534,6 +538,7 @@ export async function encryptFor(rumor: E.Rumor, people: string[], opts: { recei
   const m = me()
   const all = [...new Set([m, ...people])].sort()
   // guests first (a guest's session runs no runtime: the lead): unencrypted, or held when encrypted here before
+  if (guestIn(all) && !(await guestsSure(all))) throw new Held('role') // (§25: a member taken for a guest would get it unencrypted)
   if (guestIn(all)) { if (await neverEncrypted(E.peopleId(all))) return null; throw new Held('guest') } // (re-read P1-b: never encrypted, from a complete read)
   if (!device) throw new Held('not_listed')
   if (E.peopleOf(rumor) !== E.peopleId(all)) throw new Error('the message is not for these people') // a programming error, never shown

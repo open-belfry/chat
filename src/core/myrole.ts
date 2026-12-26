@@ -28,13 +28,15 @@ export async function refreshMyRole(): Promise<void> {
   const pk = me()
   if (!pk || isLocalOnly()) return
   let v: unknown
+  const at = Date.now()
   try {
     const r = await signedFetch(`${BELFRY.api}/whois`, 'POST', { pubkeys: [pk] })
     if (!r.ok) return
     const d = (await r.json().catch(() => null)) as { people?: Record<string, unknown> } | null
     v = d?.people?.[pk]
   } catch { return }
-  if (v !== 'member' && v !== 'guest' && v !== 'agent') return
+  if ((v !== 'member' && v !== 'guest' && v !== 'agent') || me() !== pk) return
+  saidAt.set(pk, at)
   applyRole(v)
 }
 
@@ -54,6 +56,38 @@ export function applyRole(v: Role) {
 // ["guest", …] tag, so the history can't tell; the tag is only the fallback while whois hasn't answered)
 const roles = new Map<string, Role>()
 const asked = new Set<string>()
+/** When the belfry last said what somebody is: the moment it was ASKED, on this page load only (a kept role has none). */
+const saidAt = new Map<string, number>()
+const ROLE_FRESH_MS = 60_000
+/** The belfry said what PK is within the last minute. */
+export const roleSaid = (pk: string) => { const age = Date.now() - (saidAt.get(pk) ?? -Infinity); return age >= 0 && age < ROLE_FRESH_MS }
+/** docs/encrypted.md §25, a guest's word must be fresh: true when the belfry said what every one of PKS is within the last minute,
+ *  asking now where it didn't. False: no answer, or one that leaves a key out (that is not a guest). Their roles are up to date after. */
+export async function askRoles(pks: string[], ms = 5000): Promise<boolean> {
+  const mine = me()
+  const need = [...new Set(pks)].filter((pk) => !roleSaid(pk))
+  if (!need.length) return true
+  if (!mine || isLocalOnly()) return false
+  const ask = async () => {
+    for (let i = 0; i < need.length; i += 100) {
+      const batch = need.slice(i, i + 100), at = Date.now()
+      const r = await signedFetch(`${BELFRY.api}/whois`, 'POST', { pubkeys: batch })
+      if (!r.ok || me() !== mine) return
+      const d = (await r.json().catch(() => null)) as { people?: Record<string, unknown> } | null
+      if (me() !== mine) return
+      let any = false
+      for (const k of batch) {
+        const v = d?.people?.[k]
+        if (v !== 'member' && v !== 'guest' && v !== 'agent') continue
+        saidAt.set(k, at)
+        if (k === mine) applyRole(v); else if (roles.get(k) !== v) { roles.set(k, v); any = true }
+      }
+      if (any) touch()
+    }
+  }
+  await Promise.race([ask().catch(() => {}), new Promise((r) => setTimeout(r, ms))])
+  return me() === mine && need.every(roleSaid)
+}
 let queue = new Set<string>()
 let timer: ReturnType<typeof setTimeout> | undefined
 /** PK's role as the belfry said it, or undefined (asked in the background: a batch a moment later). */
@@ -72,13 +106,14 @@ async function flush() {
   queue = new Set([...queue].slice(100))
   if (queue.size && !timer) timer = setTimeout(() => { void flush() }, 300)
   if (!batch.length || !me()) return
+  const at = Date.now()
   try {
     const r = await signedFetch(`${BELFRY.api}/whois`, 'POST', { pubkeys: batch })
     if (!r.ok) { batch.forEach((k) => asked.delete(k)); return }
     const d = (await r.json().catch(() => null)) as { people?: Record<string, unknown>; agent_descriptions?: unknown; agent_pictures?: unknown } | null
     takeAgentCare(d, batch) // SRV-142: the pictures and descriptions of the agents among them
     let any = false
-    for (const k of batch) { const v = d?.people?.[k]; if (v === 'member' || v === 'guest' || v === 'agent') { roles.set(k, v); any = true } }
+    for (const k of batch) { const v = d?.people?.[k]; if (v === 'member' || v === 'guest' || v === 'agent') { roles.set(k, v); saidAt.set(k, at); any = true } }
     if (any) touch()
   } catch { batch.forEach((k) => asked.delete(k)) } // (offline: asked again next time it's needed)
 }

@@ -15,11 +15,12 @@ import { onWake } from './conn'
 import { kvDel, kvGet, kvPrefix, kvSet } from './db'
 import { FILE_KIND, MAX_FILE, MAX_FILE_GUEST, UNREADABLE, encryptFile, fileRefOf, fileTags, openFile, tooLarge, type FileRef } from './dmfiles'
 import { isGuest } from './invite'
+import { askRoles, roleSaid } from './myrole'
 import { addressOf, buildMail, parseMail, type Part } from './mime'
 import { displayName, profiles, realName } from './model'
 import { addEvents, all, outboxItems, putOutbox, subscribe, touch, dropOutbox } from './store'
 import { markRead as markReadState, ownMark, readReady, readUpTo } from './readstate'
-import { uploadCipher, currentSigner, enqueueSigned, flush, isLocalOnly, me, onOutbox, retryNow, sendStep, queryAuthed, countManualTry } from './sync'
+import { uploadCipher, currentSigner, enqueueSigned, flush, isLocalOnly, me, onOutbox, retryNow, sendStep, queryAuthed, countManualTry, setHoldBack } from './sync'
 import { NoHead, TOO_LONG, acceptedSealed, openReportHere, firstSeenOf, isSealedConv, onDecidable, onHistory, onKeysArrived, openDm, sealMailOut, sealWraps, sendMode, setPartners, setRumorSource, takeV1Secrets, v1SecretsHere } from './sealedrt'
 import { belfryNostrKey, demoSetOutside, onAccessInfo } from './access'
 import { placeOf, type OutsidePeople, type Place } from './outsidecore'
@@ -58,6 +59,10 @@ export interface Dm {
   sealed?: boolean
   /** format 3 (§17.2): an unencrypted message in an encrypted conversation, after its first key: shown marked, never acting */
   clear?: boolean
+  /** an unencrypted copy of it left here or came here (§25): should an encrypted one follow, or have come first, it stays marked */
+  plain?: boolean
+  /** it came unencrypted while this device couldn't tell yet whether its conversation has a key (§25, Reading): marked until it can */
+  unsure?: boolean
   /** format 3 (§17.5): the people it couldn't reach (no device), "‹name› won't get this" */
   notTo?: string[]
   /** format 3 (encrypted/state-fetching): a message whose key is here but that can't be opened yet: a placeholder */
@@ -216,7 +221,7 @@ async function loadOnce() {
   for (const [k, v] of Object.entries((await kvGet<Record<string, Report>>('dm-reports')) ?? {})) reports.set(k, v)
   for (const h of await kvPrefix<Held>(KV_HELD).catch(() => [] as Held[])) held.set(h.rumor.id, h)
   for (const r of await kvPrefix<Rumor>(KV_OUT).catch(() => [] as Rumor[])) outRumors.set(r.id, r)
-  for (const o of await kvPrefix<EncOut>(KV_ENCOUT).catch(() => [] as EncOut[])) if (o?.rumor?.id && Array.isArray(o.left)) encOut.set(o.rumor.id, o)
+  for (const o of await kvPrefix<EncOut>(KV_ENCOUT).catch(() => [] as EncOut[])) if (o?.rumor?.id && Array.isArray(o.left)) { if (o.clear && !outboxItems().some((x) => x.dm === o.rumor.id)) dropEncOut(o.rumor.id); else encOut.set(o.rumor.id, o) }
   await loadPrivReceipts()
   await readReady // read marks: readstate.ts (shared across my devices; seeded from the old 'dm-read')
   // mail stored before threads: one conversation per address → one per subject
@@ -395,21 +400,32 @@ export async function attachmentsOf(d: Dm): Promise<Part[]> {
   return raw ? parseMail(raw).attachments : []
 }
 
+const parsed = (s: string): NostrEvent | null => { try { const o = JSON.parse(s) as unknown; return o && typeof o === 'object' ? o as NostrEvent : null } catch { return null } }
+/** What the signer says of something that can never be opened. Any other answer (signed out, busy, unknown words) may pass. */
+const NEVER_OPENS = /invalid mac|invalid padding|invalid base64|invalid payload|payload must be|unknown encryption version|invalid data length/i
+/** Old-style messages that didn't open for another reason: tried again, later each time, five times at most on a page load, and never
+ *  remembered as seen for it (26 Dec: one passing error of the signer lost a message for good). */
+const notOpened = new Map<string, { n: number; at: number }>()
 async function unwrap(wrap: NostrEvent): Promise<NostrEvent | null> {
   const s = currentSigner()
   if (!s) return null
-  const seal = JSON.parse(await s.decrypt(wrap.pubkey, wrap.content)) as NostrEvent
-  if (seal.kind !== 13 || !countedVerify(seal)) return null
-  const rumor = JSON.parse(await s.decrypt(seal.pubkey, seal.content)) as NostrEvent
-  return rumor.pubkey === seal.pubkey ? rumor : null // no one writes in someone else's name
+  const fails = TEST_RELAYS && (window as unknown as { __openFails?: string }).__openFails
+  if (fails) throw new Error(fails)
+  const seal = parsed(await s.decrypt(wrap.pubkey, wrap.content))
+  if (seal?.kind !== 13 || !countedVerify(seal)) return null
+  const rumor = parsed(await s.decrypt(seal.pubkey, seal.content))
+  return rumor && rumor.pubkey === seal.pubkey ? rumor : null // no one writes in someone else's name
 }
 
 /** Keys arrived (a pack, an envelope): clear messages already shown in a conversation now known
  *  encrypted and dated after its first key are marked "Not encrypted"; clear reactions there stop counting (§17.2). */
+/** My keys aren't all read on this connection: whether a conversation has one isn't known yet. */
+const cantTell = () => !isLocalOnly() && !!encDevice() && encryptedFormat() !== 1 && !encCaughtUp()
 function rejudgeClear() {
   let changed = false
   const lateIn = (conv: Conv, at: number) => { if (!conv.startsWith('n:')) return false; const people = [...peers(conv), me()]; const f = isEncConv(people) ? encFirstAt(people) : undefined; return f !== undefined && at > f }
   for (const d of items.values()) if (!d.sealed && !d.clear && !d.opening && d.kind !== 1301 && lateIn(d.conv, d.at)) { d.clear = true; changed = true }
+  if (!cantTell()) for (const d of items.values()) if (d.unsure) { delete d.unsure; changed = true }
   for (const [id, r] of dmReacts) { const t = items.get(r.target); if (r.clear && t && lateIn(t.conv, r.at)) { dmReacts.delete(id); changed = true } }
   if (changed) save()
 }
@@ -420,6 +436,10 @@ const privReceipt = (rumor: NostrEvent, dev?: string) => takePeopleReceipt({ id:
 
 let busy = false, askedAgain = false
 let oldWaitSince: number | null = null
+/** §25: the same message left both unencrypted and encrypted (its author's role changed on the way): one message, marked "Not encrypted"
+ *  for good, whichever copy came first. */
+const bothWays = (d: Dm) => !!d.plain && !!d.sealed && d.kind !== 1301 && encryptedFormat() !== 1
+
 async function process() {
   if (busy) { askedAgain = true; return }
   busy = true
@@ -442,6 +462,8 @@ async function process() {
     let processed = 0
     for (const e of todo) {
       let d: Dm | null = null
+      const failedAt = notOpened.get(e.id)
+      if (failedAt && (failedAt.n >= 5 || Date.now() < failedAt.at)) continue
       try {
         if (e.kind === ENC_MSG) {
           // format 3 (docs/encrypted.md): opened with the conversation key; its key or the author's
@@ -491,7 +513,14 @@ async function process() {
             const late = first !== undefined && rumor.created_at > first
             if (rumor.kind === PRIV_RECEIPT_KIND) { if (!after && !late) privReceipt(rumor) } // after a key / sealing: a clear receipt never acts (as a reaction)
             else if (rumor.kind === 7 || rumor.kind === 5) { if (!after && !late) reactionRumor(rumor, true) }
-            else { d = await fromRumor(rumor); if (d && items.has(d.rid) && (after || late)) d = null; else if (d && late) d.clear = true }
+            else {
+              d = await fromRumor(rumor)
+              if (d) d.plain = true
+              const had = d && items.get(d.rid)
+              if (had && (after || late)) { had.plain = true; if (bothWays(had)) { had.clear = true; save() } d = null } // (it never replaces the one held)
+              else if (d && late) d.clear = true
+              else if (d && d.conv.startsWith('n:') && !isEncConv(people) && cantTell()) d.unsure = true
+            }
           }
         } else if (e.pubkey === self || e.tags.some((t) => t[0] === 'p' && t[1] === self)) {
           const peer = e.pubkey === self ? tag(e, 'p') ?? self : e.pubkey
@@ -506,12 +535,21 @@ async function process() {
         if (d) {
           const old = items.get(d.rid)
           if (old?.pending && old.mine) { arrived.add(d.rid); setTimeout(() => void settle(d!.rid), 500) } // (my own message, back from the relay)
-          items.set(d.rid, { ...d, mine: d.mine || !!old?.mine, sealed: d.sealed || old?.sealed, dev: d.dev || old?.dev, pending: old?.pending, failed: old?.failed, notTo: old?.notTo })
+          const now: Dm = { ...d, mine: d.mine || !!old?.mine, sealed: d.sealed || old?.sealed, dev: d.dev || old?.dev, pending: old?.pending, failed: old?.failed, notTo: old?.notTo }
+          if (d.plain || old?.plain) now.plain = true
+          if (bothWays(now)) now.clear = true
+          items.set(d.rid, now)
         }
         markSeen(e)
       } catch (x) {
         const msg = String(x).toLowerCase()
         if (msg.includes('timeout') || msg.includes('connection closed') || msg.includes('not connected') || msg.includes('offline')) break // the signer is away: next time
+        if ((e.kind === 1059 || e.kind === 4) && !NEVER_OPENS.test(msg)) {
+          const n = (notOpened.get(e.id)?.n ?? 0) + 1, ms = 10_000 * 3 ** (n - 1)
+          notOpened.set(e.id, { n, at: Date.now() + ms })
+          if (n < 5) setTimeout(() => void process(), ms + 100)
+          continue
+        }
         markSeen(e) // not for me, or broken
       }
       if (d || seen.has(e.id) || seenSealed.has(e.id)) processed++
@@ -625,9 +663,10 @@ export function startDms() {
   onEncKeys(() => { rejudgeClear(); void process() }) // format 3: conversation keys arrived (clear ones re-judged)
   onV1Secrets((list) => void takeV1Secrets(list)) // format 3: version-1 secrets from a key pack (§16.3)
   setV1Provider(() => v1SecretsHere()) // format 3: Share hands them on
-  setGuestTest((pk) => isGuest(pk) || (pk === me() && !!guestInfo())) // format 3: guests stay out of encryption for now (the lead)
+  setHoldBack(clearMustWait) // §25: unencrypted copies for a guest, judged again at their turn
+  setGuestTest(takenForGuest, sureOfGuests) // format 3: guests stay out of encryption for now (the lead)
   setInterval(() => { if (held.size && navigator.onLine) void sendHeld(true) }, 15_000) // a silent relay: asked again
-  onWake(() => { if (held.size) void sendHeld(true) })
+  onWake(() => { if (held.size) void sendHeld(true); void askAboutClear() })
   window.addEventListener('pagehide', flushSaveNow)
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSaveNow() })
   // §8: a history shared with this device: its messages, marked (sealedrt keeps who shared them);
@@ -838,6 +877,24 @@ async function sendMail3(rumor: Rumor, self: boolean, conv: Conv, upload?: Blob)
 
 /** Wrap RUMOR for TO (and me) and put the wraps in the outbox: saved on this device, published
  *  when the relay answers, retried until it does (sync.ts). Never waits for the network. */
+// docs/encrypted.md §25, a guest's word must be fresh (26 Dec: a tab in the background still took a new member for a guest, and
+// sent four notes unencrypted)
+const takenForGuest = (pk: string) => isGuest(pk) || (pk === me() && !!guestInfo())
+/** Everybody of ACCOUNTS who is taken for a guest was said to be one within the last minute (asked now if not). On a belfry
+ *  without encryption nothing depends on it. */
+async function sureOfGuests(accounts: string[]): Promise<boolean> {
+  if (isLocalOnly()) return true
+  const taken = accounts.filter(takenForGuest)
+  if (!taken.length) return true
+  if (encryptedFormat() === 1 && !encSeen() && (await freshFormat()) === 1 && readThisRun()) return true
+  return askRoles(taken)
+}
+/** Is this a guest's session? undefined: not known for sure now, so nothing goes out the unencrypted way. */
+async function guestHere(): Promise<boolean | undefined> {
+  if (!takenForGuest(me())) return false
+  return (await sureOfGuests([me()])) ? takenForGuest(me()) : undefined
+}
+
 async function deliver(rumor: NostrEvent, to: string[], self = true, conv?: Conv, upload?: Blob) {
   // §6: sealed, or the old way only on knowledge; when this device can't tell (offline, before
   // the relay's answer), or a sealed conversation has no head yet, the message is held here,
@@ -852,7 +909,11 @@ async function deliver(rumor: NostrEvent, to: string[], self = true, conv?: Conv
   let f: 1 | 3 | undefined = 1
   // §25 (the lead, from the iOS review): a guest's session is out of encryption: it sends the old way (plain
   // NIP-17, as on format 1), never held for the format; members' conversations with a guest stay unencrypted
-  const guestSession = !!guestInfo() || isGuest(me())
+  const guestSession = await guestHere()
+  if (guestSession === undefined) {
+    if (!conv) throw new Error('Not sent. Try again when you’re connected.')
+    return hold({ rumor: rumor as unknown as Rumor, to, self, conv, enc: heldText(new EncHeld('role'), displayName), upload })
+  }
   // Always await format when unknown (fresh browser before belfry.json resolves) so we never send plain NIP-17 on a format-3 belfry
   // the lead, 22 Dec: a kept 1 counts only once a read on THIS page load confirmed it (a browser last opened before
   // the belfry switched to 3); until then the message is held (shown waiting, with its Why?) and goes after the read
@@ -890,6 +951,7 @@ async function deliver(rumor: NostrEvent, to: string[], self = true, conv?: Conv
       }
     }
     if (isLocalOnly()) { addEvents(wraps.filter((w) => w.tags[0][1] === me())) }
+    else if (guestSession && mode === 'old' && conv && encryptedFormat() !== 1) keepEncOut(rumor.id, { rumor: rumor as unknown as Rumor, to, self, conv, upload, left: wraps.map((w) => w.id), clear: true })
     await enqueueWraps(wraps, rumor.id, to, upload)
   } finally {
     dmStep.delete(rumor.id)
@@ -908,11 +970,12 @@ async function sendEnc(rumor: Rumor, to: string[], self: boolean, conv: Conv, up
   const r = await encryptFor(rumor, [...new Set([...to, me()])], { silent: silentFor(rumor) })
   if (!r) {
     const wraps = await Promise.all([...new Set([...to, ...(self ? [me()] : [])])].map((p) => giftWrap(rumor as unknown as NostrEvent, p)))
+    if ([...to, me()].some(takenForGuest)) keepEncOut(rumor.id, { rumor, to, self, conv, upload, left: wraps.map((w) => w.id), clear: true })
     await enqueueWraps(wraps, rumor.id, to, upload)
     return false
   }
   const it = items.get(rumor.id)
-  if (it) { it.sealed = true; if (r.missing.length) it.notTo = r.missing }
+  if (it) { it.sealed = true; if (bothWays(it)) it.clear = true; if (r.missing.length) it.notTo = r.missing }
   keepEncOut(rumor.id, { rumor, to, self, conv, upload, left: r.events.map((e) => e.id) })
   if (isLocalOnly()) addEvents(r.events.filter((w) => w.tags.some((t) => t[0] === 'p' && t[1] === me())))
   const q = [...new Set([...to, me()])].sort().join(',')
@@ -922,16 +985,76 @@ async function sendEnc(rumor: Rumor, to: string[], self: boolean, conv: Conv, up
 }
 /** format 3 messages on their way: rid → what rebuilds them when the relay refuses a copy for good,
  *  and the ids of its copies and envelopes not confirmed yet. In kv until every one is out (P2-4). */
-interface EncOut extends Held { left: string[] }
+interface EncOut extends Held { left: string[]; /** its copies are UNencrypted, for a guest (§25): judged again when they wait too long */ clear?: boolean }
 const encOut = new Map<string, EncOut>()
 const KV_ENCOUT = 'dm-encout:'
 const keepEncOut = (rid: string, o: EncOut) => { encOut.set(rid, o); void kvSet(KV_ENCOUT + rid, o).catch(() => {}) }
 const dropEncOut = (rid: string) => { encOut.delete(rid); void kvDel(KV_ENCOUT + rid).catch(() => {}) }
+// §25, the copies still waiting here: they leave unencrypted only while everybody taken for a guest was said to be one within the last
+// minute. Else they wait while the belfry is asked; when nobody is a guest any more the message is made again, encrypted, the same id.
+const GUEST_RCPT = '#guest'
+const clearCopy = (o: OutboxItem) => !!o.signed && o.signed.kind === 1059 && !o.signed.tags.some((t) => t[0] === 'lb')
+/** whose role an unencrypted copy depends on (an e-mail or a message outside: only mine, the others are never asked about) */
+function guestsOf(o: OutboxItem): string[] | undefined {
+  if (!clearCopy(o) || isLocalOnly()) return undefined
+  if (!o.dm) return o.conv?.startsWith('rcpt:') && o.conv.endsWith(GUEST_RCPT) ? o.conv.slice(5, -GUEST_RCPT.length).split(',') : undefined
+  const r = encOut.get(o.dm)
+  return r?.clear ? (r.conv.startsWith('n:') ? [...new Set([...r.to, me()])] : [me()]) : undefined
+}
+function clearMustWait(o: OutboxItem): boolean {
+  const people = guestsOf(o)
+  if (!people) return false
+  const taken = people.filter(takenForGuest)
+  if (taken.length && taken.every(roleSaid)) return false
+  setTimeout(() => void askAboutClear(), 0)
+  return true
+}
+let askingClear = false, askClearLater: ReturnType<typeof setTimeout> | undefined
+async function askAboutClear() {
+  if (askingClear || !navigator.onLine) return
+  askingClear = true
+  clearTimeout(askClearLater); askClearLater = undefined
+  let go = false, wait = false
+  try {
+    const seenRid = new Set<string>()
+    for (const o of outboxItems().filter((x) => x.status === 'queued' && clearCopy(x))) {
+      const people = guestsOf(o)
+      if (!people || (o.dm && seenRid.has(o.dm))) continue
+      if (o.dm) seenRid.add(o.dm)
+      if (!(await sureOfGuests(people))) { wait = true; continue }
+      if (people.some(takenForGuest)) { go = true; continue }
+      if (o.dm) { await clearAgain(o.dm); go = true } else await dropOutbox(o.localId) // (a receipt: the next one goes encrypted)
+    }
+  } finally { askingClear = false }
+  if (wait) askClearLater = setTimeout(() => void askAboutClear(), 15_000)
+  if (go) void flush()
+}
+/** Nobody in it is a guest any more: what is left of RID's unencrypted copies goes, and it is made again, encrypted, under the same id. */
+async function clearAgain(rid: string) {
+  await withHeldLock(async () => {
+    const o = encOut.get(rid)
+    if (!o?.clear || !(await kvGet(KV_ENCOUT + rid).catch(() => undefined))) return // (another tab did it)
+    const mine = outboxItems().filter((x) => x.dm === rid && clearCopy(x)), 
+      // sent, and no clear no from the relay: it may have left
+      tried = (x: OutboxItem) => (x.log ?? []).some((l) => l.steps.some(([n]) => n === 'publishing') && !/^(rate-limited|blocked|invalid|restricted|auth-required|pow|error):/.test(l.result))
+    const toBelfry = (x: OutboxItem) => x.signed!.tags.some((t) => t[0] === 'p' && t[1] !== me())
+    // an e-mail the belfry has, or may have: never made again; only my own copy of it still waited
+    if (viaBelfry(o.conv) && (!mine.some(toBelfry) || mine.some((x) => toBelfry(x) && tried(x)))) { dropEncOut(rid); return }
+    const it = items.get(rid)
+    if (it && mine.some(tried)) it.plain = true
+    const { left: _left, clear: _clear, ...h } = o
+    hold({ ...h, enc: 'It is encrypted before it goes.' })
+    dropEncOut(rid)
+    for (const x of mine) await dropOutbox(x.localId)
+  })
+  void sendHeld(true)
+}
 /** format 3: one of RID's events confirmed out; the record goes once all are. */
 function encSent(rid: string, id: string) {
   const o = encOut.get(rid)
   if (!o) return
   const left = o.left.filter((x) => x !== id)
+  if (o.clear && left.length < o.left.length) { const it = items.get(rid); if (it && !it.plain) { it.plain = true; save() } }
   if (!left.length) dropEncOut(rid); else keepEncOut(rid, { ...o, left })
 }
 /** N1: a key's envelope refused or dropped: the key's envelopes rebuilt now and queued alone. */
@@ -942,7 +1065,7 @@ async function repairEnvelopes(envId: string) {
  *  the message is held again and rebuilt with fresh dates. */
 async function rebuildEnc(rid: string) {
   const o = encOut.get(rid)
-  if (!o) return false
+  if (!o || o.clear) return false
   // its own copies go; a key's envelopes still queued stay (other messages may need them); refused
   // ones are replaced at once on their own (N1)
   for (const x of outboxItems().filter((q) => q.dm === rid)) {
@@ -985,11 +1108,12 @@ export async function sendReceipt(conv: Conv, values: { delivered: number; read:
   if (!to.length) return false
   if ([...held.values()].some((h) => h.conv === conv)) return false // a held conversation sends no receipt
   const rumor = rumorOf(PRIV_RECEIPT_KIND, privReceiptTags(to.map((p) => ['p', p]), values), '')
-  const q = 'rcpt:' + [...new Set([...to, me()])].sort().join(',')
+  let q = 'rcpt:' + [...new Set([...to, me()])].sort().join(',')
   const nip17 = async () => Promise.all([...new Set([...to, me()])].map((p) => giftWrap(rumor, p, true)))
   let wraps: NostrEvent[]
   try {
-    const guestSession = !!guestInfo() || isGuest(me())
+    const guestSession = await guestHere()
+    if (guestSession === undefined) return false
     let f: 1 | 3 | undefined = 1
     // as deliver: an unknown format is awaited, never a plain receipt on a format-3 belfry before belfry.json
     if (!guestSession && !isLocalOnly() && (encryptedFormat() !== 1 || encSeen() || !readThisRun())) { await formatReady(); f = await freshFormat() }
@@ -1004,6 +1128,7 @@ export async function sendReceipt(conv: Conv, values: { delivered: number; read:
       if (mode === 'undecided') return false
       wraps = mode === 'sealed' ? sealWraps(rumor as unknown as Rumor, to, true) : await nip17()
     }
+    if (wraps.some((w) => w.kind === 1059 && !w.tags.some((t) => t[0] === 'lb')) && encryptedFormat() !== 1 && [...to, me()].some(takenForGuest)) q += GUEST_RCPT
   } catch { return false } // held (a list unknown, a device waiting), no key, the signer away: none now
   if (isLocalOnly()) addEvents(wraps.filter((w) => w.tags.some((t) => t[0] === 'p' && t[1] === me())))
   try { for (const w of wraps) await enqueueSigned('main', w, undefined, q) } catch { return false }
@@ -1057,6 +1182,7 @@ async function sendHeld(refresh = false) {
       for (const h of [...held.values()]) {
         if (h.old) continue // (waits for its writer's word)
         if (h.failed) continue // failed for good: stays held (Cancel gives the text back)
+        if ((await guestHere()) === undefined) continue // (§25: who I am isn't sure now)
         if (h.enc || ((writesFormat3() || (!isLocalOnly() && encryptedFormat() !== 1)) && (h.conv.startsWith('n:') || viaBelfry(h.conv))) || (h.conv.startsWith('n:') && isEncConv([...h.to, me()]))) { await sendHeldEnc(h); continue } // never the version-1 way (P1.2)
         // the version-1 way only on a 1 confirmed by a read on this page load (the lead, 22 Dec): until then it stays
         // held; a read that says 3 sends it the format-3 way (a guest's session and the demo: as before)

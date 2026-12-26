@@ -160,9 +160,11 @@ export const groupWrapReady = () => !!groupWrap
 let beforeFlushHook: (() => Promise<void>) | undefined
 /** sealedrt.ts: sealed wraps are checked against fresh heads before they go out. */
 export function setBeforeFlush(f: () => Promise<void>) { beforeFlushHook = f }
-let holdBack: (item: OutboxItem) => boolean = () => false
-/** sealedrt.ts: items that must not go now (sealed wraps from a device that left my head): kept. */
-export function setHoldBack(f: (item: OutboxItem) => boolean) { holdBack = f }
+const holdBacks: ((item: OutboxItem) => boolean)[] = []
+const holdBack = (item: OutboxItem) => holdBacks.some((f) => f(item))
+/** Items that must not go now, kept (sealedrt.ts: sealed wraps from a device that left my head; dm.ts: unencrypted copies for a guest
+ *  whose role is no longer sure). */
+export function setHoldBack(f: (item: OutboxItem) => boolean) { holdBacks.push(f) }
 
 /** A receipt (38576, 8576, or a copy tagged receipt, receipts.md §2/§3): its own queue (never holds
  *  back a message), in no unsent count, and silent when it fails: dropped after its tries. */

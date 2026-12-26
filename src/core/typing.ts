@@ -2,7 +2,7 @@
 // throughout: never through the outbox, never retried, nothing sent when the socket is down or
 // the signer doesn't answer within 3 s, so a typing event never delays a message.
 import { stillHere } from './accounts'
-import { encPeopleTyping, privateHere, readTyping, typingForGroup, typingForPeople } from './enc/runtime'
+import { encPeopleTyping, guestsSure, privateHere, readTyping, typingForGroup, typingForPeople } from './enc/runtime'
 import { TYPING as ENC_TYPING, type TypingSeen } from './enc/core'
 import type { NostrEvent } from 'nostr-tools'
 import type { Subscription } from 'nostr-tools/relay'
@@ -52,6 +52,8 @@ async function emit(place: Place, stop: boolean) {
   let evs: NostrEvent[]
   try {
     const s = currentSigner()
+    // §25: in the clear only when whoever is taken for a guest surely is one (asked within the last minute)
+    if ('peers' in place && !encPeople(place) && !(await guestsSure([...place.peers, me()]))) { typingStats.skipped++; return }
     if (inPrivate(place) && 'h' in place) {
       // §7: only with the key a message would use now; none: nothing sent
       const tpl = typingForGroup(place.h, place.root, stop)

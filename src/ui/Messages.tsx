@@ -446,7 +446,7 @@ function FilesItem({ files, caption }: { files: Dm[]; caption?: Dm }) {
         <div className="dm-foot">
           <time>{fmtTime(d.at)}</time>
           {d.mine && <DmState d={state} group={all} />}
-          {d.clear && <span className="dm-state">Not encrypted</span>}
+          {(d.clear || d.unsure) && <span className="dm-state">Not encrypted</span>}
           {d.mine && d.notTo?.length ? <span className="dm-state">{d.notTo.map((p) => displayName(p)).join(', ')} won’t get this</span> : null}
         </div>
       </div>
@@ -480,7 +480,7 @@ function Bubble({ d, head, hold }: { d: Dm; head: string; hold: React.HTMLAttrib
       <div className="dm-foot">
         <time>{fmtTime(d.at)}</time>
         {d.mine && <DmState d={d} r={r} />}
-        {d.clear && <span className="dm-state">Not encrypted</span>}
+        {(d.clear || d.unsure) && <span className="dm-state">Not encrypted</span>}
         {d.mine && d.notTo?.length ? <span className="dm-state">{d.notTo.map((p) => displayName(p)).join(', ')} won’t get this</span> : null}
         {d.kind === 1301 && !d.mine && !d.verified && <span className="dm-warn" title="The sender's provider did not prove this address (no DKIM or SPF)">unverified sender</span>}
       </div>

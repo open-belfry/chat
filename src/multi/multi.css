@@ -40,7 +40,10 @@
 .found { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: var(--surface); text-align: left; }
 .found .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .found small { color: var(--muted); }
+.mu [aria-live] > .hint { margin: 10px 0 0; }
 .refused { margin-top: 24px; }
+.mu .refused h2 { text-align: left; margin: 12px 0 2px; }
+.mu .refused > .hint { margin: 0 0 16px; }
 .refused .btn { display: grid; place-items: center; text-decoration: none; }
 .mu-back { position: absolute; z-index: 8; left: 8px; top: calc(env(safe-area-inset-top, 0px) + 8px); width: 44px; height: 44px; font-size: 26px; }
 .mu-todo { display: flex; align-items: flex-start; padding-left: 16px; }
