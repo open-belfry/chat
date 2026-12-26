@@ -8,6 +8,7 @@
 // Any member or agent of the belfry may read it; only the changes ask for rights; guests get 403 (no address, no
 // e-mail reply, as before). The last answer per channel is kept on the device and refreshed when the channel opens
 // (belfry, 23 Dec); never read: the address shows as before and nothing is hidden on a guess.
+import { reading } from './guestmode'
 import { BELFRY, PRIMARY } from '../config'
 import { isLocalOnly, signedFetch } from './sync'
 import { group, mailLocal } from './model'
@@ -72,6 +73,7 @@ export function mailAlias(channel: string): MailAlias | undefined { return kept(
 export function loadMailAlias(channel: string, again = false): Promise<MailAlias | null> {
   if (!again && fresh.has(channel)) return Promise.resolve(kept(channel) ?? null)
   if (!again && refused.has(channel)) return Promise.resolve(null)
+  if (reading()) return Promise.resolve(null) // a guest who only reads may not ask, and asking would open the Join sheet over what they came to read
   const was = asking.get(channel)
   if (was) return was
   fresh.add(channel)
