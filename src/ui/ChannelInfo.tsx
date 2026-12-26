@@ -183,7 +183,7 @@ export function ChannelSettingsSheet({ id, onClose }: { id: string; onClose: () 
 export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => void }) {
   const onClose = onDone
   const g = group(id)
-  const [name, setName] = useState(g && !g.unnamed ? g.name : '')
+  const [name, setName] = useState(g && !g.unnamed ? g.whole : '')
   const [about, setAbout] = useState(g?.about ?? '')
   const [tags, setTags] = useState<string[]>(g?.tags ?? [])
   const tagsOn = !!g?.isPod && !isAppGroupId(g.id) // CH-123: a group's own hashtags (an application's group keeps them off the wire)
@@ -249,7 +249,7 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
             const closed = vis === 'closed' || vis === 'private'
             if (g.isPod) await editPod(id, name.trim(), about.trim(), { ...access, closed, inviteOnly: vis === 'private' }, undefined, tagsOn && tags.join('\n') !== g.tags.join('\n') ? tags : undefined)
             else if (closed !== !!g.closed) await editPod(id, name.trim(), about.trim(), { closed, prompt: g.prompt ?? '', vouches: 0 })
-            else if (name.trim() !== g.name || about.trim() !== g.about) await editChannel(id, name.trim(), about.trim())
+            else if (name.trim() !== g.whole || about.trim() !== g.about) await editChannel(id, name.trim(), about.trim())
             // public from now on, or not any more (a period opens or closes; never retroactive)
             if ((vis === 'public') !== isPublicChannel(g)) {
               const page = await setVisibility(id, vis === 'public' ? 'public' : 'members')

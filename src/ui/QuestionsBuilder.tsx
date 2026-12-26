@@ -164,7 +164,7 @@ export function QuestionsBuilder({ e, onClose, onTickets }: { e: CalEvent; onClo
         if (!changed) { onClose(); return }
         setErr('')
         if (qs.length > MAX_FIELDS) { setErr(`At most ${MAX_FIELDS} questions`); return }
-        try { await saveQuestions({ d: e.d, title: e.title, link: eventLinkOf(e) }, qs, before); onClose() } catch (y) { setErr(plainError(y)) }
+        try { await saveQuestions({ d: e.d, title: e.whole, link: eventLinkOf(e) }, qs, before); onClose() } catch (y) { setErr(plainError(y)) }
       }}>
         <p className="hint">Everyone who gets a ticket answers them. Only the hosts read the answers: they’re encrypted end to end.</p>
         {prompts.length > 0 && <>
