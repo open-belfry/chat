@@ -263,7 +263,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   }, [session])
   // my role from the belfry (whois), at start and back in the app: never the guest view for a member (myrole.ts)
   useEffect(() => {
-    const ask = () => { if (document.visibilityState === 'visible') void refreshMyRole() }
+    const ask = () => { if (appInFront()) void refreshMyRole() } // (also behind another community: who I am decides how I write there)
     const t = setTimeout(ask, 1500)
     document.addEventListener('visibilitychange', ask)
     return () => { clearTimeout(t); document.removeEventListener('visibilitychange', ask) }
