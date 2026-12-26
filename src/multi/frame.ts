@@ -32,7 +32,8 @@ export function useMode() { const [, set] = useState(0); useEffect(() => { const
 /** ‹ on the first pane: the shell's list again. */
 export const closePart = () => { if (!part()) return false; tell({ t: 'close' }); return true }
 export const askChoice = (el: Element) => { const r = el.getBoundingClientRect(); tell({ t: 'choose', x: r.left, y: r.bottom }) }
-export const tellAt = (to: string, root: boolean) => tell({ t: 'at', to, root })
+let coming = 0 // something is about to open: the place laid under it is not told
+export const tellAt = (to: string, root: boolean) => { if (root && performance.now() < coming) return; if (!root) coming = 0; tell({ t: 'at', to, root }) }
 export const tellTyping = (on: boolean) => tell({ t: 'typing', on })
 
 const c = (id: string) => 'c/' + encodeURIComponent(id)
@@ -97,6 +98,7 @@ export function FrameFeed() {
   return null
 }
 
+if (HERE) tell({ t: 'hello' }) // (its listener below is set in this same step)
 const MAKE = { dm: 'New message', calendar: 'New event' }
 if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
   if (e.origin !== location.origin || e.source !== window.parent || !e.data || typeof e.data !== 'object') return
@@ -109,7 +111,7 @@ if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
   if (m.to !== undefined) {
     const to = '#/' + m.to
     // one thing alone: under it in this page's history lies a place, so the browser's Back ends there: the shell's list
-    if (m.push && location.hash !== to) { replaceHash('#/home'); go(m.to) } else { replaceHash(to); dispatchEvent(new HashChangeEvent('hashchange')) }
+    if (m.push && location.hash !== to) { coming = performance.now() + 1500; replaceHash('#/home'); go(m.to) } else { replaceHash(to); dispatchEvent(new HashChangeEvent('hashchange')) }
   }
   if (was !== mode) for (const f of redraw) f()
 })

@@ -114,10 +114,15 @@ export function MultiShell() {
       const domain = [...frames.current].find(([, f]) => f.contentWindow === e.source)?.[0]
       if (!domain) return
       const m = e.data, s = now.current, front = s.joining || s.one?.domain || s.opened?.domain
-      if (m.t === 'feed') {
+      if (m.t === 'hello') {
         ready.current.add(domain)
-        for (const x of waiting.current.get(domain) ?? []) (e.source as Window).postMessage(x, location.origin)
+        const w = waiting.current.get(domain) ?? []
         waiting.current.delete(domain)
+        if (!w.some((x) => x.t === 'show')) w.unshift(domain !== front ? { t: 'show', mode: 'away' } : s.one ? { t: 'show', mode: 'whole', to: s.tab } : s.joining ? { t: 'show', mode: 'whole' } : { t: 'show', mode: 'part', to: s.opened!.to })
+        for (const x of w) (e.source as Window).postMessage(x, location.origin)
+        return
+      }
+      if (m.t === 'feed') {
         setFeeds((o) => new Map(o).set(domain, m.feed))
         change((l) => { const c = l.find((x) => x.domain === domain); return !c || (c.in === m.feed.signedIn && c.name === m.feed.name && c.logo === m.feed.logo && (!m.feed.primary || c.primary === m.feed.primary)) ? l : l.map((x) => (x === c ? { ...x, in: m.feed.signedIn, ...(DEMO ? {} : { name: m.feed.name || x.name, logo: m.feed.logo, primary: m.feed.primary ?? x.primary }) } : x)) })
         if (m.feed.signedIn && s.joining === domain) { setJoining(''); setAdding(false); setOpened(null) }
@@ -173,7 +178,7 @@ export function MultiShell() {
   const first = !inside.length
   const pages = list.map((c) => {
     const on = c.domain === shown && !(adding && !joining)
-    return <iframe key={c.domain} title={c.name} className={'mu-frame' + (on ? ' on' : '')} {...quiet(!on)} src={`/frame.html?in=${encodeURIComponent(c.domain)}${DEMO ? '&backend=demo' : ''}`} ref={(el) => { if (el) frames.current.set(c.domain, el); else { frames.current.delete(c.domain); ready.current.delete(c.domain) } }} />
+    return <iframe key={c.domain} title={c.name} className={'mu-frame' + (on ? ' on' : '')} {...quiet(!on)} src={`/frame.html?in=${encodeURIComponent(c.domain)}${DEMO ? '&backend=demo' : ''}`} ref={(el) => { if (el) frames.current.set(c.domain, el); else frames.current.delete(c.domain) }} />
   })
   const joinC = list.find((c) => c.domain === joining)
   const cancel = () => { // nothing was signed in: what the page made meanwhile goes, unless a request waits there
