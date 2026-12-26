@@ -1,5 +1,6 @@
 import { HERE } from '../core/scope'
-import { setLeave, useSignedOut, waits } from '../multi/frame'
+import { setLeave, useSignedOut } from '../multi/frame'
+import { waits } from '../core/waits'
 import { onlyDevice } from '../core/sealed'
 import { closedAtStart, closeHere, takeSeat } from '../core/closed'
 import { startGroupEntry } from '../core/groupentry'
@@ -27,7 +28,7 @@ import { loadAccessInfo, onAccessInfo } from '../core/access'
 import { waitingItems, wipe } from '../core/db'
 import { claimDatabase } from '../core/owner'
 import { endHere } from '../core/signout'
-import { accounts, activeId, discardActiveFor, dropSlot, leave, markIn, noteAccount, sweep, takenHere, unmark, outboxCountOf, readOf, slotAge, takeAlready } from '../core/accounts'
+import { accounts, activeId, discardActiveFor, dropSlot, keysOnlyIn, leave, markIn, noteAccount, sweep, takenHere, unmark, outboxCountOf, readOf, slotAge, takeAlready } from '../core/accounts'
 import { roleBadge } from '../core/roles'
 import { displayName, profiles, nameOf, eventByCoord, eventOfGroup, setEncryptedHere } from '../core/model'
 import { createChannel, createPod } from '../core/actions'
@@ -329,8 +330,8 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
     const keep = all.reduce((a, b) => (slotAge(a.id) <= slotAge(b.id) ? a : b))
     void (async () => {
       // a slot with unsent writes stays until they went out (a merge never loses a message)
-      for (const d of dups) if (d.id !== keep.id && !(await outboxCountOf(d))) { const s = await readOf<Session>(d, 'session'); if (s) await revokeWith(s); await dropSlot(d.id) }
-      if (keep.id === activeId()) return
+      for (const d of dups) if (d.id !== keep.id && !(await outboxCountOf(d)) && !(await keysOnlyIn(d, keep))) { const s = await readOf<Session>(d, 'session'); if (s) await revokeWith(s); await dropSlot(d.id) }
+      if (keep.id === activeId() || await keysOnlyIn(accounts().find((a) => a.id === activeId())!, keep)) return
       if (session.backend === 'belfry') await endSession(session)
       discardActiveFor(keep.id, keep.name || keep.email || meP?.name || 'this account')
     })()

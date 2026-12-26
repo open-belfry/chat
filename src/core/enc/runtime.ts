@@ -1239,13 +1239,15 @@ let saidRemoved = 0, closing = false
 const closeListeners = new Set<(why: 'app_off' | 'other', at: number) => void>()
 export const onClosing = (l: (why: 'app_off' | 'other', at: number) => void) => { closeListeners.add(l); return () => { closeListeners.delete(l) } }
 let asksAgain: ReturnType<typeof setTimeout> | undefined
-let wasListed = false
-/** This device was on my list and a newer list, just come in, lacks it: why is asked at once, not at the next round five minutes
- *  later (the lead's switch-off test, 26 Dec: a page looked alive and held back what was written). The answer decides, not the list. */
+let goneAt = 0
+/** The belfry's signed lists held here say this device was on my list and the newest one lacks it: why is asked at once, not at the next
+ *  round five minutes later (the lead's switch-off test, 26 Dec: a page looked alive and held back what was written). Once for each such
+ *  list. The answer decides, not the list. A device not listed yet, right after its sign-in, is on no list: nothing is asked. */
 function noticeGone() {
-  const now = listedHere() === 'yes'
-  if (wasListed && !now) for (const ms of [0, 4000, 15_000]) setTimeout(() => { if (listedHere() !== 'yes') void checkRemoved() }, ms) // (the belfry may still be at it)
-  wasListed = now
+  const c = chainOnly(me()), cur = c && E.current(c)
+  if (!cur || !device || cur.n === goneAt || cur.devices.includes(device.pub) || !c.lists.some((l) => l.devices.includes(device!.pub))) return
+  goneAt = cur.n
+  for (const ms of [0, 4000, 15_000]) setTimeout(() => { if (listedHere() !== 'yes') void checkRemoved() }, ms) // (the belfry may still be at it)
 }
 export async function checkRemoved(): Promise<void> {
   if (!device || removed || !stillHere()) return

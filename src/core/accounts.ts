@@ -264,6 +264,12 @@ export async function outboxCountOf(a: Account): Promise<number> {
     try { return await d.count('outbox') } finally { d.close() }
   } catch { return 1 }
 }
+/** Does slot A hold conversation keys that slot B lacks? They may be the last ones: A is then never dropped. Unknown counts as yes. */
+export async function keysOnlyIn(a: Account, b: Account): Promise<boolean> {
+  const of = async (x: Account) => { const d = await openSlot(x.db); try { return new Set((((await d.get('kv', 'enc-keys')) as { K?: string }[] | undefined) ?? []).map((k) => k?.K)) } finally { d.close() } }
+  try { const [x, y] = [await of(a), await of(b)]; return [...x].some((k) => !y.has(k)) } catch { return true }
+}
+
 /** Every account of this browser (the live one too, even before it was noted). */
 export const allAccounts = (): Account[] => { const l = accounts(); return l.some((a) => a.id === activeId()) ? l : [active(), ...l] }
 

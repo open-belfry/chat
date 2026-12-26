@@ -177,7 +177,11 @@ export const SIGNIN = CONNECT
 // for automated tests: ?backend=demo (remembered until ?backend=belfry).
 export type Backend = 'demo' | 'belfry'
 
+/** the tests' own mode is for a test's address or build: on a belfry's own it is nothing, also when a link asked for it once (it showed made-up
+ *  people under a real community's name; the lead, 26 Dec) */
+const DEMO_HERE = typeof location === 'undefined' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) || env.VITE_MULTI_DEMO === '1'
 export function getBackend(): Backend {
+  if (!DEMO_HERE) return 'belfry'
   const q = new URLSearchParams(location.search).get('backend')
   if (q === 'demo' || q === 'belfry') {
     try { localStorage.setItem('osv-backend', q) } catch { /* private mode */ }

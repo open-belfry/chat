@@ -9,16 +9,16 @@ import { faceOf, go } from '../ui/common'
 import { replaceHash } from '../core/nav'
 import { communityNow } from '../ui/community'
 import { branding } from '../core/branding'
-import { convName, isMail, isNotes, isOutside, isHeld, peers, previewOf, thread, threadName, threads, unreadTotal } from '../core/dm'
+import { convName, isMail, isNotes, isOutside, peers, previewOf, threadName, threads, unreadTotal } from '../core/dm'
 import { directory, loadDirectory, requestCount } from '../core/requests'
 import { displayName, group, groups, hashName, hiddenFromMe, messages, plainRefs, authorOf, profiles, shownTitle } from '../core/model'
 import { isAgent } from '../core/invite'
 import { isCardLine } from '../ui/Chat'
 import { channelUnread } from '../core/unread'
 import { tag, useVersion } from '../core/store'
-import { isUnsent, me } from '../core/sync'
+import { me } from '../core/sync'
 import { onAppOff } from '../core/net'
-import { waitingItems } from '../core/db'
+import { waits } from '../core/waits'
 import { onlyDevice } from '../core/sealed'
 import { reading } from '../core/guestmode'
 import { charter, toAgree } from '../core/charter'
@@ -116,13 +116,6 @@ if (HERE) tell({ t: 'hello' }) // (its listener below is set in this same step)
 let leaveHere: (() => Promise<boolean>) | null = null
 /** App.tsx: how this page signs out, everything asked already. */
 export const setLeave = (f: (() => Promise<boolean>) | null) => { leaveHere = f }
-/** What is still to be sent, each in a few words: "to Lina Moreau", "in # general". */
-export async function waits(): Promise<string[]> {
-  const out = threads().flatMap((t) => thread(t.conv).filter((d) => d.mine && (d.pending || isHeld(d.rid))).map(() => 'to ' + (t.conv === 'n:' + me() ? 'yourself' : convName(t.conv))))
-  const l = await waitingItems().catch(() => [])
-  for (const o of l) if (isUnsent(o) && o.kind === 9) { const h = o.tags.find((x) => x[0] === 'h')?.[1] ?? ''; out.push('in ' + (group(h) ? hashName(group(h)!) : 'a channel')) }
-  return out
-}
 const MAKE = { dm: '[aria-label="New message"]', calendar: '[aria-label="New event"]', town: '.town-square .composer textarea', out: '.sign-out:not(.forget-device)' }
 if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
   if (e.origin !== location.origin || e.source !== window.parent || !e.data || typeof e.data !== 'object') return
