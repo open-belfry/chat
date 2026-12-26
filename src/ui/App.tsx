@@ -20,7 +20,7 @@ import { Backdrop, Col, isListRoute, tapIn, useColumnWheel, useListColumn, useRa
 import { branding } from '../core/branding'
 import { closeDrawer, useDrawer } from './drawer'
 import { Phone } from './Phone'
-import { belfrySignOut, endSession, revokeWith, forgetDevice, clearSession, demoSession, finishSignIn, openAfterSignIn, pendingInvite, setOpenAfterSignIn, setPendingInvite, startSignIn, takeInviteFromUrl, loadSession, makeSigner, signerCalls, signerCallsIn, saveSession, setGuestInfo, guestInfo, type Session } from '../core/auth'
+import { belfrySignOut, endSession, logoutIfDue, logoutLater, revokeWith, clearSession, demoSession, finishSignIn, openAfterSignIn, pendingInvite, setOpenAfterSignIn, setPendingInvite, startSignIn, takeInviteFromUrl, loadSession, makeSigner, signerCalls, signerCallsIn, saveSession, setGuestInfo, guestInfo, type Session } from '../core/auth'
 import { closeJoin, openingNow, reading, setOpening, useGuestMode } from '../core/guestmode'
 import { GuestJoinHost, MemberInviteScreen, MemberNameScreen, OpeningScreen } from './GuestJoin'
 import { nameNext } from '../core/guestjoin'
@@ -30,15 +30,16 @@ import type { SignedIn } from '../core/guestjoin'
 import { CheckIcon, FoldLeftIcon, FoldRightIcon } from './icons'
 import { accessState, agentOwner, isAdmin, loadAccessInfo, myGrant, onAccessInfo, remoteAppsOn, mailClientsOn } from '../core/access'
 import { isAgent, isGuest } from '../core/invite'
-import { wipe } from '../core/db'
-import { accounts, activeId, allAccounts, discardActiveFor, dropActive, dropSlot, forgetAll, noteAccount, outboxCountOf, readOf, slotAge, takeAlready } from '../core/accounts'
+import { waitingItems, wipe } from '../core/db'
+import { endHere, forgetEverything } from '../core/signout'
+import { accounts, activeId, allAccounts, discardActiveFor, dropSlot, leave, markIn, noteAccount, sweep, takenHere, outboxCountOf, readOf, slotAge, takeAlready } from '../core/accounts'
 import { roleBadge } from '../core/roles'
 import { replyRoot, deletedGroup, displayName, group, groups, profiles, nameOf, eventByCoord, eventOfGroup, setEncryptedHere } from '../core/model'
 import { createChannel, createPod } from '../core/actions'
 import { hasEvent, loadAll, outboxItems, status, useVersion } from '../core/store'
 import { all as allEvents } from '../core/store'
 import { testAllowHttpFiles } from '../core/convtodos'
-import { enqueue, isLocalOnly, unsentItems, joinWithAccount, me, setAvatar, start, stop } from '../core/sync'
+import { enqueue, isLocalOnly, isUnsent, joinWithAccount, me, setAvatar, start, stop } from '../core/sync'
 import { BELFRY, NAME, PLACE, TEST_RELAYS, THEME, getBackend, PRIMARY, ownOrigin } from '../config'
 import { useGroupState } from '../core/groupstate'
 import { startRequests } from '../core/requests'
@@ -51,7 +52,7 @@ import { ChannelList, ChannelView, ThreadView } from './Chat'
 import { groupsKey, setMyAddress, startDms } from '../core/dm'
 import { startReadState } from '../core/readstate'
 import { Guard, back, Btn, devMode, fmtDay, fmtTime, go, openProfile, setDevMode, SwitchRow, Topbar, useRoute, useWide, WIDE3, XL } from './common'
-import { dropCode, OpenInvite, MembershipScreen, WelcomeScreen } from './Login'
+import { Logo, dropCode, OpenInvite, MembershipScreen, WelcomeScreen } from './Login'
 import { ApplyScreen, CalendarPlace, GroupsScreen, HomeScreen, SidePlaces, TabBar, TodayWidgets, TodosScreen, noteRecent, placeOf, placesOn, townPath } from './Places'
 import { cardNow, hashtagSlug, setDemoMake, takeCardFromUrl } from '../core/cards'
 import { encProbe, encTest, encWhy, typingWhy, messageIdFor, onRemoved, removedNow, shareWith, startEnc } from '../core/enc/runtime'
@@ -117,7 +118,7 @@ if (getBackend() === 'demo') setDemoMake(async (kind, f) => {
   return id
 })
 
-type Phase = { p: 'loading' } | { p: 'out'; error?: string } | { p: 'in'; s: Session }
+type Phase = { p: 'loading' } | { p: 'slow' } | { p: 'out'; error?: string } | { p: 'in'; s: Session }
 
 /** encrypted/removed-device: one full screen; this device's messages and keys are already gone. */
 function RemovedScreen({ r }: { r: { at: number; by?: string } }) {
@@ -136,7 +137,8 @@ export function App() {
   // another of my devices removed this one (§16.6): its data goes at once, then one screen
   const [removedHere, setRemovedHere] = useState(removedNow())
   useEffect(() => onRemoved(() => void (async () => {
-    stop(); await clearSession(); await wipe(); forgetDevice()
+    await endHere(undefined, true) // (the belfry knows: another device removed this one)
+    document.documentElement.classList.remove('signing-out')
     setRemovedHere(removedNow())
   })()), [])
   const backend = getBackend()
@@ -152,15 +154,19 @@ export function App() {
       try {
         const fresh = await finishSignIn()
         if (fresh) {
-          await wipe() // a new account: don't show the previous one's cache
-          await saveSession(fresh)
+          if (!await makeRoom(fresh)) return
           return setPhase({ p: 'in', s: fresh })
         }
       } catch (e) {
         return setPhase({ p: 'out', error: plainError(e) })
       }
       // Offline first: a stored session opens straight into the app, from cache.
+      // (a database that doesn't answer in 2 s, held by another page, never leaves the page blank: nobody known on this
+      // slot, the start screen; somebody known, a line that says it is opening)
+      let slow = setTimeout(() => setPhase(takenHere() ? { p: 'slow' } : { p: 'out' }), 2000)
       let s = await loadSession()
+      clearTimeout(slow)
+      if (s && !takenHere()) markIn() // (signed in before the slots knew it)
       if (s && s.backend !== backend) {
         // switching demo <-> belfry: never mix the two event logs
         await clearSession()
@@ -168,21 +174,35 @@ export function App() {
         s = undefined
       }
       // a guest link and nobody signed in: the loading screen from here until its channel is drawn
+      if (!s && backend === 'belfry' && logoutIfDue()) return // signed out without a connection last time
+      sweep() // databases of accounts signed out before, that another page still had open then
       if (!s && pendingInvite()) setOpening({})
       setPhase(s ? { p: 'in', s } : { p: 'out' })
     })()
   }, [])
   useGuestMode()
 
-  const enter = async (s: Session) => {
+  /** Somebody signs in on this page: the slot is theirs from here on (accounts.ts), with nothing of another account in it.
+   *  False: another tab signed somebody in on it meanwhile; this page starts again as the browser stands. */
+  const makeRoom = async (s: Session): Promise<boolean> => {
+    if (takenHere() || await loadSession()) { leave(); return false }
+    markIn() // first: a start screen in another tab goes at once
+    await wipe()
     await saveSession(s)
-    setPhase({ p: 'in', s })
+    return true
   }
+  const enter = async (s: Session) => { if (await makeRoom(s)) setPhase({ p: 'in', s }) }
+  // a start screen, and in another tab somebody signs in here: this tab opens as they
+  useEffect(() => {
+    if (phase.p !== 'out') return
+    const look = () => { if (takenHere()) leave() }
+    addEventListener('storage', look); addEventListener('focus', look); document.addEventListener('visibilitychange', look)
+    return () => { removeEventListener('storage', look); removeEventListener('focus', look); document.removeEventListener('visibilitychange', look) }
+  }, [phase.p])
 
   // signed in from the start screen (Log in, or this browser's application accepted): in the
   // chat at once, no reload; "Signed in as <address>" for 3 s
   const directIn = async (r: SignedIn) => {
-    await wipe() // a new account: nothing of another one's cache
     try { sessionStorage.setItem(SIGNED_IN_AS, r.address) } catch { /* private mode */ }
     if (location.pathname === '/apply') history.replaceState(history.state, '', '/' + location.search + location.hash)
     // Preserve an existing deep link (#/c/<id>/m/…, #/dm/…, #/events/…, #/u/…) when signing in from a notification/email link
@@ -192,21 +212,14 @@ export function App() {
   }
 
   const signOut = async () => {
-    if (unsentItems().length && !confirm(`${unsentItems().length} messages are not sent yet and will be lost. Sign out anyway?`)) return
+    const waits = (await Promise.race([waitingItems(), new Promise<null>((r) => setTimeout(() => r(null), 1500))]).catch(() => null) ?? outboxItems()).filter(isUnsent).length
+    if (waits && !confirm(`${waits === 1 ? '1 message is' : `${waits} messages are`} not sent yet and will be lost. Sign out anyway?`)) return
     const s = phase.p === 'in' ? phase.s : undefined
-    // this device's session ends in the signer too (its key can sign nothing any more), while
-    // the session can still sign the request; then nothing of it stays on the device, and the
-    // next sign-in starts from a new key
-    if (s?.backend === 'belfry') await endSession(s)
-    setGuestInfo(null)
-    stop()
-    await clearSession()
-    await wipe()
-    forgetDevice()
-    // this account only: its database goes; another account of this browser opens if there is one
-    const another = await dropActive()
+    // this device's session ends in the signer too (its key can sign nothing any more); then nothing of the account stays on the
+    // device, in any tab (signout.ts), and the next sign-in starts from a new key
+    const { told, another } = await endHere(() => s ? endSession(s) : Promise.resolve(true))
     location.hash = ''
-    if (s?.backend === 'belfry' && !another) return belfrySignOut(s)
+    if (s?.backend === 'belfry' && !another) { if (told && navigator.onLine) return belfrySignOut(s); logoutLater() }
     location.reload()
   }
 
@@ -214,12 +227,9 @@ export function App() {
   // guest session goes, and the person signs in; the channel opens after.
   const signInInstead = async (channel: string, moved: boolean) => {
     const s = phase.p === 'in' ? phase.s : undefined
-    if (s?.backend === 'demo') { setGuestInfo(null); closeJoin(); await clearSession(); await wipe(); location.hash = ''; return location.reload() }
-    if (s && !moved) await endSession(s) // (moved: the belfry closed the guest account itself)
-    stop()
-    await clearSession()
-    await wipe()
-    forgetDevice()
+    closeJoin()
+    await endHere(s && !moved ? () => endSession(s) : undefined, true) // (moved: the belfry closed the guest account itself)
+    if (s?.backend === 'demo') { location.hash = ''; return location.reload() }
     setOpenAfterSignIn(channel)
     await startSignIn()
     await new Promise(() => { /* the page is leaving: the button stays busy */ })
@@ -231,13 +241,14 @@ export function App() {
   const veil = op ? <OpeningScreen name={op.name} /> : null
   if (removedHere) return <RemovedScreen r={removedHere} />
   if (phase.p === 'loading') return veil
+  if (phase.p === 'slow') return <div className="screen login" role="status"><Logo /><p>Opening your chat…</p><p className="hint">This takes longer than it should. If the chat is open in another tab, close that tab.</p></div>
   // a printed card opened by someone who isn't signed in: start its group, or its guest link
   if (phase.p === 'out' && cardNow() && !signInFirst && !phase.error)
     return <Suspense fallback={<div className="screen" />}><CardScreen id={cardNow()} onIn={directIn} onStarted={() => {}} onClose={() => setCardTick((n) => n + 1)}
       onInvite={() => { setOpening({}); setCardTick((n) => n + 1) }} /></Suspense>
   if (phase.p === 'out' && pendingInvite() && !signInFirst && !phase.error)
     return <>{veil}<OpenInvite token={pendingInvite()} backend={backend} onSignIn={() => setSignInFirst(true)}
-      onJoined={async (s) => { await wipe(); await enter(s) }} /></>
+      onJoined={enter} /></>
   // a ticket's QR opened by someone who isn't signed in: the event's public page
   if (phase.p === 'out' && ticketLinkFromUrl()) {
     location.replace(`https://${BELFRY.domain}/events/${encodeURIComponent(ticketLinkFromUrl())}`)
@@ -247,7 +258,7 @@ export function App() {
   if (phase.p === 'out' && eventLinkFromUrl() && !signInFirst && !phase.error)
     return <Suspense fallback={<div className="screen" />}><EventJoinScreen link={eventLinkFromUrl()} backend={backend} onSignIn={() => { setPendingEvent(eventLinkFromUrl()); startAt('login'); setSignInFirst(true) }}
       onApply={() => { setPendingEvent(eventLinkFromUrl()); startAt('apply'); setSignInFirst(true) }}
-      onJoined={async (s) => { await wipe(); await enter(s) }}
+      onJoined={enter}
       onDemo={(name) => void enter(demoSession(`${name.toLowerCase().replace(/[^a-z0-9]+/g, '.') || 'guest'}@example.org`))} /></Suspense>
   if (phase.p === 'out') return <WelcomeScreen invited={!!pendingInvite()} backend={backend} error={phase.error} onDemo={(email) => enter(demoSession(email))} onIn={directIn} />
   return <>{veil}<Village key={phase.s.bunkerUrl ?? phase.s.email} session={phase.s} onSignOut={signOut} onSignIn={signInInstead} /></>
@@ -790,12 +801,9 @@ function Me({ session, onSignOut }: { session: Session; onSignOut: () => void | 
 /** Forget this device: every account's session ends in the signer, each signed with its own key,
  *  then everything goes (the letterbox keys too). */
 async function forgetDeviceNow(session: Session) {
-  stop()
-  for (const a of allAccounts()) {
-    const s = a.id === activeId() ? session : await readOf<Session>(a, 'session')
-    if (s) await revokeWith(s)
-  }
-  await forgetAll()
+  const all = await Promise.all(allAccounts().map(async (a) => a.id === activeId() ? session : await readOf<Session>(a, 'session')))
+  await forgetEverything(async () => { let ok = true; for (const s of all) if (s && !(await revokeWith(s))) ok = false; return ok })
+  if (session.backend === 'belfry' && !navigator.onLine) logoutLater()
   location.hash = ''
   location.reload()
 }

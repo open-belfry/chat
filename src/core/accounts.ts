@@ -20,6 +20,8 @@ export interface Account {
   email?: string
   /** its role or "Guest", as the row's second line */
   label?: string
+  /** somebody is signed in here (known before their key is) */
+  in?: boolean
 }
 export interface OtherBelfry { domain: string; name?: string; picture?: string }
 
@@ -30,7 +32,7 @@ const SNAP = 'belfry-accounts-ls:' // + id: the keys of an account that isn't li
 const LEGACY_DB = 'osv-village'
 /** Kept for the whole device, never swapped: which backend, the belfry's look and name, dev mode. */
 // (belfry-enc-format: the belfry's encryption format belongs to the belfry, not to an account)
-const DEVICE = new Set([REG, ACTIVE, OTHERS, 'osv-backend', 'osv-branding', 'belfry-community-name', 'osv-dev-mode', 'belfry-enc-format', 'belfry-enc-seen'])
+const DEVICE = new Set([REG, ACTIVE, OTHERS, 'osv-backend', 'osv-branding', 'belfry-community-name', 'osv-dev-mode', 'belfry-enc-format', 'belfry-enc-seen', 'belfry-old-dbs', 'belfry-logout-due'])
 const mine = (k: string) => /^(belfry|osv)[-:]/.test(k) && !DEVICE.has(k) && !k.startsWith(SNAP)
 
 const read = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? d } catch { return d } }
@@ -65,7 +67,7 @@ export async function dropSlot(id: string) {
   if (!a || id === activeId()) return
   write(REG, accounts().filter((x) => x.id !== id))
   try { localStorage.removeItem(SNAP + id) } catch { /* private mode */ }
-  await dropDb(a.db)
+  bury(a.db); sweep()
 }
 
 /** Which slot came first: a0 (the original), then by the time in their ids. */
@@ -89,14 +91,15 @@ function clearLive() {
 }
 function restore(id: string) {
   const snap = read<Record<string, string>>(SNAP + id, {})
-  try { for (const [k, v] of Object.entries(snap)) localStorage.setItem(k, v); localStorage.removeItem(SNAP + id) } catch { /* private mode */ }
+  try { for (const [k, v] of Object.entries(snap)) (rawSet ?? localStorage.setItem).call(localStorage, k, v); // (the incoming account's own)
+    localStorage.removeItem(SNAP + id) } catch { /* private mode */ }
 }
 function setActive(id: string) { try { localStorage.setItem(ACTIVE, id) } catch { /* private mode */ } }
 
-// another tab of this app on the old account would write into the new one's keys: it reloads too
+// another tab of this app on the old account goes too (an older version of the app only listens here)
 const chan = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('belfry-accounts') : null
-if (chan) chan.onmessage = () => location.reload()
-const reload = () => { chan?.postMessage({ active: activeId() }); location.hash = ''; location.reload() }
+if (chan) chan.onmessage = (m) => { if (stillHere() && (m.data as { active?: string })?.active !== openedAs) location.reload() }
+const reload = () => { ownWay = left = true; chan?.postMessage({ active: activeId() }); location.hash = ''; location.reload() }
 
 /** Switch to another account of this belfry: its keys back, a full reload. */
 export function switchTo(id: string) {
@@ -122,26 +125,95 @@ export function addAccount(loginAs = '') {
   write(REG, [...accounts(), { id, db: `${LEGACY_DB}-${id}` }])
   setActive(id)
   if (!LOGIN_USER.test(loginAs)) return reload()
+  ownWay = left = true
   chan?.postMessage({ active: activeId() })
   location.hash = '#/login/' + loginAs
   location.reload()
 }
 
-const dropDb = (name: string) => new Promise<void>((r) => { try { const q = indexedDB.deleteDatabase(name); q.onsuccess = q.onerror = q.onblocked = () => r() } catch { r() } })
+// ---- signing out (26 Dec: a second tab stayed signed in, and its things could reach the next person) ------------------------
+// The account of this browser is a slot: an id, with its own database and its own keys. A page belongs to the slot it opened as.
+// Signing out moves the browser to another slot FIRST (the next account, else a new empty one): from that moment every page of the
+// old one can tell, asleep or not, and reads, signs, sends and stores nothing more. The old database is emptied and deleted behind
+// it; nobody waits for that (a deletion waits for every page that has it open).
+const openedAs = activeId()
+let left = false
+/** This page's account is not the browser's any more: signed out or changed, here or in another tab. */
+export const notHere = () => left || activeId() !== openedAs
+const leaving = new Set<() => void>()
+/** F runs when this page has to go (its connections, its database). */
+export const whenLeaving = (f: () => void) => { leaving.add(f) }
+/** This page goes: nothing more is written, its connections close, nothing stays on screen; it starts again as whoever is here now. */
+export function leave() {
+  if (typeof document === 'undefined') return
+  const first = !left
+  left = true
+  if (!first) return
+  for (const f of leaving) try { f() } catch { /* the others too */ }
+  document.getElementById('root')?.replaceChildren()
+  try { for (const k of Object.keys(sessionStorage)) if (mine(k)) sessionStorage.removeItem(k) } catch { /* private mode */ }
+  location.reload()
+}
+/** Every use of the database, the key and the connections asks this first. */
+export function stillHere(): boolean { if (!notHere()) return true; if (!ownWay) leave(); return false }
+/** this page itself is signing out or changing account: it finishes that, then goes */
+let ownWay = false
 
-/** After signing the live account out (its session revoked by the caller): its database and keys
- *  go; another account of this browser opens if there is one. Returns whether one did. */
-export async function dropActive(): Promise<boolean> {
+const rawSet = typeof Storage === 'undefined' ? undefined : Storage.prototype.setItem
+// (the sign-in on its way, and the channel to open after it, belong to whoever signs in next)
+const FOR_NEXT = new Set(['osv-oauth-flow', 'belfry-open-channel'])
+if (rawSet) Storage.prototype.setItem = function (this: Storage, k: string, v: string) { if (mine(String(k)) && !FOR_NEXT.has(String(k)) && notHere()) return; rawSet.call(this, k, v) }
+if (typeof window !== 'undefined') {
+  const look = () => { if (document.visibilityState === 'visible' || !document.hidden) stillHere() }
+  addEventListener('storage', (e) => { if (e.key === ACTIVE || e.key === null) stillHere() })
+  addEventListener('pageshow', (e) => { if (e.persisted && left) location.reload(); else stillHere() }) // the browser's Back: a page from its memory
+  for (const t of ['focus', 'online']) addEventListener(t, look)
+  for (const t of ['visibilitychange', 'resume']) document.addEventListener(t, look)
+}
+
+/** Databases that are to go: deleted now, or at a later start when a page still has them open. */
+const DEAD = 'belfry-old-dbs'
+const bury = (name: string) => write(DEAD, [...new Set([...read<string[]>(DEAD, []), name])])
+export function sweep() {
+  for (const name of read<string[]>(DEAD, [])) {
+    if (accounts().some((a) => a.db === name) || active().db === name) continue
+    try { const q = indexedDB.deleteDatabase(name); q.onsuccess = () => write(DEAD, read<string[]>(DEAD, []).filter((x) => x !== name)) } catch { /* the next start */ }
+  }
+}
+const freshSlot = (): Account => { const id = 'a' + Date.now().toString(36); return { id, db: `${LEGACY_DB}-${id}` } }
+
+/** The live account leaves this browser: its keys go, and the browser stands on the next account (FRESH: always on an empty slot).
+ *  Every other tab goes at once. The caller empties the database, then calls sweep(). */
+export function moveOut(fresh = false): { another: boolean } {
   const cur = active()
   const rest = accounts().filter((a) => a.id !== cur.id)
+  for (const a of rest) if (!a.pubkey && !a.in) bury(a.db)
+  const known = rest.filter((a) => a.pubkey || a.in)
+  ownWay = left = true
   clearLive()
   try { localStorage.removeItem(SNAP + cur.id) } catch { /* private mode */ }
-  write(REG, rest)
-  await dropDb(cur.db)
-  const next = rest.find((a) => a.pubkey) ?? rest[0]
-  if (next) { restore(next.id); setActive(next.id); chan?.postMessage({ active: next.id }); return true }
-  try { localStorage.removeItem(ACTIVE) } catch { /* private mode */ }
-  return false
+  bury(cur.db)
+  const next = fresh ? undefined : known[0]
+  if (next) { write(REG, known); restore(next.id); setActive(next.id) } else { const slot = freshSlot(); write(REG, [...known, slot]); setActive(slot.id) }
+  chan?.postMessage({ active: activeId() })
+  return { another: !!next }
+}
+/** Somebody signed in on this slot: a start screen in another tab of the same slot goes, so two people never share one. */
+export function markIn() { const cur = active(); write(REG, [...accounts().filter((a) => a.id !== cur.id), { ...cur, in: true }]) }
+export const takenHere = () => { const a = accounts().find((x) => x.id === activeId()); return !!a && (!!a.in || !!a.pubkey) }
+
+/** An account's database, by itself (not the live connection): for what a page does with another slot. */
+const openSlot = (name: string) => openDB(name, 1, { upgrade(x) { for (const n of ['events', 'outbox', 'blobs', 'kv']) x.createObjectStore(n, n === 'events' ? { keyPath: 'id' } : n === 'outbox' ? { keyPath: 'localId' } : undefined) } })
+export const STORES = ['events', 'outbox', 'blobs', 'kv'] as const
+export async function emptyDb(name: string) {
+  const d = await openSlot(name)
+  try { await Promise.all(STORES.map((s) => d.clear(s))) } finally { d.close() }
+}
+/** The session of who comes next, into the slot the browser stands on now. */
+export async function putNext(session: unknown) {
+  const d = await openSlot(active().db)
+  try { await d.put('kv', session, 'session') } finally { d.close() }
+  markIn()
 }
 
 /** What account A's own database keeps under KEY (its session, for "Forget this device"). */
@@ -164,13 +236,16 @@ export const allAccounts = (): Account[] => { const l = accounts(); return l.som
 
 /** "Forget this device": every account, every belfry row, every key (the caller ends each
  *  account's session first). */
-export async function forgetAll() {
-  const dbs = new Set([LEGACY_DB, ...accounts().map((a) => a.db)])
+export function forgetAll(): string[] {
+  const dbs = [...new Set([LEGACY_DB, ...accounts().map((a) => a.db), active().db, ...read<string[]>(DEAD, [])])]
+  ownWay = left = true
   for (const store of [localStorage, sessionStorage]) {
     try { for (const k of Object.keys(store)) if (/^(belfry|osv)[-:]/.test(k) && k !== 'osv-backend') store.removeItem(k) } catch { /* private mode */ }
   }
-  for (const d of dbs) await dropDb(d)
-  chan?.postMessage({ active: 'gone' })
+  const slot = freshSlot()
+  write(DEAD, dbs); write(REG, [slot]); setActive(slot.id)
+  chan?.postMessage({ active: slot.id })
+  return dbs
 }
 
 /** Leave the live account slot for account ID and throw the slot away: one nobody signed in to
@@ -179,7 +254,7 @@ export function discardActiveFor(id: string, already = '') {
   const cur = active()
   if (cur.id === id || !accounts().some((a) => a.id === id)) return
   write(REG, accounts().filter((a) => a.id !== cur.id))
-  void dropDb(cur.db)
+  bury(cur.db)
   clearLive()
   if (already) try { sessionStorage.setItem(ALREADY, already) } catch { /* private mode */ }
   restore(id)

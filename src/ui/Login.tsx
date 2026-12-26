@@ -1,5 +1,6 @@
 import { belfryFetch, plainError } from '../core/net'
 import { replaceHash } from '../core/nav'
+import { takeStillListed } from '../core/signout'
 import { useCommunityName } from './community'
 import { AgreementAbout } from './Charter'
 import { accounts, activeId, discardActiveFor } from '../core/accounts'
@@ -110,7 +111,14 @@ function BackToAccounts() {
   )
 }
 
-export function WelcomeScreen({ backend, error, onDemo, invited, onIn }: { backend: Backend; error?: string; onDemo: (email: string) => void; invited?: boolean; /** signed in from the start screen (Log in, or an application accepted) */ onIn: (r: SignedIn) => Promise<void> | void }) {
+/** Said once after a sign-out the belfry couldn't be told of. */
+function StillListed() {
+  const [on] = useState(takeStillListed)
+  return on ? <p className="hint still-listed" role="status">You are signed out on this browser. The belfry could not be told, so it is still in your list of devices: sign in and remove it there.</p> : null
+}
+
+export function WelcomeScreen(p: Parameters<typeof WelcomeForms>[0]) { return <><StillListed /><WelcomeForms {...p} /></> }
+function WelcomeForms({ backend, error, onDemo, invited, onIn }: { backend: Backend; error?: string; onDemo: (email: string) => void; invited?: boolean; /** signed in from the start screen (Log in, or an application accepted) */ onIn: (r: SignedIn) => Promise<void> | void }) {
   // the chat's own start screen (Xavier 19 Nov: Log in, or Apply to join, all on chat.<domain>);
   // demo: with ?direct (the tests)
   if (THEME === 'belfry' && !savedCode() && (backend !== 'demo' || new URLSearchParams(location.search).has('direct')))

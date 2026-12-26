@@ -4113,3 +4113,7 @@ button.file-row { width: 100%; text-align: left; }
 .gift-row.used b { color: var(--muted); }
 .ord-row .t small.gift-url { font-family: ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .order > .hint { margin: 0; }
+
+/* signing out: nothing of the account on screen while the belfry is told */
+html.signing-out #root { visibility: hidden; }
+html.signing-out::after { content: 'Signing out…'; position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); }
