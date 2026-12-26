@@ -48,6 +48,7 @@ export interface ApiTicket { d: string; id: string; title: string; summary: stri
   price?: { amount: string; currency: string; vat?: string | null; vat_included?: boolean; until?: number | null } | null; prices?: { amount: string; currency: string; from?: number | null; until?: number | null }[]; on_sale?: boolean
   /** docs/sales.md §10: this viewer can buy it through the community's checkout now, and where */ can_pay?: boolean; checkout_url?: string | null
   /** checkin.md: the ticket it needs, and (a signed read) whether this viewer holds it */ requires?: { event_link?: string | null; event_title?: string | null; ticket?: string | null; ticket_title?: string | null } | null; eligible?: boolean }
+export interface GiftLink { code: string; ticket: string; ticket_title?: string; url: string | null; used: boolean; used_at?: string | number | null }
 export interface ApiViewer {
   host: boolean; ticket: string | null; applied: boolean; waitlist: boolean; declined: boolean; rsvp: Rsvp | null; member: boolean
   /** check-in (docs/checkin.md): my ticket's code and the URL its QR holds, when I hold one */
@@ -55,6 +56,9 @@ export interface ApiViewer {
   /** docs/wallet.md: my ticket as a card for my phone; whoever has the link has the ticket, as with ticket_url: never logged */ wallet?: { apple?: string | null; google?: string | null } | null
   roles?: ('host' | 'cohost' | 'steward')[]; may_check_in?: boolean
   /** a pending co-host invitation for me (docs/checkin.md "Co-host invitations"), else null */
+  /** EV-120 (sales.md §16): the links of the tickets I bought for others on this event. A link is worth a ticket: shown to
+   *  me only, never logged, never kept on the device */
+  gifts?: { order: string; invites: GiftLink[] }[]
   cohost_invite?: { id: string; by?: { name?: string; slug?: string; picture?: string } | null; at?: string | number } | null
 }
 export interface ApiEvent {
@@ -76,6 +80,11 @@ const remote = new Map<string, { at: number; ev?: ApiEvent; error?: string }>()
 if (typeof window !== 'undefined') window.addEventListener('online', () => touch())
 const asking = new Set<string>()
 
+/** What of the answer stays on the device: not the links I bought for others. */
+export function keepable(ev: ApiEvent): ApiEvent {
+  const bare = (v?: ApiViewer | null) => { if (!v?.gifts) return v; const { gifts: _, ...rest } = v; return rest }
+  return { ...ev, me: bare(ev.me) ?? null, ...(ev.viewer !== undefined ? { viewer: bare(ev.viewer) } : {}) }
+}
 /** The event as the belfry tells it (cached a minute); undefined while asking. */
 export function remoteEvent(link: string, signed = true): ApiEvent | undefined {
   const got = remote.get(link)
@@ -86,7 +95,7 @@ export function remoteEvent(link: string, signed = true): ApiEvent | undefined {
     // no answer keeps the copy it had (UI-72) and is asked again as soon as the connection is back
     // UI-72: the copy kept on the device shows while the belfry is asked
     if (!got) void keptGet<ApiEvent>('event:' + link).then((ev) => { const now = remote.get(link); if (ev && !now?.ev) { remote.set(link, { ...(now ?? { at: 0 }), ev }); touch() } })
-    void fetchEvent(link, signed).then((ev) => { remote.set(link, { at: Date.now(), ev }); keptSet('event:' + link, ev) }, (e) => remote.set(link, { at: isUnreachable(e) ? Date.now() - 50_000 : Date.now(), ev: remote.get(link)?.ev, error: isUnreachable(e) ? 'offline' : String(e?.message ?? e) }))
+    void fetchEvent(link, signed).then((ev) => { remote.set(link, { at: Date.now(), ev }); keptSet('event:' + link, keepable(ev)) }, (e) => remote.set(link, { at: isUnreachable(e) ? Date.now() - 50_000 : Date.now(), ev: remote.get(link)?.ev, error: isUnreachable(e) ? 'offline' : String(e?.message ?? e) }))
       .finally(() => { asking.delete(link); touch() })
   }
   return got?.ev
@@ -102,6 +111,7 @@ export function hiddenHost(d: string, key: string): boolean {
 if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __demoRemote: object }).__demoRemote = {
   set: (link: string, ev: ApiEvent) => { remote.set(link, { at: Date.now(), ev }); touch() },
   age: (link: string) => remote.get(link)?.at,
+  keepable: (ev: ApiEvent) => keepable(ev),
 }
 /** Ask the belfry again (back from the checkout in another tab: "Show my ticket" without a reload). */
 /** Ask the belfry again: by its link, or by its d (an answer sent by d, e.g. a co-host invitation's:

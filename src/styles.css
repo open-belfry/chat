@@ -254,6 +254,8 @@ html.kb-doc .screen.login { padding-bottom: calc(var(--bottom) + 96px); }
   }
 }
 [data-theme='belfry'] a, [data-theme='belfry'] .link { color: var(--text); }
+/* a link that looks like a button keeps the button's own colour (Pay, Buy and Join were black on black) */
+[data-theme='belfry'] a.btn:not(.ghost):not(.danger) { color: var(--on-accent); text-decoration: none; }
 [data-theme='belfry'] .btn { border-radius: 8px; font-weight: 500; padding: 12px 16px; }
 [data-theme='belfry'] .btn.ghost { background: var(--bg); border: 1px solid var(--line); }
 [data-theme='belfry'] .input, [data-theme='belfry'] textarea.input { border-radius: 8px; background: var(--bg); padding: 10px 12px; }
@@ -4097,3 +4099,17 @@ button.file-row { width: 100%; text-align: left; }
 .cmenu .row-who .ico { display: grid; place-items: center; }
 .cmenu .row-who .l { white-space: normal; }
 .tc-whomenu .tc-mrow .l small { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+
+/* EV-120: a quantity on the order, and the links of the tickets bought for others */
+.ord-lines { display: flex; flex-direction: column; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.ord-lines .ord-row { padding: 10px 0; }
+.ord-lines .ord-row + .ord-row { border-top: 1px solid var(--line); }
+.ord-lines s { color: var(--muted); font-weight: 400; margin-right: 4px; }
+.good, .ord-row .t small.good { color: var(--ok, #15803d); }
+.gift-paid { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; }
+.gift-h { font-size: 13px; color: var(--muted); font-weight: 600; margin: 14px 0 0; }
+.gift-list { display: flex; flex-direction: column; }
+.gift-row { padding: 10px 0; border-bottom: 1px solid var(--line); gap: 8px; }
+.gift-row.used b { color: var(--muted); }
+.ord-row .t small.gift-url { font-family: ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order > .hint { margin: 0; }

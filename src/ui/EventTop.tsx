@@ -42,12 +42,12 @@ export function OnNowLine({ e, now, onTicket, onCheckIn }: { e: CalEvent; now: n
 }
 export const onNow = (e: CalEvent, now: number) => now >= eventStart(e) && now < eventEnd(e) && e.status !== 'cancelled'
 
-export type EventAct = 'edit' | 'qr' | 'cancel' | 'delete' | 'checkin' | 'myanswer' | 'leave' | 'reopen' | 'codes' | 'alltickets'
+export type EventAct = 'edit' | 'qr' | 'cancel' | 'delete' | 'checkin' | 'myanswer' | 'leave' | 'reopen' | 'codes' | 'alltickets' | 'gifts'
 /** ev133-host-menu: what the event is and who reads the chat; Search, To-dos, Photos, Files, Guests, Notifications, Share;
  *  a host's Edit event and Check people in; someone going: Change my answer, Leave the event. A row with nothing
  *  behind it isn't shown. A host's Cancel / Reopen / Delete stay, last. */
-export function EventMenu({ e, inside, host, mayCheck, answered, going, guests, asking, tickets, facts, after, open, onPick }: {
-  e: CalEvent; inside: boolean; host: boolean; mayCheck: boolean; answered: boolean; going: boolean; guests: number; asking: number; /** how many kinds of ticket (0: only the plain answer) */ tickets: number; /** what it is: cover, when, where, who, the text; a link or a button in it closes the panel */ facts: ReactNode; /** the events that are part of it: last, there can be many */ after?: ReactNode
+export function EventMenu({ e, inside, host, mayCheck, answered, going, guests, asking, tickets, gifts, facts, after, open, onPick }: {
+  e: CalEvent; inside: boolean; host: boolean; mayCheck: boolean; answered: boolean; going: boolean; guests: number; asking: number; /** how many kinds of ticket (0: only the plain answer) */ tickets: number; /** the tickets I bought for others (EV-120): undefined, none */ gifts?: string; /** what it is: cover, when, where, who, the text; a link or a button in it closes the panel */ facts: ReactNode; /** the events that are part of it: last, there can be many */ after?: ReactNode
   open: (a: EventAct) => void; onPick: () => void
 }) {
   const [sheet, setSheet] = useState<'' | 'notify' | 'who'>('')
@@ -71,6 +71,7 @@ export function EventMenu({ e, inside, host, mayCheck, answered, going, guests, 
       {inside && c.files > 0 && <Row k="files" icon={<FolderIcon />} label="Files" value={c.files} chev on={() => page(chan + '/files')} />}
       {inside && <Row k="guests" icon={<PeopleIcon />} label={e.meeting ? 'People' : 'Attendees'} value={asking ? `${asking} asking` : guests || undefined} chev on={() => page(here + '/people')} />}
       {tickets > 0 && <Row k="tickets" icon={<TicketIcon />} label="Tickets" value={tickets} chev on={() => act('alltickets')} />}
+      {gifts !== undefined && <Row k="gifts" icon={<TicketIcon />} label="Tickets for others" value={gifts || undefined} chev on={() => act('gifts')} />}
       {inside && !reading() && !isGuest(me()) && <Row k="notifications" icon={<BellIcon on={notify.value === 'Everything'} />} label="Notifications" value={notify.value} chev on={() => setSheet('notify')} />}
       <Row k="share" icon={<ShareIcon />} label="Share" on={() => act('qr')} />
       {host && e.isNew && <Row k="edit" icon={<PencilIcon />} label="Edit event" chev on={() => act('edit')} />}

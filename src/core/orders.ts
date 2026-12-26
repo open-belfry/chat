@@ -12,7 +12,7 @@ import { isGuest } from './invite'
 import type { Price } from './prices'
 import { requiresWords } from './events'
 
-export interface CodeCheck { code: string; kind: 'percent' | 'amount'; value: number; tickets: number; ticketsLeft?: number; expiresAt?: number | null }
+export interface CodeCheck { code: string; kind: 'percent' | 'amount'; value: number; tickets: number; ticketsLeft?: number; expiresAt?: number | null; /** what comes off one covered ticket, VAT included, from the belfry's price and price_after */ each?: number; /** the belfry couldn't check it here: the order's own total says what it takes off */ unsure?: boolean }
 export interface Order {
   order: string; state: string
   total: { gross: number; net?: number; vat?: number }
@@ -20,6 +20,8 @@ export interface Order {
   pay?: string // where the buyer pays: card_url, else pay_url (checked https)
   questions?: { event: string; thread: string; hosts: string } | null
 }
+/** sales.md §16: at most 50 tickets for others in one order */
+export const EXTRAS_MAX = 50
 
 /** Is the order made in the app (sales.md §20.1)? On a belfry with application threads, for a
  *  signed-in account with a proven e-mail address (the one it signed in with): not a guest, not an
@@ -30,6 +32,13 @@ export const ordersHere = () => threadedApplications() && !!me() && (isLocalOnly
 export interface KeptOrder { order: string; ticket: string; thread?: string }
 export const keptOrder = (link: string) => kvGet<KeptOrder | null>('order:' + link)
 export const keepOrder = (link: string, k: KeptOrder | null) => kvSet('order:' + link, k)
+/** An order with links being paid in another tab: its event shows them once the belfry says paid
+ *  (its id only, for a day; the links come with the event's answer and are never kept). */
+export const setPaying = (link: string, order: string | null) => kvSet('paying:' + link, order && { order, at: Date.now() })
+export async function payingOrder(link: string): Promise<string | null> {
+  const k = await kvGet<{ order: string; at: number } | null>('paying:' + link)
+  return k && Date.now() - k.at < 864e5 ? k.order : null
+}
 /** an order's state, as the app needs it: paid for (no second purchase), over (forgotten), or still open */
 export const orderIs = (o: Pick<Order, 'state'>): 'paid' | 'over' | 'open' => (/^(paid|active|complete|completed)$/.test(o.state) ? 'paid' : /^(cancelled|canceled|expired|refunded)$/.test(o.state) ? 'over' : 'open')
 
@@ -52,7 +61,9 @@ export function codeWords(error: string, ticketTitle: string, expiresAt?: number
 const ORDER_WORDS: Record<string, string> = {
   event_over: 'This event is over.', not_on_sale: 'This ticket isn’t on sale now.', tickets_off: 'Tickets aren’t on sale now.',
   members_only: 'This ticket is for members only.', needs_application: 'The hosts approve who gets this ticket: ask for it first.',
-  sold_out: 'There are no places left.', full: 'There are no places left.', already: 'You already have this ticket.',
+  sold_out: 'There are no places left.', full: 'There are no places left.', already: 'You have a ticket for this event already.',
+  items_with_code: 'The discount of your approved request goes with your own ticket only.',
+  order_open: 'You have an unpaid order for this ticket. Choose the same number and code again to pay it.',
   unknown_ticket: 'This ticket no longer exists.', too_many: 'Too many tries. Try again in an hour.',
 }
 
@@ -68,8 +79,9 @@ export function grossOf(p: Price | undefined): number {
 export function offOf(c: CodeCheck | null, each: number, count: number): number {
   if (!c) return 0
   const n = Math.min(count, c.tickets || count)
-  const off = c.kind === 'percent' ? each * n * c.value / 100 : Math.min(c.value, each) * n
-  return Math.round(off * 100) / 100
+  const cents = (x: number) => Math.round(x * 100) / 100
+  const one = c.each ?? cents(c.kind === 'percent' ? each * c.value / 100 : Math.min(c.value, each)) // rounded per ticket (sales.md §16)
+  return c.unsure ? 0 : cents(one * n)
 }
 export const euros = (n: number, currency = 'EUR') => {
   try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency }).format(n) } catch { return n.toFixed(2) + ' ' + currency }
@@ -81,19 +93,23 @@ const https = (u: unknown) => { if (typeof u !== 'string') return undefined; try
 let demoCodes: Record<string, CodeCheck | string> = { NEIGHBOUR10: { code: 'NEIGHBOUR10', kind: 'percent', value: 10, tickets: 1 }, EARLYMILL: 'paused' }
 export function demoSetCodes(m: typeof demoCodes) { demoCodes = m }
 
-export async function checkCode(ticket: string, code: string, count: number, ticketTitle: string): Promise<CodeCheck> {
+export async function checkCode(ticket: string, code: string, count: number, ticketTitle: string, own = true): Promise<CodeCheck> {
   const c = normCode(code)
   if (isLocalOnly()) {
     const x = demoCodes[c]
     if (!x) throw new Error(codeWords('unknown_code', ticketTitle))
     if (typeof x === 'string') throw new Error(codeWords(x, ticketTitle))
-    return { ...x, tickets: count }
+    return { ...x, tickets: Math.min(count, x.ticketsLeft ?? count) }
   }
   const r = await signedFetch(`${BELFRY.api}/codes/check`, 'POST', { ticket, code: c, count })
   const j = await json(r)
+  // I hold a ticket, so the check refuses it before reading the code, even for tickets for others
+  if (!r.ok && !own && j.error === 'already') return { code: c, kind: 'percent', value: 0, tickets: 0, unsure: true }
   if (!r.ok) throw new Error(codeWords(String(j.error), ticketTitle, typeof j.expires_at === 'number' ? j.expires_at : null))
   const kind = j.kind === 'amount' ? 'amount' : 'percent'
-  return { code: c, kind, value: Number(j.value) || 0, tickets: Number(j.tickets) || count, ticketsLeft: typeof j.tickets_left === 'number' ? j.tickets_left : undefined, expiresAt: typeof j.expires_at === 'number' ? j.expires_at : null }
+  const gross = (v: unknown) => { const p = v as { amount?: unknown; vat?: unknown; vat_included?: unknown } | undefined; return typeof p?.amount === 'number' ? grossOf({ amount: String(p.amount), currency: '', vat: p.vat ? String(p.vat) : undefined, vatIncluded: !!p.vat_included }) : undefined }
+  const was = gross(j.price), now = gross(j.price_after)
+  return { code: c, kind, each: was !== undefined && now !== undefined ? Math.round((was - now) * 100) / 100 : undefined, value: Number(j.value) || 0, tickets: Number(j.tickets) || count, ticketsLeft: typeof j.tickets_left === 'number' ? j.tickets_left : undefined, expiresAt: typeof j.expires_at === 'number' ? j.expires_at : null }
 }
 
 export let demoOrders: Order[] = []
@@ -102,6 +118,9 @@ let demoGross: number | null = null
 export function demoSetOrderGross(n: number | null) { demoGross = n }
 /** Demo mode only (tests): an order's state as the belfry would report it. */
 export function demoSetOrderState(order: string, state: string) { demoOrders = demoOrders.map((o) => (o.order === order ? { ...o, state } : o)) }
+/** Demo mode only (tests): the next order is refused with this code. */
+let demoRefusal = ''
+export function demoRefuseOrder(code: string) { demoRefusal = code }
 
 /** Why an order was refused, for the one case the sheet handles itself: `invalid_email` (an account
  *  without a proven address: it buys on the checkout page). */
@@ -131,19 +150,28 @@ export async function readOrder(order: string): Promise<Order | null> {
   } catch { return null }
 }
 
-/** POST /checkout for ONE ticket for this account (sales.md §20.1: no quantity; name and e-mail are
- *  the account's own), signed by it. An order already open for the same ticket and code comes back
- *  with a current payment page; a replay of the same client_id is the FIRST answer as it was, so the
- *  order is read again after it. */
-export async function makeOrder(ticket: string, code: string | undefined, clientId: string, returnUrl: string, opts: { asked?: boolean; each?: number; off?: number } = {}): Promise<Order> {
+/** What is ordered: the buyer's OWN ticket or not, EXTRAS more for others, an event's code (it goes with extras too: §18.6). */
+export interface Want { ticket: string; own: boolean; extras: number; code?: string }
+/** The body's part that says what is ordered (sales.md §16): the same want, the same body. */
+export const wantBody = (w: Want) => ({
+  ...(w.own ? { ticket: w.ticket } : {}), ...(w.extras ? { items: [{ ticket: w.ticket, count: w.extras }] } : {}), ...(w.code ? { code: normCode(w.code) } : {}),
+})
+
+/** POST /checkout (sales.md §16, §20.1; name and e-mail are the account's own), signed by it. An order
+ *  already open for the same wish comes back with a current payment page; a replay of the same
+ *  client_id is the FIRST answer as it was, so the order is read again after it (and another wish
+ *  needs another client_id). */
+export async function makeOrder(want: Want, clientId: string, returnUrl: string, opts: { asked?: boolean; each?: number; off?: number } = {}): Promise<Order> {
+  const { ticket, own, extras, code } = want
   if (isLocalOnly()) {
-    const ev = ticket.split(':')[0]
-    const gross = demoGross ?? Math.round(((opts.each ?? 0) - (opts.off ?? 0)) * 100) / 100
-    const o: Order = { order: 'o_demo' + clientId.slice(0, 6), state: 'pending', total: { gross }, discount: code ? { code, tickets: 1, amount: opts.off ?? 0 } : null, pay: 'https://checkout.example.org/demo', questions: opts.asked ? { event: ev, thread: `pod-apply-demo-${ev}`, hosts: `pod-hosts-demo-${ev}` } : null }
-    demoOrders = [...demoOrders.filter((x) => x.order !== o.order), o]
+    if (demoRefusal) { const e = demoRefusal; demoRefusal = ''; throw new OrderError(e, ORDER_WORDS[e] ?? 'Your order did not go through. Try again.') }
+    const ev = ticket.split(':')[0], each = opts.each ?? 0, cents = (n: number) => Math.round(n * 100) / 100
+    const gross = demoGross ?? cents(each * (extras + (own ? 1 : 0)) - (opts.off ?? 0))
+    const o: Order = { order: 'o_demo' + clientId.slice(0, 6), state: 'pending', total: { gross, vat: cents(gross - gross / 1.21) }, discount: code ? { code, tickets: 1, amount: opts.off ?? 0 } : null, pay: 'https://checkout.example.org/demo', questions: opts.asked && own ? { event: ev, thread: `pod-apply-demo-${ev}`, hosts: `pod-hosts-demo-${ev}` } : null }
+    demoOrders = [...demoOrders.filter((x) => x.order !== o.order), { ...o, body: wantBody(want) } as Order]
     return o
   }
-  const r = await signedFetch(`${BELFRY.api}/checkout`, 'POST', { ticket, ...(code ? { code: normCode(code) } : {}), pay: 'card', return_url: returnUrl, client_id: clientId })
+  const r = await signedFetch(`${BELFRY.api}/checkout`, 'POST', { ...wantBody(want), pay: 'card', return_url: returnUrl, client_id: clientId })
   const j = await json(r)
   if (!r.ok) {
     const e = String(j.error)
