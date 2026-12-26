@@ -15,14 +15,13 @@ interface Held { rumor: { id: string; pubkey: string }; to: string[]; self: bool
 
 /** Signs that somebody else wrote here too: only what the app keeps or reads for its own account alone. (Not the addressee of a private
  *  message: a copy of what I sent, if the app ever kept one, would look the same in every healthy browser.) */
-function foreign(me: string, kv: Map<string, unknown>, events: { kind: number; pubkey: string; tags: string[][] }[], local: string[]): string {
+function foreign(me: string, kv: Map<string, unknown>, local: string[]): string {
   const owner = kv.get(OWNER)
-  if (typeof owner === 'string' && owner !== me) return 'owner'
+  // a database that says it is mine is mine: the signs below are for those from before the mark
+  if (typeof owner === 'string') return owner === me ? '' : 'owner'
   for (const k of (kv.get('enc-keys') as Rec[] | undefined) ?? []) if (!k.group && Array.isArray(k.people) && !k.people.includes(me)) return 'a key of a conversation without me'
   for (const c of (kv.get('enc-convs') as [string, number][] | undefined) ?? []) if (typeof c?.[0] === 'string' && !c[0].startsWith('g:') && /^[0-9a-f]{64}(,|$)/.test(c[0]) && !c[0].split(',').includes(me)) return 'a conversation without me'
-  for (const e of events) {
-    if (e.kind === 30078 && /^belfry:(read|settings)$/.test(e.tags.find((t) => t[0] === 'd')?.[1] ?? '') && e.pubkey !== me) return 'read marks of somebody else'
-  }
+  // (never an event: what a relay sends proves nothing about who used this browser)
   for (const k of local) { const pk = /^(?:belfry:seen-in:|belfry-role:|belfry-notes-shown:|belfry-note-draft:|belfry-invited-seen:)([0-9a-f]{64})/.exec(k)?.[1]; if (pk && pk !== me) return 'local keys of somebody else' }
   return ''
 }
@@ -30,10 +29,10 @@ function foreign(me: string, kv: Map<string, unknown>, events: { kind: number; p
 /** Before anything of the database is read into the app. ME is who signs here. True: it was cleaned. */
 export async function claimDatabase(me: string): Promise<boolean> {
   const d = await db()
-  const [names, vals, events, waiting] = await Promise.all([d.getAllKeys('kv'), d.getAll('kv'), d.getAll('events'), d.getAll('outbox')])
+  const [names, vals, waiting] = await Promise.all([d.getAllKeys('kv'), d.getAll('kv'), d.getAll('outbox')])
   const kv = new Map(names.map((n, i) => [String(n), vals[i]]))
   const local = (() => { try { return Object.keys(localStorage) } catch { return [] } })()
-  const why = foreign(me, kv, events, local)
+  const why = foreign(me, kv, local)
   if (!why) {
     if (kv.get(OWNER) === me) return false
     // one person's all along: what waits is theirs
