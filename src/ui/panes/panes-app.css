@@ -2,7 +2,7 @@
 .pane-shell { --pane-bg: var(--bg); --pane-line: var(--line); --pane-shade: rgba(20, 20, 30, .22); --pane-grip: var(--accent); --pane-pull: var(--faint);
   --floor: color-mix(in srgb, var(--accent) 7%, #e9e9ec); position: relative; height: 100%; overflow: hidden; background: var(--floor); }
 @media (prefers-color-scheme: dark) { .pane-shell { --pane-shade: rgba(0, 0, 0, .8); --floor: color-mix(in srgb, var(--accent) 6%, #0a0b0d); } }
-.pane-stage { position: absolute; inset: 0; }
+.pane-shell > .pane-stage { position: absolute; inset: 0; } /* (stronger than panes.css .panes, whichever comes first) */
 .pane-app > .screen { flex: 1; min-height: 0; height: auto; }
 .pane-app .topbar { min-height: 60px; box-sizing: border-box; }
 /* what scrolls sideways keeps the finger */
@@ -128,3 +128,5 @@
 .trust-line svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
 /* opened from the shell's list: its first pane goes back there */
 [data-shown=part] .pane-app[data-root] .topbar > .icon-btn[aria-label='Back']:first-child, [data-shown=part] .panes.one .pane-app[data-root] .topbar > .icon-btn[aria-label='Back']:first-child { display: grid; }
+[data-shown=part][data-beside] .pane-app[data-root] .topbar .icon-btn[aria-label^='Back'] { display: none !important; }
+[data-shown=part] .pane-app[data-root] .topbar :is(h1, .dm-person .n)::after { content: var(--whose); display: block; font-size: 12px; line-height: 1.3; font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

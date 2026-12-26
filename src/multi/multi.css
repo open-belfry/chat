@@ -16,12 +16,12 @@
 .mu-none { position: absolute; inset: 40% 0 auto; text-align: center; }
 .which { display: inline-flex; align-items: center; gap: 3px; min-height: 28px; margin: -4px 0; padding: 0; color: var(--muted); font: inherit; }
 .which svg { width: 14px; height: 14px; }
-.mk { flex: none; display: inline-grid; place-items: center; border-radius: 28%; object-fit: cover; color: #fff; font-weight: 700; font-style: normal; }
-.list-row small.of { display: flex; align-items: center; gap: 5px; margin-top: 2px; }
+.cmark { flex: none; line-height: 1; display: inline-grid; place-items: center; border-radius: 28%; object-fit: cover; color: #fff; font-weight: 700; font-style: normal; }
+.list-row .t small.of:not(.typing-row) { display: flex; align-items: center; gap: 5px; margin-top: 2px; }
 .mu .avatar { display: grid; place-items: center; }
 .mu-choice { position: fixed; z-index: 30; width: 270px; overflow-y: auto; padding: 6px 0; border-radius: 14px; background: var(--bg); box-shadow: 0 12px 40px rgba(0, 0, 0, .28), 0 0 0 .5px var(--line); }
 .mu-choice button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 16px; text-align: left; }
-.mu-choice button > span:not(.mk) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mu-choice button > span:not(.cmark) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mu-choice button > svg { width: 24px; height: 24px; flex: none; }
 .mu-choice [aria-checked=true] { font-weight: 650; }
 .mu-choice .add { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 4px; }
@@ -33,7 +33,9 @@
 .mu-add { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
 .mu.wide .mu-add { left: 232px; }
 .mu-add .scroll { padding: 16px; max-width: 560px; }
-.mu-start { max-width: 440px; margin: 0 auto; padding: 64px 20px; }
+.mu .screen.mu-start { max-width: 440px; margin: 0 auto; padding: 64px 20px; justify-content: flex-start; align-items: stretch; text-align: left; overflow-y: auto; }
+.mu .mu-start > *, .mu .mu-start .hint { text-align: left; }
+.mu .mu-start h1 { margin: 16px 0 6px; }
 .mu-logo { width: 56px; height: 56px; border-radius: 14px; }
 .found { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: var(--surface); text-align: left; }
 .found .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }

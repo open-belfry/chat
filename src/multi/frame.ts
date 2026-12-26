@@ -107,7 +107,11 @@ if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
   if (m.t !== 'show') return
   const was = mode
   mode = m.mode
-  document.documentElement.dataset.shown = mode
+  const root = document.documentElement
+  root.dataset.shown = mode
+  root.toggleAttribute('data-beside', !!m.beside)
+  // under the name of what is open: whose it is (UI-117: said before one writes). A CSS string: every sign as its number
+  root.style.setProperty('--whose', '"' + [...(communityNow() || PRIMARY)].map((x) => '\\' + x.codePointAt(0)!.toString(16) + ' ').join('') + '"')
   if (m.to !== undefined) {
     const to = '#/' + m.to
     // one thing alone: under it in this page's history lies a place, so the browser's Back ends there: the shell's list

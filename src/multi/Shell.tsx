@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { CalendarIcon, ChevronDownIcon, DocIcon, GlobeIcon, HomeIcon, MessageIcon, NoteIcon, PeopleIcon, PlusIcon, TodoIcon, TownIcon } from '../ui/icons'
 import { DEMO, find, forget, hue, load, loadPick, mix, parseAddress, save, savePick, type Community, type Found, type Mixed } from './places'
+import { prefixOf } from '../core/scope'
 import { TABS, type Asked, type Face, type Feed, type Tab, type Told } from './wire'
 
 const NAMES: Record<Tab, string> = { home: 'Today', calendar: 'Calendar', members: 'Contacts', dm: 'Messages', town: 'Town' }
@@ -15,8 +16,8 @@ const wideNow = () => matchMedia('(min-width: 900px)').matches
 /** A community's mark: its logo, else its first letter on its colour. */
 function Mark({ c, size = 24 }: { c: Community; size?: number }) {
   const [bad, setBad] = useState(false)
-  if (c.logo && !bad) return <img className="mk" src={c.logo} alt="" style={{ width: size, height: size }} referrerPolicy="no-referrer" onError={() => setBad(true)} />
-  return <span className="mk" aria-hidden="true" style={{ width: size, height: size, fontSize: size * .5, background: c.primary ?? hue(c.domain) }}>{(c.name[0] ?? '?').toUpperCase()}</span>
+  if (c.logo && !bad) return <img className="cmark" src={c.logo} alt="" style={{ width: size, height: size }} referrerPolicy="no-referrer" onError={() => setBad(true)} />
+  return <span className="cmark" aria-hidden="true" style={{ width: size, height: size, fontSize: size * .5, background: c.primary ?? hue(c.domain) }}>{(c.name[0] ?? '?').toUpperCase()}</span>
 }
 const DRAWN = { group: <PeopleIcon />, people: <PeopleIcon />, todo: <TodoIcon />, doc: <DocIcon />, note: <NoteIcon /> }
 function FaceOf({ f }: { f?: Face }) {
@@ -27,7 +28,7 @@ function FaceOf({ f }: { f?: Face }) {
 }
 
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
-const time = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+const time = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 function listTime(at: number): string {
   const d = new Date(at * 1000), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1)
   if (sameDay(d, now)) return time(d)
@@ -97,6 +98,7 @@ export function MultiShell() {
 
   const change = (f: (l: Community[]) => Community[]) => setList((l) => { const n = f(l); if (n !== l) save(n); return n })
   const say = useCallback((domain: string, m: Asked) => {
+    if (m.t === 'show') m = { ...m, beside: wideNow() }
     const w = frames.current.get(domain)?.contentWindow
     if (w && ready.current.has(domain)) w.postMessage(m, location.origin)
     else waiting.current.set(domain, [...(waiting.current.get(domain) ?? []).filter((x) => x.t !== m.t), m])
@@ -119,7 +121,7 @@ export function MultiShell() {
         const w = waiting.current.get(domain) ?? []
         waiting.current.delete(domain)
         if (!w.some((x) => x.t === 'show')) w.unshift(domain !== front ? { t: 'show', mode: 'away' } : s.one ? { t: 'show', mode: 'whole', to: s.tab } : s.joining ? { t: 'show', mode: 'whole' } : { t: 'show', mode: 'part', to: s.opened!.to })
-        for (const x of w) (e.source as Window).postMessage(x, location.origin)
+        for (const x of w) (e.source as Window).postMessage(x.t === 'show' ? { ...x, beside: wideNow() } : x, location.origin)
         return
       }
       if (m.t === 'feed') {
@@ -140,7 +142,7 @@ export function MultiShell() {
   }, [])
 
   // each page is told how it is on show
-  useEffect(() => { for (const c of list) say(c.domain, c.domain !== shown ? { t: 'show', mode: 'away' } : one || joining ? { t: 'show', mode: 'whole', ...(one ? { to: tab } : {}) } : { t: 'show', mode: 'part' }) }, [shown, one?.domain, joining, tab, list.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { for (const c of list) say(c.domain, c.domain !== shown ? { t: 'show', mode: 'away' } : one || joining ? { t: 'show', mode: 'whole', ...(one ? { to: tab } : {}) } : { t: 'show', mode: 'part' }) }, [shown, one?.domain, joining, tab, list.length, wide]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setBelow(false) }, [tab, one?.domain])
 
   const open = (r: Mixed) => { setOpened({ domain: r.of.domain, to: r.to }); say(r.of.domain, { t: 'show', mode: 'part', to: r.to, push: true }) }
@@ -148,7 +150,7 @@ export function MultiShell() {
   const choose = (d: string) => { setPick((p) => { const n = { ...p, [tab]: d }; savePick(n); return n }); setOpened(null); setMenu(null); setAdding(false) }
   const start = (c: Community, to: string) => {
     const have = list.find((x) => x.domain === c.domain)
-    if (!have) change((l) => [...l, { ...c, in: false }])
+    if (!have) { change((l) => [...l, { ...c, in: false }]); try { localStorage.setItem(prefixOf(c.domain) + 'belfry-community-name', c.name) } catch { /* private mode */ } } // (its page says it from its first moment)
     if (have?.in) { setAdding(false); if (to) { setPick((p) => ({ ...p, [tab]: '' })); setOpened({ domain: c.domain, to }); say(c.domain, { t: 'show', mode: 'part', to, push: true }) } else choose(c.domain); return }
     setJoining(c.domain)
     say(c.domain, { t: 'show', mode: 'whole', ...(to ? { to } : {}) })

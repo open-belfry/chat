@@ -10,4 +10,4 @@ export interface Feed { signedIn: boolean; name: string; logo?: string; primary?
 /** page → shell */
 export type Told = { /** the page started (again): how is it on show? */ t: 'hello' } | { t: 'feed'; feed: Feed } | { t: 'at'; to: string; /** only a place is on show */ root: boolean } | { t: 'close' } | { t: 'choose'; x: number; y: number } | { t: 'typing'; on: boolean }
 /** shell → page */
-export type Asked = { t: 'show'; /** '' : its own places, whole; else that thing alone */ mode: 'whole' | 'part' | 'away'; to?: string; push?: boolean } | { t: 'make'; what: 'dm' | 'calendar' }
+export type Asked = { t: 'show'; /** '' : its own places, whole; else that thing alone */ mode: 'whole' | 'part' | 'away'; to?: string; push?: boolean; /** the shell's list stands beside it */ beside?: boolean } | { t: 'make'; what: 'dm' | 'calendar' }
