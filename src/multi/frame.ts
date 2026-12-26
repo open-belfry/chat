@@ -90,7 +90,8 @@ const askApi = () => void belfryFetch(`${BELFRY.api}/charter`).catch(() => { /* 
 if (HERE) {
   onAppOff(goQuiet)
   // closed because the community turned the app off: is it still off? (its 403 tells the shell why, else it is an ordinary "signed out")
-  if (closedHere()?.why === 'app_off') setTimeout(askApi, 300)
+  // (asked three times: the belfry's answers may lag some seconds behind the end of the sessions; votc, 26 Dec)
+  if (closedHere()?.why === 'app_off') for (const ms of [300, 8000, 20_000]) setTimeout(() => { if (!off) askApi() }, ms)
 }
 let last = ''
 const send = (feed: Feed) => { const s = JSON.stringify(feed); if (s !== last) { last = s; tell({ t: 'feed', feed }) } }
