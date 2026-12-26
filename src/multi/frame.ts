@@ -17,15 +17,15 @@ import { isCardLine } from '../ui/Chat'
 import { channelUnread } from '../core/unread'
 import { tag, useVersion } from '../core/store'
 import { me } from '../core/sync'
-import { onAppOff } from '../core/net'
+import { belfryFetch, onAppOff } from '../core/net'
 import { waits } from '../core/waits'
 import { onlyDevice } from '../core/sealed'
 import { reading } from '../core/guestmode'
 import { charter, toAgree } from '../core/charter'
 import { nip19 } from 'nostr-tools'
-import { NAME, PRIMARY } from '../config'
+import { BELFRY, NAME, PRIMARY } from '../config'
 import { closedHere } from '../core/accounts'
-import { closeNow, encLastKeys } from '../core/enc/runtime'
+import { checkRemoved, closeNow } from '../core/enc/runtime'
 import type { Asked, Feed, Row, Told } from './wire'
 
 const tell = (m: Told) => { if (HERE) window.parent.postMessage(m, location.origin) }
@@ -85,8 +85,13 @@ const brandBits = () => ({ name: communityNow() || NAME || PRIMARY, logo: brandi
 
 /** The community accepts this app no more: this page asks, sends and keeps up nothing further; what it holds stays until it is taken off. */
 let off = false
-function goQuiet(say: boolean) { if (off) return; off = true; if (say) tell({ t: 'off' }); if (me()) closeNow('app_off') }
-if (HERE) onAppOff(() => goQuiet(true))
+function goQuiet() { if (off) return; off = true; tell({ t: 'off' }); if (me()) closeNow('app_off') }
+const askApi = () => void belfryFetch(`${BELFRY.api}/charter`).catch(() => { /* no answer */ })
+if (HERE) {
+  onAppOff(goQuiet)
+  // closed because the community turned the app off: is it still off? (its 403 tells the shell why, else it is an ordinary "signed out")
+  if (closedHere()?.why === 'app_off') setTimeout(askApi, 300)
+}
 let last = ''
 const send = (feed: Feed) => { const s = JSON.stringify(feed); if (s !== last) { last = s; tell({ t: 'feed', feed }) } }
 /** Nobody is signed in on this page. */
@@ -122,7 +127,9 @@ if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
   const m = e.data
   if (m.t === 'make') { const s = Object.hasOwn(MAKE, m.what) ? MAKE[m.what] : ''; const el = s ? document.querySelector<HTMLElement>(s) : null; if (m.what === 'town') el?.focus(); else el?.click(); return }
   if (m.t === 'done') { const x = myTodos().mine.find((t) => t.id === m.id); if (x) void Promise.resolve(todoDone(x)).catch(() => tell({ t: 'undone', id: m.id })); return }
-  if (m.t === 'off') { goQuiet(false); return }
+  // belfry.json may lack the field for a moment (a service starting, a kept copy): it never closes anything. The API's own word does:
+  // 403 app_off (core/net.ts → goQuiet), or a removal with that reason. No clear answer: everything goes on
+  if (m.t === 'look') { askApi(); void checkRemoved(); return }
   if (m.t === 'ask') { void waits().then((w) => tell({ t: 'leaving', waits: closedHere()?.waits ?? w, only: closedHere()?.only ?? onlyDevice() })); return }
   if (m.t === 'leave') { if (leaveHere) void leaveHere().then((told) => tell({ t: 'left', told }), () => tell({ t: 'left', told: false })); else tell({ t: 'left', told: true }); return }
   if (m.t !== 'show') return

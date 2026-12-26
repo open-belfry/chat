@@ -1243,6 +1243,8 @@ export const onClosing = (l: (why: 'app_off' | 'other', at: number) => void) => 
 let asksAgain: ReturnType<typeof setTimeout> | undefined
 // §16.6, by which key the lists are judged: the belfry key held when this device first saw itself listed, kept once for this session. What
 // belfry.json names later proves nothing about a removal: a changed key closes, it never clears
+// (trusted at first sight, on purpose: nothing better exists without a key known from elsewhere, and only a device that has just signed in
+// can meet a swapped one; belfry-encryption, 26 Dec)
 const KV_LISTED_BY = 'enc-listed-by'
 let listedBy = ''
 function noteListedBy() { if (!listedBy && belfry() && device && chainOnly(me())?.lists.some((l) => l.devices.includes(device!.pub))) { listedBy = belfry()!; void kvSet(KV_LISTED_BY, listedBy).catch(() => { listedBy = '' }) } }

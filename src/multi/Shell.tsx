@@ -136,13 +136,14 @@ export function MultiShell() {
   const [notes, setNotes] = useState<string[]>([]) // said once, until OK
   const note = (t: string) => setNotes((l) => [...l.filter((x) => x !== t), t].slice(-3))
   const turnedOff = (domain: string) => change((l) => { const c = l.find((x) => x.domain === domain); if (!c || c.off) return l; if (c.in || c.kept) note(offWords(c)); return l.map((x) => (x === c ? { ...x, off: true } : x)) })
-  // does each still accept this app? Asked at the start and when one comes back to it after a while; no answer decides nothing
+  // does each still accept this app? Asked at the start and when one comes back to it after a while. belfry.json without its word only
+  // makes the community's page ask the belfry itself (frame.ts 'look'), and is read again a minute later; it closes nothing
   useEffect(() => {
-    let at = 0
-    const ask = () => { if (document.hidden || Date.now() - at < 60e3) return; at = Date.now(); for (const c of had.current) void find(c.domain).then((f) => { if (!f.ok || f.c.domain !== c.domain) return; if (!f.accepts) { turnedOff(c.domain); say(c.domain, { t: 'off' }) } else change((l) => { const x = l.find((y) => y.domain === c.domain); if (!x?.off) return l; again(x); return l.map((y) => (y === x ? { ...y, off: false } : y)) }) }) }
+    let at = 0, soon = 0
+    const ask = () => { if (document.hidden || Date.now() - at < 60e3) return; at = Date.now(); for (const c of had.current) void find(c.domain).then((f) => { if (!f.ok || f.c.domain !== c.domain) return; if (!f.accepts) { if (!had.current.find((x) => x.domain === c.domain)?.off) { say(c.domain, { t: 'look' }); clearTimeout(soon); soon = window.setTimeout(ask, 61e3) } } else change((l) => { const x = l.find((y) => y.domain === c.domain); if (!x?.off) return l; again(x); return l.map((y) => (y === x ? { ...y, off: false } : y)) }) }) }
     const t = setTimeout(ask, 1500), every = setInterval(ask, 5 * 60e3)
     document.addEventListener('visibilitychange', ask)
-    return () => { clearTimeout(t); clearInterval(every); document.removeEventListener('visibilitychange', ask) }
+    return () => { clearTimeout(t); clearTimeout(soon); clearInterval(every); document.removeEventListener('visibilitychange', ask) }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const one = inside.find((c) => c.domain === (once || pick[tab])) // the community chosen in this tab
   const shown = joining || (adding || about ? '' : one ? one.domain : opened?.domain ?? '')
