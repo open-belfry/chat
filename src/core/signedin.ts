@@ -4,25 +4,20 @@
 // in the signer unless the belfry closed the guest itself), the new one is stored like any
 // sign-in, and the channel opens with "Signed in as <address>" for 3 s. No second address, no
 // second code. Used by both Join sheets (guest mode, and a named guest saving an e-mail).
-import { clearSession, endSession, forgetDevice, loadSession, saveSession, setGuestInfo } from './auth'
-import { wipe } from './db'
+import { endSession, loadSession } from './auth'
+import { putNext } from './accounts'
+import { endHere } from './signout'
 import type { SignedIn } from './guestjoin'
 import { closeJoin } from './guestmode'
-import { stop } from './sync'
 
 /** sessionStorage: the address to say once after the reload (not a belfry- key: forgetDevice keeps it) */
 export const SIGNED_IN_AS = 'signed-in-as'
 
 export async function switchToSignedIn(r: SignedIn) {
   const s = await loadSession()
-  if (s?.backend === 'belfry' && !r.moved) await endSession(s)
-  stop()
-  setGuestInfo(null)
   closeJoin()
-  await clearSession()
-  await wipe()
-  forgetDevice()
-  await saveSession(r.session)
+  await endHere(s?.backend === 'belfry' && !r.moved ? () => endSession(s) : undefined, true)
+  await putNext(r.session)
   try { sessionStorage.setItem(SIGNED_IN_AS, r.address) } catch { /* private mode */ }
   location.hash = r.open ? `#/c/${encodeURIComponent(r.open)}` : '#/home'
   location.reload()
@@ -38,13 +33,8 @@ export function takeSignedInAs(): string {
  *  the signer), and the start screen opens on Log in. */
 export async function switchToLogin() {
   const s = await loadSession()
-  if (s?.backend === 'belfry') await endSession(s)
-  stop()
-  setGuestInfo(null)
   closeJoin()
-  await clearSession()
-  await wipe()
-  forgetDevice()
+  await endHere(s?.backend === 'belfry' ? () => endSession(s) : undefined, true)
   try { sessionStorage.setItem(START_AT, 'login') } catch { /* private mode */ }
   location.hash = ''
   location.reload()

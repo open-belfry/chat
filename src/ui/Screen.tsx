@@ -7,10 +7,11 @@ import { MyFace } from './Pending'
 import { plainError } from '../core/net'
 import { setShowMyTyping, showMyTyping } from '../core/typing'
 import { lazy, useState, type ComponentType, type ReactNode } from 'react'
-import { revokeWith, guestInfo, type Session } from '../core/auth'
+import { logoutLater, revokeWith, guestInfo, type Session } from '../core/auth'
+import { forgetEverything } from '../core/signout'
 import { accessState, agentOwner, isAdmin, myGrant, remoteAppsOn, mailClientsOn } from '../core/access'
 import { isAgent, isGuest } from '../core/invite'
-import { accounts, activeId, allAccounts, forgetAll, readOf } from '../core/accounts'
+import { accounts, activeId, allAccounts, readOf } from '../core/accounts'
 import { replyRoot, deletedGroup, group, groups, profiles, eventOfGroup } from '../core/model'
 import { status, useVersion } from '../core/store'
 import { me, setAvatar, stop } from '../core/sync'
@@ -352,12 +353,9 @@ function Me({ session, onSignOut }: { session: Session; onSignOut: () => void | 
 /** Forget this device: every account's session ends in the signer, each signed with its own key,
  *  then everything goes (the letterbox keys too). */
 async function forgetDeviceNow(session: Session) {
-  stop()
-  for (const a of allAccounts()) {
-    const s = a.id === activeId() ? session : await readOf<Session>(a, 'session')
-    if (s) await revokeWith(s)
-  }
-  await forgetAll()
+  const all = await Promise.all(allAccounts().map(async (a) => a.id === activeId() ? session : await readOf<Session>(a, 'session')))
+  await forgetEverything(async () => { let ok = true; for (const s of all) if (s && !(await revokeWith(s))) ok = false; return ok })
+  if (session.backend === 'belfry' && !navigator.onLine) logoutLater()
   location.hash = ''
   location.reload()
 }

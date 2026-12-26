@@ -1,4 +1,5 @@
 import { registerSignedFetch } from './signedfetch'
+import { stillHere, whenLeaving } from './accounts'
 import { b64json } from './b64'
 import { encryptFile } from './dmfiles'
 import type { Relay, Subscription } from 'nostr-tools/relay'
@@ -169,7 +170,8 @@ export const isReceiptItem = (o: Pick<OutboxItem, 'kind' | 'signed'>) =>
   o.kind === 38576 || o.kind === 8576 || !!o.signed?.tags.some((t) => t.length === 2 && t[0] === 'receipt' && t[1] === '1')
 const RECEIPT_TRIES = 5
 /** What the person has waiting to go (receipts aside). */
-export const unsentItems = () => outboxItems().filter((o) => !isReceiptItem(o))
+export const isUnsent = (o: OutboxItem) => !isReceiptItem(o)
+export const unsentItems = () => outboxItems().filter(isUnsent)
 const queueOf = (o: OutboxItem) => {
   if (isReceiptItem(o)) return 'r:' + (o.conv ?? o.tags.find((t) => t[0] === 'h')?.[1] ?? o.target)
   if (o.http?.queue) return 'q:' + o.http.queue
@@ -187,7 +189,7 @@ const sending = new Map<string, { step: string; since: number }>()
 export const sendStep = (localId: string) => sending.get(localId)?.step
 
 export async function flush() {
-  if (!signer) return
+  if (!signer || !stillHere()) return
   if (localOnly && demoHold) return // tests: a relay that takes its time
   if (flushing) { again = true; return }
   flushing = true
@@ -489,6 +491,7 @@ async function sendApi(item: OutboxItem): Promise<NostrEvent> {
 }
 
 async function send(item: OutboxItem, step: (name: string) => void): Promise<NostrEvent> {
+  if (!stillHere()) throw new Error('Signed out.')
   if (item.http) { step('calling the belfry'); return sendApi(item) }
   if (item.signed) {
     if (localOnly) { await demoSendHook?.(item); return item.signed }
@@ -1337,6 +1340,7 @@ async function firstChannel() {
   void flush()
 }
 
+whenLeaving(() => stop())
 export function stop() {
   for (const t of ['groups', 'main'] as Target[]) {
     subs[t]?.close()

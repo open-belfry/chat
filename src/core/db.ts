@@ -1,6 +1,6 @@
 import { openDB, type IDBPDatabase } from 'idb'
 import type { NostrEvent } from 'nostr-tools'
-import { dbName } from './accounts'
+import { dbName, emptyDb, notHere, stillHere, STORES, whenLeaving } from './accounts'
 
 // Everything the app knows lives in IndexedDB first. The UI reads from memory
 // (loaded from here at start), writes go here before they go anywhere else.
@@ -88,7 +88,11 @@ type Schema = {
 
 let dbp: Promise<IDBPDatabase<Schema>> | null = null
 
-export function db() {
+whenLeaving(() => { const was = dbp; dbp = null; void was?.then((d) => d.close(), () => {}) })
+
+export function db(): Promise<IDBPDatabase<Schema>> {
+  // signed out or changed, here or in another tab: nothing of the old account is read or written any more (accounts.ts)
+  if (!stillHere()) return new Promise(() => {})
   if (!dbp) {
     dbp = openDB<Schema>(dbName(), 1, { // the live account's own database (accounts.ts)
       upgrade(d) {
@@ -97,6 +101,8 @@ export function db() {
         d.createObjectStore('blobs')
         d.createObjectStore('kv')
       },
+      // another page wants this database gone (or newer): never in its way
+      blocking() { if (notHere()) return void stillHere(); const was = dbp; dbp = null; void was?.then((d) => d.close(), () => {}); setTimeout(() => stillHere(), 0) },
       terminated() { dbp = null }, // the browser closed it (storage cleared, a crash of its process): opened anew at the next use
     })
     dbp.catch(() => { dbp = null })
@@ -128,7 +134,31 @@ export async function kvDel(key: string) {
   await (await db()).delete('kv', key)
 }
 
+/** Somebody signs in: this account's database is theirs, empty, with their session in it. One transaction: it checks, empties and stores,
+ *  or does nothing. False: somebody's session is here already (another tab was first), and it stays untouched. */
+export async function claimEmpty(session: unknown): Promise<boolean> {
+  const tx = (await db()).transaction([...STORES], 'readwrite'), kv = tx.objectStore('kv')
+  if (await kv.get('session')) { await tx.done; return false }
+  for (const s of STORES) void tx.objectStore(s).clear()
+  void kv.put(session, 'session')
+  await tx.done
+  return true
+}
+
 export async function wipe() {
   const d = await db()
   await Promise.all((['events', 'outbox', 'blobs', 'kv'] as const).map((s) => d.clear(s)))
+}
+
+/** What waits to be sent on this account, other tabs' too (this page's own list knows only what it queued itself). */
+export async function waitingItems(): Promise<OutboxItem[]> { return (await db()).getAll('outbox') }
+
+/** The live connection, to empty the database at the end of signing out, when db() gives none any more. */
+export async function holdDb(): Promise<{ empty(): Promise<void> }> {
+  const name = dbName()
+  const d = await Promise.race([db(), new Promise<null>((r) => setTimeout(() => r(null), 2000))]).catch(() => null)
+  return { empty: async () => {
+    try { if (!d) throw new Error('closed'); await Promise.all(STORES.map((s) => d.clear(s))) } catch { await Promise.race([emptyDb(name), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}) }
+    try { d?.close() } catch { /* closed already */ }
+  } }
 }

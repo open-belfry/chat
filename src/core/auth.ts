@@ -1,3 +1,4 @@
+import { notHere, stillHere } from './accounts'
 import { countedVerify } from './perf'
 import { belfryFetch } from './net'
 import { b64json } from './b64'
@@ -217,52 +218,54 @@ export const setGuestInfo = (g: GuestInfo | null) => {
 }
 
 /** Ask the belfry to remove this device's session from the signer (NIP-98, signed by the session
- *  itself). Best effort: offline, or a session already gone, must not keep anyone signed in. */
-export async function endSession(s: Session) {
+ *  itself). Best effort: offline, or a session already gone, must not keep anyone signed in. False: the belfry
+ *  couldn't be told, the session is still in the person's list of devices. */
+export async function endSession(s: Session): Promise<boolean> {
+  if (s.backend === 'demo') return !(window as unknown as { __demoRevokeFails?: boolean }).__demoRevokeFails // (tests)
   const bunker = /^bunker:\/\/([0-9a-f]{64})/i.exec(s.bunkerUrl ?? '')?.[1]?.toLowerCase()
-  if (!bunker) return
+  if (!bunker) return true
   try {
-    await Promise.race([
+    const r = await Promise.race([
       signedFetch(`${BELFRY.api}/me/sessions/revoke`, 'POST', { bunker_pubkey: bunker }),
-      new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 5000)),
+      new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), 5000)),
     ])
-  } catch { /* the session expires by itself; signing out goes on */ }
+    return r.ok || r.status === 404 || r.status === 401 // (gone already)
+  } catch { return false }
 }
 
 /** End session S in the signer with S's OWN key (the revoke above, NIP-98 signed by it): used by
  *  "Forget this device" for every account of this browser, live or not. One at a time, 5 s each,
  *  best effort. Demo: only noted (sessionStorage `test-demo-revokes`, for the tests). */
-export async function revokeWith(s: Session) {
+export async function revokeWith(s: Session): Promise<boolean> {
   if (s.backend === 'demo') {
     try { const k = 'test-demo-revokes'; sessionStorage.setItem(k, JSON.stringify([...JSON.parse(sessionStorage.getItem(k) || '[]'), s.email ?? ''])) } catch { /* private mode */ }
-    return
+    return !(window as unknown as { __demoRevokeFails?: boolean }).__demoRevokeFails
   }
   const bunker = /^bunker:\/\/([0-9a-f]{64})/i.exec(s.bunkerUrl ?? '')?.[1]?.toLowerCase()
-  if (!bunker) return
+  if (!bunker) return true
   try {
-    await Promise.race([
+    return await Promise.race([
       (async () => {
-        const signer = await makeSigner(s)
+        const signer = await makeSigner(s, false)
         const url = `${BELFRY.api}/me/sessions/revoke`
         const text = JSON.stringify({ bunker_pubkey: bunker })
         const auth = await signer.sign({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000),
           tags: [['u', url], ['method', 'POST'], ['payload', bytesToHex(sha256(new TextEncoder().encode(text)))]] })
-        await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + b64json(auth), 'Content-Type': 'application/json' }, body: text })
+        const r = await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + b64json(auth), 'Content-Type': 'application/json' }, body: text })
+        return r.ok || r.status === 404 || r.status === 401
       })(),
-      new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 5000)),
+      new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), 5000)),
     ])
-  } catch { /* the session expires by itself; forgetting goes on */ }
+  } catch { return false }
 }
 
-/** Everything this app kept in the browser's own storage for this account (join key, guest note,
- *  last channel, hidden pins, …): gone at sign-out. The other accounts of this browser stay. */
-export function forgetDevice() {
-  for (const store of [localStorage, sessionStorage]) {
-    try {
-      // this account's keys only: the device's list of accounts and the others' saved keys stay (accounts.ts)
-      for (const k of Object.keys(store)) if (/^(belfry|osv)[-:]/.test(k) && !/^(belfry-accounts?|belfry-accounts-ls:|belfry-other-belfries|osv-backend|osv-branding|belfry-community-name|osv-dev-mode|belfry-enc-format|belfry-enc-seen)\b/.test(k)) store.removeItem(k)
-    } catch { /* private mode */ }
-  }
+/** Signed out without a connection: the sign-in page's own cookie on the belfry ends at the next start with one. */
+const LOGOUT_DUE = 'belfry-logout-due'
+export const logoutLater = () => { try { localStorage.setItem(LOGOUT_DUE, '1') } catch { /* private mode */ } }
+export function logoutIfDue(): boolean {
+  try { if (!localStorage.getItem(LOGOUT_DUE) || !navigator.onLine) return false; localStorage.removeItem(LOGOUT_DUE) } catch { return false }
+  location.assign(`${SIGNIN.logout}?return_to=${encodeURIComponent(redirectUri())}`)
+  return true
 }
 
 /** Ends this app's authorization and the sign-in for every village app, then comes back. */
@@ -292,7 +295,6 @@ export function demoSession(email: string): Session {
 // ---- session + signer -----------------------------------------------------------------
 
 export const loadSession = () => kvGet<Session>('session')
-export const saveSession = (s: Session) => kvSet('session', s)
 export const clearSession = () => kvDel('session')
 
 /** Signer calls of this page load (Diagnostics; the lead asked how many go out in the first second). */
@@ -300,7 +302,8 @@ export const signerCalls: { at: number; method: string }[] = []
 const pageStart = Date.now()
 export const signerCallsIn = (ms: number) => signerCalls.filter((c) => c.at - pageStart <= ms).length
 function counted(sg: Signer): Signer {
-  const n = (method: string) => { if (signerCalls.length < 2000) signerCalls.push({ at: Date.now(), method }) }
+  // a page whose account left signs and opens nothing more; signing out itself still ends its session (the one call it makes)
+  const n = (method: string) => { if (notHere() && method !== 'sign_event:27235') { stillHere(); throw new Error('Signed out.') } if (signerCalls.length < 2000) signerCalls.push({ at: Date.now(), method }) }
   return {
     pubkey: sg.pubkey,
     sign: (t) => { n('sign_event:' + t.kind); return sg.sign(t) },
@@ -310,8 +313,9 @@ function counted(sg: Signer): Signer {
   }
 }
 
-export async function makeSigner(s: Session): Promise<Signer> { return counted(await makeSignerRaw(s)) }
-async function makeSignerRaw(s: Session): Promise<Signer> {
+/** LIVE false: another session than the one this page runs on (to end it): its key is never read from, or kept in, the live account's database. */
+export async function makeSigner(s: Session, live = true): Promise<Signer> { return counted(await makeSignerRaw(s, live)) }
+async function makeSignerRaw(s: Session, live: boolean): Promise<Signer> {
   if (s.demoSecret) {
     const sk = hexToBytes(s.demoSecret)
     const key = (peer: string) => nip44.v2.utils.getConversationKey(sk, peer)
@@ -332,11 +336,11 @@ async function makeSignerRaw(s: Session): Promise<Signer> {
   const call = async <T,>(method: string, params: string[], parse: (v: string) => T): Promise<T> => parse(await remote.call(method, params))
   const text = (v: string) => v
   // The pubkey is cached so the app opens offline; the bunker is reached only to sign.
-  let pubkey = await kvGet<string>('pubkey')
+  let pubkey = live ? await kvGet<string>('pubkey') : s.pubkey
   if (!pubkey && s.pubkey) { pubkey = s.pubkey; await kvSet('pubkey', pubkey) }
   if (!pubkey) {
     pubkey = await call('get_public_key', [], text)
-    await kvSet('pubkey', pubkey)
+    if (live) await kvSet('pubkey', pubkey)
   }
   const pk = pubkey
   return {
