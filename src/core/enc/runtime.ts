@@ -1228,13 +1228,22 @@ export function devicesOf(account: string): { devices: string[]; readers: string
 }
 // ---- encrypted/removed-device: this device was removed (§16.6) ----------------------------------
 
-export interface Removed { at: number; by?: string }
+export interface Removed { /** the account's newest list names another device */ others?: boolean; at: number; by?: string }
 let removed: Removed | null = null
 const removedListeners = new Set<() => void>()
 export const removedNow = () => removed
 export const onRemoved = (l: () => void) => { removedListeners.add(l) }
 /** GET /api/v1/sessions/removed, NIP-98 signed by this DEVICE's key (a revoked session can't sign
  *  through the signer any more): {removed: false} | {removed: true, at, by_name?} | 404. */
+let endedByApp: (answer: { by_name?: unknown }) => Promise<boolean> = async () => false
+/** multi/frame.ts: was this session ended by the app's switch, not by a person? */
+export const setEndedByApp = (f: typeof endedByApp) => { endedByApp = f }
+let asksAgain: ReturnType<typeof setTimeout> | undefined
+/** Among the lists held here, all signed by the belfry: an earlier one names this device, the newest one doesn't. */
+function droppedBySignedList(): boolean {
+  const c = chainOnly(me())
+  return !!device && !!c && !c.fork && !c.invalidAbove && !E.current(c).devices.includes(device.pub) && c.lists.some((l) => l.devices.includes(device!.pub))
+}
 let wasListed = false
 /** This device was on my list and a newer list, just come in, lacks it: why is asked at once, not at the next round five minutes
  *  later (the lead's switch-off test, 26 Dec: a page looked alive and held back what was written). The answer decides, not the list. */
@@ -1247,7 +1256,7 @@ export async function checkRemoved(): Promise<void> {
   if (!device || removed || !stillHere()) return
   const url = `${BELFRY.api}/sessions/removed`
   const auth = finalizeEvent({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000), tags: [['u', url], ['method', 'GET']] }, device.secret)
-  let d: { removed?: unknown; at?: unknown; by_name?: unknown }
+  let d: { removed?: unknown; at?: unknown; by_name?: unknown; why?: unknown }
   try {
     const r = await belfryFetch(url, { headers: { Authorization: 'Nostr ' + b64json(auth) } })
     if (!r.ok) return
@@ -1255,11 +1264,19 @@ export async function checkRemoved(): Promise<void> {
   } catch { return }
   if (d.removed !== true) return
   // the ruling: wipe only when this device is also gone from my current list, read on this connection
-  if (!(await readLists([me()], 5000))) { setTimeout(() => void checkRemoved(), 10_000); return } // (lists not readable yet: again soon)
+  // (an ended session can't sign in to the members' relay any more, so a page opened after its removal never read a list again and
+  // looked signed in for good: the belfry's own signed lists held here say it too)
+  if (!droppedBySignedList() && !(await readLists([me()], 5000))) { if (!asksAgain) asksAgain = setTimeout(() => { asksAgain = undefined; void checkRemoved() }, 10_000); return }
   const mine = chainOnly(me())
   if (!mine || E.current(mine).devices.includes(device.pub)) return
+  // ended because the community turned the app for all communities off: nobody removed this device, and it may hold the only keys of
+  // its account (votc, 26 Dec: a member's were wiped by a steward's switch). Then nothing is cleared, ever, by itself
+  if (await endedByApp(d)) return
+  // cleared only when the person did it themselves, from another device (belfry-encryption, 26 Dec): any other way a session ends, or
+  // none said, clears nothing
+  if (removed || !(d.why === 'revoked' || (typeof d.by_name === 'string' && d.by_name.trim()))) return
   const at = typeof d.at === 'number' ? d.at : typeof d.at === 'string' ? Math.floor(Date.parse(d.at) / 1000) || 0 : 0
-  removed = { at, ...(typeof d.by_name === 'string' && d.by_name.trim() ? { by: d.by_name.trim().slice(0, 80) } : {}) }
+  removed = { at, others: E.current(mine).devices.some((x) => x !== device!.pub), ...(typeof d.by_name === 'string' && d.by_name.trim() ? { by: d.by_name.trim().slice(0, 80) } : {}) }
   removedListeners.forEach((l) => l())
 }
 

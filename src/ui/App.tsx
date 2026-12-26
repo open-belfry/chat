@@ -71,12 +71,12 @@ if (getBackend() === 'demo') setDemoMake(async (kind, f) => {
 type Phase = { p: 'loading' } | { p: 'slow' } | { p: 'out'; error?: string } | { p: 'in'; s: Session }
 
 /** encrypted/removed-device: one full screen; this device's messages and keys are already gone. */
-function RemovedScreen({ r }: { r: { at: number; by?: string } }) {
+function RemovedScreen({ r }: { r: { at: number; by?: string; others?: boolean } }) {
   const when = r.at ? `${fmtDay(new Date(r.at * 1000)).toLowerCase()} at ${fmtTime(r.at)}` : ''
   return (
     <div className="screen login removed-device" role="alert">
       <h2>This device was removed</h2>
-      <p>{r.by ? `${r.by} removed it` : 'Another of your devices removed it'}{when ? ` ${when}` : ''}. Your messages were deleted from this device. They’re still on your other devices.</p>
+      <p>{r.by ? `${r.by} removed it` : 'Another of your devices removed it'}{when ? ` ${when}` : ''}. Your messages were deleted from this device.{r.others ? ' They’re still on your other devices.' : ''}</p>
       <button className="btn" onClick={() => { location.hash = ''; location.reload() }}>Sign in again</button>
     </div>
   )
@@ -91,6 +91,7 @@ export function App() {
     document.documentElement.classList.remove('signing-out')
     setRemovedHere(removedNow())
   })()), [])
+  useSignedOut(phase.p === 'out' || !!removedHere)
   const backend = getBackend()
   const [signInFirst, setSignInFirst] = useState(false)
   const [, setCardTick] = useState(0)
@@ -195,7 +196,6 @@ export function App() {
   const op = openingNow()
   const veil = op ? <OpeningScreen name={op.name} /> : null
   if (removedHere) return <RemovedScreen r={removedHere} />
-  useSignedOut(phase.p === 'out')
   if (phase.p === 'loading') return veil
   if (phase.p === 'slow') return <div className="screen login" role="status"><Logo /><p>Opening your chat…</p><p className="hint">This takes longer than it should. If the chat is open in another tab, close that tab.</p></div>
   // a printed card opened by someone who isn't signed in: start its group, or its guest link

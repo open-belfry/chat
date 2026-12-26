@@ -80,6 +80,7 @@ function Finder({ have, onChoose, first }: { have: Community[]; onChoose: (c: Co
   </>
 }
 
+const offWords = (c: Community) => `${c.name} no longer accepts this app. Its own chat goes on as before: chat.${c.domain}`
 type Opened = { domain: string; to: string }
 export function MultiShell() {
   const [list, setList] = useState<Community[]>(load)
@@ -118,9 +119,11 @@ export function MultiShell() {
     }
   }, [])
 
+  /** C accepts the app again: its page starts anew, and what was said about it is no longer true. */
+  const again = (c: Community) => { ready.current.delete(c.domain); setStarts((o) => new Map(o).set(c.domain, { to: '', n: (o.get(c.domain)?.n ?? 0) + 1 })); setNotes((l) => l.filter((t) => t !== offWords(c))) }
   // another tab of the app took a community off: its page goes here too, and what that one wrote meanwhile
   useEffect(() => {
-    const f = (e: StorageEvent) => { if (e.key !== KEY) return; const l = load(), gone = had.current.filter((c) => !l.some((x) => x.domain === c.domain)); setList(l); for (const c of gone) setTimeout(() => forget(c.domain), 300) }
+    const f = (e: StorageEvent) => { if (e.key !== KEY) return; const l = load(), gone = had.current.filter((c) => !l.some((x) => x.domain === c.domain)); for (const c of l) if (c.off && c.in && had.current.some((x) => x.domain === c.domain && !x.off)) note(offWords(c)); for (const c of l) if (!c.off && had.current.some((x) => x.domain === c.domain && x.off)) again(c); /* every open tab says it: somebody may be writing there */ setList(l); for (const c of gone) setTimeout(() => forget(c.domain), 300) }
     addEventListener('storage', f)
     return () => removeEventListener('storage', f)
   }, [])
@@ -132,11 +135,11 @@ export function MultiShell() {
   const inside = useMemo(() => list.filter((c) => c.in && !c.off), [list])
   const [notes, setNotes] = useState<string[]>([]) // said once, until OK
   const note = (t: string) => setNotes((l) => [...l.filter((x) => x !== t), t].slice(-3))
-  const turnedOff = (domain: string) => change((l) => { const c = l.find((x) => x.domain === domain); if (!c || c.off) return l; if (c.in) note(`${c.name} no longer accepts this app. Its own chat goes on as before: chat.${c.domain}`); return l.map((x) => (x === c ? { ...x, off: true } : x)) })
+  const turnedOff = (domain: string) => change((l) => { const c = l.find((x) => x.domain === domain); if (!c || c.off) return l; if (c.in) note(offWords(c)); return l.map((x) => (x === c ? { ...x, off: true } : x)) })
   // does each still accept this app? Asked at the start and when one comes back to it after a while; no answer decides nothing
   useEffect(() => {
     let at = 0
-    const ask = () => { if (document.hidden || Date.now() - at < 60e3) return; at = Date.now(); for (const c of had.current) void find(c.domain).then((f) => { if (!f.ok || f.c.domain !== c.domain) return; if (!f.accepts) { turnedOff(c.domain); say(c.domain, { t: 'off' }) } else change((l) => { const x = l.find((y) => y.domain === c.domain); if (!x?.off) return l; ready.current.delete(c.domain); setStarts((o) => new Map(o).set(c.domain, { to: '', n: (o.get(c.domain)?.n ?? 0) + 1 })); return l.map((y) => (y === x ? { ...y, off: false } : y)) }) }) }
+    const ask = () => { if (document.hidden || Date.now() - at < 60e3) return; at = Date.now(); for (const c of had.current) void find(c.domain).then((f) => { if (!f.ok || f.c.domain !== c.domain) return; if (!f.accepts) { turnedOff(c.domain); say(c.domain, { t: 'off' }) } else change((l) => { const x = l.find((y) => y.domain === c.domain); if (!x?.off) return l; again(x); return l.map((y) => (y === x ? { ...y, off: false } : y)) }) }) }
     const t = setTimeout(ask, 1500), every = setInterval(ask, 5 * 60e3)
     document.addEventListener('visibilitychange', ask)
     return () => { clearTimeout(t); clearInterval(every); document.removeEventListener('visibilitychange', ask) }
@@ -309,7 +312,7 @@ export function MultiShell() {
       {asking && aboutC && <Ask title={`Remove ${aboutC.name}?`} ok={!!leaving && !going} busy={going} onCancel={() => setAsking(false)} onGo={() => remove(aboutC)}>
         {!leaving ? <p>Looking for messages that wait…</p> : <>
           {leaving.waits.length === 1 ? <p>Your message {leaving.waits[0]} hasn’t been sent yet. It goes too.</p> : leaving.waits.length > 1 ? <p>{leaving.waits.length} messages haven’t been sent yet ({[...new Set(leaving.waits)].slice(0, 3).join(', ')}{new Set(leaving.waits).size > 3 ? '…' : ''}). They go too.</p> : null}
-          {leaving.only && <p>This is your only device there: your earlier encrypted messages can’t be read anywhere, ever.</p>}
+          {leaving.only && <p>This is your only device there: after this, none of your devices can ever read your earlier encrypted messages.</p>}
         </>}
       </Ask>}
       {!wide && !first && !joining && !adding && !about && (

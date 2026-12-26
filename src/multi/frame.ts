@@ -23,8 +23,9 @@ import { onlyDevice } from '../core/sealed'
 import { reading } from '../core/guestmode'
 import { charter, toAgree } from '../core/charter'
 import { nip19 } from 'nostr-tools'
-import { NAME, PRIMARY } from '../config'
-import { encLastKeys } from '../core/enc/runtime'
+import { BELFRY, NAME, PRIMARY } from '../config'
+import { wellKnown } from '../core/wellknown'
+import { encLastKeys, setEndedByApp } from '../core/enc/runtime'
 import type { Asked, Feed, Row, Told } from './wire'
 
 const tell = (m: Told) => { if (HERE) window.parent.postMessage(m, location.origin) }
@@ -86,6 +87,19 @@ const brandBits = () => ({ name: communityNow() || NAME || PRIMARY, logo: brandi
 let off = false, wasOnly = false, wasMe = ''
 function goQuiet(say: boolean) { if (off) return; off = true; wasMe = me(); wasOnly = onlyDevice() || encLastKeys(); stop(); if (say) tell({ t: 'off' }) }
 if (HERE) onAppOff(() => goQuiet(true))
+/** Before this device clears itself: does the community still accept the app? Its answers may lag behind the end of the sessions, so it
+ *  is asked for 20 seconds. A removal with a name was made by one of my devices: no question. */
+if (HERE) setEndedByApp(async (d) => {
+  if (off || (d as { why?: unknown }).why === 'app_off') { goQuiet(true); return true }
+  if (typeof d.by_name === 'string' && d.by_name.trim()) return false
+  for (const wait of [0, 4000, 6000, 10_000]) {
+    await new Promise((r) => setTimeout(r, wait))
+    if (off) return true
+    const j = await wellKnown(BELFRY.domain, 'belfry.json', '', { cache: 'no-store' }).then((r) => r.json() as Promise<{ relays?: unknown; multi_app?: unknown }>, () => null)
+    if (j?.relays && j.multi_app !== location.origin) { goQuiet(true); return true }
+  }
+  return false
+})
 let last = ''
 const send = (feed: Feed) => { if (off) return; const s = JSON.stringify(feed); if (s !== last) { last = s; tell({ t: 'feed', feed }) } }
 /** Nobody is signed in on this page. */
