@@ -70,6 +70,7 @@ import { NewDmTodoSheet, TodoHeadLine, dmTasks, dmTodoFeed, type FeedRow } from 
 import { StepRun } from './Activity'
 import { lineKey, runsOf } from '../core/activitycore'
 import { convEditLines } from './TodoColumn'
+import { backNow, clearBack } from '../core/back'
 
 // Direct messages and e-mail in one place (#/dm, #/dm/<conv>): members by NIP-17, anyone else
 // by e-mail through the belfry. Your address here is name@domain; mail to it lands here too.
@@ -102,6 +103,19 @@ export function DmRow({ t }: { t: ReturnType<typeof threads>[number] }) {
             line={lockedHere(t.conv) ? <small><LockedHereText /></small>
               : typingNow(t.conv).length ? <small className="typing-row writing-text">{writingListWords(typingNow(t.conv), peers(t.conv).length > 1)}</small>
               : <small>{isMail(t.conv) ? `${convName(t.conv)} · ` : ''}{t.last.mine ? 'You: ' : ''}{plainRefs(previewOf(t.last)).split('\n')[0]}</small>} />
+  )
+}
+
+/** After an account was opened again here (core/closed.ts; board encrypted/signed-out-unsent): what became of what waited, until it is read. */
+function BackLine() {
+  const [b, setB] = useState(backNow)
+  if (!b) return null
+  const n = (k: number, one: string, more: string) => (k === 1 ? one : more.replace('N', String(k)))
+  return (
+    <button type="button" className="back-line" onClick={() => { clearBack(); setB(null); if (b.conv) go('dm/' + enc(b.conv)) }}>
+      {b.sending > 0 && <span>{n(b.sending, '1 message you wrote before is being sent now.', 'N messages you wrote before are being sent now.')}</span>}
+      {b.unsent > 0 && <span>{n(b.unsent, '1 message wasn’t sent. Send it again if you still want to.', 'N messages weren’t sent. Send them again if you still want to.')}</span>}
+    </button>
   )
 }
 
@@ -138,6 +152,7 @@ export function MessagesList() {
       <Filters label="Show" on={on} onPick={setAud} items={[{ k: 'all', label: 'All' }, { k: 'direct', label: 'Direct' }, ...(wide ? [] : [{ k: 'groups' as Aud, label: 'Groups', news: groupsUnread() > 0 }]), { k: 'agents', label: 'Agents' }]} />
       <div className="scroll" ref={scroller}>
         <PullSearch scroller={scroller} value={q} onChange={setQ} label="Search messages" />
+        <BackLine />
         <AddedBanner />
         <AddedCards />
         {anyLockedHere() && <LockedBanner />}
@@ -512,7 +527,7 @@ function HeldState({ d }: { d: Dm }) {
   return (
     <span className="dm-state queued">
       {line}{' · '}
-      {why && !failed && <><Btn className="link" onClick={() => retryHeldNow()}>Try again</Btn>{' · '}</>}
+      {why && !failed && <><Btn className="link" onClick={() => retryHeldNow(d.rid)}>Try again</Btn>{' · '}</>}
       <button className="link" onClick={async () => {
         const text = await cancelHeld(d.rid)
         if (text === null) { setSent(true); setTimeout(() => setSent(false), 2000); return } // the send won: "Already sent" for two seconds

@@ -168,7 +168,7 @@ const rawSet = typeof Storage === 'undefined' ? undefined : Storage.prototype.se
 /** What this module itself takes away, whoever the browser stands on by then. */
 const drop = (store: Storage, k: string) => (rawRemove ?? store.removeItem).call(store, k)
 // (the sign-in on its way, and the channel to open after it, belong to whoever signs in next)
-const FOR_NEXT = new Set(['osv-oauth-flow', 'belfry-open-channel'])
+const FOR_NEXT = new Set(['osv-oauth-flow', 'belfry-open-channel', 'belfry-back'])
 if (rawSet) Storage.prototype.setItem = function (this: Storage, k: string, v: string) { if (mine(String(k)) && !FOR_NEXT.has(String(k)) && notHere()) return; rawSet.call(this, k, v) }
 // (nor does it take away the next person's key of the same name)
 if (rawRemove) Storage.prototype.removeItem = function (this: Storage, k: string) { if (this === localStorage && mine(String(k)) && !FOR_NEXT.has(String(k)) && notHere()) return; rawRemove.call(this, k) }
@@ -187,12 +187,12 @@ const openedClosed = !!closedHere()
 export function markClosed(closed: Closed) { const cur = active(); write(REG, [...accounts().filter((a) => a.id !== cur.id), { id: cur.id, db: cur.db, closed }]) }
 export function clearClosed() { const cur = active(); write(REG, accounts().map((a) => (a.id === cur.id ? { id: a.id, db: a.db } : a))) }
 /** The browser stands on slot ID (somebody's session was just put there); an empty slot left behind goes, a closed one stays. */
-export function moveToSlot(id: string) {
+export function moveToSlot(id: string, then?: () => void) {
   const cur = active()
   if (cur.closed) snapshot(cur.id); else bury(cur.db)
   clearLive()
   write(REG, accounts().filter((a) => a.id !== cur.id || a.closed).map((a) => (a.id === id ? { id: a.id, db: a.db, in: true } : a)))
-  restore(id); setActive(id); reload()
+  restore(id); setActive(id); then?.(); reload()
 }
 /** The browser stands on a new empty slot; the closed one here stays. The caller puts the session there and loads the page again. */
 export function moveToFresh() {

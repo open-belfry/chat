@@ -4122,3 +4122,4 @@ html.signing-out::after { content: 'Signing out…'; position: fixed; inset: 0; 
 .kept-closed { box-sizing: border-box; width: 100%; max-width: 440px; margin: 0 auto; padding: calc(var(--top) + 24px) 24px 0; }
 .kept-closed h3 { margin: 0 0 4px; font-size: 18px; }
 .kept-closed .link.quiet { color: var(--muted); font-size: 14px; padding-left: 0; }
+.back-line { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 10px 16px; text-align: left; font-size: 14px; color: var(--muted); border-bottom: 1px solid var(--line); }
