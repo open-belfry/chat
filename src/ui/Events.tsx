@@ -36,6 +36,7 @@ import { applyThreaded, askedFor, toAnswer, ensureHostsGroup, hostsList, myAnswe
 import { threadedApplications } from '../core/access'
 import { ordersHere } from '../core/orders'
 import { OrderSheet } from './OrderSheet'
+import { GiftSheet, useGifts } from './GiftTickets'
 import { DropHead } from './DropMenu'
 import { PartTabs } from './PartTabs'
 import { attendeesCsv, csvName, NOT_HERE, shortTitle } from '../core/attendeescsv'
@@ -114,7 +115,7 @@ function HostAppScreen({ e, api: given, thread }: { e: CalEvent; api?: ApiEvent;
   )
 }
 
-type ESheet = '' | 'codes' | 'editcodes' | 'answer' | 'withdraw' | 'people' | 'edit' | 'tickets' | 'guests' | 'qr' | 'cohost' | 'cancel' | 'take' | 'delete' | 'ticket' | 'checkin' | 'questions' | 'myanswer' | 'leave' | 'alltickets'
+type ESheet = '' | 'codes' | 'editcodes' | 'answer' | 'withdraw' | 'people' | 'edit' | 'tickets' | 'guests' | 'qr' | 'cohost' | 'cancel' | 'take' | 'delete' | 'ticket' | 'checkin' | 'questions' | 'myanswer' | 'leave' | 'alltickets' | 'gifts'
 
 /** The event screen (CH-133, boards events/ev133-*; docs/checkin.md §4): the bar (its name over day · place, the caret)
  *  brings down the menu (EventTop.tsx). Under it, as in the new design (docs/panes.md; Xavier, 25 Dec: "a short version
@@ -176,6 +177,12 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
   const holds = p.holders.has(me()) || (plain && e.rsvps.get(me()) === 'accepted') || !!v?.ticket
   const code = v?.ticket_code ?? (isLocalOnly() && holds ? demoCode(e.d, me()) : undefined)
   const ticketUrl = v?.ticket_url ?? (code ? `https://chat.${PRIMARY}/events/${encodeURIComponent(link)}/t/${code}` : '')
+  // EV-120: the tickets I bought for others; and who has a ticket (or hosts) buys only those
+  const [justPaid, setJustPaid] = useState(false)
+  const gifts = useGifts(link, v, () => { setJustPaid(true); setSheet('gifts') })
+  const unused = gifts.filter((i) => !i.used).length
+  const forOthers = holds || host
+  const canGive = (t: Ticket) => open && threaded && forOthers && !!t.checkout && ordersHere() && placesLeft(t, p) !== 0
   const myTicket = tks.find((t) => t.d === (p.holders.get(me()) ?? v?.ticket ?? ''))
   const checkedMine = checkedLive(e.groupId, me()) ?? v?.checked_in ?? null
   const may = mayCheckIn(e, v?.may_check_in)
@@ -222,6 +229,7 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
       {may && !e.meeting && onTheDay(e) && e.status !== 'cancelled' && lineHas !== 'checkin' && <button className="btn ev-checkin" onClick={() => setSheet('checkin')}><ScanIcon /> Check people in</button>}
     </div>
   )
+  const giftBtn = unused > 0 && e.status !== 'cancelled' && !ended(e) ? <button type="button" className="btn small ghost ev-gifts" onClick={() => setSheet('gifts')}><TicketIcon /> {unused === 1 ? '1 link' : `${unused} links`} to give away</button> : null
   const faces = (keys: string[]) => (
     <span className="ev-faces">{keys.slice(0, 5).map((k) => <Avatar key={k} pubkey={k} size={24} />)}</span>
   )
@@ -297,13 +305,14 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
       {sheet === 'cohost' && <CoHostSheet e={e} onClose={() => setSheet('')} />}
       {sheet === 'cancel' && <CancelSheet e={e} onClose={() => setSheet('')} />}
       {sheet === 'delete' && <DeleteSheet e={e} onClose={() => setSheet('')} />}
-      {sheet === 'take' && <TakeSheet e={e} tks={tks} p={p} t={ticketFor} threaded={threaded} onPick={setTicketFor} onClose={() => { setSheet(''); setTicketFor(null) }} />}
+      {sheet === 'take' && <TakeSheet e={e} tks={tks} p={p} t={ticketFor} threaded={threaded} others={forOthers} onPick={setTicketFor} onClose={() => { setSheet(''); setTicketFor(null) }} />}
       {sheet === 'ticket' && ticketUrl && <TicketScreen e={e} url={ticketUrl} ticketTitle={myTicket && !myTicket.implicit ? myTicket.title : ''} checkedIn={checkedMine} wallet={v?.wallet} onClose={() => setSheet('')} />}
       {sheet === 'checkin' && <CheckInScreen e={e} holders={holders} titles={titles} onClose={() => setSheet('')} />}
       {sheet === 'alltickets' && <Sheet title="Tickets" onClose={() => setSheet('')}>
-        {tks.map((t) => <TicketRow tz={e.tz} key={t.d} t={t} p={p} onPick={open && st === 'none' && !host ? () => pick(t) : undefined} />)}
+        {tks.map((t) => <TicketRow tz={e.tz} key={t.d} t={t} p={p} onPick={(open && st === 'none' && !host) || canGive(t) ? () => pick(t) : undefined} word={canGive(t) ? 'Buy for others' : undefined} />)}
         {host && e.isNew && !e.remote && <button type="button" className="btn ghost" onClick={() => setSheet('tickets')}><PencilIcon /> Edit tickets</button>}
       </Sheet>}
+      {sheet === 'gifts' && <GiftSheet e={e} tks={tks} links={gifts} paid={justPaid} going={holds} onClose={() => { setSheet(''); setJustPaid(false) }} />}
       {sheet === 'myanswer' && <Sheet title="Your answer" onClose={() => setSheet('')}><div className="ev-control">{answers}</div></Sheet>}
       {sheet === 'leave' && <Sheet title={`Leave ${e.title}?`} onClose={() => setSheet('')}>
         <p className="hint">Your place goes to someone else. You can answer again while there is room.</p>
@@ -321,7 +330,7 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
     </div>
   )
   const short = shortTitle(e.title)
-  const strip = <div className="ev-strip"><CohostBanner e={e} invite={v?.cohost_invite ?? null} />{control}</div>
+  const strip = <div className="ev-strip"><CohostBanner e={e} invite={v?.cohost_invite ?? null} />{control}{giftBtn}</div>
   const bar = (
     <div className="topbar">
       <button className="icon-btn" aria-label="Back" onClick={() => back('events')}>‹</button>
@@ -332,7 +341,7 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
   return (
     <div key="event" className="screen ev-screen">
       <DropHead open={menu} onClose={closeMenu} right className="ev-drop" label="Event menu" bar={bar}>
-        <EventMenu e={e} inside={inside} host={host} mayCheck={may && onIt} answered={open && (st === 'ticket' || st === 'maybe' || st === 'cant')} going={open && st === 'ticket'} guests={going.length} asking={asking} tickets={plain ? 0 : tks.length} facts={factsOf(true)} after={partsList} open={act} onPick={closeMenu} />
+        <EventMenu e={e} inside={inside} host={host} mayCheck={may && onIt} answered={open && (st === 'ticket' || st === 'maybe' || st === 'cant')} going={open && st === 'ticket'} guests={going.length} asking={asking} tickets={plain ? 0 : tks.length} gifts={gifts.length ? (unused ? `${unused} to give away` : '') : undefined} facts={factsOf(true)} after={partsList} open={act} onPick={closeMenu} />
       </DropHead>
       {inChat && openFacts && <button type="button" className="ev-foldline" aria-expanded onClick={() => setUnfolded(false)}><span className="t">About the event</span><Caret open /></button>}
       {lineOn && <OnNowLine e={e} onCheckIn={lineHas === 'checkin' ? () => setSheet('checkin') : undefined} onTicket={lineHas === 'ticket' ? () => setSheet('ticket') : undefined} now={nowS * 1000} />}
@@ -620,7 +629,7 @@ function NeedsLine({ t }: { t: Ticket }) {
   return <span className="t-needs">For people with {n.ticket || 'a ticket'} to <a href={'#/events/' + encodeURIComponent(n.link)} onClick={(x) => x.stopPropagation()}>{n.title}</a></span>
 }
 
-function TicketRow({ t, tz, p, onPick: pickIt }: { t: Ticket; /** the event's */ tz?: string; p: People; onPick?: () => void }) {
+function TicketRow({ t, tz, p, word = 'Buy', onPick: pickIt }: { /** what Buy says */ word?: string; t: Ticket; /** the event's */ tz?: string; p: People; onPick?: () => void }) {
   const left = placesLeft(t, p)
   const full = left === 0
   const onPick = ticketNeeds(t) ? undefined : pickIt // no Get / Buy / Apply for someone without the ticket it needs
@@ -631,7 +640,7 @@ function TicketRow({ t, tz, p, onPick: pickIt }: { t: Ticket; /** the event's */
         {t.summary && <small>{t.summary}</small>}
         {ticketNeeds(t) && <small><NeedsLine t={t} /></small>}
       </div>
-      {onPick && (t.checkout && !full && ordersHere() ? <button className="btn small" onClick={onPick}>Buy</button>
+      {onPick && (t.checkout && !full && ordersHere() ? <button className="btn small" onClick={onPick}>{word}</button>
         : t.checkout && !full ? <BuyLink href={t.checkout} />
         : <button className="btn small" disabled={t.priced && t.onSale === false} onClick={onPick}>{full ? 'Waitlist' : t.priced && t.onSale === false ? 'Not on sale' : t.price ? 'Ask' : pickWord(t)}</button>)}
     </div>
@@ -639,7 +648,7 @@ function TicketRow({ t, tz, p, onPick: pickIt }: { t: Ticket; /** the event's */
 }
 
 /** Take a ticket in one tap, or answer its question, or join its waitlist. */
-function TakeSheet({ e, tks, p, t, threaded, onPick, onClose }: { e: CalEvent; tks: Ticket[]; p: People; t: Ticket | null; threaded?: boolean; onPick: (t: Ticket) => void; onClose: () => void }) {
+function TakeSheet({ e, tks, p, t, threaded, others, onPick, onClose }: { /** only tickets for others (EV-120) */ others?: boolean; e: CalEvent; tks: Ticket[]; p: People; t: Ticket | null; threaded?: boolean; onPick: (t: Ticket) => void; onClose: () => void }) {
   const [answer, setAnswer] = useState('')
   const [error, setError] = useState('')
   const [clientId] = useState(() => crypto.randomUUID())
@@ -657,7 +666,7 @@ function TakeSheet({ e, tks, p, t, threaded, onPick, onClose }: { e: CalEvent; t
   if (t.members && !member)
     return <Sheet title={t.title} onClose={onClose}><p>This ticket is for members of {NAME}.</p><button className="btn" onClick={onClose}>OK</button></Sheet>
   // EV-73 / EV-74: a ticket bought on the checkout page, ordered here (the hosts' questions before paying)
-  if (threaded && t.checkout && !waitlist && ordersHere()) return <OrderSheet e={e} t={t} p={p} onClose={onClose} onChange={tks.length > 1 ? () => onPick(null as unknown as Ticket) : undefined} />
+  if (threaded && t.checkout && !waitlist && ordersHere()) return <OrderSheet e={e} t={t} p={p} others={others} onClose={onClose} onChange={tks.length > 1 ? () => onPick(null as unknown as Ticket) : undefined} />
   const link = eventLinkOf(e)
   // §4 / §4b: with threads, an application (or a waitlist) sends the hosts' questions into the thread
   if (threaded && (needs || joined)) {
