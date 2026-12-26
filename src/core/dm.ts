@@ -430,7 +430,7 @@ function failedToOpen(id: string): boolean {
 }
 async function unwrap(wrap: NostrEvent): Promise<NostrEvent | null> {
   const s = currentSigner()
-  if (!s) return null
+  if (!s) throw new Error('not connected') // (no signer right now says nothing about the message)
   const fails = TEST_RELAYS && (window as unknown as { __openFails?: string }).__openFails
   if (fails) throw new Error(fails)
   const seal = parsed(await s.decrypt(wrap.pubkey, wrap.content))
@@ -563,7 +563,8 @@ async function process() {
           const peer = e.pubkey === self ? tag(e, 'p') ?? self : e.pubkey
           if (HEX64.test(peer)) {
             const s = currentSigner()
-            const text = s?.decrypt04 ? await s.decrypt04(peer, e.content) : '(an old-style message this app cannot read)'
+            if (!s) throw new Error('not connected')
+            const text = s.decrypt04 ? await s.decrypt04(peer, e.content) : '(an old-style message this app cannot read)'
             const people = [self, peer]
             const first = isEncConv(people) ? encFirstAt(people) : undefined
             d = { rid: e.id, conv: 'n:' + peer, from: e.pubkey, mine: e.pubkey === self, at: e.created_at, kind: 4, text, ...(first !== undefined && e.created_at > first ? { clear: true } : {}) }
