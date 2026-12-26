@@ -8,7 +8,7 @@
 // nearest); an owner active in the last hour has a lit house. When an owner sends, their face rises
 // over their house for ~4 s and a packet runs from their door along the network to the tower's foot,
 // then up the tower to the cross (~1.2 s), where a ring shows. Reduced motion: the face only.
-import { noKeys } from '../core/nokeys'
+import { shownTitle } from '../core/model'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { all, useVersion } from '../core/store'
 import { me } from '../core/sync'
@@ -66,7 +66,7 @@ function TownProfile({ pk, count, last, at, onClose }: { pk: string; count: numb
       <div className="hd"><Avatar pubkey={pk} size={44} /><span><b>{displayName(pk)}</b>
         <small>{active && <i className="on" aria-hidden="true" />}{[active ? `Active ${ago(last)}` : '', role].filter(Boolean).join(' · ')}</small>
         <small>{count === 1 ? '1 message' : `${count} messages`} this month</small></span></div>
-      {todos.length > 0 && <><h4>Latest to-dos</h4>{todos.map(({ t, g }) => <button key={t.id} type="button" className="ln" onClick={() => go(`c/${encodeURIComponent(g.id)}/todo/${encodeURIComponent(t.id)}`)}><i className="ring" />{noKeys(t.title)}<span className="t">{day(t.at)}</span></button>)}</>}
+      {todos.length > 0 && <><h4>Latest to-dos</h4>{todos.map(({ t, g }) => <button key={t.id} type="button" className="ln" onClick={() => go(`c/${encodeURIComponent(g.id)}/todo/${encodeURIComponent(t.id)}`)}><i className="ring" />{shownTitle(t.title)}<span className="t">{day(t.at)}</span></button>)}</>}
       {acts.length > 0 && <><h4>Latest activity</h4>{acts.map((e) => { const g = group(e.tags.find((t) => t[0] === 'h')![1]); return (
         <button key={e.id} type="button" className="ln" onClick={() => g && go('c/' + encodeURIComponent(g.id))}><MessageIcon /><span className="x">In {g ? (g.isPod || g.closed ? g.name : '#' + (g.name || g.id)) : 'a channel'}: “{preview(e.content)}”</span><span className="t">{day(e.created_at)}</span></button>) })}</>}
       {pk !== me() && <button type="button" className="mb" onClick={() => { onClose(); go('dm/' + encodeURIComponent('n:' + pk)) }}><MessageIcon />Message</button>}

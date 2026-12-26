@@ -6,7 +6,7 @@
 // toggles mine, a hold or hover says who). A run: the caret at its start (› folded, ⌄ open; a tap
 // on the line does the same), "Dev made 27 to-dos", the time of its last line; folded, the chips
 // of its lines added up, read-only; opened, each line in place with its own chips.
-import { noKeys } from '../core/nokeys'
+import { shownTitle } from '../core/model'
 import { firstName } from './firstname'
 import { TodoNow } from './TodoNow'
 import { useState } from 'react'
@@ -39,7 +39,7 @@ const toWord = (to?: string) => (to === TO_EVERYBODY ? 'everybody' : to === me()
 export function activityWords(a: Activity): React.ReactNode {
   const to = a.verb === 'gave' ? toWord(a.to) : undefined
   const [x, y] = lineParts(a.verb, to)
-  return <>{x}<i>{noKeys(a.title)}</i>{y}</>
+  return <>{x}<i>{shownTitle(a.title)}</i>{y}</>
 }
 /** The words of a folded run after the name: "made <b>27 to-dos</b>". */
 export function runWords(verb: ActVerb, n: number): React.ReactNode {
@@ -73,7 +73,7 @@ export function ActivityLine({ a, groupId, onReply, inRun = false, disabled = fa
       <div className="act-row">
         {!inRun && <Ico a={a} />}
         <button type="button" className="act-tx" onClick={() => openActivity(groupId, a)}>
-          {inRun ? <><i>{noKeys(a.title)}</i>{forWho && <span className="act-for"> for {forWho === me() ? 'you' : <><Avatar pubkey={forWho} size={16} /> {first(forWho)}</>}</span>}</> : <><b>{first(a.who)}</b> {activityWords(a)}</>}
+          {inRun ? <><i>{shownTitle(a.title)}</i>{forWho && <span className="act-for"> for {forWho === me() ? 'you' : <><Avatar pubkey={forWho} size={16} /> {first(forWho)}</>}</span>}</> : <><b>{first(a.who)}</b> {activityWords(a)}</>}
           {task && !forWho && <> <TodoNow t={task} /></>}
         </button>
         <time>{fmtTime(a.at)}</time>
@@ -202,7 +202,7 @@ export function LatestActRows({ pk, n = 5, empty }: { pk: string | null; n?: num
   return <>{rows.map((r) => {
     const a = r.items[0], one = r.items.length === 1
     return (
-      <button key={a.id} type="button" className="la-row" onClick={() => openPersonAct(a, rowRoute(r))} title={r.items.map((x) => noKeys(x.title)).join('\n')}>
+      <button key={a.id} type="button" className="la-row" onClick={() => openPersonAct(a, rowRoute(r))} title={r.items.map((x) => shownTitle(x.title)).join('\n')}>
         <Avatar pubkey={a.who} size={28} />
         <span className="t"><span className="la-w"><b>{a.who === me() ? 'You' : first(a.who)}</b> {one ? pointer(a) : many(a, r.items.length)}</span>
           <small><span className="la-k" aria-hidden="true">{actIcon(a)}</span>{one ? `${kindWord(a)} in` : 'in'} {placeName(a.groupId)} · {whenWords(a.at)}</small></span>

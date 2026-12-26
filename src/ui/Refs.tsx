@@ -1,7 +1,7 @@
 // A reference to a channel, group, event, proposal, to-do, message, person or drop box (core/refs.ts): its name inside the text
 // (tappable; grey words when I can't open it), a preview box when it ends the message. Loading:
 // a grey bar, then after ~5 s the kind's word (GroupName's shared rule).
-import { noKeys } from '../core/nokeys'
+import { shownTitle } from '../core/model'
 import './DmTodos' // (it says what a link into a private conversation is, when this device has it)
 import { PLACE_NAMES } from '../core/places'
 import { useEffect, useState } from 'react'
@@ -94,7 +94,7 @@ export function RefPreview({ r }: { r: Ref }) {
   if (x.kind === 'dm' && x.state === 'ok') { // CH-135: who wrote it or the to-do, never the words: such a link can stand in a public channel
     const t = x.task
     return (
-      <button type="button" className={'ref-pv ref-pv-dm' + (t?.done ? ' done' : '')} aria-label={t ? `Open the to-do ${noKeys(t.title)}` : `Open the message from ${displayName(x.pubkey!)}`} onClick={tap}>
+      <button type="button" className={'ref-pv ref-pv-dm' + (t?.done ? ' done' : '')} aria-label={t ? `Open the to-do ${shownTitle(t.title)}` : `Open the message from ${displayName(x.pubkey!)}`} onClick={tap}>
         {t ? <span className="ib" aria-hidden="true"><TodoStateIcon state={todoNow(t).state} /></span> : <Avatar pubkey={x.pubkey!} size={40} />}
         <span className="rt"><span className="t1">{t ? t.title : displayName(x.pubkey!)}</span><span className="t2">{t ? <TodoNow t={t} /> : 'Message in a private conversation'}</span></span>
       </button>
@@ -123,9 +123,9 @@ export function RefPreview({ r }: { r: Ref }) {
   if (x.kind === 'todo' && x.task && x.state === 'ok') {
     const t = x.task
     return (
-      <button type="button" className={'ref-pv ref-pv-todo' + (t.done ? ' done' : '')} aria-label={`Open the to-do ${noKeys(t.title)}`} onClick={tap}>
+      <button type="button" className={'ref-pv ref-pv-todo' + (t.done ? ' done' : '')} aria-label={`Open the to-do ${shownTitle(t.title)}`} onClick={tap}>
         <span className="ib" aria-hidden="true"><TodoStateIcon state={todoNow(t).state} /></span>
-        <span className="rt"><span className="t1">{noKeys(t.title)}</span>
+        <span className="rt"><span className="t1">{shownTitle(t.title)}</span>
           <span className="t2">{'To-do' + inChan}</span><span className="t2"><TodoNow t={t} /></span></span>
       </button>
     )

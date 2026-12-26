@@ -1,4 +1,4 @@
-import { noKeys } from '../core/nokeys'
+import { shownTitle } from '../core/model'
 import { channelAddress } from '../core/mailalias'
 import { plainError } from '../core/net'
 import { newQuestionCard } from '../core/applications'
@@ -2222,7 +2222,7 @@ function TodoStepLine({ g }: { g: StepGroup }) {
   return (
     <div className={'todo-step ' + last}>
       <span className="ico-wrap"><TodoIcon /></span>
-      <span className="what"><b>{displayName(g.who)}</b> {stepText(g.what)}: “{noKeys(g.t.title)}”</span>
+      <span className="what"><b>{displayName(g.who)}</b> {stepText(g.what)}: “{shownTitle(g.t.title)}”</span>
       <time dateTime={d.toISOString()} title={d.toLocaleString()}>{d.toDateString() === new Date().toDateString() ? '' : fmtDay(d) + ' '}{fmtTime(g.at)}</time>
     </div>
   )

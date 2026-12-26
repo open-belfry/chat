@@ -10,7 +10,7 @@
 //   Town     = the town's channels, with the ☰ drawer
 //   Messages = direct messages and e-mail (the bar's middle since 2026-11-22: no Create sheet; each
 //              thing is made where it lives: the composer's +, Calendar's +, Groups' +)
-import { noKeys } from '../core/nokeys'
+import { shownTitle } from '../core/model'
 import { ListRow } from './ListRow'
 import { InvitedList, markInvitedSeen, newInvitations } from './Cohost'
 import { belfryTab } from '../core/belfryevents'
@@ -737,9 +737,9 @@ export function TodosScreen() {
     const line = [todoPlace(x), d ? `${d.who === me() ? 'you' : displayName(d.who)}, ${fmtTime(d.at)}` : ''].filter(Boolean).join(' · ')
     return (
       <div key={x.t.id} className="home-row todo-row done">
-        <Btn className="check done" aria-label={`Mark “${noKeys(x.t.title)}” as not done`} onClick={() => todoUndone(x)}>✓</Btn>
+        <Btn className="check done" aria-label={`Mark “${shownTitle(x.t.title)}” as not done`} onClick={() => todoUndone(x)}>✓</Btn>
         <button className="todo-open" onClick={() => go(todoPath(x))}>
-          <span className="t"><b>{noKeys(x.t.title)}</b><small>{line}</small></span><ChevronRightIcon />
+          <span className="t"><b>{shownTitle(x.t.title)}</b><small>{line}</small></span><ChevronRightIcon />
         </button>
       </div>
     )
@@ -751,11 +751,11 @@ export function TodosScreen() {
     const line = [where, busy ? `working on it · ${Math.max(1, Math.round((now - (workingSince(t) ?? now)) / 60))} min` : '', t.comments.length ? `${t.comments.length} ${t.comments.length === 1 ? 'comment' : 'comments'}` : ''].filter(Boolean).join(' · ')
     return (
       <div key={t.id} className="home-row todo-row">
-        <Btn className={'check' + (t.assignee ? ' claimed' : '') + (busy ? ' working' : '')} aria-label={`Mark “${noKeys(t.title)}” as done`} onClick={() => todoDone(x)}>
+        <Btn className={'check' + (t.assignee ? ' claimed' : '') + (busy ? ' working' : '')} aria-label={`Mark “${shownTitle(t.title)}” as done`} onClick={() => todoDone(x)}>
           {busy ? <WorkRing since={workingSince(t) ?? now} now={now} /> : ''}
         </Btn>
         <button className="todo-open" onClick={() => go(todoPath(x))}>
-          <span className="t"><b>{noKeys(t.title)}</b><small>{line}</small></span><ChevronRightIcon />
+          <span className="t"><b>{shownTitle(t.title)}</b><small>{line}</small></span><ChevronRightIcon />
         </button>
       </div>
     )
@@ -920,7 +920,7 @@ export function TodayWidgets() {
         add={<button type="button" className={'add' + (adding ? ' on' : '')} aria-label="Add a to-do" aria-pressed={adding} onClick={() => setAdding((x) => !x)}><PlusIcon /></button>}>
         {adding && <TodoAdd onDone={() => setAdding(false)} here={route[0] === 'c' && route[1] ? decodeURIComponent(route[1]) : undefined} />}
         {todos.slice(0, 5).map((t) => { const to = todoPath(t); return (
-          <button key={t.id} className={'td' + (here === to && t.g ? ' sel' : '')} onClick={() => go(to)}><i aria-hidden="true" /><span>{noKeys(t.title)}</span><small className="tdw">{todoPlace(t)}</small></button>) })}
+          <button key={t.id} className={'td' + (here === to && t.g ? ' sel' : '')} onClick={() => go(to)}><i aria-hidden="true" /><span>{shownTitle(t.title)}</span><small className="tdw">{todoPlace(t)}</small></button>) })}
         {!todos.length && !adding && <div className="sm2">Nothing on you</div>}
       </Wg>
       {waiting > 0 && <Wg k="wait" icon={<PeopleIcon />} title="Waiting for you" sum={String(waiting)}>

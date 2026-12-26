@@ -616,6 +616,17 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
   }
   for (const d of pv.drop) check(`personal-todos as a conversation of one, dropped: ${d.why}`, C.dropWhy(d.rumor, [pv.me]) !== null)
 }
+// no-keys.json (belfry-android; UI-120): addresses, one-line texts, cards, what is sent. The messages themselves: urlkeys.cjs, in a page
+{
+  const f = path.join(root, 'vectors/no-keys.json'), v = JSON.parse(readFileSync(f, 'utf8'))
+  globalThis.__EVENTS = v.people.map((p, i) => ({ id: String(i).padStart(64, '0'), pubkey: p.pubkey, kind: 0, created_at: 1, content: JSON.stringify({ name: p.name }), tags: [] })); globalThis.__ME = 'f'.repeat(64)
+  for (const c of v.addresses) check(`no-keys address: ${c.name}`, M.noKeys(c.in) === c.out, M.noKeys(c.in))
+  for (const c of [...v.messages, { name: 'in italics with _ (ours)', in: `_${v.people[0].npub}_`, line: '@' + v.people[0].name }]) check(`no-keys line: ${c.name}`, M.plainRefs(c.in) === c.line, M.plainRefs(c.in))
+  for (const c of v.cards) { const got = { title: M.shownTitle(c.title), description: M.shownTitle(c.description), address: M.noKeys(c.address) }; check(`no-keys card: ${c.name}`, eq(got, c.shown), got) }
+  for (const c of v.kept) check(`no-keys kept: ${c.name}`, M.plainWords(c.in) === c.saved, M.plainWords(c.in))
+  console.log('no-keys.json sha256 ' + createHash('sha256').update(readFileSync(f)).digest('hex'))
+}
+
 // todo-move.json (CH-109): the old place, the new place, and what a move sends, against src/core/convtodos.ts
 {
   const o = path.join(root, 'tools/vectors/.convtodosm2.mjs')

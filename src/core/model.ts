@@ -1,4 +1,4 @@
-import { noKeys } from './nokeys'
+import { inWords, KEY_WORD, noKeysInUrls } from './nokeys'
 import { metadataPinned, relaySelf } from './relayself'
 import { carried, textAndFiles, titleAndFiles, movedFromOf, movedToOf, type Moved, type MovedFrom } from './convtodos'
 import { roleOf } from './myrole'
@@ -305,7 +305,22 @@ export function channelOfNaddr(naddr: string): string | undefined {
 }
 /** Text for one-line previews: mentions as "@…", each reference to something of this belfry (a
  *  channel, event, to-do, message, person, drop box…) as its name, never its address (refs.ts). */
-export const plainRefs = (text: string, npub = '@…'): string => noKeys(plainWords(text, npub))
+export function plainRefs(text: string, npub = '@…'): string {
+  const named = text.replace(/nostr:npub1[02-9ac-hj-np-z]{58}/gi, (all) => nameOfKey(all.slice(6)) || all) // a mention, by name
+  return noKeysInUrls(plainOf(named, (r) => plainName(r, me()), OWN, npub, (t) => keysAsNames(plainMarkdown(t))))
+}
+/** Whose key a word is (npub, nprofile), or ''. */
+export function personOfKey(word: string): string {
+  try { const d = nip19.decode(word.toLowerCase()); return d.type === 'npub' ? d.data as string : d.type === 'nprofile' ? (d.data as { pubkey: string }).pubkey : '' } catch { return '' }
+}
+/** Somebody whose name this belfry knows. */
+export const knownPerson = (pk: string) => pk === me() || displayName(pk) !== fallbackName(pk)
+const nameOfKey = (word: string) => { const pk = personOfKey(word); return pk && knownPerson(pk) ? '@' + (realName(pk) || displayName(pk)) : '' }
+/** One-line texts read the same as the message, only plain (the lead, 26 Dec; vectors/no-keys.json): a key as a word is the
+ *  name of somebody known here, else "…"; 64 hex stay. */
+const keysAsNames = (text: string) => inWords(text, (t) => t.replace(KEY_WORD, (_, word: string) => nameOfKey(word) || '…'))
+/** A title as it is shown (a to-do's, a preview card's words): the same, with nothing else changed. */
+export const shownTitle = (title: string) => noKeysInUrls(keysAsNames(title))
 /** The same with every address whole: for what is sent (a to-do's title made from a message), never to show. */
 export function plainWords(text: string, npub = '@…'): string {
   return plainOf(text, (r) => plainName(r, me()), OWN, npub, plainMarkdown)
