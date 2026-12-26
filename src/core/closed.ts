@@ -9,7 +9,7 @@ import { hexToBytes } from '@noble/hashes/utils'
 import { BELFRY } from '../config'
 import { belfryFetch } from './net'
 import { proofOfDrop } from './enc/removed'
-import { activeId, clearClosed, closedHere, closedSlots, dropClosed, leave, markClosed, markIn, moveToFresh, moveToSlot, openSlot, putNext, STORES, type Closed } from './accounts'
+import { accounts, activeId, clearClosed, closedHere, closedSlots, discardActiveFor, dropClosed, leave, markClosed, markIn, moveToFresh, moveToSlot, openSlot, putNext, STORES, type Closed } from './accounts'
 import { claimEmpty, db, type OutboxItem } from './db'
 import { heldAgain, PRIVATE } from './owner'
 import { addTrace } from './conn'
@@ -106,7 +106,14 @@ export async function takeSeat(session: Session, whose: () => Promise<string>): 
   return 'here'
 }
 /** The person takes away what is kept of the closed account here. */
-export async function discardClosed() { const d = await db(); await Promise.all(STORES.map((s) => d.clear(s))); clearClosed(); location.reload() }
+export async function discardClosed() { const d = await db(); await Promise.all(STORES.map((s) => d.clear(s))); if (!toSignedIn()) { clearClosed(); location.reload() } }
+/** The slot the browser stands on is empty now: the account signed in on another one opens, if there is one. */
+function toSignedIn(): boolean {
+  const next = accounts().find((a) => a.id !== activeId() && (a.pubkey || a.in))
+  if (!next) return false
+  clearClosed(); discardActiveFor(next.id)
+  return true
+}
 
 /** Every closed account of this browser: did its owner remove this device after all? The old key signs this question and nothing else.
  *  Cleared only by the same rule as an open one (§16.6): the belfry says 'you', and its signed lists prove it. */
@@ -131,10 +138,13 @@ export async function askWhileClosed(): Promise<void> {
         at = typeof j.at === 'number' ? j.at : 0
         if (gone) await Promise.all(STORES.map((s) => d.clear(s)))
       } catch { /* no answer: nothing changes */ } finally { d.close() }
+      if (gone && a.id === activeId() && toSignedIn()) return
       if (gone) { dropClosed(a.id); if (a.id === activeId()) { try { sessionStorage.setItem(REMOVED, JSON.stringify({ at, others: gone.others })) } catch { /* private mode */ } location.reload(); return } }
     }
   } finally { asking = false }
 }
-/** said once after a closed account cleared itself (not a belfry- key: it is no account's) */
+/** kept until it was read: a page may start again in between (not a belfry- key: it is no account's) */
+export const noteRemoved = (r: { at: number; others?: boolean; by?: string }) => { try { sessionStorage.setItem(REMOVED, JSON.stringify(r)) } catch { /* private mode */ } }
+export const forgetRemoved = () => { try { sessionStorage.removeItem(REMOVED) } catch { /* private mode */ } }
 const REMOVED = 'removed-while-closed'
-export function takeRemoved(): { at: number; others: boolean } | null { try { const v = sessionStorage.getItem(REMOVED); sessionStorage.removeItem(REMOVED); return v ? JSON.parse(v) as { at: number; others: boolean } : null } catch { return null } }
+export function takeRemoved(): { at: number; others?: boolean; by?: string } | null { try { return JSON.parse(sessionStorage.getItem(REMOVED) ?? 'null') } catch { return null } }

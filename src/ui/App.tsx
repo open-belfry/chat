@@ -67,7 +67,7 @@ import { UnverifiedRoute } from './Unverified'
 import { CardScreen } from './Card'
 import { GroupWho } from './WhoCanRead'
 import { CharterScreen, WelcomeFlow, welcomeDue } from './Charter'
-import { askWhileClosed, closedAtStart, closeHere, takeRemoved, takeSeat } from '../core/closed'
+import { askWhileClosed, closedAtStart, closeHere, forgetRemoved, noteRemoved, takeRemoved, takeSeat } from '../core/closed'
 import { waits } from '../core/waits'
 import { appInFront } from '../core/scope'
 
@@ -131,7 +131,7 @@ function RemovedScreen({ r }: { r: { at: number; by?: string; others?: boolean }
     <div className="screen login removed-device" role="alert">
       <h2>This device was removed</h2>
       <p>{r.by ? `${r.by} removed it` : 'Another of your devices removed it'}{when ? ` ${when}` : ''}. Your messages were deleted from this device.{r.others ? ' They’re still on your other devices.' : ''}</p>
-      <button className="btn" onClick={() => { location.hash = ''; location.reload() }}>Sign in again</button>
+      <button className="btn" onClick={() => { forgetRemoved(); location.hash = ''; location.reload() }}>Sign in again</button>
     </div>
   )
 }
@@ -141,6 +141,7 @@ export function App() {
   // another of my devices removed this one (§16.6): its data goes at once, then one screen
   const [removedHere, setRemovedHere] = useState(() => removedNow() ?? takeRemoved())
   useEffect(() => onRemoved(() => void (async () => {
+    const r = removedNow(); if (r) noteRemoved(r) // (said also when the page starts again meanwhile)
     await endHere(undefined, true) // (the belfry knows: another device removed this one)
     document.documentElement.classList.remove('signing-out')
     setRemovedHere(removedNow())

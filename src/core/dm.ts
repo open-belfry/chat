@@ -505,6 +505,7 @@ async function process() {
         }
         if (d) {
           const old = items.get(d.rid)
+          if (old?.pending && old.mine) { arrived.add(d.rid); setTimeout(() => void settle(d!.rid), 500) } // (my own message, back from the relay)
           items.set(d.rid, { ...d, mine: d.mine || !!old?.mine, sealed: d.sealed || old?.sealed, dev: d.dev || old?.dev, pending: old?.pending, failed: old?.failed, notTo: old?.notTo })
         }
         markSeen(e)
@@ -1026,6 +1027,17 @@ const KV_HELD = 'dm-held:', KV_OUT = 'dm-out:'
 const held = new Map<string, Held>()
 /** Held on this device until it can be decided (shown as waiting). */
 export const isHeld = (rid: string) => held.has(rid)
+/** my own messages that came back from the relay while this page still had them as waiting */
+const arrived = new Set<string>()
+/** Another tab of this browser sent RID (both had it to send; only one does): this page learns it when the message is back from the
+ *  relay and nothing of it waits any more. Until 26 Dec it said "Not sent" here until a reload, and people would send it again. */
+async function settle(rid: string, tries = 0): Promise<void> {
+  const d = items.get(rid)
+  if (!d?.pending || held.has(rid) || outboxItems().some((o) => o.dm === rid)) return // (this page's own: watchOutbox says it)
+  if (!arrived.has(rid) || await kvGet(KV_ENCOUT + rid).catch(() => true)) { if (tries < 40) setTimeout(() => void settle(rid, tries + 1), 1500 + 500 * tries); return }
+  d.pending = false; d.failed = undefined
+  touch(); save()
+}
 function hold(h: Held) {
   held.set(h.rumor.id, h)
   // kept across a reload: written once more if the first write failed (the review's P3)
@@ -1056,7 +1068,7 @@ async function sendHeld(refresh = false) {
         if ((await sendMode(h.conv, fresh)) === 'undecided') continue
         await withHeldLock(async () => {
           // another tab of this device may have sent or cancelled it meanwhile
-          if (!(await kvGet<Held>(KV_HELD + h.rumor.id).catch(() => undefined))) { held.delete(h.rumor.id); return }
+          if (!(await kvGet<Held>(KV_HELD + h.rumor.id).catch(() => undefined))) { held.delete(h.rumor.id); void settle(h.rumor.id); return }
           const mode = await sendMode(h.conv, false) // decided again inside the lock
           if (mode === 'undecided') return
           let wraps: NostrEvent[]
@@ -1092,7 +1104,7 @@ async function sendHeldEnc(h: Held) {
   const encConv = h.conv.startsWith('n:') && isEncConv([...h.to, me()])
   if (viaBelfry(h.conv) && f === 3) { // format 3 e-mail out (§10), and outside answers: to {me, the belfry}
     await withHeldLock(async () => {
-      if (!(await kvGet<Held>(KV_HELD + h.rumor.id).catch(() => undefined))) { held.delete(h.rumor.id); return }
+      if (!(await kvGet<Held>(KV_HELD + h.rumor.id).catch(() => undefined))) { held.delete(h.rumor.id); void settle(h.rumor.id); return }
       const pk = await mailBelfry()
       if (!pk) return
       const r = mailRumor3(h.rumor, pk)
@@ -1117,7 +1129,7 @@ async function sendHeldEnc(h: Held) {
     return
   }
   await withHeldLock(async () => {
-    if (!(await kvGet<Held>(KV_HELD + h.rumor.id).catch(() => undefined))) { held.delete(h.rumor.id); return }
+    if (!(await kvGet<Held>(KV_HELD + h.rumor.id).catch(() => undefined))) { held.delete(h.rumor.id); void settle(h.rumor.id); return }
     try {
       await sendEnc(h.rumor, h.to, h.self, h.conv, h.upload)
       held.delete(h.rumor.id); await kvDel(KV_HELD + h.rumor.id).catch(() => {})

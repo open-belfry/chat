@@ -308,7 +308,7 @@ export function MessageThread({ conv }: { conv: Conv }) {
       })()}
       <div className="scroll" data-chat="1" ref={scroller}>
         <div className="messages dm-list">
-          {notes && <div className="notes-line" role="note">{sealed ? NOTES_SEALED : NOTES_OPEN}</div>}
+          {notes && <div className="notes-line" role="note">{sealed || (encryptedHere(conv) && !isGuest(me())) ? NOTES_SEALED : NOTES_OPEN}</div>}
           {/* encrypted/new-thread, new-asked, new-arrived: above the history of an encrypted conversation */}
           {encConvHere(conv) && <EarlierLine where="thread" />}
           {notes && list.length === 0 && !todoRows.length && !locked && <p className="notes-empty">Write anything you want to keep: ideas, lists, pictures, files.</p>}
