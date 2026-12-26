@@ -1,3 +1,5 @@
+import { Mention } from './KeyName'
+import { noKeys } from '../core/nokeys'
 import { useRef, useState, type ReactNode } from 'react'
 import { setTopics } from '../core/actions'
 import { nip19 } from 'nostr-tools'
@@ -74,7 +76,7 @@ export function RichText({ text, groupId, onOpen }: { text: string; groupId: str
       if (m[1]) { // an nsite: a link to its preview on this belfry
         if (m.index! > last) out.push(t.slice(last, m.index))
         const href = `https://preview.${PRIMARY}/p/${m[1]}${m[2] ? '@' + m[2] : ''}`
-        out.push(<a key={`${key}-n${n++}`} href={href} target="_blank" rel="noreferrer noopener">{m[0]}</a>)
+        out.push(<a key={`${key}-n${n++}`} href={href} target="_blank" rel="noreferrer noopener">{noKeys(m[0])}</a>)
         last = m.index! + m[0].length
       } else if (m[3]) {
         if (m.index! > last) out.push(t.slice(last, m.index))
@@ -125,13 +127,6 @@ export function RefText({ text, className }: { text: string; className?: string 
     return out
   }
   return <Markdown text={text} className={className} plain={withRefLinks(plain)} />
-}
-
-function Mention({ npub }: { npub: string }) {
-  let pk = ''
-  try { const d = nip19.decode(npub); if (d.type === 'npub') pk = d.data } catch { /* shown as is */ }
-  if (!pk) return <>{'nostr:' + npub}</>
-  return <button type="button" className={'mention' + (pk === me() ? ' me' : '')} onClick={() => openProfile(pk)}>@{realName(pk) || <PersonName pubkey={pk} />}</button>
 }
 
 /** The pinned topics, a scrolling line; the open one highlighted (shown even if not pinned). */

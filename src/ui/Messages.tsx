@@ -1,3 +1,4 @@
+import { shownTitle } from '../core/model'
 import { CopyItems } from './CommentMenu'
 import { dmMessageLink } from './links'
 import { firstName } from './firstname'
@@ -814,8 +815,8 @@ function PersonalTodoCard({ t }: { t: Task }) {
   const toggle = () => sendPersonalTodo(2101, [['e', t.id], ['action', t.done ? 'undone' : 'done']])
   return (
     <div className={'ptodo' + (t.done ? ' done' : '') + (t.pending ? ' pending' : '')}>
-      <Btn className={'check' + (t.done ? ' on' : '')} aria-label={t.done ? `Mark “${t.title}” as not done` : `Mark “${t.title}” as done`} aria-pressed={t.done} onClick={toggle}>{t.done ? '✓' : ''}</Btn>
-      <span className="t"><b>{t.title}</b><small>Just me · To-do{t.comments.length ? ` · ${t.comments.length} ${t.comments.length === 1 ? 'note' : 'notes'}` : ''}</small>
+      <Btn className={'check' + (t.done ? ' on' : '')} aria-label={t.done ? `Mark “${shownTitle(t.title)}” as not done` : `Mark “${shownTitle(t.title)}” as done`} aria-pressed={t.done} onClick={toggle}>{t.done ? '✓' : ''}</Btn>
+      <span className="t"><b>{shownTitle(t.title)}</b><small>Just me · To-do{t.comments.length ? ` · ${t.comments.length} ${t.comments.length === 1 ? 'note' : 'notes'}` : ''}</small>
         {t.comments.map((c, i) => <span key={i} className="ptodo-c">{c.text}</span>)}</span>
     </div>
   )

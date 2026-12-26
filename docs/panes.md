@@ -188,6 +188,7 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 - 25 Dec 2026: web, from an iPhone's home screen: the page starts below the status bar and reaches the bottom; an icon added before has to be added again (UI-115).
 - 25 Dec 2026: every device reads everything once more after this update, newest first and in pages; what was written while a connection was broken comes too (MSG-115). Nothing looks different; Diagnostics says how much was read.
 - 25 Dec 2026: reactions and links on a to-do's comments, Copy link in private conversations, a to-do in a feed opens and says how it stands (CH-134 to CH-136); long messages shortened from the first time (MSG-92).
+- 26 Dec 2026: a key is never shown (UI-120; vectors/no-keys.json): in an address it is "…"; as a word it is the name of somebody known, which opens their profile, else "…"; the same, plain, in lists and titles. 64 hex as a word and code stay as written, a secret key never shows. What is sent, saved, opened or copied keeps everything.
 - 25 Dec 2026: the card about a new device says what it is; a sign-in on the community's website gets no card and never earlier messages, it is listed in Devices ("Chrome on Mac, on <website>"); a key the belfry can't name: "A device this app can't name", Remove only (ENC-112).
 - 25 Dec 2026: the order of the places is Today, Calendar, **Contacts, Messages**, Town (UI-118); wide: Groups after Messages.
 - 25 Dec 2026: Today: **Latest activity** is back; a part with nothing in it is gone, its "nothing" lines too (UI-111).

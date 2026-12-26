@@ -1,6 +1,8 @@
 // The preview of an outside page under a message (Channels canvas v10: channels/og-message,
 // og-loading, og-no-image, og-no-preview, og-several, og-dm, og-thread, og-dark, og-laptop) and
 // above the composer before sending (og-composer, with ✕).
+import { shownTitle } from '../core/model'
+import { noKeys } from '../core/nokeys'
 import { useEffect, useState } from 'react'
 import { usePreview, type LinkPreview } from '../core/linkpreview'
 import type { ShownWithKeys } from '../core/previewcore'
@@ -17,9 +19,9 @@ export function OgCard({ shown }: { shown: ShownWithKeys }) {
       onClick={(e) => { e.preventDefault(); e.stopPropagation(); openOut(shown.url) }}>
       {hasPic && (pic ? <img className="og-img" src={pic} alt="Picture from the page" loading="lazy" referrerPolicy="no-referrer" /> : <span className="og-img" role="img" aria-label="Picture from the page" />)}
       <span className="og-tb">
-        <span className="og-site">{shown.site_line}</span>
-        {shown.title && <span className="og-ti">{shown.title}</span>}
-        {shown.description && <span className="og-ds">{shown.description}</span>}
+        <span className="og-site">{noKeys(shown.site_line)}</span>
+        {shown.title && <span className="og-ti">{shownTitle(shown.title)}</span>}
+        {shown.description && <span className="og-ds">{shownTitle(shown.description)}</span>}
       </span>
     </a>
   )
@@ -56,7 +58,7 @@ export function ComposerPreview({ url, onDrop }: { url: string; onDrop: () => vo
   return (
     <div className="og-pre">
       {p.image ? <img className="og-th" src={p.image} alt="Picture from the page" referrerPolicy="no-referrer" /> : p.tint ? <span className="og-th tint" role="img" aria-label="Picture from the page" /> : null}
-      <span className="og-pre-t"><span className="t1">{p.title || p.host}</span><span className="t2">{p.site || p.host}</span></span>
+      <span className="og-pre-t"><span className="t1">{shownTitle(p.title || p.host)}</span><span className="t2">{noKeys(p.site || p.host)}</span></span>
       <button type="button" className="og-x" aria-label="Don’t show a preview" onClick={onDrop}>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>

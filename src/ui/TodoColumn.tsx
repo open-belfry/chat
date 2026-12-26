@@ -6,6 +6,7 @@
 // pictures, files, audio onto the to-do itself (CH-101). A row opens the to-do in place of the list
 // (todo-column/todo): its details, pictures and files, one feed (what happened, the comments), a
 // composer to comment. Anyone who may do it changes it (CH-106: 1010 edits, ✎ lines).
+import { shownTitle } from '../core/model'
 import { CommentShell } from './CommentMenu'
 import { dmTodoLink } from './links'
 import { firstName } from './firstname'
@@ -34,6 +35,7 @@ import { AttachSheet, DmRecordSheet } from './DmFiles'
 import { dmTasks } from './DmTodos'
 import { ArrowIcon, MoveColumn, MovedBar, MovedFoot, MovedHere } from './TodoMove'
 import { movingTo } from '../core/todomove'
+import { Linkify } from './markdown'
 
 type T = Task & { due?: number; files?: string[][]; edits?: TodoEdit[]; description?: string }
 const enc = encodeURIComponent
@@ -133,11 +135,11 @@ const isImage = (m: string[]) => (imetaFields(m).m ?? '').startsWith('image/')
  *  a done one opens again. */
 export function nextTap(t: T): { action: 'claim' | 'working' | 'done' | 'undone'; label: string } {
   // CH-118: everybody's: the circle is my own mark (no "done for everyone")
-  if (t.everybody) return markOf(t, me()) !== undefined ? { action: 'undone', label: `Mark “${t.title}” as not done for you` } : { action: 'done', label: `Mark “${t.title}” as done for you` }
-  if (t.done) return { action: 'undone', label: `Mark “${t.title}” as not done` }
-  if (t.assignee !== me()) return { action: 'claim', label: `Put “${t.title}” on you` }
-  if (!working(t)) return { action: 'working', label: `Start “${t.title}”` }
-  return { action: 'done', label: `Mark “${t.title}” as done` }
+  if (t.everybody) return markOf(t, me()) !== undefined ? { action: 'undone', label: `Mark “${shownTitle(t.title)}” as not done for you` } : { action: 'done', label: `Mark “${shownTitle(t.title)}” as done for you` }
+  if (t.done) return { action: 'undone', label: `Mark “${shownTitle(t.title)}” as not done` }
+  if (t.assignee !== me()) return { action: 'claim', label: `Put “${shownTitle(t.title)}” on you` }
+  if (!working(t)) return { action: 'working', label: `Start “${shownTitle(t.title)}”` }
+  return { action: 'done', label: `Mark “${shownTitle(t.title)}” as done` }
 }
 /** CH-112 on the web (the phones swipe): a row's ⋯ (or a right click) offers Me, the people to-dos here
  *  went to recently (up to 4, most recent first), Other… (everyone), and Delete for its author. */
@@ -176,7 +178,7 @@ function Row({ t, sub, face, onOpen, onTap: tapIt, menu, as }: { t: T; sub: stri
       onContextMenu={menu && !t.pending ? (e) => { e.preventDefault(); const x = e.clientX, y = e.clientY; setAt({ rect: () => new DOMRect(x, y, 0, 0), point: true }) } : undefined}>
       {onTap ? <Btn className="tc-tap" aria-label={tap.label} onClick={() => onTap(tap.action)}>{icon}</Btn> : who && tapIt ? <span className="tc-tap ro" role="img" aria-label={markOf(t, who) !== undefined ? `${first(who)} did it` : `${first(who)} hasn't done it yet`}>{icon}</span> : icon}
       <button type="button" className="tc-open" onClick={onOpen}>
-        <span className="tx"><b>{t.title}</b><small>{sub}</small></span>
+        <span className="tx"><b>{shownTitle(t.title)}</b><small>{sub}</small></span>
         {pic && <Pic imeta={pic} size={36} />}
         {!pic && (t.files ?? []).length > 0 && <span className="tc-clip" role="img" aria-label={t.files!.length === 1 ? '1 file' : `${t.files!.length} files`} title={t.files!.length === 1 ? '1 file' : `${t.files!.length} files`}>📎</span>}
         {face !== undefined && (t.everybody && !t.done ? <span className="mav all" title="Everybody" aria-hidden="true"><PeopleIcon /></span> : face ? <Avatar pubkey={face} size={24} /> : <span className="mav none" title="Nobody yet" />)}
@@ -255,7 +257,7 @@ export function TodoWho({ t, on, place, people, acts, ro, onBack, due, top, more
     <DropHead open={open} onClose={close} label="To-do menu" bar={
       <div className="topbar tc-bar tc-titlebar">
         <button className="icon-btn" aria-label="Back to the to-dos" onClick={onBack}>‹</button>
-        <h1 className={'tc-bar-t' + (ro ? '' : ' tap')} onClick={toggle} aria-expanded={ro ? undefined : open}><span className="tt">To-do: {t.title}</span>
+        <h1 className={'tc-bar-t' + (ro ? '' : ' tap')} onClick={toggle} aria-expanded={ro ? undefined : open}><span className="tt">To-do: {shownTitle(t.title)}</span>
           <small ref={line} className="tc-bar-l" aria-label={[who, count, rest].filter(Boolean).join(' · ')}><span className="w">{who}{count && fit ? ` · ${count}` : ''}</span>{rest && <span className="r">{' · '}{rest}</span>}</small></h1>
         {ro ? <span className="icon-btn" aria-hidden="true" /> : <button type="button" className="icon-btn tc-caret" aria-label={open ? 'Close the to-do menu' : 'Open the to-do menu'} aria-expanded={open} onClick={toggle}><Caret open={open} /></button>}
       </div>}>
@@ -672,7 +674,7 @@ export function ProfileTodos({ pk, to, always = false }: { pk: string; to: strin
         const m = t.done ? undefined : markOf(t, pk), fin = t.done || m !== undefined
         const line = fin ? `${x.where} · today ${fmtTime(m ?? doneBy(t)?.at ?? t.at)}` : working(t) ? `${x.where} · working on it · since ${when(since(t))}` : `${x.where} · up next`
         return <div key={t.id}>{h && <div className="pt-sub">{h}</div>}
-          <button type="button" className={'row pt-row' + (fin ? ' done' : '')} onClick={x.open}><TodoStateIcon state={fin ? 'done' : working(t) ? 'on' : 'open'} /><span className="t"><b>{t.title}</b><small>{line}</small></span><ChevronRightIcon /></button></div>
+          <button type="button" className={'row pt-row' + (fin ? ' done' : '')} onClick={x.open}><TodoStateIcon state={fin ? 'done' : working(t) ? 'on' : 'open'} /><span className="t"><b>{shownTitle(t.title)}</b><small>{line}</small></span><ChevronRightIcon /></button></div>
       })}
       <button type="button" className="row pt-row pt-all" onClick={() => go(to)}><TodoIcon /><span className="t"><b>All to-dos</b><small>{d.done} of {d.total} done today</small></span><ChevronRightIcon /></button>
     </section>
@@ -799,10 +801,10 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
       <div className="scroll tc-sc">
         <div className="tc-t1">
           {ro ? <span className={'tc-check' + (t.done ? ' on' : '')}><TodoStateIcon state={t.done ? 'done' : working(t) ? 'on' : 'open'} /></span>
-            : <Btn className={'tc-check' + (t.done ? ' on' : '')} aria-label={t.done ? `Mark “${t.title}” as not done` : `Mark “${t.title}” as done`} aria-pressed={t.done} onClick={() => act(t.done ? 'undone' : 'done')}>
+            : <Btn className={'tc-check' + (t.done ? ' on' : '')} aria-label={t.done ? `Mark “${shownTitle(t.title)}” as not done` : `Mark “${shownTitle(t.title)}” as done`} aria-pressed={t.done} onClick={() => act(t.done ? 'undone' : 'done')}>
             <TodoStateIcon state={t.done ? 'done' : working(t) ? 'on' : 'open'} />
           </Btn>}
-          <div className="tc-title"><h2>{t.title}</h2></div>
+          <div className="tc-title"><h2><Linkify text={t.title} /></h2></div>
         </div>
         <MovedBar t={t} />
         {/* CH-130: who · due · where are the bar's second line now */}

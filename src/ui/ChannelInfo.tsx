@@ -1,3 +1,4 @@
+import { shownTitle } from '../core/model'
 import { CommentShell } from './CommentMenu'
 import { todoLink } from './links'
 import { AliasFailed, channelAddress, checkAlias, mailOff, setAlias, setMailOn, type AliasCheck } from '../core/mailalias'
@@ -632,7 +633,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
 function DeleteTodo({ t, groupId, onClose }: { t: Task; groupId: string; onClose: () => void }) {
   return (
     <Sheet title="Delete this to-do?" onClose={onClose}>
-      <blockquote className="delete-preview"><b>To-do</b><span>{t.title.slice(0, 240)}</span></blockquote>
+      <blockquote className="delete-preview"><b>To-do</b><span>{shownTitle(t.title).slice(0, 240)}</span></blockquote>
       <p className="hint">It disappears for everyone, with its discussion. This can't be undone.</p>
       <div className="row-btns">
         <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
@@ -756,7 +757,7 @@ export function Log({ groupId }: { groupId: string }) {
   const g = group(groupId)
   const dev = devMode() && ((g && canAdmin(g)) || isAdmin())
   const evs = all(me()).filter((e) => e.tags.some((x) => x[0] === 'h' && x[1] === groupId))
-  const titles = new Map(tasklist(groupId).tasks.map((t) => [t.id, t.title]))
+  const titles = new Map(tasklist(groupId).tasks.map((t) => [t.id, shownTitle(t.title)]))
   // the relay signs joins and channel changes itself: say so instead of showing its key
   const relayKey = all(me()).find((e) => e.kind === 39000 && e.tags.some((x) => x[0] === 'd' && x[1] === groupId))?.pubkey
   const who = (pk: string) => (pk !== me() && pk === relayKey ? NAME : displayName(pk))

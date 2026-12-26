@@ -10,6 +10,7 @@
 //   Town     = the town's channels, with the ☰ drawer
 //   Messages = direct messages and e-mail (the bar's middle since 2026-11-22: no Create sheet; each
 //              thing is made where it lives: the composer's +, Calendar's +, Groups' +)
+import { shownTitle } from '../core/model'
 import { ListRow } from './ListRow'
 import { InvitedList, markInvitedSeen, newInvitations } from './Cohost'
 import { askVersions } from '../core/events'
@@ -588,9 +589,9 @@ export function TodosScreen() {
     const line = [todoPlace(x), d ? `${d.who === me() ? 'you' : displayName(d.who)}, ${fmtTime(d.at)}` : ''].filter(Boolean).join(' · ')
     return (
       <div key={x.t.id} className="home-row todo-row done">
-        <Btn className="check done" aria-label={`Mark “${x.t.title}” as not done`} onClick={() => todoUndone(x)}>✓</Btn>
+        <Btn className="check done" aria-label={`Mark “${shownTitle(x.t.title)}” as not done`} onClick={() => todoUndone(x)}>✓</Btn>
         <button className="todo-open" onClick={() => go(todoPath(x))}>
-          <span className="t"><b>{x.t.title}</b><small>{line}</small></span><ChevronRightIcon />
+          <span className="t"><b>{shownTitle(x.t.title)}</b><small>{line}</small></span><ChevronRightIcon />
         </button>
       </div>
     )
@@ -602,11 +603,11 @@ export function TodosScreen() {
     const line = [where, busy ? `working on it · ${Math.max(1, Math.round((now - (workingSince(t) ?? now)) / 60))} min` : '', t.comments.length ? `${t.comments.length} ${t.comments.length === 1 ? 'comment' : 'comments'}` : ''].filter(Boolean).join(' · ')
     return (
       <div key={t.id} className="home-row todo-row">
-        <Btn className={'check' + (t.assignee ? ' claimed' : '') + (busy ? ' working' : '')} aria-label={`Mark “${t.title}” as done`} onClick={() => todoDone(x)}>
+        <Btn className={'check' + (t.assignee ? ' claimed' : '') + (busy ? ' working' : '')} aria-label={`Mark “${shownTitle(t.title)}” as done`} onClick={() => todoDone(x)}>
           {busy ? <WorkRing since={workingSince(t) ?? now} now={now} /> : ''}
         </Btn>
         <button className="todo-open" onClick={() => go(todoPath(x))}>
-          <span className="t"><b>{t.title}</b><small>{line}</small></span><ChevronRightIcon />
+          <span className="t"><b>{shownTitle(t.title)}</b><small>{line}</small></span><ChevronRightIcon />
         </button>
       </div>
     )

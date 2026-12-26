@@ -1,5 +1,6 @@
 // Today: my to-dos, what is on today, what waits for my word, then everything new that is meant for me, newest first,
 // whatever it is (a mention, a conversation, a group).
+import { shownTitle } from '../core/model'
 import { useEffect, useRef, useState } from 'react'
 import { giveTodo, taskAction } from '../core/actions'
 import { Swipe } from './Requests'
@@ -63,7 +64,7 @@ export function TodayScreen() {
         {co.map((x) => <button key={x.id} type="button" className="pane-line" onClick={() => go('events/' + encodeURIComponent(x.link))}><PeopleIcon /><span className="t">Host an event together?<small>{x.by?.name || 'Somebody'} asks you</small></span><ChevronRightIcon /></button>)}
         <h3 className="pane-sec">Your to-dos</h3>
         <TodoNew onAdd={(t, sent) => { setAdded((l) => [t, ...l.filter((a) => a.title !== t.title || a.g?.id !== t.g?.id)]); void sent.catch(() => setAdded((l) => l.filter((a) => a !== t))) }} />
-        {coming.map((a) => <div key={'new:' + a.g?.id + a.title} className="home-row todo-row coming"><span className="check claimed" aria-hidden="true" /><span className="todo-open"><span className="t"><b>{a.title}</b><small>{todoPlace(a)}</small></span></span></div>)}
+        {coming.map((a) => <div key={'new:' + a.g?.id + a.title} className="home-row todo-row coming"><span className="check claimed" aria-hidden="true" /><span className="todo-open"><span className="t"><b>{shownTitle(a.title)}</b><small>{todoPlace(a)}</small></span></span></div>)}
         {shown.map((x) => <TodoRow key={x.id} x={x} />)}
         {(todos.length > shown.length || open > 0) && <button type="button" className="pane-line quiet" onClick={() => (todos.length > shown.length ? setAll(true) : go('todos'))}><span className="t">{todos.length > shown.length ? `${todos.length - shown.length} more` : 'All open to-dos'}</span>{todos.length > shown.length ? <ChevronDownIcon /> : <ChevronRightIcon />}</button>}
         {next.length > 0 && <><h3 className="pane-sec">{today.length ? 'On today' : 'Next'}</h3>{next.map((e) => <EventLine key={e.coord} e={e} />)}</>}
@@ -91,14 +92,14 @@ function TodoRow({ x }: { x: MyTodo }) {
     const run = () => { wait.current = null; void (mine ? taskAction(g.id, x.id, 'delete') : giveTodo(g.id, x.t, 'nobody')) }
     setState('off'); wait.current = { t: setTimeout(run, 5000), go: run }
   }
-  if (state === 'off') return <div className="home-row todo-row"><span className="t"><small>{mine ? 'Deleted' : 'No longer yours'}: {x.title}</small></span><button type="button" className="link" onClick={() => { if (wait.current) clearTimeout(wait.current.t); wait.current = null; setState('') }}>Undo</button></div>
+  if (state === 'off') return <div className="home-row todo-row"><span className="t"><small>{mine ? 'Deleted' : 'No longer yours'}: {shownTitle(x.title)}</small></span><button type="button" className="link" onClick={() => { if (wait.current) clearTimeout(wait.current.t); wait.current = null; setState('') }}>Undo</button></div>
   const people = g ? [...new Set([...g.admins, ...g.members])].filter((k) => k !== me()) : []
   return (
     <>
       <Swipe enabled={!wide && !!g} labels={['Give to…', mine ? 'Delete' : 'Not me']} onAccept={() => setGiving(true)} onDecline={off}>
         <div className={'home-row todo-row' + (state === 'done' ? ' done' : '')}>
-          <Btn className={'check' + (x.t.assignee ? ' claimed' : '')} aria-label={`Mark “${x.title}” as done`} onClick={async () => { setState('done'); try { await todoDone(x) } catch (e) { setState(''); throw e } }}>{state === 'done' ? '✓' : ''}</Btn>
-          <button type="button" className="todo-open" onClick={() => go(todoPath(x))}><span className="t"><b>{x.title}</b><small>{todoPlace(x)}</small></span><ChevronRightIcon /></button>
+          <Btn className={'check' + (x.t.assignee ? ' claimed' : '')} aria-label={`Mark “${shownTitle(x.title)}” as done`} onClick={async () => { setState('done'); try { await todoDone(x) } catch (e) { setState(''); throw e } }}>{state === 'done' ? '✓' : ''}</Btn>
+          <button type="button" className="todo-open" onClick={() => go(todoPath(x))}><span className="t"><b>{shownTitle(x.title)}</b><small>{todoPlace(x)}</small></span><ChevronRightIcon /></button>
         </div>
       </Swipe>
       {giving && g && <Sheet title="Give it to" onClose={() => setGiving(false)}>
