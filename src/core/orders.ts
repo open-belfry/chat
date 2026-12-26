@@ -12,7 +12,7 @@ import { isGuest } from './invite'
 import type { Price } from './prices'
 import { requiresWords } from './events'
 
-export interface CodeCheck { code: string; kind: 'percent' | 'amount'; value: number; tickets: number; ticketsLeft?: number; expiresAt?: number | null; /** what comes off one covered ticket, VAT included, from the belfry's price and price_after */ each?: number; /** the belfry couldn't check it here: the order's own total says what it takes off */ unsure?: boolean }
+export interface CodeCheck { code: string; kind: 'percent' | 'amount'; value: number; tickets: number; ticketsLeft?: number; expiresAt?: number | null; /** what comes off one covered ticket, VAT included, from the belfry's price and price_after */ each?: number }
 export interface Order {
   order: string; state: string
   total: { gross: number; net?: number; vat?: number }
@@ -52,6 +52,7 @@ export function codeWords(error: string, ticketTitle: string, expiresAt?: number
     case 'used_up': case 'code_used': return 'This code has been used up.'
     case 'not_for_ticket': return `This code isn’t for the ${ticketTitle} ticket.`
     case 'currency': return 'This code is in another currency than this ticket.'
+    case 'items_with_code': return 'This code is for your own ticket only.'
     case 'not_combinable': return 'This order already has a reduction.'
     case 'too_many': case 'rate_limited': return 'Too many tries. Try again in an hour.'
     case 'invalid_code': return 'No such code for this event. Check the spelling.'
@@ -81,7 +82,7 @@ export function offOf(c: CodeCheck | null, each: number, count: number): number 
   const n = Math.min(count, c.tickets || count)
   const cents = (x: number) => Math.round(x * 100) / 100
   const one = c.each ?? cents(c.kind === 'percent' ? each * c.value / 100 : Math.min(c.value, each)) // rounded per ticket (sales.md §16)
-  return c.unsure ? 0 : cents(one * n)
+  return cents(one * n)
 }
 export const euros = (n: number, currency = 'EUR') => {
   try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency }).format(n) } catch { return n.toFixed(2) + ' ' + currency }
@@ -101,10 +102,8 @@ export async function checkCode(ticket: string, code: string, count: number, tic
     if (typeof x === 'string') throw new Error(codeWords(x, ticketTitle))
     return { ...x, tickets: Math.min(count, x.ticketsLeft ?? count) }
   }
-  const r = await signedFetch(`${BELFRY.api}/codes/check`, 'POST', { ticket, code: c, count })
+  const r = await signedFetch(`${BELFRY.api}/codes/check`, 'POST', { ticket, code: c, count, ...(own ? {} : { own: false }) }) // own false: only for others, so what refuses me a ticket doesn't count
   const j = await json(r)
-  // I hold a ticket, so the check refuses it before reading the code, even for tickets for others
-  if (!r.ok && !own && j.error === 'already') return { code: c, kind: 'percent', value: 0, tickets: 0, unsure: true }
   if (!r.ok) throw new Error(codeWords(String(j.error), ticketTitle, typeof j.expires_at === 'number' ? j.expires_at : null))
   const kind = j.kind === 'amount' ? 'amount' : 'percent'
   const gross = (v: unknown) => { const p = v as { amount?: unknown; vat?: unknown; vat_included?: unknown } | undefined; return typeof p?.amount === 'number' ? grossOf({ amount: String(p.amount), currency: '', vat: p.vat ? String(p.vat) : undefined, vatIncluded: !!p.vat_included }) : undefined }
@@ -118,6 +117,9 @@ let demoGross: number | null = null
 export function demoSetOrderGross(n: number | null) { demoGross = n }
 /** Demo mode only (tests): an order's state as the belfry would report it. */
 export function demoSetOrderState(order: string, state: string) { demoOrders = demoOrders.map((o) => (o.order === order ? { ...o, state } : o)) }
+/** Demo mode only (tests): the state a new order comes back in. */
+let demoState = 'pending'
+export function demoSetNewState(state: string) { demoState = state }
 /** Demo mode only (tests): the next order is refused with this code. */
 let demoRefusal = ''
 export function demoRefuseOrder(code: string) { demoRefusal = code }
@@ -167,7 +169,7 @@ export async function makeOrder(want: Want, clientId: string, returnUrl: string,
     if (demoRefusal) { const e = demoRefusal; demoRefusal = ''; throw new OrderError(e, ORDER_WORDS[e] ?? 'Your order did not go through. Try again.') }
     const ev = ticket.split(':')[0], each = opts.each ?? 0, cents = (n: number) => Math.round(n * 100) / 100
     const gross = demoGross ?? cents(each * (extras + (own ? 1 : 0)) - (opts.off ?? 0))
-    const o: Order = { order: 'o_demo' + clientId.slice(0, 6), state: 'pending', total: { gross, vat: cents(gross - gross / 1.21) }, discount: code ? { code, tickets: 1, amount: opts.off ?? 0 } : null, pay: 'https://checkout.example.org/demo', questions: opts.asked && own ? { event: ev, thread: `pod-apply-demo-${ev}`, hosts: `pod-hosts-demo-${ev}` } : null }
+    const o: Order = { order: 'o_demo' + clientId.slice(0, 6), state: demoState, total: { gross, vat: cents(gross - gross / 1.21) }, discount: code ? { code, tickets: 1, amount: opts.off ?? 0 } : null, pay: 'https://checkout.example.org/demo', questions: opts.asked && own ? { event: ev, thread: `pod-apply-demo-${ev}`, hosts: `pod-hosts-demo-${ev}` } : null }
     demoOrders = [...demoOrders.filter((x) => x.order !== o.order), { ...o, body: wantBody(want) } as Order]
     return o
   }
