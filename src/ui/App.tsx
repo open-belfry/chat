@@ -20,10 +20,10 @@ import { releaseApplicantKey } from '../core/direct'
 import type { SignedIn } from '../core/guestjoin'
 import { CheckIcon } from './icons'
 import { loadAccessInfo, onAccessInfo } from '../core/access'
-import { claimEmpty, waitingItems, wipe } from '../core/db'
+import { waitingItems, wipe } from '../core/db'
 import { claimDatabase } from '../core/owner'
 import { endHere } from '../core/signout'
-import { accounts, activeId, discardActiveFor, dropSlot, leave, markIn, noteAccount, sweep, takenHere, unmark, outboxCountOf, readOf, slotAge, takeAlready } from '../core/accounts'
+import { accounts, activeId, discardActiveFor, dropSlot, keysOnlyIn, leave, markIn, noteAccount, sweep, takenHere, unmark, outboxCountOf, readOf, slotAge, takeAlready } from '../core/accounts'
 import { roleBadge } from '../core/roles'
 import { displayName, profiles, nameOf, eventByCoord, eventOfGroup, setEncryptedHere } from '../core/model'
 import { createChannel, createPod } from '../core/actions'
@@ -43,13 +43,17 @@ import { fmtDay, fmtTime, go, useRoute } from './common'
 import { Logo, dropCode, OpenInvite, MembershipScreen, WelcomeScreen } from './Login'
 import { placesOn } from './Places'
 import { cardNow, hashtagSlug, setDemoMake, takeCardFromUrl } from '../core/cards'
-import { encProbe, encTest, encWhy, typingWhy, onRemoved, removedNow, shareWith, startEnc } from '../core/enc/runtime'
+import { deviceSecret, encLastKeys, knownBelfryKey, onClosing, encProbe, encTest, encWhy, typingWhy, onRemoved, removedNow, shareWith, startEnc } from '../core/enc/runtime'
 import { testFormat3 } from '../core/access'
 import { UndoBar } from './Requests'
 import { AllowPrompt, FreshElsewherePrompt } from './Sealed'
 import { CardScreen } from './Card'
 import { Shell } from './panes/Shell'
 import { welcomeDue } from './Charter'
+import { askWhileClosed, closedAtStart, closeHere, takeRemoved, takeSeat } from '../core/closed'
+import { waits } from '../core/waits'
+import { onlyDevice } from '../core/sealed'
+import { appInFront } from '../core/scope'
 
 const EventJoinScreen = lazy(() => import('./Events').then((m) => ({ default: m.EventJoinScreen })))
 const EventWaitScreen = lazy(() => import('./Events').then((m) => ({ default: m.EventWaitScreen })))
@@ -69,12 +73,12 @@ if (getBackend() === 'demo') setDemoMake(async (kind, f) => {
 type Phase = { p: 'loading' } | { p: 'slow' } | { p: 'out'; error?: string } | { p: 'in'; s: Session }
 
 /** encrypted/removed-device: one full screen; this device's messages and keys are already gone. */
-function RemovedScreen({ r }: { r: { at: number; by?: string } }) {
+function RemovedScreen({ r }: { r: { at: number; by?: string; others?: boolean } }) {
   const when = r.at ? `${fmtDay(new Date(r.at * 1000)).toLowerCase()} at ${fmtTime(r.at)}` : ''
   return (
     <div className="screen login removed-device" role="alert">
       <h2>This device was removed</h2>
-      <p>{r.by ? `${r.by} removed it` : 'Another of your devices removed it'}{when ? ` ${when}` : ''}. Your messages were deleted from this device. They’re still on your other devices.</p>
+      <p>{r.by ? `${r.by} removed it` : 'Another of your devices removed it'}{when ? ` ${when}` : ''}. Your messages were deleted from this device.{r.others ? ' They’re still on your other devices.' : ''}</p>
       <button className="btn" onClick={() => { location.hash = ''; location.reload() }}>Sign in again</button>
     </div>
   )
@@ -83,11 +87,26 @@ function RemovedScreen({ r }: { r: { at: number; by?: string } }) {
 export function App() {
   const [phase, setPhase] = useState<Phase>({ p: 'loading' })
   // another of my devices removed this one (§16.6): its data goes at once, then one screen
-  const [removedHere, setRemovedHere] = useState(removedNow())
+  const [removedHere, setRemovedHere] = useState(() => removedNow() ?? takeRemoved())
   useEffect(() => onRemoved(() => void (async () => {
     await endHere(undefined, true) // (the belfry knows: another device removed this one)
     document.documentElement.classList.remove('signing-out')
     setRemovedHere(removedNow())
+  })()), [])
+  // a closed account asks one thing: did its owner remove this device after all?
+  useEffect(() => {
+    const ask = () => { if (appInFront()) void askWhileClosed() }
+    const t = setTimeout(ask, 800), every = setInterval(ask, 5 * 60e3)
+    document.addEventListener('visibilitychange', ask); addEventListener('online', ask)
+    return () => { clearTimeout(t); clearInterval(every); document.removeEventListener('visibilitychange', ask); removeEventListener('online', ask) }
+  }, [])
+  // signed out from elsewhere, but not removed by the person: closed, nothing cleared (core/closed.ts)
+  useEffect(() => onClosing((why, at) => void (async () => {
+    const pk = me()
+    if (!pk) return
+    const w = await Promise.race([waits(), new Promise<string[]>((r) => setTimeout(() => r([]), 2000))]).catch(() => []), only = onlyDevice() || encLastKeys()
+    stop()
+    await closeHere({ pk, why, at, waits: w.slice(0, 50), only, name: profiles().get(pk)?.name }, deviceSecret(), knownBelfryKey())
   })()), [])
   const backend = getBackend()
   const [signInFirst, setSignInFirst] = useState(false)
@@ -130,7 +149,7 @@ export function App() {
         s = undefined
       }
       // a guest link and nobody signed in: the loading screen from here until its channel is drawn
-      if (!s && answered) unmark() // the database is the truth: a mark without a session never keeps anybody out
+      if (!s && answered && !(await closedAtStart().catch(() => undefined))) unmark() // the database is the truth: a mark without a session never keeps anybody out
       if (!s && backend === 'belfry' && logoutIfDue()) return // signed out without a connection last time
       sweep() // databases of accounts signed out before, that another page still had open then
       if (!s && pendingInvite()) setOpening({})
@@ -142,9 +161,9 @@ export function App() {
   /** Somebody signs in on this page: the slot is theirs from here on (accounts.ts), with nothing of another account in it.
    *  False: another tab signed somebody in on it meanwhile; this page starts again as the browser stands. */
   const makeRoom = async (s: Session): Promise<boolean> => {
-    if (!(await claimEmpty(s))) { await revokeWith(s); leave(); return false } // the session just made would stay a device nobody uses
-    markIn()
-    return true
+    const seat = await takeSeat(s, async () => s.pubkey ?? (await makeSigner(s, false)).pubkey)
+    if (seat === 'no') { await revokeWith(s); leave() } // the session just made would stay a device nobody uses
+    return seat === 'here' // ('moved': this page is starting again on the account's own slot)
   }
   const enter = async (s: Session) => { if (await makeRoom(s)) setPhase({ p: 'in', s }) }
   // a start screen, and in another tab somebody signs in here: this tab opens as they
@@ -312,8 +331,8 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
     const keep = all.reduce((a, b) => (slotAge(a.id) <= slotAge(b.id) ? a : b))
     void (async () => {
       // a slot with unsent writes stays until they went out (a merge never loses a message)
-      for (const d of dups) if (d.id !== keep.id && !(await outboxCountOf(d))) { const s = await readOf<Session>(d, 'session'); if (s) await revokeWith(s); await dropSlot(d.id) }
-      if (keep.id === activeId()) return
+      for (const d of dups) if (d.id !== keep.id && !(await outboxCountOf(d)) && !(await keysOnlyIn(d, keep))) { const s = await readOf<Session>(d, 'session'); if (s) await revokeWith(s); await dropSlot(d.id) }
+      if (keep.id === activeId() || await keysOnlyIn(accounts().find((a) => a.id === activeId())!, keep)) return
       if (session.backend === 'belfry') await endSession(session)
       discardActiveFor(keep.id, keep.name || keep.email || meP?.name || 'this account')
     })()

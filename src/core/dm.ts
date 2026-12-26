@@ -1021,7 +1021,7 @@ function sealedWrapsOf(r: Rumor, to: string[], self: boolean, conv: Conv): Nostr
 
 // held: decided neither sealed nor old yet (§6), one kv entry each (this account's own database,
 // like the messages), sent at the first complete answer
-interface Held { rumor: Rumor; to: string[]; self: boolean; conv: Conv; /** kept when the database was cleaned (owner.ts): my keys are read from the relay first, or it would make one it doesn't need */ afterRead?: boolean; failed?: string; /** format 3: why it couldn't be encrypted yet (tried again; state-held) */ enc?: string; /** whose new device isn't ready (a locked conversation with nobody to lock it to) */ who?: string; /** a file's ciphertext, uploaded once it goes */ upload?: Blob }
+interface Held { /** written more than a day before its account was opened again here (closed.ts): only Try again sends it */ old?: boolean; rumor: Rumor; to: string[]; self: boolean; conv: Conv; /** kept when the database was cleaned (owner.ts): my keys are read from the relay first, or it would make one it doesn't need */ afterRead?: boolean; failed?: string; /** format 3: why it couldn't be encrypted yet (tried again; state-held) */ enc?: string; /** whose new device isn't ready (a locked conversation with nobody to lock it to) */ who?: string; /** a file's ciphertext, uploaded once it goes */ upload?: Blob }
 const KV_HELD = 'dm-held:', KV_OUT = 'dm-out:'
 const held = new Map<string, Held>()
 /** Held on this device until it can be decided (shown as waiting). */
@@ -1043,6 +1043,7 @@ async function sendHeld(refresh = false) {
     do {
       sendAgain = false
       for (const h of [...held.values()]) {
+        if (h.old) continue // (waits for its writer's word)
         if (h.failed) continue // failed for good: stays held (Cancel gives the text back)
         if (h.enc || ((writesFormat3() || (!isLocalOnly() && encryptedFormat() !== 1)) && (h.conv.startsWith('n:') || viaBelfry(h.conv))) || (h.conv.startsWith('n:') && isEncConv([...h.to, me()]))) { await sendHeldEnc(h); continue } // never the version-1 way (P1.2)
         // the version-1 way only on a 1 confirmed by a read on this page load (the lead, 22 Dec): until then it stays
@@ -1150,7 +1151,7 @@ export const heldFor = (rid: string) => held.get(rid)?.who
 /** format 3: why a held message isn't encrypted yet (state-held: "Not sent: … · Try again · Delete"). */
 export const heldWhy = (rid: string) => held.get(rid)?.enc
 /** state-held's Try again: the held messages tried now, the lists read again. */
-export const retryHeldNow = () => sendHeld(true)
+export const retryHeldNow = async (rid?: string) => { const h = rid ? held.get(rid) : undefined; if (h?.old) { delete h.old; delete h.enc; await kvSet(KV_HELD + h.rumor.id, h).catch(() => {}) } return sendHeld(true) }
 /** When it was held (ms; for "why" after a minute). */
 export const heldSince = (rid: string) => (held.has(rid) ? held.get(rid)!.rumor.created_at * 1000 : 0)
 

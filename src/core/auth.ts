@@ -1,3 +1,4 @@
+import { HERE } from './scope'
 import { notHere, signingOut, stillHere } from './accounts'
 import { countedVerify } from './perf'
 import { belfryFetch } from './net'
@@ -55,6 +56,7 @@ const b64url = (bytes: Uint8Array) =>
 const redirectUri = () => location.origin + location.pathname
 
 export async function startSignIn(silent = false) {
+  if (HERE) throw new Error(`An account with its own key signs in at chat.${BELFRY.domain}, not in this app.`) // (the belfry's sign-in page: never in a frame)
   const flow = {
     state: b64url(crypto.getRandomValues(new Uint8Array(24))),
     verifier: b64url(crypto.getRandomValues(new Uint8Array(48))),
@@ -267,6 +269,7 @@ export async function revokeWith(s: Session): Promise<boolean> {
 const LOGOUT_DUE = 'belfry-logout-due'
 export const logoutLater = () => { try { localStorage.setItem(LOGOUT_DUE, '1') } catch { /* private mode */ } }
 export function logoutIfDue(): boolean {
+  if (HERE) return false // (that page was never used here)
   try { if (!localStorage.getItem(LOGOUT_DUE) || !navigator.onLine) return false; localStorage.removeItem(LOGOUT_DUE) } catch { return false }
   location.assign(`${SIGNIN.logout}?return_to=${encodeURIComponent(redirectUri())}`)
   return true

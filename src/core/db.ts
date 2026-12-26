@@ -145,7 +145,7 @@ export async function kvDel(key: string) {
  *  or does nothing. False: somebody's session is here already (another tab was first), and it stays untouched. */
 export async function claimEmpty(session: unknown): Promise<boolean> {
   const tx = (await db()).transaction([...STORES], 'readwrite'), kv = tx.objectStore('kv')
-  if (await kv.get('session')) { await tx.done; return false }
+  if (await kv.get('session') || await kv.get('closed')) { await tx.done; return false } // (closed: closed.ts opens it, or somebody else gets a slot of their own)
   for (const s of STORES) void tx.objectStore(s).clear()
   void kv.put(session, 'session')
   await tx.done

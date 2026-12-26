@@ -15,6 +15,7 @@ import { loadRemoteCharter, type RemoteAgreement } from '../core/charter'
 import { CheckCircleIcon } from './icons'
 import { StartScreen } from './Join'
 import type { SignedIn } from '../core/guestjoin'
+import { KeptClear, KeptRows, KeptWords } from './Kept'
 
 // The arms: a tower over water on a shield (the Belfry mark).
 export const Arms = ({ size = 18 }: { size?: number }) => (
@@ -117,7 +118,10 @@ function StillListed() {
   return on ? <p className="hint still-listed" role="status">You are signed out on this browser. The belfry could not be told, so it is still in your list of devices: sign in and remove it there.</p> : null
 }
 
-export function WelcomeScreen(p: Parameters<typeof WelcomeForms>[0]) { return <><StillListed /><WelcomeForms {...p} /></> }
+export function WelcomeScreen(p: Parameters<typeof WelcomeForms>[0]) {
+  const own = THEME === 'belfry' && !savedCode() && (p.backend !== 'demo' || new URLSearchParams(location.search).has('direct')) // (the start screen says it itself, in its place)
+  return <><StillListed />{!own && <div className="kept-closed"><KeptWords /></div>}<WelcomeForms {...p} />{!own && <div className="kept-closed"><KeptClear /><KeptRows /></div>}</>
+}
 function WelcomeForms({ backend, error, onDemo, invited, onIn }: { backend: Backend; error?: string; onDemo: (email: string) => void; invited?: boolean; /** signed in from the start screen (Log in, or an application accepted) */ onIn: (r: SignedIn) => Promise<void> | void }) {
   // the chat's own start screen (Xavier 19 Nov: Log in, or Apply to join, all on chat.<domain>);
   // demo: with ?direct (the tests)

@@ -5,6 +5,7 @@
 // always. Every signed-in chat session runs it, guests too (the lead's ruling: they are devices).
 //
 // Keys live in this account's own database (kv 'enc-keys'), never localStorage, never logged.
+import { appInFront } from '../scope'
 import { stillHere } from '../accounts'
 import { belfryFetch } from '../net'
 import { b64json } from '../b64'
@@ -14,7 +15,7 @@ import { asReceiptCopy } from '../receiptscore'
 const receiptCopy = <T extends { tags: string[][] }>(e: T, receipt: boolean): T => (receipt ? { ...e, tags: asReceiptCopy(e.tags) } : e)
 import { metadataPinned, relaySelf } from '../relayself'
 import { groupOfKey, PackKeys, type Place } from './packkeys'
-import { hexToBytes } from '@noble/hashes/utils'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils'
 import { finalizeEvent, getPublicKey, nip19, type Filter, type NostrEvent } from 'nostr-tools'
 import { BELFRY } from '../../config'
 import { belfryGroupsKey, belfryNostrKey, encryptedFormat, loadAccessInfo, onAccessInfo } from '../access'
@@ -23,6 +24,7 @@ import { addEvents, all, outboxItems, recheck, setRefuse, subscribe } from '../s
 import { allGroups, group as groupOf, setEncryptedHere } from '../model'
 import { connectionOf, enqueueSigned, me, onEose, onOutbox, queryPaged, setEncryptsFiles, setExtraGroupsFilters, setExtraMainFilters, setGroupWrap, setPagedMainFilters, setStreams } from '../sync'
 import { sinceOf } from '../catchup'
+import { proofOfDrop } from './removed'
 import * as E from './core'
 import { isKeyedGroup, openKeyed, startThreads, threadsMaybeChanged, keyedStill, wrapKeyed } from './threads'
 import { ensureMyHostsGroups } from '../applications'
@@ -367,13 +369,14 @@ async function startEncNow(clientSecret: string) {
     const ids = myPrivateGroups().sort().join(); if (ids !== groupIds) { groupIds = ids; setExtraGroupsFilters(live, 'enc') }
     void openGroupMessages()
     if (packs_.aside.size && packs_.judge(new Map()).held.map(holdKey).some(Boolean)) { void saveAside(); void saveKeys() } // (an envelope that can be judged now)
+    noticeGone()
     threadsMaybeChanged()
     ensureMyHostsGroups() // a host: the hosts group (then key n = 1) of every event it hosts, not only the opened one
   }, 200) })
   // removed by another device? at start, every 5 minutes, and back in the foreground (§16.6)
   void checkRemoved()
   setInterval(() => void checkRemoved(), 5 * 60e3)
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void checkRemoved() })
+  document.addEventListener('visibilitychange', () => { if (appInFront()) void checkRemoved() })
 }
 
 // ---- receiving -------------------------------------------------------------------------------
@@ -1226,31 +1229,62 @@ export function devicesOf(account: string): { devices: string[]; readers: string
 }
 // ---- encrypted/removed-device: this device was removed (§16.6) ----------------------------------
 
-export interface Removed { at: number; by?: string }
+export interface Removed { /** the account's newest list names another device */ others?: boolean; at: number; by?: string }
 let removed: Removed | null = null
 const removedListeners = new Set<() => void>()
 export const removedNow = () => removed
 export const onRemoved = (l: () => void) => { removedListeners.add(l) }
 /** GET /api/v1/sessions/removed, NIP-98 signed by this DEVICE's key (a revoked session can't sign
  *  through the signer any more): {removed: false} | {removed: true, at, by_name?} | 404. */
+let saidRemoved = 0, closing = false
+const closeListeners = new Set<(why: 'app_off' | 'other', at: number) => void>()
+export const onClosing = (l: (why: 'app_off' | 'other', at: number) => void) => { closeListeners.add(l); return () => { closeListeners.delete(l) } }
+let asksAgain: ReturnType<typeof setTimeout> | undefined
+let goneAt = 0
+/** The belfry's signed lists held here say this device was on my list and the newest one lacks it: why is asked at once, not at the next
+ *  round five minutes later (the lead's switch-off test, 26 Dec: a page looked alive and held back what was written). Once for each such
+ *  list. The answer decides, not the list. A device not listed yet, right after its sign-in, is on no list: nothing is asked. */
+function noticeGone() {
+  const c = chainOnly(me()), cur = c && E.current(c)
+  if (!cur || !device || cur.n === goneAt || cur.devices.includes(device.pub) || !c.lists.some((l) => l.devices.includes(device!.pub))) return
+  goneAt = cur.n
+  for (const ms of [0, 4000, 15_000]) setTimeout(() => { if (listedHere() !== 'yes') void checkRemoved() }, ms) // (the belfry may still be at it)
+}
 export async function checkRemoved(): Promise<void> {
   if (!device || removed || !stillHere()) return
   const url = `${BELFRY.api}/sessions/removed`
   const auth = finalizeEvent({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000), tags: [['u', url], ['method', 'GET']] }, device.secret)
-  let d: { removed?: unknown; at?: unknown; by_name?: unknown }
+  let d: { removed?: unknown; at?: unknown; by_name?: unknown; why?: unknown; list?: unknown }
   try {
     const r = await belfryFetch(url, { headers: { Authorization: 'Nostr ' + b64json(auth) } })
-    if (!r.ok) return
+    if (!r.ok) return // (503: the signer can't say just now)
     d = await r.json()
   } catch { return }
-  if (d.removed !== true) return
-  // the ruling: wipe only when this device is also gone from my current list, read on this connection
-  if (!(await readLists([me()], 5000))) { setTimeout(() => void checkRemoved(), 10_000); return } // (lists not readable yet: again soon)
-  const mine = chainOnly(me())
-  if (!mine || E.current(mine).devices.includes(device.pub)) return
+  if (d.removed !== true) { saidRemoved = 0; return }
+  if (removed || closing || !device) return
   const at = typeof d.at === 'number' ? d.at : typeof d.at === 'string' ? Math.floor(Date.parse(d.at) / 1000) || 0 : 0
-  removed = { at, ...(typeof d.by_name === 'string' && d.by_name.trim() ? { by: d.by_name.trim().slice(0, 80) } : {}) }
-  removedListeners.forEach((l) => l())
+  // §16.6: it clears itself only when the person removed it ('you') AND the belfry's signed lists prove the drop: those held here and the
+  // one in the answer (an ended session can read nothing on the relay) judged as ONE chain, none of them trusted for itself
+  const proof = proofOfDrop(all(me()).filter((e) => e.kind === E.LIST), d.list, belfry(), me(), device.pub)
+  if (d.why === 'you' && proof) {
+    removed = { at, others: proof.others, ...(typeof d.by_name === 'string' && d.by_name.trim() ? { by: d.by_name.trim().slice(0, 80) } : {}) }
+    removedListeners.forEach((l) => l())
+    return
+  }
+  // everything else closes and clears nothing: another reason, none said (an older belfry), or no proof. Not on one answer alone: the
+  // proof may be on its way, and an app's switch may be what ended it
+  if (d.why !== 'app_off' && ++saidRemoved < 3) { if (!asksAgain) asksAgain = setTimeout(() => { asksAgain = undefined; void checkRemoved() }, 5000); return }
+  closeNow(d.why === 'app_off' ? 'app_off' : 'other', at)
+}
+/** This account closes on this browser (closed.ts): App stops it, keeps what it holds, and starts the page again. */
+/** The belfry's key as this page judges lists by it (closed.ts keeps it with a closed account). */
+export const knownBelfryKey = () => belfry() ?? ''
+/** This device's own key, for the one question a closed browser still asks (closed.ts). */
+export const deviceSecret = () => (device ? bytesToHex(device.secret) : '')
+export function closeNow(why: 'app_off' | 'other', at = Math.floor(Date.now() / 1000)) {
+  if (closing || removed) return
+  closing = true
+  closeListeners.forEach((l) => l(why, at))
 }
 
 /** encrypted/signout-only: this device is alone on my list and holds keys (its earlier messages go with it). */
@@ -1258,6 +1292,8 @@ export function encOnlyDevice(): boolean {
   const c = chainOnly(me())
   return !!device && !!c && E.current(c).devices.length === 1 && E.current(c).devices[0] === device.pub && keys.size > 0
 }
+/** No other device of mine is on my list, and keys are held here: they are the last ones, also when this device was taken off it. */
+export const encLastKeys = () => keys.size > 0 && !(chainOnly(me()) ? E.current(chainOnly(me())!).devices : []).some((d) => d !== device?.pub)
 /** Is CONV (n:…) a format-3 conversation here (keys or messages seen for it, §18.6). */
 export const encConvHere = (conv: string) => conv.startsWith('n:') && isEncConv([...conv.slice(2).split(','), me()])
 

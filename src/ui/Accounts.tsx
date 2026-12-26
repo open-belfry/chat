@@ -26,6 +26,7 @@ import { Arms } from './Login'
 import { agentOwner, groupsKeyAnnounced, remoteAppsOn } from '../core/access'
 import { listApps } from '../core/remoteapps'
 import { browserKind, canPrompt, onInstallChange, promptInstall, runsInstalled } from '../core/install'
+import { KeptRows } from './Kept'
 
 /** A face from what the account row kept (its picture, else its first letter): the other
  *  accounts' profiles are in their own databases, not in this one. */
@@ -85,6 +86,7 @@ export function AccountsScreen({ link = false }: { link?: boolean } = {}) {
               {switching === a.id ? <span className="spinner" aria-label="Switching" /> : <ChevronRightIcon />}
             </Btn>
           ))}
+          <KeptRows />
           {others.map((b) => (
             <div key={b.domain} className="home-row acct-row other">
               <a className="acct-open" href={`https://chat.${b.domain}/`} rel="noopener">

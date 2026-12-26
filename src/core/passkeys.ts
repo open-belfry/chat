@@ -1,12 +1,14 @@
 // Passkeys (Belfry passkeys.py, #issues 2026-11-15): add one, and sign in with it on the belfry's
 // sign-in page instead of the e-mail code. POST {api}/passkeys, NIP-98 by my key.
+import { HERE } from './scope'
 import { BELFRY } from '../config'
 import { isLocalOnly, signedFetch } from './sync'
 
 export interface Passkey { id: number; label: string; created: string; last_used: string }
 export interface Methods { passkeys: Passkey[]; email: boolean }
 
-export const passkeysWork = () => typeof window !== 'undefined' && !!window.PublicKeyCredential && !!navigator.credentials
+/** (a passkey belongs to the community's own address: none in the app for all communities) */
+export const passkeysWork = () => !HERE && typeof window !== 'undefined' && !!window.PublicKeyCredential && !!navigator.credentials
 
 const MESSAGES: Record<string, string> = {
   limit: 'You have 10 passkeys already: remove one first.', taken: 'This passkey is added already.',

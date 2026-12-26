@@ -18,6 +18,7 @@
 // still has it; 5xx / no answer: tried again; "decided" (someone answered first, or the same
 // decision again) counts as done; any other refusal puts the row back with why.
 // Names, notes and answers are the askers' own words: shown as plain text, never as HTML.
+import { appInFront } from './scope'
 import { BELFRY, getBackend } from '../config'
 import { agentOwner, agentOwners, takeAgentCare } from './access'
 import { kvGet, kvSet } from './db'
@@ -266,8 +267,8 @@ export function startRequests() {
   listen()
   if (timer) return
   void loadRequests()
-  timer = window.setInterval(() => { if (document.visibilityState === 'visible') void loadRequests() }, 120_000)
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void loadRequests() })
+  timer = window.setInterval(() => { if (appInFront()) void loadRequests() }, 120_000)
+  document.addEventListener('visibilitychange', () => { if (appInFront()) void loadRequests() })
 }
 
 /** Accept or decline someone asking to join the belfry: at once, from the outbox (UI-71). NOW:
