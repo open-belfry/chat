@@ -368,6 +368,7 @@ async function startEncNow(clientSecret: string) {
     const ids = myPrivateGroups().sort().join(); if (ids !== groupIds) { groupIds = ids; setExtraGroupsFilters(live, 'enc') }
     void openGroupMessages()
     if (packs_.aside.size && packs_.judge(new Map()).held.map(holdKey).some(Boolean)) { void saveAside(); void saveKeys() } // (an envelope that can be judged now)
+    noticeGone()
     threadsMaybeChanged()
     ensureMyHostsGroups() // a host: the hosts group (then key n = 1) of every event it hosts, not only the opened one
   }, 200) })
@@ -1234,6 +1235,14 @@ export const removedNow = () => removed
 export const onRemoved = (l: () => void) => { removedListeners.add(l) }
 /** GET /api/v1/sessions/removed, NIP-98 signed by this DEVICE's key (a revoked session can't sign
  *  through the signer any more): {removed: false} | {removed: true, at, by_name?} | 404. */
+let wasListed = false
+/** This device was on my list and a newer list, just come in, lacks it: why is asked at once, not at the next round five minutes
+ *  later (the lead's switch-off test, 26 Dec: a page looked alive and held back what was written). The answer decides, not the list. */
+function noticeGone() {
+  const now = listedHere() === 'yes'
+  if (wasListed && !now) for (const ms of [0, 4000, 15_000]) setTimeout(() => { if (listedHere() !== 'yes') void checkRemoved() }, ms) // (the belfry may still be at it)
+  wasListed = now
+}
 export async function checkRemoved(): Promise<void> {
   if (!device || removed || !stillHere()) return
   const url = `${BELFRY.api}/sessions/removed`
@@ -1259,6 +1268,8 @@ export function encOnlyDevice(): boolean {
   const c = chainOnly(me())
   return !!device && !!c && E.current(c).devices.length === 1 && E.current(c).devices[0] === device.pub && keys.size > 0
 }
+/** No other device of mine is on my list, and keys are held here: they are the last ones, also when this device was taken off it. */
+export const encLastKeys = () => keys.size > 0 && !(chainOnly(me()) ? E.current(chainOnly(me())!).devices : []).some((d) => d !== device?.pub)
 /** Is CONV (n:…) a format-3 conversation here (keys or messages seen for it, §18.6). */
 export const encConvHere = (conv: string) => conv.startsWith('n:') && isEncConv([...conv.slice(2).split(','), me()])
 

@@ -136,10 +136,10 @@ export function MultiShell() {
   // does each still accept this app? Asked at the start and when one comes back to it after a while; no answer decides nothing
   useEffect(() => {
     let at = 0
-    const ask = () => { if (document.hidden || Date.now() - at < 10 * 60e3) return; at = Date.now(); for (const c of had.current) void find(c.domain).then((f) => { if (!f.ok || f.c.domain !== c.domain) return; if (!f.accepts) { turnedOff(c.domain); say(c.domain, { t: 'off' }) } else change((l) => { const x = l.find((y) => y.domain === c.domain); if (!x?.off) return l; ready.current.delete(c.domain); setStarts((o) => new Map(o).set(c.domain, { to: '', n: (o.get(c.domain)?.n ?? 0) + 1 })); return l.map((y) => (y === x ? { ...y, off: false } : y)) }) }) }
-    const t = setTimeout(ask, 1500)
+    const ask = () => { if (document.hidden || Date.now() - at < 60e3) return; at = Date.now(); for (const c of had.current) void find(c.domain).then((f) => { if (!f.ok || f.c.domain !== c.domain) return; if (!f.accepts) { turnedOff(c.domain); say(c.domain, { t: 'off' }) } else change((l) => { const x = l.find((y) => y.domain === c.domain); if (!x?.off) return l; ready.current.delete(c.domain); setStarts((o) => new Map(o).set(c.domain, { to: '', n: (o.get(c.domain)?.n ?? 0) + 1 })); return l.map((y) => (y === x ? { ...y, off: false } : y)) }) }) }
+    const t = setTimeout(ask, 1500), every = setInterval(ask, 5 * 60e3)
     document.addEventListener('visibilitychange', ask)
-    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', ask) }
+    return () => { clearTimeout(t); clearInterval(every); document.removeEventListener('visibilitychange', ask) }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const one = inside.find((c) => c.domain === (once || pick[tab])) // the community chosen in this tab
   const shown = joining || (adding || about ? '' : one ? one.domain : opened?.domain ?? '')

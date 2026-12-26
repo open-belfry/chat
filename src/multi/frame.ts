@@ -24,6 +24,7 @@ import { reading } from '../core/guestmode'
 import { charter, toAgree } from '../core/charter'
 import { nip19 } from 'nostr-tools'
 import { NAME, PRIMARY } from '../config'
+import { encLastKeys } from '../core/enc/runtime'
 import type { Asked, Feed, Row, Told } from './wire'
 
 const tell = (m: Told) => { if (HERE) window.parent.postMessage(m, location.origin) }
@@ -82,8 +83,8 @@ const none = <T,>(v: () => T): Record<'home' | 'calendar' | 'members' | 'dm' | '
 const brandBits = () => ({ name: communityNow() || NAME || PRIMARY, logo: branding().logo || undefined, primary: branding().primary || undefined })
 
 /** The community accepts this app no more: this page asks, sends and keeps up nothing further; what it holds stays until it is taken off. */
-let off = false, wasOnly = false
-function goQuiet(say: boolean) { if (off) return; off = true; wasOnly = onlyDevice(); stop(); if (say) tell({ t: 'off' }) }
+let off = false, wasOnly = false, wasMe = ''
+function goQuiet(say: boolean) { if (off) return; off = true; wasMe = me(); wasOnly = onlyDevice() || encLastKeys(); stop(); if (say) tell({ t: 'off' }) }
 if (HERE) onAppOff(() => goQuiet(true))
 let last = ''
 const send = (feed: Feed) => { if (off) return; const s = JSON.stringify(feed); if (s !== last) { last = s; tell({ t: 'feed', feed }) } }
@@ -116,7 +117,7 @@ let leaveHere: (() => Promise<boolean>) | null = null
 export const setLeave = (f: (() => Promise<boolean>) | null) => { leaveHere = f }
 /** What is still to be sent, each in a few words: "to Lina Moreau", "in # general". */
 async function waits(): Promise<string[]> {
-  const out = threads().flatMap((t) => thread(t.conv).filter((d) => d.mine && (d.pending || isHeld(d.rid))).map(() => 'to ' + (isNotes(t.conv) ? 'yourself' : convName(t.conv))))
+  const out = threads().flatMap((t) => thread(t.conv).filter((d) => d.mine && (d.pending || isHeld(d.rid))).map(() => 'to ' + (t.conv === 'n:' + (wasMe || me()) ? 'yourself' : convName(t.conv))))
   const l = await waitingItems().catch(() => [])
   for (const o of l) if (isUnsent(o) && o.kind === 9) { const h = o.tags.find((x) => x[0] === 'h')?.[1] ?? ''; out.push('in ' + (group(h) ? hashName(group(h)!) : 'a channel')) }
   return out
