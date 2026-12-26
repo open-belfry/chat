@@ -1,3 +1,4 @@
+import { HERE } from '../core/scope'
 import { screenWords } from './screenwords'
 import { firstRead } from '../core/catchup'
 import { lastTaps, tapsText } from '../core/perf'
@@ -265,7 +266,7 @@ function ScanInviteSheet({ onClose }: { onClose: () => void }) {
           if (account) { stopped = true; addAccount(account); return }
           if (link) {
             stopped = true
-            if (new URL(link).origin === location.origin) { location.hash = new URL(link).hash; onClose() } else location.assign(link)
+            if (new URL(link).origin === location.origin) { location.hash = new URL(link).hash; onClose() } else if (HERE) window.open(link, '_blank', 'noopener'); else location.assign(link)
             return
           }
           if (text) setState('bad')

@@ -36,7 +36,7 @@ export type Found = { ok: true; c: Community; accepts: boolean } | { ok: false; 
 export const DEMO = import.meta.env.VITE_MULTI_DEMO === '1'
 const MADE_UP: Record<string, Community> = { 'riverside.example': { domain: 'riverside.example', name: 'Riverside Commons', primary: '#2e7d4f' }, 'hilltop.example': { domain: 'hilltop.example', name: 'Hilltop Makers', primary: '#c0622d' }, 'closed.example': { domain: 'closed.example', name: 'Closed Garden' } }
 export async function find(domain: string): Promise<Found> {
-  if (DEMO) { const c = MADE_UP[domain]; return c ? { ok: true, c, accepts: domain !== 'closed.example' } : { ok: false, why: 'none' } }
+  if (DEMO && MADE_UP[domain]) return { ok: true, c: MADE_UP[domain], accepts: domain !== 'closed.example' }
   try {
     const r = await wellKnown(domain, 'belfry.json', '', { cache: 'no-store' })
     if (!r.ok) return { ok: false, why: 'none' }

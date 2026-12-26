@@ -87,6 +87,11 @@ export function MultiShell() {
   const [pick, setPick] = useState<Partial<Record<Tab, string>>>(loadPick)
   const [opened, setOpened] = useState<Opened | null>(null)
   const [adding, setAdding] = useState(false)
+  const [about, setAbout] = useState('') // a community's own page, from Add a community
+  const [going, setGoing] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const [leaving, setLeaving] = useState<{ waits: string[]; only: boolean } | null>(null)
+  const leftOf = useRef<(() => void) | null>(null) // signed out there: it can be taken off
   const [joining, setJoining] = useState('') // the community somebody is signing in to
   const [menu, setMenu] = useState<{ x: number; y: number; making?: boolean } | null>(null)
   const [aud, setAud] = useState<'all' | 'direct' | 'groups' | 'agents'>('all')
@@ -118,7 +123,7 @@ export function MultiShell() {
   const [once, setOnce] = useState('')
   const inside = useMemo(() => list.filter((c) => c.in), [list])
   const one = inside.find((c) => c.domain === (once || pick[tab])) // the community chosen in this tab
-  const shown = joining || (adding ? '' : one ? one.domain : opened?.domain ?? '')
+  const shown = joining || (adding || about ? '' : one ? one.domain : opened?.domain ?? '')
   const now = useRef({ joining, one, opened, tab }); now.current = { joining, one, opened, tab }
 
   // what the pages tell
@@ -138,11 +143,13 @@ export function MultiShell() {
       }
       if (m.t === 'feed') {
         setFeeds((o) => new Map(o).set(domain, m.feed))
-        change((l) => { const c = l.find((x) => x.domain === domain); return !c || (c.in === m.feed.signedIn && c.name === m.feed.name && c.logo === m.feed.logo && (!m.feed.primary || c.primary === m.feed.primary)) ? l : l.map((x) => (x === c ? { ...x, in: m.feed.signedIn, ...(DEMO ? {} : { name: m.feed.name || x.name, logo: m.feed.logo, primary: m.feed.primary ?? x.primary }) } : x)) })
+        change((l) => { const c = l.find((x) => x.domain === domain); return !c || (c.in === m.feed.signedIn && c.name === m.feed.name && c.logo === m.feed.logo && (!m.feed.primary || c.primary === m.feed.primary)) ? l : l.map((x) => (x === c ? { ...x, in: m.feed.signedIn, name: m.feed.name || x.name, logo: m.feed.logo ?? x.logo, primary: m.feed.primary ?? x.primary } : x)) })
         if (m.feed.signedIn && s.joining === domain) { setJoining(''); setAdding(false); setOpened(null) }
         if (!m.feed.signedIn && s.opened?.domain === domain) setOpened(null)
         return
       }
+      if (m.t === 'leaving') { setLeaving({ waits: (Array.isArray(m.waits) ? m.waits : []).slice(0, 500).map((x) => String(x).slice(0, 80)), only: m.only === true }); return }
+      if (m.t === 'left') { leftOf.current?.(); return }
       if (m.t === 'undone') { setTicked((o) => { const n = new Set(o); n.delete(domain + m.id); return n }); return }
       if (domain !== front) return
       if (m.t === 'close') setOpened(null)
@@ -159,7 +166,7 @@ export function MultiShell() {
   useEffect(() => { setBelow(false) }, [tab, one?.domain])
 
   const open = (r: Mixed) => { setOpened({ domain: r.of.domain, to: r.to }); say(r.of.domain, { t: 'show', mode: 'part', to: r.to, push: true }) }
-  const goTab = (t: Tab) => { setTab(t); setOnce(''); setOpened(null); setMenu(null); setAdding(false) }
+  const goTab = (t: Tab) => { setTab(t); setAbout(''); setOnce(''); setOpened(null); setMenu(null); setAdding(false) }
   const choose = (d: string) => { setOnce(''); setPick((p) => { const n = { ...p, [tab]: d }; savePick(n); return n }); setOpened(null); setMenu(null); setAdding(false) }
   const start = (c: Community, to: string) => {
     const have = list.find((x) => x.domain === c.domain)
@@ -195,7 +202,17 @@ export function MultiShell() {
     const on = c.domain === shown
     return <iframe key={c.domain} title={c.name} className={'mu-frame' + (on ? ' on' : '')} {...quiet(!on)} src={`/frame.html?in=${encodeURIComponent(c.domain)}${DEMO ? '&backend=demo' : ''}`} ref={(el) => { if (el) frames.current.set(c.domain, el); else frames.current.delete(c.domain) }} />
   })
-  const joinC = list.find((c) => c.domain === joining)
+  const joinC = list.find((c) => c.domain === joining), aboutC = list.find((c) => c.domain === about)
+  // signing out may ask something first (messages not sent, "This is your only device"): on that community's own page, in sight
+  const signOut = (c: Community) => { setAbout(''); setAdding(false); setOnce(''); setPick((p) => ({ ...p, [tab]: '' })); setOpened({ domain: c.domain, to: 'me' }); say(c.domain, { t: 'show', mode: 'part', to: 'me', push: true }); setTimeout(() => say(c.domain, { t: 'make', what: 'out' }), 600) }
+  const remove = (c: Community) => {
+    setGoing(true)
+    const off = () => { if (!leftOf.current && c.in) return; leftOf.current = null; takeOff(c); setTimeout(() => { setGoing(false); setAsking(false); setAbout('') }, 400) }
+    if (!c.in) return off()
+    leftOf.current = off
+    say(c.domain, { t: 'leave' }) // it ends its session with the community itself
+    setTimeout(off, 12_000) // no answer: it goes all the same; its session stays in that community's Devices
+  }
   const cancel = () => { // nothing was signed in: what the page made meanwhile goes, unless a request waits there
     setJoining('')
     let asked = false
@@ -227,19 +244,36 @@ export function MultiShell() {
         {wide && listOn && !opened && <p className="empty mu-none">Choose something from the list.</p>}
       </div>
       {joining && <button type="button" className="mu-back icon-btn" aria-label="Back" onClick={cancel}>‹</button>}
-      {!joining && first && (
+      {!joining && !about && first && (
         <main className="screen login start mu-start"><img className="mu-logo" src="/icons/belfry/icon-192.png" alt="" /><h1>Log in or join</h1><p className="hint">Type your community’s address, or paste the invitation link you were sent.</p>
           <Finder first have={list} onChoose={start} />
-          {list.map((c) => <button key={c.domain} type="button" className="found" onClick={() => setJoining(c.domain)}><Mark c={c} size={36} /><span className="t"><b>{c.name}</b><small>Not signed in</small></span></button>)}
+          {list.map((c) => <button key={c.domain} type="button" className="found" onClick={() => setAbout(c.domain)}><Mark c={c} size={36} /><span className="t"><b>{c.name}</b><small>Not signed in</small></span></button>)}
         </main>
       )}
-      {!joining && !first && adding && (
+      {!joining && !first && adding && !about && (
         <main className="mu-add screen"><div className="topbar"><button type="button" className="icon-btn" aria-label="Back" onClick={() => setAdding(false)}>‹</button><h1>Add a community</h1></div>
-          <div className="scroll"><Finder have={list} onChoose={start} /><h3 className="pane-sec">Yours</h3>{list.map((c) => <button key={c.domain} type="button" className="found" onClick={() => (c.in ? choose(c.domain) : setJoining(c.domain))}><Mark c={c} size={36} /><span className="t"><b>{c.name}</b><small>{c.domain}</small></span><small>{c.in ? 'Joined' : 'Not signed in'}</small></button>)}
-            {list.some((c) => !c.in) && <><h3 className="pane-sec">Take off this app</h3>{list.filter((c) => !c.in).map((c) => <button key={c.domain} type="button" className="found" onClick={() => takeOff(c)}><Mark c={c} size={36} /><span className="t"><b>Remove {c.name}</b><small>Everything this browser keeps of it goes</small></span></button>)}</>}</div>
+          <div className="scroll"><Finder have={list} onChoose={start} />{list.length > 0 && <h3 className="pane-sec">Yours</h3>}{list.map((c) => <button key={c.domain} type="button" className="found" onClick={() => setAbout(c.domain)}><Mark c={c} size={36} /><span className="t"><b>{c.name}</b><small>{c.in ? `Signed in as ${feeds.get(c.domain)?.me?.name || '…'}` : 'Not signed in'}</small></span></button>)}</div>
         </main>
       )}
-      {!wide && !first && !joining && !adding && (
+      {!joining && aboutC && (
+        <main className="mu-add mu-about screen"><div className="topbar"><button type="button" className="icon-btn" aria-label="Back" onClick={() => setAbout('')}>‹</button><h1>{aboutC.name}</h1></div>
+          <div className="scroll">
+            <div className="who"><Mark c={aboutC} size={56} /><span className="t"><b>{aboutC.name}</b><small>{aboutC.domain}</small></span></div>
+            {aboutC.in ? <div className="lines"><div className="line"><FaceOf f={feeds.get(aboutC.domain)?.me} /><span>Signed in as {feeds.get(aboutC.domain)?.me?.name || '…'}</span></div><button type="button" className="line" onClick={() => signOut(aboutC)}>Sign out</button></div>
+              : <div className="lines"><button type="button" className="line" onClick={() => { setAbout(''); setJoining(aboutC.domain) }}><span className="t">Log in<small>Not signed in here</small></span></button></div>}
+            <h3 className="pane-sec">Take off this app</h3>
+            <div className="lines"><button type="button" className="line danger" disabled={going} aria-busy={going || undefined} onClick={() => (aboutC.in ? (setLeaving(null), setAsking(true), say(aboutC.domain, { t: 'ask' })) : remove(aboutC))}>{going ? 'Removing…' : `Remove ${aboutC.name}`}</button></div>
+            <p className="hint">{aboutC.in ? 'Signs you out here, and everything this browser keeps of it goes.' : 'Everything this browser keeps of it goes.'}</p>
+          </div>
+        </main>
+      )}
+      {asking && aboutC && <Ask title={`Remove ${aboutC.name}?`} ok={!!leaving && !going} busy={going} onCancel={() => setAsking(false)} onGo={() => remove(aboutC)}>
+        {!leaving ? <p>Looking for messages that wait…</p> : <>
+          {leaving.waits.length === 1 ? <p>Your message {leaving.waits[0]} hasn’t been sent yet. It goes too.</p> : leaving.waits.length > 1 ? <p>{leaving.waits.length} messages haven’t been sent yet ({[...new Set(leaving.waits)].slice(0, 3).join(', ')}{new Set(leaving.waits).size > 3 ? '…' : ''}). They go too.</p> : null}
+          {leaving.only && <p>This is your only device there: your earlier encrypted messages can’t be read anywhere, ever.</p>}
+        </>}
+      </Ask>}
+      {!wide && !first && !joining && !adding && !about && (
         <nav className={'pane-tabs' + ((one ? below : !!opened) || typing ? ' away' : '')} aria-label="Places" {...quiet((one ? below : !!opened) || typing)}>
           {TABS.map((t) => <button key={t} type="button" className={t === tab ? 'on' : ''} aria-current={t === tab ? 'page' : undefined} onClick={() => goTab(t)}
             onContextMenu={(e) => { e.preventDefault(); goTab(t); setMenu({ x: 12, y: innerHeight - 100 - 56 * (inside.length + 2) }) }}><span className="pt-i">{ICONS[t]}{badge(t)}</span><span>{NAMES[t]}</span></button>)}
@@ -252,6 +286,14 @@ export function MultiShell() {
       </Choice>}
     </div>
   )
+}
+
+/** One question before something goes for good. */
+function Ask({ title, ok, busy, onCancel, onGo, children }: { title: string; ok: boolean; busy: boolean; onCancel: () => void; onGo: () => void; children: ReactNode }) {
+  const d = useRef<HTMLDialogElement>(null)
+  useEffect(() => { d.current?.showModal(); return () => d.current?.close() }, [])
+  return <dialog ref={d} className="mu-ask" aria-labelledby="mu-ask-t" onCancel={(e) => { e.preventDefault(); if (!busy) onCancel() }}><h2 id="mu-ask-t">{title}</h2>{children}
+    <div className="two"><button type="button" className="btn ghost" disabled={busy} onClick={onCancel}>Cancel</button><button type="button" className="btn danger" disabled={!ok || busy} aria-busy={busy || undefined} onClick={onGo}>{busy ? 'Removing…' : 'Remove'}</button></div></dialog>
 }
 
 function Me({ c, feeds, n }: { c?: Community; feeds: Map<string, Feed>; n: number }) {

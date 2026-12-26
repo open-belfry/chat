@@ -47,3 +47,20 @@
 .mu-todo > .check { flex: none; margin-top: 14px; }
 .mu-todo > .list-row { flex: 1; min-width: 0; }
 .mu-todo.done .lr-name { text-decoration: line-through; color: var(--muted); }
+.mu-about .who { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+.mu-about .who .t { display: flex; flex-direction: column; min-width: 0; }
+.mu-about .who b { font-size: 20px; }
+.mu-about small { color: var(--muted); }
+.mu-about .lines { border-radius: 12px; background: var(--surface); overflow: hidden; }
+.mu-about .line { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 16px; box-sizing: border-box; text-align: left; }
+.mu-about .line + .line { border-top: 1px solid var(--line); }
+.mu-about .line .t { display: flex; flex-direction: column; }
+.mu-about .line.danger { color: var(--danger); }
+.mu-about .line:disabled { color: var(--muted); }
+.mu-about .hint { margin: 8px 4px; }
+.mu-ask { width: min(340px, calc(100vw - 48px)); box-sizing: border-box; border: 0; border-radius: 16px; padding: 20px; background: var(--bg); color: var(--text); }
+.mu-ask::backdrop { background: rgba(0, 0, 0, .4); }
+.mu-ask h2 { font-size: 18px; margin: 0 0 8px; }
+.mu-ask .two { display: flex; gap: 10px; margin-top: 16px; }
+.mu-ask .two .btn { flex: 1; }
+.mu-ask .btn.danger { background: var(--danger); color: #fff; }

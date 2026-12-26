@@ -1,4 +1,5 @@
-import { useSignedOut } from '../multi/frame'
+import { HERE } from '../core/scope'
+import { setLeave, useSignedOut } from '../multi/frame'
 import { startGroupEntry } from '../core/groupentry'
 import { startPrivReceipts } from '../core/privsend'
 import { startSettings } from '../core/settings'
@@ -169,9 +170,12 @@ export function App() {
     // device, in any tab (signout.ts), and the next sign-in starts from a new key
     const { told, another } = await endHere(() => s ? endSession(s) : Promise.resolve(true))
     location.hash = ''
-    if (s?.backend === 'belfry' && !another) { if (told && navigator.onLine) return belfrySignOut(s); logoutLater() }
+    if (s?.backend === 'belfry' && !another && !HERE) { if (told && navigator.onLine) return belfrySignOut(s); logoutLater() }
     location.reload()
   }
+
+  // taken off the app for all communities: asked there already (multi/Shell.tsx)
+  setLeave(phase.p === 'in' ? () => endHere(() => endSession(phase.s), true).then((r) => r.told) : null)
 
   // An address proven in guest mode had an account that holds its own key (409 taken): this
   // guest session goes, and the person signs in; the channel opens after.
@@ -181,6 +185,7 @@ export function App() {
     await endHere(s && !moved ? () => endSession(s) : undefined, true) // (moved: the belfry closed the guest account itself)
     if (s?.backend === 'demo') { location.hash = ''; return location.reload() }
     setOpenAfterSignIn(channel)
+    if (HERE) { location.hash = ''; return location.reload() } // its start screen: Log in, by code
     await startSignIn()
     await new Promise(() => { /* the page is leaving: the button stays busy */ })
   }
@@ -201,7 +206,7 @@ export function App() {
     return <>{veil}<OpenInvite token={pendingInvite()} backend={backend} onSignIn={() => setSignInFirst(true)}
       onJoined={enter} /></>
   // a ticket's QR opened by someone who isn't signed in: the event's public page
-  if (phase.p === 'out' && ticketLinkFromUrl()) {
+  if (phase.p === 'out' && !HERE && ticketLinkFromUrl()) {
     location.replace(`https://${BELFRY.domain}/events/${encodeURIComponent(ticketLinkFromUrl())}`)
     return null
   }

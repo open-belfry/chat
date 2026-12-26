@@ -45,6 +45,11 @@ if (HERE) {
   if (typeof BroadcastChannel !== 'undefined') { const B = BroadcastChannel; window.BroadcastChannel = class extends B { constructor(n: string) { super(P + n) } } }
   if (typeof LockManager !== 'undefined') { const L = LockManager.prototype, ask = L.request as (...a: unknown[]) => Promise<unknown>; L.request = function (this: LockManager, n: string, ...a: unknown[]) { return ask.call(this, P + n, ...a) } as typeof L.request }
 
+  // a page in a frame never leaves: other sites refuse to be shown in one (and it would lose its community). Such a link opens a tab
+  addEventListener('click', (e) => {
+    const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+    if (a && /^https?:$/.test(a.protocol) && a.origin !== location.origin && a.target !== '_blank') { a.target = '_blank'; a.rel = 'noopener noreferrer' }
+  }, true)
   // the join cookie is written by a community's own chat host; here every community would share one
   Object.defineProperty(document, 'cookie', { configurable: true, get: () => '', set: () => { /* none */ } })
   // a page that isn't on show is hidden, whatever the tab is: what arrives behind another community stays unread, and no receipt
