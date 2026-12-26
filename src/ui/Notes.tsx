@@ -1,3 +1,4 @@
+import { noKeys } from '../core/nokeys'
 import { peopleOnly, readsOnly } from './readline'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -158,7 +159,7 @@ export function NoteEditor({ groupId, note, initialBody, onClose, onPublished }:
   const username = usernameOf(me())
   const slug = note?.d ?? (slugOf(title || 'note'))
   const addr = (p: boolean) => addressesFor(aud, username, slug, p, PRIMARY)
-  const short = (u?: string) => u?.replace(/^https:\/\//, '')
+  const short = (u?: string) => u && noKeys(u.replace(/^https:\/\//, '')) // a note of somebody with no name on the web has a key in its address
   const gname = g?.name ?? 'this group'
   const choices: Choice[] = !username || aud === 'private' || aud === 'event' ? [] : [
     aud === 'closed'
