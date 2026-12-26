@@ -1,5 +1,6 @@
 // Today: my to-dos, what is on today, what waits for my word, then everything new that is meant for me, newest first,
 // whatever it is (a mention, a conversation, a group).
+import { Under } from '../multi/Under'
 import { shownTitle } from '../core/model'
 import { useEffect, useRef, useState } from 'react'
 import { giveTodo, taskAction } from '../core/actions'
@@ -53,7 +54,7 @@ export function TodayScreen() {
   return (
     <div className="screen today">
       <div className="topbar">
-        <h1>Today<small>{homeTitle()}</small></h1>
+        <h1>Today<Under>{homeTitle()}</Under></h1>
         {!wide && <button type="button" className="icon-btn" aria-label="Search" onClick={() => go('search')}><SearchIcon /></button>}
         {!wide && <button type="button" className="icon-btn" aria-label="Your profile" onClick={() => openProfile(me())}>{me() ? <MyFace size={30} alert /> : <GearIcon />}</button>}
       </div>

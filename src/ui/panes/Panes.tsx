@@ -3,6 +3,7 @@
 //   the address changes (a tap, a link, back and forward) → routes.ts says which panes that is → the engine goes there;
 //   a pane is slid away by hand or closed with its ‹      → the address becomes what is on top.
 // Every history entry keeps the strip it was (history.state.strip), so back, forward and a reload find the same panes.
+import { closePart, part, tellAt } from '../../multi/frame'
 import { createContext, memo, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { Panes, type PaneSize } from './engine.js'
@@ -11,7 +12,7 @@ import './panes-app.css'
 import { Guard, PaneEl, PaneTurn, paneHooks, PaneRoute, wentBack } from '../common'
 import { replaceHash } from '../../core/nav'
 import { onAccessInfo } from '../../core/access'
-import { keepSize, keyOf, parse, sizeOf, stepsAlone, stepsFor, write, type Route } from './routes'
+import { keepSize, keyOf, parse, sizeOf, stepsAlone, stepsFor, write, type Route, isPlace } from './routes'
 
 type Open = { el: HTMLElement; key: string; route: Route }
 const EngineCtx = createContext<Panes | null>(null)
@@ -71,6 +72,7 @@ export function PaneStage({ render, menu, folded, onDepth, children }: {
     const tell = () => {
       for (const o of all.values()) o.el.toggleAttribute('data-root', p.keysTo(o.el).length < 2)
       const l = strip(p.keys); depth.current(p.list.length, l[0] ?? ['home'])
+      tellAt(write(l.at(-1) ?? ['home']), l.length < 2 && isPlace(l[0] ?? ['home']))
     }
 
     /** The address → the panes. */
@@ -80,6 +82,7 @@ export function PaneStage({ render, menu, folded, onDepth, children }: {
       const top = strip(p.keys)
       const steps = kept?.length && keyOf(kept.at(-1)!) === keyOf(r.length ? r : ['home']) ? [...kept.slice(0, -1), r.length ? r : ['home']]
         : src.length ? stepsFor(r, src) : stepsAlone(r, from.current?.menu ? [] : top)
+      if (part() && steps.length > 1 && isPlace(steps[0])) steps.shift() // the shell's own list is its place (multi/frame.ts)
       busy.current = true
       // the same pane, another part of it (a message of this channel, a topic)
       for (const s of steps) for (const o of all.values()) if (o.key === keyOf(s) && write(o.route) !== write(s)) o.route = s
@@ -128,7 +131,7 @@ export function PaneStage({ render, menu, folded, onDepth, children }: {
       const x = from.current && performance.now() - from.current.at < 2500 ? from.current.pane : p.last
       if (!x || !live.current.has(x)) return false
       const keys = p.keysTo(x)
-      if (keys.length < 2) return false
+      if (keys.length < 2) return closePart()
       p.close(x)
       return true
     }

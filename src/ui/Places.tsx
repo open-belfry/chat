@@ -10,6 +10,7 @@
 //   Town     = the town's channels, with the ☰ drawer
 //   Messages = direct messages and e-mail (the bar's middle since 2026-11-22: no Create sheet; each
 //              thing is made where it lives: the composer's +, Calendar's +, Groups' +)
+import { Under } from '../multi/Under'
 import { shownTitle } from '../core/model'
 import { ListRow } from './ListRow'
 import { InvitedList, markInvitedSeen, newInvitations } from './Cohost'
@@ -209,7 +210,7 @@ export const lastLine = (id: string) => {
 /** A place's bar, the same as every pane's: its name, the community under it, what one can make there. */
 function PlaceHead({ title, sub, right }: { title: string; sub?: string; right?: ReactNode }) {
   const community = useCommunityName(NAME)
-  return <div className="topbar place-bar"><h1>{title}<small>{sub ?? community}</small></h1>{right}</div>
+  return <div className="topbar place-bar"><h1>{title}<Under>{sub ?? community}</Under></h1>{right}</div>
 }
 
 /** Home's title: the date, "Tuesday, 17 November" (the owner, 2026-11-17: not "Today"). */

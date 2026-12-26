@@ -1,6 +1,7 @@
 // Belfry endpoints. Everything Belfry-specific lives here so the native apps
 // can share the same values. A test build may point the relays and the discovery
 // document elsewhere (VITE_GROUPS_RELAY, VITE_MAIN_RELAY, VITE_DISCOVERY).
+import { HERE } from './core/scope'
 const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env
 
 // The belfry this app belongs to: VITE_BELFRY_DOMAIN at build time, else the host it is served
@@ -9,6 +10,7 @@ const env = (import.meta as unknown as { env: Record<string, string | undefined>
 const host = typeof location === 'undefined' ? '' : location.hostname
 const servedByBelfry = env.VITE_THEME === 'belfry' && host.includes('.') && !/^[\d.]+$/.test(host) && host !== 'localhost'
 const DOMAIN =
+  HERE || // one of several in the app (scope.ts)
   env.VITE_BELFRY_DOMAIN ||
   (host.startsWith('apps.') || host.startsWith('chat.') ? host.slice(5) : servedByBelfry ? host : 'belfry.opensourcevillage.org')
 
@@ -48,7 +50,7 @@ export let NAME = THEME === 'belfry' ? PRIMARY : 'Open Source Village'
 export let PLACE = THEME === 'belfry' ? PRIMARY : 'the village'
 // the domain came from the page's host (a real belfry): only then does belfry.json's answer count (a
 // local test page falls back to Open Source Village's name: its belfry.json says nothing about it)
-const fromPage = !env.VITE_BELFRY_DOMAIN && (host.startsWith('apps.') || host.startsWith('chat.') || servedByBelfry)
+const fromPage = !!HERE || !env.VITE_BELFRY_DOMAIN && (host.startsWith('apps.') || host.startsWith('chat.') || servedByBelfry)
 /** belfry.json's "domains" (read by access.ts): absent or unreadable changes nothing. Tests set the
  *  stored copy (localStorage DOMAINS_KEY) and reload instead. */
 export function setDomains(v: unknown) {
@@ -66,7 +68,9 @@ export function setDomains(v: unknown) {
 export const isOwnDomain = (d: string) => OWN.includes(d.trim().toLowerCase())
 /** The chat's origin for links this page writes (a message's link, a new topic, an invite code): the
  *  page's own, or chat.<primary> when the page is chat.<an older name> (links go out at the primary). */
-export const ownOrigin = () => (typeof location !== 'undefined' && PRIMARY.toLowerCase() !== pageDomain && location.hostname.toLowerCase() === 'chat.' + pageDomain ? `https://chat.${PRIMARY}` : location.origin)
+/** What follows it: this page's own path; in the app for all communities, that of the community's own chat. */
+export const ownPath = () => (HERE ? '/' : location.pathname)
+export const ownOrigin = () => (HERE ? `https://chat.${PRIMARY}` : typeof location !== 'undefined' && PRIMARY.toLowerCase() !== pageDomain && location.hostname.toLowerCase() === 'chat.' + pageDomain ? `https://chat.${PRIMARY}` : location.origin)
 const OWN_HOSTS = ['', 'chat.', 'belfry.', 'pass.', 'apps.', 'preview.']
 /** Is H (a host) this belfry: one of its names or chat./belfry./pass./apps./preview. under one. */
 export const isOwnHost = (h: string) => { const x = h.trim().toLowerCase(); return OWN.some((d) => OWN_HOSTS.some((p) => x === p + d)) }

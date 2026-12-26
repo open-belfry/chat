@@ -25,7 +25,7 @@ import { AgentTag, Composer, JoinBar } from './Chat'
 import { NoteField, type NoteFieldApi } from './NoteField'
 import { useCommunityName } from './community'
 import { mayPin } from './ChannelLine'
-import { ownOrigin } from '../config'
+import { ownOrigin, ownPath } from '../config'
 
 const short = (u?: string) => u && noKeys(u.replace(/^https:\/\//, '')) // a note of somebody with no name on the web has a key in its address
 
@@ -33,7 +33,7 @@ const short = (u?: string) => u && noKeys(u.replace(/^https:\/\//, '')) // a not
 // the editor, the reading view, and the box a link to one shows.
 
 const placeName = (groupId: string) => { const g = group(groupId); return !g ? 'this channel' : hashName(g) }
-const chatLink = (n: Note) => `${ownOrigin()}${location.pathname}#/${noteHash(n)}`
+const chatLink = (n: Note) => `${ownOrigin()}${ownPath()}#/${noteHash(n)}`
 const repliesOf = (n: Note) => threadsOf(n.h).get(n.addr)?.count ?? 0
 
 /** The card in the feed (notes/feed-laptop): NOTE, the title, three lines, the replies, "edited". */

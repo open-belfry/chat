@@ -120,3 +120,11 @@
 .notes-pin { color: var(--faint); }
 .notes-pin svg { width: 15px; height: 15px; display: block; }
 .filters { position: relative; }
+
+/* ---- one of several communities in the app for all of them (multi/frame.ts) ---- */
+.which { display: inline-flex; align-items: center; gap: 3px; min-height: 28px; margin: -4px 0; padding: 0; color: var(--muted); font: inherit; }
+.which svg { width: 14px; height: 14px; }
+.trust-line { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 1.4; }
+.trust-line svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+/* opened from the shell's list: its first pane goes back there */
+[data-shown=part] .pane-app[data-root] .topbar > .icon-btn[aria-label='Back']:first-child, [data-shown=part] .panes.one .pane-app[data-root] .topbar > .icon-btn[aria-label='Back']:first-child { display: grid; }

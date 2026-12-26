@@ -69,12 +69,19 @@ const version = (() => {
   return `${sha} · ${new Date().toISOString().slice(0, 10)}`
 })()
 
+// app.<domain>, all communities in one app (VITE_MULTI=1): the shell is its index.html, a community's chat its frame.html
+const MULTI = process.env.VITE_MULTI === '1'
+function multiPages(): Plugin {
+  return { name: 'multi-pages', apply: 'build', enforce: 'post', generateBundle(_o, b) { const m = b['multi.html']; if (m) m.fileName = 'index.html' } }
+}
+
 export default defineConfig({
   base: process.env.VITE_THEME === 'belfry' ? '/' : './',
-  plugins: [react(), belfryNames(), websitesLib()],
+  plugins: [react(), belfryNames(), ...(MULTI ? [multiPages()] : [websitesLib()])],
   define: { __CHAT_VERSION__: JSON.stringify(version) },
   build: {
     rollupOptions: {
+      ...(MULTI ? { input: { multi: 'multi.html', frame: 'frame.html' } } : {}),
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return

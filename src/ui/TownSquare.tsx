@@ -1,6 +1,7 @@
 // The town square: what is said in every channel of the town, as one conversation, the newest at the bottom next to the field;
 // the channels are its filters. With one chosen its name, what it is about and its menu are in the bar, and the field writes
 // there; with All, in the Town square. A message opens its thread.
+import { Under } from '../multi/Under'
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { NAME } from '../config'
 import { knownGroupsKey } from '../core/dm'
@@ -130,7 +131,7 @@ export function TownSquare({ channel }: { channel?: string }) {
     <div className="screen town-square">
       {here ? <ChannelHeader key={here.id} id={here.id} left={null} onTopic={(t) => go(`${c(here.id)}` + (t ? `/t/${encodeURIComponent(t)}` : ''))} sub={here.about ? plainRefs(here.about, '').replace(/[*_`#>]/g, '').split('\n')[0] : undefined} />
         : <div className="topbar">
-          <h1>Town square<small>{community}</small></h1>
+          <h1>Town square<Under>{community}</Under></h1>
           <button type="button" className="icon-btn" aria-label="Search" onClick={() => go('search')}><SearchIcon /></button>
         </div>}
       <Filters label="Channels" on={on} onPick={(k) => go(k ? 'town/' + encodeURIComponent(k) : 'town')}

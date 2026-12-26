@@ -1,0 +1,43 @@
+/* The app for all communities: its menu, its lists and the frames beside them (Shell.tsx). */
+.mu { position: absolute; inset: 0; overflow: hidden; background: var(--bg); color: var(--text); }
+.mu-list { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
+.mu-list .scroll, .mu-add .scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.mu.phone .mu-list .scroll { padding-bottom: calc(var(--bottom, 0px) + 112px); }
+.mu.wide .mu-list { left: 232px; right: auto; width: 380px; border-right: 1px solid var(--line); }
+.mu-pages { position: absolute; inset: 0; pointer-events: none; }
+.mu-pages.on { pointer-events: auto; }
+.mu.wide .mu-pages { left: 613px; }
+.mu.wide .mu-pages.whole { left: 232px; }
+.mu.alone .mu-pages.whole { left: 0; }
+/* never display:none: a page that isn't drawn at all is put to sleep by some browsers */
+.mu-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; background: var(--bg); }
+.mu-frame.on { visibility: visible; }
+.mu.phone .mu-pages:not(.on) { visibility: hidden; }
+.mu-none { position: absolute; inset: 40% 0 auto; text-align: center; }
+.which { display: inline-flex; align-items: center; gap: 3px; min-height: 28px; margin: -4px 0; padding: 0; color: var(--muted); font: inherit; }
+.which svg { width: 14px; height: 14px; }
+.mk { flex: none; display: inline-grid; place-items: center; border-radius: 28%; object-fit: cover; color: #fff; font-weight: 700; font-style: normal; }
+.list-row small.of { display: flex; align-items: center; gap: 5px; margin-top: 2px; }
+.mu .avatar { display: grid; place-items: center; }
+.mu-choice { position: fixed; z-index: 30; width: 270px; overflow-y: auto; padding: 6px 0; border-radius: 14px; background: var(--bg); box-shadow: 0 12px 40px rgba(0, 0, 0, .28), 0 0 0 .5px var(--line); }
+.mu-choice button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 16px; text-align: left; }
+.mu-choice button > span:not(.mk) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mu-choice button > svg { width: 24px; height: 24px; flex: none; }
+.mu-choice [aria-checked=true] { font-weight: 650; }
+.mu-choice .add { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 4px; }
+.mu-choice .hint { padding: 6px 16px; margin: 0; }
+.mu-veil { position: fixed; inset: 0; z-index: 29; }
+.mu-me { display: flex; align-items: center; gap: 10px; padding: 8px 6px; }
+.mu-me .t { display: flex; flex-direction: column; min-width: 0; }
+.mu-me small { color: var(--muted); }
+.mu-add { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
+.mu.wide .mu-add { left: 232px; }
+.mu-add .scroll { padding: 16px; max-width: 560px; }
+.mu-start { max-width: 440px; margin: 0 auto; padding: 64px 20px; }
+.mu-logo { width: 56px; height: 56px; border-radius: 14px; }
+.found { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: var(--surface); text-align: left; }
+.found .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.found small { color: var(--muted); }
+.refused { margin-top: 24px; }
+.refused .btn { display: grid; place-items: center; text-decoration: none; }
+.mu-back { position: absolute; z-index: 8; left: 8px; top: calc(env(safe-area-inset-top, 0px) + 8px); width: 44px; height: 44px; font-size: 26px; }

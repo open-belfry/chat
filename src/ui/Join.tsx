@@ -7,6 +7,8 @@
 //   Pending  → asked every 5 s and when the tab comes back: approved = in the chat, no reload;
 //              declined = said so. Opening the chat later in this browser asks first.
 // One address and one code per device: never asked twice.
+import { InfoIcon } from './icons'
+import { HERE } from '../core/scope'
 import { plainError } from '../core/net'
 import { CodeHelp } from './CodeHelp'
 import { useEffect, useRef, useState } from 'react'
@@ -163,6 +165,7 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
   useEffect(() => { if (step.s === 'apply' && !rules) void loadRemoteCharter(true).then((r) => setRules([...r].sort((a, b) => a.order - b.order))).catch((e) => setCharterError(plainError(e))) }, [step.s, charterTry]) // eslint-disable-line react-hooks/exhaustive-deps
   // the address bar follows Apply (chat.<domain>/apply), never pushing on a ‹
   useEffect(() => {
+    if (HERE) return // the frame's address stays its own
     const want = step.s === 'apply' || step.s === 'apply-email' || step.s === 'apply-code' ? '/apply' : '/'
     if (location.pathname !== want && (want === '/apply' || location.pathname === '/apply')) history.replaceState(history.state, '', want + location.search + location.hash)
   }, [step.s])
@@ -242,6 +245,7 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
         }}>{(sending) => <>
           <h3>{apply ? 'Your e-mail' : 'Log in'}</h3>
           <p className="hint">{apply ? 'We send a 6-digit code to check it’s yours. The stewards’ answer comes here too.' : 'We send a 6-digit code to your e-mail. No password.'}</p>
+          {HERE && <p className="trust-line"><InfoIcon />This app is run by {location.hostname.replace(/^app\./, '')} and keeps your sign-ins to all your communities in this browser.</p>}
           <label className="field"><span>{apply ? 'E-mail' : 'E-mail or username'}</span>
             <input className="input" type={apply ? 'email' : 'text'} inputMode="email" autoComplete={apply ? 'email' : 'username'} autoCapitalize="none" spellCheck={false} required autoFocus
               placeholder={apply ? 'you@example.org' : 'you@example.org or your username'} value={email} onChange={(e) => setEmail(e.target.value)} /></label>

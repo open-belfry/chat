@@ -22,6 +22,8 @@ import { useRail } from '../Stage'
 import { go } from '../common'
 import { goPlace, PaneStage } from './Panes'
 import type { Route } from './routes'
+import { HERE } from '../../core/scope'
+import { FrameFeed, tellTyping, useMode } from '../../multi/frame'
 
 type Item = { to: string; label: string; icon: ReactNode; n?: number; dot?: boolean; wideOnly?: boolean }
 export const townUnread = () => groups().filter((g) => isTownChannel(g.id) && channelUnread(g.id) > 0).length
@@ -50,13 +52,15 @@ export function Shell({ session, onSignOut, children }: { session: Session; onSi
   const onDepth = useCallback((n: number, place: Route) => setAt((x) => (x.n === n && x.place === place[0] ? x : { n, place: place[0] })), [])
   useEffect(() => { const f = () => noteRecent(location.hash.replace(/^#\/?/, '').split('/').filter(Boolean)); f(); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
   const render = useCallback((r: Route, next?: Route) => <Screen route={r} next={next} session={session} onSignOut={onSignOut} />, [session]) // eslint-disable-line react-hooks/exhaustive-deps
+  const mode = useMode() // one of several in the app: the shell has the menu and the bar
+  useEffect(() => { if (HERE) tellTyping(typing) }, [typing])
   const list = places ? items() : []
   const steward = THEME === 'belfry' && isBelfryAdmin(me())
   const root = !wide && at.n <= 1
   return (
-    <div className={'pane-shell' + (wide && folded ? ' folded' : '') + (wide ? ' wide' : ' phone') + (root && places ? ' at-root' : '') + (typing ? ' typing' : '')}>
+    <div className={'pane-shell' + (wide && folded ? ' folded' : '') + (wide ? ' wide' : ' phone') + (root && places && !(HERE && mode !== 'whole') ? ' at-root' : '') + (typing ? ' typing' : '')}>
       {/* the menu is there before the panes: they come out from under it */}
-      <nav ref={setMenu} className="pane-menu" aria-label="Places" hidden={!wide || !places}>
+      <nav ref={setMenu} className="pane-menu" aria-label="Places" hidden={!wide || !places || !!HERE}>
         <div className="pm-head">
           <button type="button" className="icon-btn" aria-label={folded ? 'Unfold the menu' : 'Fold the menu'} title={folded ? 'Unfold the menu' : 'Fold the menu'} aria-expanded={!folded} onClick={() => setFolded(!folded)}>{folded ? <FoldRightIcon /> : <FoldLeftIcon />}</button>
           {brand.logo && <img className="brand-logo" src={brand.logo} alt="" />}<b className="pm-name">{community}</b>
@@ -73,8 +77,9 @@ export function Shell({ session, onSignOut, children }: { session: Session; onSi
         <div className="pm-fill" />
         <SideUser />
       </nav>
-      {menu && <PaneStage render={render} menu={wide && places ? menu : null} folded={folded} onDepth={onDepth} key={wide ? 'wide' : 'phone'} />}
-      {!wide && places && <TabBar items={list.filter((x) => !x.wideOnly)} at={at.place === 'groups' ? 'dm' : at.place} away={!root || typing} />}
+      {menu && <PaneStage render={render} menu={wide && places && !HERE ? menu : null} folded={folded} onDepth={onDepth} key={wide ? 'wide' : 'phone'} />}
+      {HERE && <FrameFeed />}
+      {!wide && places && !HERE && <TabBar items={list.filter((x) => !x.wideOnly)} at={at.place === 'groups' ? 'dm' : at.place} away={!root || typing} />}
       {children}
     </div>
   )

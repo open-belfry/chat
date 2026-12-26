@@ -54,7 +54,7 @@ import { markRead } from '../core/readstate'
 import { everWrote, receiptsGroup, receiptsIn, watchReceipts, whenReached } from '../core/receipts'
 import { RECEIPTS_MAX_MEMBERS, markFor } from '../core/receiptscore'
 import { channelNewest, channelUnread, firstUnread, threadNewest, threadUnread, useVisible } from '../core/unread'
-import { BELFRY, NAME, THEME, PRIMARY, OWN, ownOrigin } from '../config'
+import { BELFRY, NAME, THEME, PRIMARY, OWN, ownOrigin, ownPath } from '../config'
 
 /** The groups relay is connected: a send that is retried says so, not "waiting for connection". */
 import { NoteIcon, ArchiveIcon, AtIcon, BellIcon, MicIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, DocIcon, HexIcon, ImageIcon, MegaphoneIcon, CopyIcon, GearIcon, GlobeIcon, InfoIcon, ArrowUpIcon, LinkIcon, MailIcon, MenuIcon, MoreIcon, PencilIcon, PeopleIcon, PushPinIcon, PodShape, TodoIcon, InboxIcon, ReplyIcon, SearchIcon, SmilePlusIcon, ThreadIcon, TrashIcon, PlusIcon } from './icons'
@@ -1487,7 +1487,7 @@ export function MessageActions({ m, groupId, mine, onClose, thread, onThread, on
   }
   // an event's chat: the event's address (its slug when it has one), never the group id
   const evOf = eventOfGroup(groupId)
-  const link = `${ownOrigin()}${location.pathname}#/${evOf ? 'events/' + encodeURIComponent(eventLink(evOf)) : 'c/' + encodeURIComponent(groupId)}/m/${m.ev.id}`
+  const link = `${ownOrigin()}${ownPath()}#/${evOf ? 'events/' + encodeURIComponent(eventLink(evOf)) : 'c/' + encodeURIComponent(groupId)}/m/${m.ev.id}`
   const Item = ({ icon, label, onClick, danger = false }: { icon: ReactNode; label: string; onClick: () => void; danger?: boolean }) => (
     <button className={'act' + (danger ? ' danger' : '')} onClick={onClick}>{icon}<span>{label}</span></button>
   )

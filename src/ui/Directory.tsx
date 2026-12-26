@@ -3,6 +3,7 @@
 // Whatever waits for me is ONE line, "N pending requests" (ONB-89, PendingLine: agents and people asking
 // to join the belfry, requests to join my groups); it opens Pending requests (#/requests, PENDING): on a
 // phone a screen of its own, on a laptop the left column, the selected request on the right.
+import { Under } from '../multi/Under'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { NAME } from '../config'
 import { displayName, profiles } from '../core/model'
@@ -72,7 +73,7 @@ export function MembersDirectory({ pending = false }: { pending?: boolean }) {
       </> : <>
       <div className="topbar">
         <button className="icon-btn" aria-label="Back" onClick={() => back(placesOn() ? 'home' : 'c')}>‹</button>
-        <h1>Contacts<small>{directory() ? `${directory()!.length} in ${community}` : community}</small></h1>
+        <h1>Contacts<Under>{directory() ? `${directory()!.length} in ${community}` : community}</Under></h1>
         {mayInviteMembers() && inviteIn && <button className="icon-btn round invite-btn" aria-label="Invite someone" title="Invite someone" onClick={() => setInviting(true)}><PlusIcon /></button>}
       </div>
       {inviting && inviteIn && <InviteSheet id={inviteIn} preset="member" onClose={() => setInviting(false)} />}

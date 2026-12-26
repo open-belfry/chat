@@ -3,13 +3,13 @@
 // becomes the address of the screen that has it, and the thing itself is brought into view and flashes once.
 import { useEffect, useState } from 'react'
 import { dmFind, dmsReady } from '../core/dm'
-import { ownOrigin } from '../config'
+import { ownOrigin, ownPath } from '../config'
 import { replaceHash } from '../core/nav'
 import { useVersion } from '../core/store'
 import { back } from './common'
 
 const HEX = /^[0-9a-f]{64}$/
-const at = (hash: string) => `${ownOrigin()}${location.pathname}#/${hash}`
+const at = (hash: string) => `${ownOrigin()}${ownPath()}#/${hash}`
 const enc = encodeURIComponent
 export const dmMessageLink = (rid: string) => at('dm/m/' + rid)
 export const dmTodoLink = (id: string, comment?: string) => at('dm/todo/' + id + (comment ? '/c/' + comment : ''))

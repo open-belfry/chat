@@ -198,6 +198,9 @@ const COLORS = ['#d6ff52', '#f89b0e', '#7ee0a1', '#5ec8e5', '#c792ea', '#ff9a8a'
 
 /** A person's face. Hovering it always says who it is (Xavier, 18 Dec): their name, or "Open Lina’s
  *  profile" where the face opens it (`opens`). */
+/** Somebody's face as plain data (multi/frame.ts): what Avatar draws. */
+export const faceOf = (pubkey: string) => ({ name: displayName(pubkey), pic: agentPicture(pubkey) || profiles().get(pubkey)?.picture || undefined, color: COLORS[parseInt(pubkey.slice(0, 6) || '0', 16) % COLORS.length] })
+
 export function Avatar({ pubkey, size = 36, opens = false }: { pubkey: string; size?: number; opens?: boolean }) {
   const p = profiles().get(pubkey)
   const name = displayName(pubkey)

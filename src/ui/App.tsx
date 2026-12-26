@@ -1,3 +1,4 @@
+import { useSignedOut } from '../multi/frame'
 import { startGroupEntry } from '../core/groupentry'
 import { startPrivReceipts } from '../core/privsend'
 import { startSettings } from '../core/settings'
@@ -31,7 +32,7 @@ import { hasEvent, loadAll, outboxItems, status, useVersion } from '../core/stor
 import { all as allEvents } from '../core/store'
 import { testAllowHttpFiles } from '../core/convtodos'
 import { enqueue, isLocalOnly, isUnsent, joinWithAccount, me, start, stop } from '../core/sync'
-import { BELFRY, PLACE, TEST_RELAYS, THEME, getBackend, PRIMARY, ownOrigin } from '../config'
+import { BELFRY, PLACE, TEST_RELAYS, THEME, getBackend, PRIMARY, ownOrigin, ownPath } from '../config'
 import { startRequests } from '../core/requests'
 import { loadRoles } from '../core/roles'
 import { addedNotices as sealedNotices, askNow, testSignRoster, chainOf, deviceIn, devicePub, expectSealed, freshStart, keyCount, isSealedConv, readyChain, setSealedUsername, startSealed, takeLinkSecret } from '../core/sealedrt'
@@ -62,7 +63,7 @@ if (getBackend() === 'demo') setDemoMake(async (kind, f) => {
   if (kind !== 'topic') return createPod(f.title.trim(), f.about.trim(), 'general', { closed: false, prompt: '' })
   const tag = hashtagSlug(f.hashtag), about = f.about.trim() // (Cards v87: the hashtag is the name, the description the about)
   const id = await createChannel(tag, about, tag)
-  await enqueue('groups', { kind: 9, tags: [['h', 'general'], ['t', 'new-topic'], ['channel', tag]], content: `# New topic: #${tag} · ${about}\n${ownOrigin()}${location.pathname}#/c/${tag}` })
+  await enqueue('groups', { kind: 9, tags: [['h', 'general'], ['t', 'new-topic'], ['channel', tag]], content: `# New topic: #${tag} · ${about}\n${ownOrigin()}${ownPath()}#/c/${tag}` })
   return id
 })
 
@@ -189,6 +190,7 @@ export function App() {
   const op = openingNow()
   const veil = op ? <OpeningScreen name={op.name} /> : null
   if (removedHere) return <RemovedScreen r={removedHere} />
+  useSignedOut(phase.p === 'out')
   if (phase.p === 'loading') return veil
   if (phase.p === 'slow') return <div className="screen login" role="status"><Logo /><p>Opening your chat…</p><p className="hint">This takes longer than it should. If the chat is open in another tab, close that tab.</p></div>
   // a printed card opened by someone who isn't signed in: start its group, or its guest link

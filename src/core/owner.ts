@@ -3,6 +3,7 @@
 // cleaned (belfry-encryption's rules): everything goes but the session, which has the device's own key in one piece with it, and what this
 // account itself wrote and still has to send; and all is read from the relays again, from the beginning: the keys come back from the
 // envelopes and packs made for this device.
+import { keysOf } from './scope'
 import { STORES } from './accounts'
 import { db } from './db'
 import { notice } from './notice'
@@ -32,7 +33,7 @@ export async function claimDatabase(me: string): Promise<boolean> {
   const d = await db()
   const [names, vals, events, waiting] = await Promise.all([d.getAllKeys('kv'), d.getAll('kv'), d.getAll('events'), d.getAll('outbox')])
   const kv = new Map(names.map((n, i) => [String(n), vals[i]]))
-  const local = (() => { try { return Object.keys(localStorage) } catch { return [] } })()
+  const local = (() => { try { return keysOf(localStorage) } catch { return [] } })()
   const why = foreign(me, kv, events, local)
   if (!why) {
     if (kv.get(OWNER) === me) return false

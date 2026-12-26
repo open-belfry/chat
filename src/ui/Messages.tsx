@@ -1,3 +1,4 @@
+import { Under } from '../multi/Under'
 import { shownTitle } from '../core/model'
 import { CopyItems } from './CommentMenu'
 import { dmMessageLink } from './links'
@@ -131,7 +132,7 @@ export function MessagesList() {
       <div className="topbar">
         {/* a place of its own in the Belfry look (the bottom bar's Messages, the left column's row): no ‹ */}
         {!placesOn() && <button className="icon-btn" aria-label="Back" onClick={() => up('c')}>‹</button>}
-        <h1>Messages{address() && <small>{address()}</small>}</h1>
+        <h1>Messages<Under>{address()}</Under></h1>
         <button className="icon-btn" aria-label={on === 'groups' ? 'New group' : 'New message'} onClick={() => (on === 'groups' ? setNewGroup(true) : setCreating(true))}><PlusIcon /></button>
       </div>
       <Filters label="Show" on={on} onPick={setAud} items={[{ k: 'all', label: 'All' }, { k: 'direct', label: 'Direct' }, ...(wide ? [] : [{ k: 'groups' as Aud, label: 'Groups', news: groupsUnread() > 0 }]), { k: 'agents', label: 'Agents' }]} />

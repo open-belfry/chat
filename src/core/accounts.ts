@@ -7,6 +7,7 @@
 // - other belfries: rows that open https://chat.<domain> (its domain, name and picture only).
 // Only one account is connected at a time: no background connection, no dots for the others.
 import { openDB } from 'idb'
+import { keysOf } from './scope'
 import { wellKnown } from './wellknown'
 import { BELFRY, isOwnDomain } from '../config'
 
@@ -81,12 +82,12 @@ export function takeAlready(): string {
 
 function snapshot(id: string) {
   const out: Record<string, string> = {}
-  try { for (const k of Object.keys(localStorage)) if (mine(k)) out[k] = localStorage.getItem(k) ?? '' } catch { /* private mode */ }
+  try { for (const k of keysOf(localStorage)) if (mine(k)) out[k] = localStorage.getItem(k) ?? '' } catch { /* private mode */ }
   write(SNAP + id, out)
 }
 function clearLive() {
   for (const store of [localStorage, sessionStorage]) {
-    try { for (const k of Object.keys(store)) if (mine(k)) drop(store, k) } catch { /* private mode */ }
+    try { for (const k of keysOf(store)) if (mine(k)) drop(store, k) } catch { /* private mode */ }
   }
 }
 function restore(id: string) {
@@ -151,7 +152,7 @@ export function leave() {
   if (!first) return
   for (const f of leaving) try { f() } catch { /* the others too */ }
   document.getElementById('root')?.replaceChildren()
-  try { for (const k of Object.keys(sessionStorage)) if (mine(k)) drop(sessionStorage, k) } catch { /* private mode */ }
+  try { for (const k of keysOf(sessionStorage)) if (mine(k)) drop(sessionStorage, k) } catch { /* private mode */ }
   location.reload()
 }
 /** Every use of the database, the key and the connections asks this first. */
@@ -248,7 +249,7 @@ export function forgetAll(): string[] {
   const dbs = [...new Set([LEGACY_DB, ...accounts().map((a) => a.db), active().db, ...read<string[]>(DEAD, [])])]
   ownWay = left = true
   for (const store of [localStorage, sessionStorage]) {
-    try { for (const k of Object.keys(store)) if (/^(belfry|osv)[-:]/.test(k) && k !== 'osv-backend') drop(store, k) } catch { /* private mode */ }
+    try { for (const k of keysOf(store)) if (/^(belfry|osv)[-:]/.test(k) && k !== 'osv-backend') drop(store, k) } catch { /* private mode */ }
   }
   const slot = freshSlot()
   write(DEAD, dbs); write(REG, [slot]); setActive(slot.id)
