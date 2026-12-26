@@ -13,6 +13,7 @@
 // A change of my roster (§3.2) is done only when the relay accepted the roster and the anchor
 // naming it and, read again, the roster is on the anchored path; otherwise it is done again on the
 // new head, and the action shows as not done until then.
+import { stillHere } from './accounts'
 import { keptGet, keptNow, keptSet } from './keep'
 import { b64json } from './b64'
 import { belfryFetch } from './net'
@@ -622,7 +623,7 @@ async function nameThisSession(rows: SessionRow[]) {
   if (!s || s.backend !== 'belfry' || !/^[0-9a-f]{64}$/.test(s.clientSecret ?? '')) return
   const pub = getPublicKey(hexToBytes(s.clientSecret))
   const row = rows.find((r) => r.client_pubkey === pub)
-  if (!row || (row.device ?? '').trim() !== '') return
+  if (!row || (row.device ?? '').trim() !== '' || !stillHere()) return
   namingTried = true
   const url = `${BELFRY.api}/sessions/device`, text = JSON.stringify({ pubkey: me() })
   try {

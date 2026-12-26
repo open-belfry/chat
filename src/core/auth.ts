@@ -1,4 +1,4 @@
-import { notHere, stillHere } from './accounts'
+import { notHere, signingOut, stillHere } from './accounts'
 import { countedVerify } from './perf'
 import { belfryFetch } from './net'
 import { b64json } from './b64'
@@ -221,7 +221,11 @@ export const setGuestInfo = (g: GuestInfo | null) => {
  *  itself). Best effort: offline, or a session already gone, must not keep anyone signed in. False: the belfry
  *  couldn't be told, the session is still in the person's list of devices. */
 export async function endSession(s: Session): Promise<boolean> {
-  if (s.backend === 'demo') return !(window as unknown as { __demoRevokeFails?: boolean }).__demoRevokeFails // (tests)
+  if (s.backend === 'demo') { // (tests)
+    const w = window as unknown as { __demoRevokeFails?: boolean; __demoRevokeMs?: number }
+    await new Promise((r) => setTimeout(r, w.__demoRevokeMs ?? 0))
+    return !w.__demoRevokeFails
+  }
   const bunker = /^bunker:\/\/([0-9a-f]{64})/i.exec(s.bunkerUrl ?? '')?.[1]?.toLowerCase()
   if (!bunker) return true
   try {
@@ -302,11 +306,11 @@ export const signerCalls: { at: number; method: string }[] = []
 const pageStart = Date.now()
 export const signerCallsIn = (ms: number) => signerCalls.filter((c) => c.at - pageStart <= ms).length
 function counted(sg: Signer): Signer {
-  // a page whose account left signs and opens nothing more; signing out itself still ends its session (the one call it makes)
-  const n = (method: string) => { if (notHere() && method !== 'sign_event:27235') { stillHere(); throw new Error('Signed out.') } if (signerCalls.length < 2000) signerCalls.push({ at: Date.now(), method }) }
+  // a page whose account left signs and opens nothing more; only the page that signs out still makes the one call that ends its session
+  const n = (method: string, ends = false) => { if (notHere() && !(ends && signingOut())) { stillHere(); throw new Error('Signed out.') } if (signerCalls.length < 2000) signerCalls.push({ at: Date.now(), method }) }
   return {
     pubkey: sg.pubkey,
-    sign: (t) => { n('sign_event:' + t.kind); return sg.sign(t) },
+    sign: (t) => { n('sign_event:' + t.kind, t.kind === 27235 && t.tags.some((x) => x[0] === 'u' && x[1] === `${BELFRY.api}/me/sessions/revoke`)); return sg.sign(t) },
     encrypt: (p, x) => { n('encrypt'); return sg.encrypt(p, x) },
     decrypt: (p, x) => { n('decrypt'); return sg.decrypt(p, x) },
     ...(sg.decrypt04 ? { decrypt04: (p: string, x: string) => { n('decrypt04'); return sg.decrypt04!(p, x) } } : {}),

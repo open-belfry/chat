@@ -1,6 +1,7 @@
 // Typing indicators on the relays (docs/typing.md; the rules are in typingcore.ts). Best effort
 // throughout: never through the outbox, never retried, nothing sent when the socket is down or
 // the signer doesn't answer within 3 s, so a typing event never delays a message.
+import { stillHere } from './accounts'
 import { encPeopleTyping, privateHere, readTyping, typingForGroup, typingForPeople } from './enc/runtime'
 import { TYPING as ENC_TYPING, type TypingSeen } from './enc/core'
 import type { NostrEvent } from 'nostr-tools'
@@ -71,6 +72,7 @@ async function emit(place: Place, stop: boolean) {
   } catch { typingStats.skipped++; return }
   for (const ev of evs) {
     try {
+      if (!stillHere()) return
       await within(r.publish(ev), 5_000, 'the relay did not answer')
       typingStats.sent++
     } catch (e) {
