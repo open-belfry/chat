@@ -192,7 +192,7 @@ export function MultiShell() {
   useEffect(() => { setBelow(false) }, [tab, one?.domain])
 
   const open = (r: Mixed) => { setOpened({ domain: r.of.domain, to: r.to }); say(r.of.domain, { t: 'show', mode: 'part', to: r.to, push: true }) }
-  const goTab = (t: Tab) => { setTab(t); setAbout(''); setOnce(''); setOpened(null); setMenu(null); setAdding(false) }
+  const goTab = (t: Tab) => { setTab(t); setMany(PAGE); setAbout(''); setOnce(''); setOpened(null); setMenu(null); setAdding(false) }
   const choose = (d: string) => { setOnce(''); setPick((p) => { const n = { ...p, [tab]: d }; savePick(n); return n }); setOpened(null); setMenu(null); setAdding(false) }
   const start = (c: Community, to: string) => {
     const have = list.find((x) => x.domain === c.domain)
@@ -209,7 +209,11 @@ export function MultiShell() {
   const badge = (t: Tab) => (sum(t) ? <N n={sum(t)} /> : dot(t) ? <i className="pm-dot" aria-label="something new" /> : null)
 
   const all = useMemo(() => mix(tab, inside, feeds), [tab, inside, feeds])
-  const rows = tab === 'dm' && aud !== 'all' ? all.filter((r) => r.kind === aud) : all
+  // the first screens at once, more as one scrolls: six communities' Town were 360 rows for one tap (UI-108)
+  const PAGE = 40, [many, setMany] = useState(PAGE)
+  useEffect(() => { setMany(PAGE) }, [tab, aud])
+  const every = tab === 'dm' && aud !== 'all' ? all.filter((r) => r.kind === aud) : all
+  const rows = tab !== 'home' && every.length > many ? every.slice(0, many) : every
   const line = (r: Mixed) => r.part === 'todo' ? <div key={r.of.domain + r.id} className={'mu-todo' + (ticked.has(r.of.domain + r.id) ? ' done' : '')}><button type="button" className="check claimed" aria-label={`Mark “${r.title}” as done`} disabled={ticked.has(r.of.domain + r.id)} onClick={() => tick(r)}>{ticked.has(r.of.domain + r.id) ? '✓' : ''}</button><Line r={{ ...r, face: undefined }} name={inside.length > 1} open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} /></div> : <Line key={r.of.domain + r.id} r={r} name={inside.length > 1} open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} />
   const body = (): ReactNode => {
     if (!inside.every((c) => feeds.has(c.domain)) && !rows.length) return <div className="empty">Opening your communities…</div>
@@ -272,7 +276,7 @@ export function MultiShell() {
             {makes && <button type="button" className="icon-btn" aria-label={makes} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); if (inside.length === 1) make(inside[0].domain); else setMenu({ x: r.right - 270, y: r.bottom, making: true }) }}><PlusIcon /></button>}
           </div>
           {tab === 'dm' && <div className="filters" role="group" aria-label="Show">{([['all', 'All'], ['direct', 'Direct'], ['groups', 'Groups'], ['agents', 'Agents']] as const).map(([k, l]) => <button key={k} type="button" className="fchip" aria-pressed={aud === k} onClick={() => setAud(k)}>{l}</button>)}</div>}
-          <div className="scroll">{body()}</div>
+          <div className="scroll" key={tab} onScroll={(e) => { const el = e.currentTarget; if (every.length > many && el.scrollHeight - el.scrollTop - el.clientHeight < 900) setMany((n) => n + PAGE) }}>{body()}</div>
         </section>
       )}
       <div className={'mu-pages' + (one || joining ? ' whole' : '') + (shown ? ' on' : '')} style={{ '--mu-bar': !wide && !first && !joining && !below ? '1' : '0' } as CSSProperties}>{pages}
