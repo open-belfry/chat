@@ -4,6 +4,7 @@
 // conversation asks first. The old place keeps a bar "Moved to #garden by Lina · 11:02" with Open (or just
 // "Moved by Lina" when the new place is not everyone's to know); the new place's feed starts with
 // "Lina moved this here from …".
+import { noKeys } from '../core/nokeys'
 import { firstName as shortOf } from './firstname'
 import { useState } from 'react'
 import { convName, peers, type Conv } from '../core/dm'
@@ -87,7 +88,7 @@ export function MoveColumn({ from, t, onBack, onMoved }: { from: Where; t: Movab
   const convs = p.convs.filter((c) => !(from.k === 'conv' && from.conv === c) && hit(convWords(c)))
   return (
     <div className="screen tcol tm" aria-label="Move to">
-      <div className="topbar"><button className="icon-btn" aria-label="Back to the to-do" onClick={onBack} disabled={!!busy}>‹</button><h1>Move to<small>{t.title}</small></h1></div>
+      <div className="topbar"><button className="icon-btn" aria-label="Back to the to-do" onClick={onBack} disabled={!!busy}>‹</button><h1>Move to<small>{noKeys(t.title)}</small></h1></div>
       <div className="scroll tc-sc">
         <label className="tm-search"><SearchIcon /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search conversations and channels" aria-label="Search conversations and channels" /></label>
         {err && <p className="error" role="alert">{err}</p>}

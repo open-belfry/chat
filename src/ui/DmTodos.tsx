@@ -3,6 +3,7 @@
 // to-do icon and the open count (blue when one is on me); an agent: done today / given today with a
 // ring. It opens the list: pulled down under the header on a phone, a 420 column on a laptop
 // (#/dm/<conv>/todos). The feed shows a card when one is made and a line for each step.
+import { noKeys } from '../core/nokeys'
 import type { ActVerb } from '../core/activitycore'
 import { firstName } from './firstname'
 import { useState } from 'react'
@@ -158,14 +159,14 @@ export function dmTodoFeed(conv: Conv): FeedRow[] {
   const out: FeedRow[] = tasks.map((t) => ({ at: t.at, key: 'm' + t.id, node: <DmTodoCard conv={conv} t={t} /> }))
   for (const t of tasks) for (const h of t.history) {
     const name = h.who === me() ? 'You' : displayName(h.who)
-    const what = h.what === 'done' ? <>{name} marked <b>{t.title}</b> done</>
-      : h.what === 'working' ? <>{name} {h.who === me() ? 'are' : 'is'} on <b>{t.title}</b></>
-      : h.what === 'claim' && h.who !== t.author ? <>{name} took <b>{t.title}</b></>
-      : h.what === 'moved' ? <>{name} moved <b>{t.title}</b>{t.moved?.place ? <> to {placeWords(t.moved.place)}</> : null}</>
-      : h.what === 'assign' && h.text && h.at > t.at + 60 ? <>{name} gave <b>{t.title}</b> to {h.text === me() ? 'you' : displayName(h.text)}</>
+    const what = h.what === 'done' ? <>{name} marked <b>{noKeys(t.title)}</b> done</>
+      : h.what === 'working' ? <>{name} {h.who === me() ? 'are' : 'is'} on <b>{noKeys(t.title)}</b></>
+      : h.what === 'claim' && h.who !== t.author ? <>{name} took <b>{noKeys(t.title)}</b></>
+      : h.what === 'moved' ? <>{name} moved <b>{noKeys(t.title)}</b>{t.moved?.place ? <> to {placeWords(t.moved.place)}</> : null}</>
+      : h.what === 'assign' && h.text && h.at > t.at + 60 ? <>{name} gave <b>{noKeys(t.title)}</b> to {h.text === me() ? 'you' : displayName(h.text)}</>
       : null
     const verb = STEP[h.what]
-    if (what) out.push({ at: h.at, key: `${t.id}-${h.what}-${h.at}-${h.who}`, run: verb && { who: h.who, verb, line: <div className="act-line in-run"><div className="act-row"><button type="button" className="act-tx" onClick={() => go('dm/' + enc(conv) + '/todos/' + enc(t.id))}><i>{t.title}</i>{verb === 'gave' && h.text && <span className="act-for"> for {h.text === me() ? 'you' : displayName(h.text)}</span>}</button><time>{fmtTime(h.at)}</time></div></div> }, node: <div className={'dmt-line' + (h.what === 'working' && working(t) ? ' now' : '')}><TodoStateIcon state={h.what === 'done' ? 'done' : h.what === 'working' ? 'on' : 'open'} /><button type="button" className="dmt-open" onClick={() => go('dm/' + enc(conv) + '/todos/' + enc(t.id))}>{what}</button>{h.what === 'working' && working(t) && <span className="dmt-now">NOW</span>}<time>{fmtTime(h.at)}</time></div> })
+    if (what) out.push({ at: h.at, key: `${t.id}-${h.what}-${h.at}-${h.who}`, run: verb && { who: h.who, verb, line: <div className="act-line in-run"><div className="act-row"><button type="button" className="act-tx" onClick={() => go('dm/' + enc(conv) + '/todos/' + enc(t.id))}><i>{noKeys(t.title)}</i>{verb === 'gave' && h.text && <span className="act-for"> for {h.text === me() ? 'you' : displayName(h.text)}</span>}</button><time>{fmtTime(h.at)}</time></div></div> }, node: <div className={'dmt-line' + (h.what === 'working' && working(t) ? ' now' : '')}><TodoStateIcon state={h.what === 'done' ? 'done' : h.what === 'working' ? 'on' : 'open'} /><button type="button" className="dmt-open" onClick={() => go('dm/' + enc(conv) + '/todos/' + enc(t.id))}>{what}</button>{h.what === 'working' && working(t) && <span className="dmt-now">NOW</span>}<time>{fmtTime(h.at)}</time></div> })
   }
   return out
 }
@@ -179,8 +180,8 @@ function DmTodoCard({ conv, t }: { conv: Conv; t: Task }) {
     <div className="dmt-made">
       <div className="dmt-line"><TodoStateIcon state="open" /><span>{t.author === me() ? 'You' : displayName(t.author)} {t.movedFrom ? 'moved a to-do here' : 'made a to-do'}</span><time>{fmtTime(t.at)}</time></div>
       <div className={'ptodo' + (t.done ? ' done' : '') + (t.pending ? ' pending' : '')}>
-        <Btn className={'check' + (t.done ? ' on' : '')} disabled={!!t.moved} aria-label={t.done ? `Mark “${t.title}” as not done` : `Mark “${t.title}” as done`} aria-pressed={t.done} onClick={toggle}>{t.done ? '✓' : ''}</Btn>
-        <button type="button" className="t" aria-label={`Open the to-do ${t.title}`} onClick={open}><b>{t.title}</b><small>{t.moved ? 'Moved' : <TodoNow t={t} />}{due && !t.moved ? ` · due ${new Date(due * 1000).toLocaleDateString(undefined, { weekday: 'short' })}` : ''}</small></button>
+        <Btn className={'check' + (t.done ? ' on' : '')} disabled={!!t.moved} aria-label={t.done ? `Mark “${noKeys(t.title)}” as not done` : `Mark “${noKeys(t.title)}” as done`} aria-pressed={t.done} onClick={toggle}>{t.done ? '✓' : ''}</Btn>
+        <button type="button" className="t" aria-label={`Open the to-do ${noKeys(t.title)}`} onClick={open}><b>{noKeys(t.title)}</b><small>{t.moved ? 'Moved' : <TodoNow t={t} />}{due && !t.moved ? ` · due ${new Date(due * 1000).toLocaleDateString(undefined, { weekday: 'short' })}` : ''}</small></button>
       </div>
     </div>
   )

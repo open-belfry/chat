@@ -1,3 +1,4 @@
+import { noKeys } from '../core/nokeys'
 import type { ReactNode } from 'react'
 
 // A small Markdown subset for descriptions, rendered as React elements (never as HTML, so a
@@ -17,9 +18,9 @@ const asIs: Plain = (t) => [t]
 export const URL_RE = /https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"]/g
 
 /** UI-98 (owner, 21 Dec): a bare address shows without https://, http:// and www. (the site's name first), on one
- *  line, cut at its end with "…" (CSS a.ln.bare); its href, its title and the message's copy keep it whole. */
-export const shortUrl = (url: string) => url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/^([^/?#]+)\/$/, '$1')
-const Bare = ({ url }: { url: string }) => <a className="ln bare" href={url} title={url} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()}>{shortUrl(url)}</a>
+ *  line, cut at its end with "…" (CSS a.ln.bare); its href and the message's copy keep it whole; a key in it is never shown (UI-30: "…"), not in its title either. */
+export const shortUrl = (url: string) => noKeys(url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/^([^/?#]+)\/$/, '$1'))
+const Bare = ({ url }: { url: string }) => <a className="ln bare" href={url} title={noKeys(url)} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()}>{shortUrl(url)}</a>
 
 /** Plain text with every http(s) link clickable (no other Markdown): to-do titles, comments, cards.
  *  A link's click doesn't reach a clickable row around it. */

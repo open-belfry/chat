@@ -1,3 +1,4 @@
+import { noKeys } from './nokeys'
 import { metadataPinned, relaySelf } from './relayself'
 import { carried, textAndFiles, titleAndFiles, movedFromOf, movedToOf, type Moved, type MovedFrom } from './convtodos'
 import { roleOf } from './myrole'
@@ -304,7 +305,9 @@ export function channelOfNaddr(naddr: string): string | undefined {
 }
 /** Text for one-line previews: mentions as "@…", each reference to something of this belfry (a
  *  channel, event, to-do, message, person, drop box…) as its name, never its address (refs.ts). */
-export function plainRefs(text: string, npub = '@…'): string {
+export const plainRefs = (text: string, npub = '@…'): string => noKeys(plainWords(text, npub))
+/** The same with every address whole: for what is sent (a to-do's title made from a message), never to show. */
+export function plainWords(text: string, npub = '@…'): string {
   return plainOf(text, (r) => plainName(r, me()), OWN, npub, plainMarkdown)
 }
 /** The lead, 22 Dec ("Turn into a to-do", the three apps): TEXT with each mention as plain words, the name as shown

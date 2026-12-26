@@ -42,7 +42,7 @@ import { PartTabs } from './PartTabs'
 import { attendeesCsv, csvName, NOT_HERE, shortTitle } from '../core/attendeescsv'
 import { EventMenu, onNow, OnNowLine, whenWords, type EventAct } from './EventTop'
 import { backToMenu } from './ChannelHeader'
-import { Markdown } from './markdown'
+import { Markdown, shortUrl } from './markdown'
 import { ShareIcon, CheckIcon, CalendarIcon, CheckCircleIcon, ExternalIcon, CloseIcon, CopyIcon, QrIcon, DocIcon, GlobeIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, TrashIcon, Caret, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, ImageIcon, MessageIcon, PersonPlusIcon, PinIcon, ScanIcon, TicketIcon } from './icons'
 import { EventFormSheet, EventRow, DateChip, when, LABEL, severalDays, spanWords } from './Calendar'
 import { addByName, attendance, checkIn, handOver, mayRemove, removeFromMeeting, removedFromMeeting } from '../core/meetings'
@@ -279,7 +279,7 @@ function EventView({ e, api: given, activeThread, ticketCode, page, focus }: { e
               {rec && inside && <button className="evr evr-app" onClick={() => go('c/' + encodeURIComponent(rec.thread))}><span className="evr-t"><b>{rec.kind === 'holder' ? 'Your answers' : 'Your application'}</b><small>Only you and the hosts</small></span><span aria-hidden="true">›</span></button>}
               {online && <div className="evr"><span className="evr-t"><b>Join online</b><small>{joinWord}</small></span>
                 {joinNow && e.links[0] && <a className="btn small evr-join" href={e.links[0]} target="_blank" rel="noopener noreferrer">Join</a>}</div>}
-              {e.website && <div className="evr"><span className="evr-t"><b>Event website</b><small>{e.website.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '')}</small></span>
+              {e.website && <div className="evr"><span className="evr-t"><b>Event website</b><small>{shortUrl(e.website)}</small></span>
                 <a className="icon-btn evr-ic" href={e.website} target="_blank" rel="noopener noreferrer" aria-label="Open the event website"><ExternalIcon /></a></div>}
             </div>
       {!inPanel && partsList}

@@ -1,3 +1,4 @@
+import { noKeys } from '../core/nokeys'
 import { channelAddress } from '../core/mailalias'
 import { plainError } from '../core/net'
 import { newQuestionCard } from '../core/applications'
@@ -20,7 +21,7 @@ import { Fragment, lazy, Suspense, useContext, useEffect, useLayoutEffect, useMe
 import { useGroupState } from '../core/groupstate'
 import { ArchivedBar } from './GroupPage'
 import { addTask, addressFor, admit, mayPickAddress, slug, createChannel, createPod, DEFAULT_PROMPT, deleteMessage, editMessage, joinGroup, pinMessage, taskAction, postGuestMessage, postMessage, postThreadReply, react, topEmojis } from '../core/actions'
-import { ANNOUNCE, NADDR, webPage, isPublicChannel, calendar, eventLink, eventLinksIn, eventCoordsOf, eventByCoord, eventByLinkLocal, channelIcon, channelRef, plainRefs, mentionsAsWords, group, allGroups, archivedGroups, deletedGroup, guestJoins, type GuestJoin, isAnnouncement, displayName, eventCoordOf, groups, hashtags, messages, belfryJoins, plainLabel, type BelfryJoin, podOf, proposalOf, profiles, reactions, threadReplies, threadsOf, isInbox, mailLocal, pinned, tasklist, isWorking, workingSince, type Task, type TaskStep, type ChannelVisibility, type Group, type Message, type Reaction, type ThreadInfo, eventOfGroup, nameOf as groupName, fallbackName, rootOf, deletedMessage , hiddenFromMe, authorOf, viaAirtable, newTopicOf, noExtrasHere, privateNow, notesAllowed } from '../core/model'
+import { ANNOUNCE, NADDR, webPage, isPublicChannel, calendar, eventLink, eventLinksIn, eventCoordsOf, eventByCoord, eventByLinkLocal, channelIcon, channelRef, plainRefs, plainWords, mentionsAsWords, group, allGroups, archivedGroups, deletedGroup, guestJoins, type GuestJoin, isAnnouncement, displayName, eventCoordOf, groups, hashtags, messages, belfryJoins, plainLabel, type BelfryJoin, podOf, proposalOf, profiles, reactions, threadReplies, threadsOf, isInbox, mailLocal, pinned, tasklist, isWorking, workingSince, type Task, type TaskStep, type ChannelVisibility, type Group, type Message, type Reaction, type ThreadInfo, eventOfGroup, nameOf as groupName, fallbackName, rootOf, deletedMessage , hiddenFromMe, authorOf, viaAirtable, newTopicOf, noExtrasHere, privateNow, notesAllowed } from '../core/model'
 import { all, outboxItems, status, useVersion, type Ev, dropOutbox } from '../core/store'
 import { isLocalOnly, joinWithAccount, me, retry, sendStep, signedFetch } from '../core/sync'
 import { isBelfryAdmin } from '../core/people'
@@ -1132,7 +1133,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
       {editing && <EditSheet m={editing} groupId={id} onClose={() => setEditing(null)} />}
       {proposeSite && <NewProposalSheet parent={group('website') ? 'website' : id} onClose={() => setProposeSite(null)} website={{ ref: nsiteRef(proposeSite.text)!, by: displayName(proposeSite.ev.pubkey) }} />}
       {proposeFrom && <NewProposalSheet parent="proposals" onClose={() => setProposeFrom(null)}
-        from={{ title: (proposeFrom.ev.tags.find((t) => t[0] === 'subject')?.[1] ?? plainRefs(proposeFrom.text, '').split('\n')[0].replace(/\*\*/g, '')).slice(0, 140), text: proposeFrom.text.replace(/^\*\*[^\n]*\*\*\n+/, ''), by: displayName(proposeFrom.ev.pubkey), link: `https://${PRIMARY}/${page?.slug ?? id}/${proposeFrom.ev.id}` }}
+        from={{ title: (proposeFrom.ev.tags.find((t) => t[0] === 'subject')?.[1] ?? plainWords(proposeFrom.text, '').split('\n')[0].replace(/\*\*/g, '')).slice(0, 140), text: proposeFrom.text.replace(/^\*\*[^\n]*\*\*\n+/, ''), by: displayName(proposeFrom.ev.pubkey), link: `https://${PRIMARY}/${page?.slug ?? id}/${proposeFrom.ev.id}` }}
         onMade={(_pid, title) => void postThreadReply(id, proposeFrom.ev, `Became a proposal: “${title}”. Members discuss it and vote on it in #proposals.`, [])} />}
       {newEvent && <NewEventSheet channel={id} visibility={only === 'event' ? (isPublic ? 'public' : 'members') : undefined} onClose={() => setNewEvent(false)} onCreated={(url) => { void postMessage(id, url, [], undefined, false, eventTags(url)); go('events/' + encodeURIComponent(url.split('/events/')[1] ?? '')) }} />}
     </>
@@ -1491,7 +1492,7 @@ function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, 
   const community = useCommunityName(NAME)
   const isPinned = runsGroup(g) && pinned(groupId, mayPin(g)).some((x) => x.ev.id === m.ev.id)
   const isTodo = tasklist(groupId).tasks.some((t) => t.source === m.ev.id)
-  const todoTitle = plainRefs(mentionsAsWords(m.text), '').replace(/\s+/g, ' ').trim() // mentions as plain words (the lead, 22 Dec)
+  const todoTitle = plainWords(mentionsAsWords(m.text), '').replace(/\s+/g, ' ').trim() // mentions as plain words (the lead, 22 Dec)
   const [copied, setCopied] = useState('')
   const mail = mailOf(m.ev)
   const [fullMail, setFullMail] = useState(false)
@@ -2038,7 +2039,7 @@ function EditSheet({ m, groupId, onClose }: { m: Message; groupId: string; onClo
     for (const x of m.text.matchAll(/nostr:(npub1[02-9ac-hj-np-z]{58})/g)) {
       try { const d = nip19.decode(x[1]); if (d.type === 'npub') out.set('@' + displayName(d.data), x[0]) } catch { /* not a key */ }
     }
-    for (const x of m.text.matchAll(NADDR)) { const label = plainRefs(x[0]); if (label !== x[0]) out.set(label, x[0]) }
+    for (const x of m.text.matchAll(NADDR)) { const label = plainWords(x[0]); if (label !== x[0]) out.set(label, x[0]) }
     return out
   }, [m.text])
   const shown = useMemo(() => { let t = m.text; for (const [name, ref] of names) t = t.split(ref).join(name); return t }, [m.text, names])
@@ -2221,7 +2222,7 @@ function TodoStepLine({ g }: { g: StepGroup }) {
   return (
     <div className={'todo-step ' + last}>
       <span className="ico-wrap"><TodoIcon /></span>
-      <span className="what"><b>{displayName(g.who)}</b> {stepText(g.what)}: “{g.t.title}”</span>
+      <span className="what"><b>{displayName(g.who)}</b> {stepText(g.what)}: “{noKeys(g.t.title)}”</span>
       <time dateTime={d.toISOString()} title={d.toLocaleString()}>{d.toDateString() === new Date().toDateString() ? '' : fmtDay(d) + ' '}{fmtTime(g.at)}</time>
     </div>
   )
