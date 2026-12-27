@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { balances, changed, leftToPlace, settle, splitEqually, splitParts, TITLE_MAX, WEIGHT_MAX, isDay, versionTags, type Draft, type Expense, type ExpenseType, type Share, type Split } from '../core/expenses'
 import { addExpense, changeExpense, commentExpense, counted, draftOf, facesHere, findHere, isHere, listPath, mayAddHere, mayBecomeHere, mayChangeHere, maySettleHere, notBySteward, placeKey, placePath, record, recordPath, records, removeExpense, restoreExpense, setting, waitsOf, withoutPlace, type ExpPlace } from '../core/expensebook'
+import { agentGivenName } from '../core/access'
 import { fileName } from '../core/convtodos'
 import { convName, imetaFields } from '../core/dm'
 import { group, hashName, realName } from '../core/model'
@@ -199,9 +200,10 @@ function fresh(place: ExpPlace): Typed {
   const f = facesHere(place)
   return { type: 'expense', emoji: '', title: '', paid: null, amount: '', payer: me(), to: '', date: today(), split: 'equal', people: !f.more && f.faces.length <= ALL_UP_TO ? f.faces : [me()], weights: {}, amounts: {} }
 }
-/** What a transfer is called until somebody types: names, never "You", as everybody reads it (I have no name yet: left empty, and each
- *  device says who paid whom in its own words). */
-const paidBack = (from: string, to: string) => (from && to && from !== to && ![from, to].some((k) => k === me() && !realName(k)) ? `${firstName(from, true)} paid ${firstName(to, true)} back` : '')
+/** What a transfer is called until somebody types: names of their own, never "You" nor a stand-in, as everybody reads it and
+ *  it stays (one of the two has no name yet: left empty, and each device says who paid whom in its own words, §1). */
+const ownName = (k: string) => !!realName(k) || (k !== me() && !!agentGivenName(k))
+const paidBack = (from: string, to: string) => (from && to && from !== to && ownName(from) && ownName(to) ? `${firstName(from, true)} paid ${firstName(to, true)} back` : '')
 function typedOf(d: Draft): Typed {
   const [emoji, title] = leadEmoji(d.title)
   const own = d.type === 'transfer' && title === paidBack(d.payers[0].who, d.shares[0].who) ? null : title

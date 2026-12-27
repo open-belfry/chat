@@ -1,5 +1,5 @@
-// The short name of somebody in a sentence: "Only Lina and you can read this", "Ben's profile". An agent keeps its whole name,
-// and so does anybody whose first word is "Belfry" or the community's own name: "Only Belfry and you can read this" said the
+// The short name of somebody in a sentence: "Only you and Lina can read this", "Ben's profile". An agent keeps its whole name,
+// and so does anybody whose first word is "Belfry" or the community's own name: "Only you and Belfry can read this" said the
 // belfry could (the lead, 25 Dec, on "Belfry Lead").
 import { displayName, looksLikeAgent, realName } from '../core/model'
 import { isAgent } from '../core/invite'

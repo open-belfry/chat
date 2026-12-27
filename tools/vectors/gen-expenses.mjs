@@ -86,7 +86,7 @@ const soup = { type: 'income', title: 'Soup tickets', amount: 6000, unit: 'eur',
 const taxi = { ...dinner, title: 'Taxi', unit: 'gbp', amount: 900, payers: [{ who: chloe, amount: 900 }], shares: eq(900, P, chloe) }
 const accounts = [
   ['one dinner', [d1]], ['an income turns the signs around', [rec(ana, T, soup)]], ['a transfer lowers what is owed', [d1, rec(ben, T + 1, { ...back, amount: 1417, payers: [{ who: ben, amount: 1417 }], shares: [{ who: ana, amount: 1417 }] })]],
-  ['dinner, soup and two currencies', [d1, rec(ana, T + 1, soup), rec(chloe, T + 2, taxi)]], ['a removed record counts for nothing', [d1, gone, rec(chloe, T + 2, taxi)]], ['nothing', []],
+  ['dinner, soup and two currencies', [d1, rec(ana, T + 1, soup), rec(chloe, T + 2, taxi)]], ['a removed record counts for nothing', [d1, gone, rec(chloe, T + 2, taxi)]], ['a repayment recorded by the agent of who was paid counts for its person', [d1, rec(ben, T + 1, { ...back, amount: 1416, payers: [{ who: chloe, amount: 1416 }], shares: [{ who: ana, amount: 1416 }] })]], ['nothing', []],
 ].map(([name, events]) => { const b = X.balances(X.expensesOf(events, null)); return { name, events, balances: b, settle: Object.fromEntries(Object.entries(b).map(([u, x]) => [u, X.settle(x)])) } })
 const settles = [
   ['equal debts: by key', { [ana]: 200, [chloe]: -100, [ben]: -100 }], ['equal credits: by key', { [chloe]: 100, [ben]: 100, [ana]: -200 }],
@@ -123,7 +123,9 @@ const rights = [
   ['the other side of it, not a steward', [paid], ST, [ben], false, [ana], false], ['a steward looks at it', [paid], ST, [ben], false, [chloe], true],
   ['a transfer between two others: marked', [others], ST, [chloe], false, [chloe], false], ['an expense: marked, a steward may remove it', [d1], ST, [ana], false, [chloe], true],
   ['an expense: marked, its author may not change it', [d1], ST, [ana], false, [ana], false], ['an expense by a steward', [d1], ST, [ana], true, [ben], false],
-  ['by the agent of who was paid', [agents], ST, anas, false, anas, false], ['by the agent of nobody in it', [others], ST, [chloe, out], false, [chloe, out], false],
+  ['by the agent of who was paid', [agents], ST, anas, false, anas, false], ['recorded by an agent, its person looks at it', [agents], ST, anas, false, [ana, agent], false], ['recorded by the person, their agent looks at it', [got], ST, [ana], false, anas, false],
+  ['removed by the agent that recorded it: its person may put it back', [agents, edit(agent, T + 60, agents.id, { ...back, payers: [{ who: chloe, amount: 2000 }], removed: true })], ST, anas, false, [ana, agent], false],
+  ['recorded by an agent, who paid looks at it', [agents], ST, anas, false, [chloe], false], ['by the agent of nobody in it', [others], ST, [chloe, out], false, [chloe, out], false],
   ['removed by its author: they may put it back', [paid, took(ben)], ST, [ben], false, [ben], false], ['removed by a steward: its author may not put it back', [paid, took(chloe)], ST, [ben], false, [ben], false],
   ['a repayment changed into an expense: marked', [paid, edit(ben, T + 60, paid.id, dinner)], ST, [ben], false, [ben], false],
   ['an expense changed into a repayment: marked', [d1, edit(ana, T + 60, d1.id, back)], ST, [ana], false, [ana], false],
@@ -137,7 +139,9 @@ const changes = [
   ['with somebody else: a steward\'s', ST, false, { ...back, shares: [{ who: chloe, amount: 2000 }] }], ['into an expense: a steward\'s', ST, false, dinner],
   ['into an expense between the same two: a steward\'s', ST, false, { ...back, type: 'expense' }],
   ['a steward changes it into an expense', ST, true, dinner], ['everyone adds: into an expense', ALL, false, dinner], ['expenses are off', OFF, true, back],
-].map(([name, setting, steward, draft]) => ({ name, events: [paid], setting, viewer: { who: [ben], steward }, draft, allowed: X.mayBecome(setting, steward, X.expensesOf([paid], null)[0], draft, [ben]) }))
+  ['an agent corrects the amount it recorded for its person', ST, false, { ...back, amount: 1500, payers: [{ who: chloe, amount: 1500 }], shares: [{ who: ana, amount: 1500 }] }, agents, anas],
+  ['an agent puts itself in it: a steward\'s', ST, false, { ...back, payers: [{ who: chloe, amount: 2000 }], shares: [{ who: agent, amount: 2000 }] }, agents, anas],
+].map(([name, setting, steward, draft, was = paid, who = [ben]]) => ({ name, events: [was], setting, viewer: { who, steward }, draft, allowed: X.mayBecome(setting, steward, X.expensesOf([was], null)[0], draft, who) }))
 
 const two = rec(ana, T, { ...dinner, shares: eq(4250, [ana, ben], ana) }, C)
 const silent = [['a new record: only the others who are in it are told', two], ['an edit: nobody', edit(ben, T + 60, two.id, dinner, C)], ['the setting: nobody', sw(ana, T, 'everyone', 'eur')]]

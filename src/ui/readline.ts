@@ -33,7 +33,7 @@ export const groupLock = (id: string) => lockOf(group(id)?.members ?? [])
  *  (a belfry without encryption, a guest in the conversation) the belfry can read them. (The demo keeps everything here.) */
 export function amountsLock(place: { conv: Conv } | { groupId: string }): ReadKind {
   if ('groupId' in place) return isLocalOnly() || groupEncrypts(place.groupId) ? groupLock(place.groupId).kind : 'agent'
-  const sealed = isLocalOnly() || ((encryptedFormat() === 3 || encConvHere(place.conv)) && !takesOldWay(place.conv))
+  const sealed = (isLocalOnly() || encryptedFormat() === 3 || encConvHere(place.conv)) && !takesOldWay(place.conv)
   return sealed ? convLock(place.conv).kind : 'agent'
 }
 export const READ_UNKNOWN = 'Who can read this'
@@ -46,13 +46,13 @@ export const peopleOnly = (g?: Group) => !!g && (g.inviteOnly || isPrivateGroup(
 export const readsOnly = (g?: Group) => !!g && g.closed && !g.isEvent && !g.isProposal && !g.archived && !g.members.has(me()) && !g.admins.has(me()) && (g.isPod || !runsGroup(g))
 /** Under a new to-do (board todos/new-todo): who sees it in the place chosen. */
 export const whoSees = (g: Group | undefined, community: string) => (peopleOnly(g) ? `Everyone in ${g!.name} sees it.` : `Every member of ${community} can see it.`)
-/** the people of a conversation, me among them: "you", "Lina and you", "the 3 people here" */
+/** the people of a conversation, me among them: "you", "you and Lina", "the 3 people here" */
 export function readByPeople(keys: Iterable<string>): string {
   const all = new Set(keys); all.add(me())
   const others = [...all].filter((k) => k !== me())
   const { kind } = lockOf(others)
   if (kind !== 'e2e') return kind === 'agent' ? READ_BELFRY : READ_UNKNOWN
-  return only(others.length === 0 ? 'you' : others.length === 1 ? `${first(others[0])} and you` : `the ${all.size} people here`)
+  return only(others.length === 0 ? 'you' : others.length === 1 ? `you and ${first(others[0])}` : `the ${all.size} people here`)
 }
 /** an end-to-end conversation between people (a DM, a group DM, my notes) */
 export const readByConv = (conv: Conv) => readByPeople(peers(conv))

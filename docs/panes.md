@@ -217,7 +217,7 @@ a link straight to a record opens all three. `#/dm/<conv>/settings` is a private
 - Settle's sheet has one field, the amount, filled in with what the account works out. Where only stewards add, a member settles their own
   payments and may change, remove and put back what they recorded; the editor then shows no kind and only the two people.
 - New record: Cancel at the left, the title in the middle. A transfer's title is filled in ("Ben paid Ana back") and follows From and To until
-  somebody types; my own name, never "You"; without a name it stays empty. An amount gets its currency's decimals when the field is left.
+  somebody types; names of their own only, never "You" nor a stand-in, else it stays empty. An amount gets its currency's decimals when the field is left.
 - The line on who can read the amounts takes its lock from the bar's function: double end to end; plain and "Your belfry can read these
   amounts." with an agent the belfry runs, a guest, or no encryption; none while that isn't known.
 
