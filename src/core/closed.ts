@@ -9,7 +9,7 @@ import { hexToBytes } from '@noble/hashes/utils'
 import { BELFRY } from '../config'
 import { belfryFetch } from './net'
 import { proofOfDrop } from './enc/removed'
-import { accounts, activeId, clearClosed, closedHere, closedSlots, discardActiveFor, dropClosed, leave, markClosed, markIn, moveToFresh, moveToSlot, openSlot, putNext, STORES, type Closed } from './accounts'
+import { accounts, activeId, clearClosed, closedHere, closedSlots, discardActiveFor, dropClosed, forgetSnap, leave, markClosed, markIn, moveToFresh, moveToSlot, openSlot, putNext, STORES, type Closed } from './accounts'
 import { claimEmpty, db, type OutboxItem } from './db'
 import { heldAgain, PRIVATE } from './owner'
 import { addTrace } from './conn'
@@ -80,7 +80,7 @@ export async function reopen(d: Any, session: Session, me: string): Promise<bool
     // it sets a state: with today's date it would beat what others did meanwhile
     else dropped.push('kind ' + o.kind)
   }
-  for (const n of names) if (/^(closed|closed-device|closed-belfry|enc-asked|enc-shared-by|enc-first-n|enc-first-screen|enc-answered|dm-encout:.*|dm-held:.*|dm-out:.*|read:.*|sealed:.*)$/.test(String(n))) void kv.delete(n)
+  for (const n of names) if (/^(closed|closed-device|closed-belfry|enc-listed-by|enc-asked|enc-shared-by|enc-first-n|enc-first-screen|enc-answered|dm-encout:.*|dm-held:.*|dm-out:.*|read:.*|sealed:.*)$/.test(String(n))) void kv.delete(n)
   // the conversation keys stay; the envelopes the old device had signed for them, kept to be sent once more, don't
   for (const n of ['enc-keys', 'enc-aside']) { const l = all.get(n); if (Array.isArray(l)) void kv.put(l.map(unsigned), n) }
   void tx.objectStore('outbox').clear()
@@ -141,7 +141,7 @@ export async function askWhileClosed(): Promise<void> {
         at = typeof j.at === 'number' ? j.at : 0
         if (gone) await Promise.all(STORES.map((s) => d.clear(s)))
       } catch { /* no answer: nothing changes */ } finally { d.close() }
-      if (gone && a.id === activeId() && toSignedIn()) return
+      if (gone && a.id === activeId()) { noteRemoved({ at, others: gone.others }); if (toSignedIn()) { forgetSnap(a.id); return } }
       if (gone) { dropClosed(a.id); if (a.id === activeId()) { try { sessionStorage.setItem(REMOVED, JSON.stringify({ at, others: gone.others })) } catch { /* private mode */ } location.reload(); return } }
     }
   } finally { asking = false }

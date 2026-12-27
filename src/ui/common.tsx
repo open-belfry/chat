@@ -3,11 +3,13 @@ import { nip19 } from 'nostr-tools'
 import { AudioPlayer } from './audio'
 import { FormColumn } from './FormColumn'
 import { encryptedMedia, openFile } from '../core/dmfiles'
+import { ownFileBytes } from '../core/ownfiles'
+import { ON_SHOW_MS, OpenReads } from '../core/onshow'
 import { nameLoading } from '../core/names'
 import { isPicture, pictureBadge } from '../core/pictures'
 import { sizeLabel } from '../core/dmfiles'
 import { replaceHash } from '../core/nav'
-import { Component, lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type FormHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
+import { Component, createContext, useContext, lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type FormHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 const MobileDrawer = lazy(() => import('./MobileDrawer'))
@@ -187,20 +189,22 @@ export function Avatar({ pubkey, size = 36, opens = false }: { pubkey: string; s
 
 const objectUrls = new Map<string, string>()
 
+/** The address to show URL by; undefined while it opens, '' when it can't be opened. */
 export function useMediaUrl(url: string) {
   const enc = encryptedMedia.get(url) // §23: a private group's file, encrypted: fetched, opened, shown from memory
   const [src, setSrc] = useState(() => (url.startsWith('idb:') || enc ? objectUrls.get(url) : url))
   useEffect(() => {
     if (enc && !objectUrls.has(url)) {
       let live = true
-      void fetch(url).then((r) => r.arrayBuffer()).then((b) => openFile(enc, new Uint8Array(b))).then((o) => {
-        if (!o.ok || !live) return
+      void ownFileBytes(url, enc.find((t) => t[0] === 'x')?.[1]).then((b) => openFile(enc, b)).then((o) => {
+        if (!live) return
+        if (!o.ok) { setSrc(''); return }
         // (only what a page shows safely by its type; anything else as a plain download, never text/html: P3)
         const safe = /^(image|video|audio)\//.test(o.mime) || o.mime === 'application/pdf' ? o.mime : 'application/octet-stream'
         const u = URL.createObjectURL(new Blob([o.plain as BlobPart], { type: safe }))
         objectUrls.set(url, u)
         setSrc(u)
-      }, () => {})
+      }, () => { if (live) setSrc('') })
       return () => { live = false }
     }
     if (!url.startsWith('idb:') || objectUrls.has(url)) return
@@ -218,6 +222,7 @@ export function useMediaUrl(url: string) {
 
 export function MediaItem({ m, onOpen }: { m: Media; /** images: open them in the lightbox instead of a new tab */ onOpen?: () => void }) {
   const src = useMediaUrl(m.url)
+  if (src === '') return <div className="file bad">{m.name ? `${m.name}: couldn’t be opened` : 'This file couldn’t be opened'}</div>
   if (!src) return <div className="file">…</div>
   if (isPicture(m.mime, m.name || m.url))
     return (
@@ -286,6 +291,7 @@ function PictureTile({ m, tile = false, strip = false, label, onOpen, onBad }: {
   const src = useMediaUrl(m.url)
   // no dim: the picture's own shape once it has loaded
   const [own, setOwn] = useState<string>('')
+  useEffect(() => { if (src === '') onBad() }, [src]) // eslint-disable-line react-hooks/exhaustive-deps
   const ratio = m.w && m.h ? `${m.w} / ${m.h}` : own || '4 / 3'
   return (
     <a className={'dm-pic' + (tile ? ' tile' : strip ? ' strip' : ' one')} href={src} target="_blank" rel="noreferrer" aria-label={label ?? (m.name ? `Picture ${m.name}` : 'Picture')}
@@ -306,7 +312,7 @@ export function PictureRow({ m, onSave, busy }: { m: Media; onSave?: (m: Media) 
     </>
   )
   if (onSave) return <button type="button" className="dm-filecard pic-row" onClick={() => onSave(m)} disabled={busy} aria-busy={busy || undefined}>{inner}</button>
-  return <a className="dm-filecard pic-row" href={src} target="_blank" rel="noreferrer" download={m.name}>{inner}</a>
+  return <a className="dm-filecard pic-row" href={src || undefined} target="_blank" rel="noreferrer" download={m.name}>{inner}</a>
 }
 
 // ---- lightbox -------------------------------------------------------------------
@@ -444,7 +450,7 @@ function LightboxCaption({ from, onClose, hidden }: { from: NonNullable<Media['f
 
 function LightboxImage({ m }: { m: Media }) {
   const src = useMediaUrl(m.url)
-  if (!src) return <div className="lb-loading">…</div>
+  if (!src) return <div className="lb-loading">{src === '' ? 'Couldn’t be opened' : '…'}</div>
   return <img src={src} alt={m.name ?? ''} draggable={false} />
 }
 
@@ -591,6 +597,29 @@ function Modal({ title, onClose, children, hideTitle = false }: { title: string;
 }
 
 /** True on a laptop-wide window: the channel list stays beside the conversation, sheets are dialogs. */
+/** The column a component is in (Stage.tsx Col); null: the whole screen; undefined: a column that isn't drawn yet. */
+export const ColEl = createContext<HTMLElement | null | undefined>(null)
+/** SEEN (the app in front), for what counts as read, and so for the receipts others get: only while at least half of the column's width
+ *  shows (another one dragged wide pushes it out to the left; the whole town takes them all away). At once when the person opened it, a
+ *  second later when it was uncovered or the app came back to the front (core/onshow.ts, as in the panes). */
+export function useReads(seen: boolean): boolean {
+  const el = useContext(ColEl), rule = useRef(new OpenReads())
+  const [half, setHalf] = useState(el === null), [ok, setOk] = useState(false)
+  useEffect(() => {
+    if (!el || typeof IntersectionObserver === 'undefined') { setHalf(el !== undefined); return }
+    const io = new IntersectionObserver((l) => setHalf(l[l.length - 1].intersectionRatio >= 0.499), { threshold: [0, 0.499, 0.5] })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [el])
+  const shows = half && seen
+  useEffect(() => {
+    const look = () => { const r = rule.current.look(performance.now(), shows); setOk(r); return r }
+    if (look() || !shows) return
+    const t = setTimeout(look, ON_SHOW_MS + 5)
+    return () => clearTimeout(t)
+  }, [shows])
+  return shows && ok
+}
 /** ≥ 900 px: channels stay on the left. useWide(WIDE3): ≥ 1100 px, an open thread gets its own column. */
 export const WIDE3 = '(min-width: 1100px)'
 /** ≥ 1100 px: the columns on the drawing, Today's widgets (Branding canvas, branding/wide-*). */

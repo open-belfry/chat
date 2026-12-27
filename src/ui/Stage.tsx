@@ -6,6 +6,8 @@
 // "none": the plain page).
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
+import { ColEl } from './common'
+
 // the drawing itself: Town.tsx (the living town, WEB-34)
 export { Backdrop, TOWER_RIGHT } from './Town'
 
@@ -151,14 +153,15 @@ export function useColGrip(kind: ColKind, ref: RefObject<HTMLElement | null>): {
 /** One column. `sized`: the screen is wide enough for columns of their own width (from 1100 px); below, the
  *  stylesheet shares the width out and nothing is resized. */
 export function Col({ kind, as: Tag = 'section', className = '', label, region, sized, children }: { kind: ColKind; as?: 'section' | 'main' | 'aside'; className?: string; label?: string; region: Region; sized: boolean; children: React.ReactNode }) {
-  const ref = useRef<HTMLElement | null>(null)
+  const ref = useRef<HTMLElement | null>(null), [el, setEl] = useState<HTMLElement>()
+  useLayoutEffect(() => setEl(ref.current ?? undefined), [Tag])
   const { w, grip } = useColGrip(kind, ref)
   const tap = tapIn(region)
   const on = sized && w !== null
   return (
     <Tag ref={ref as never} className={`col col-k-${kind} ${className}${on ? ' sized' : ''}`} aria-label={label} data-col={kind} style={on ? ({ '--col-w': w + 'px' } as React.CSSProperties) : undefined}
       onPointerDownCapture={tap} onClickCapture={tap} onKeyDownCapture={tap}>
-      {children}
+      <ColEl.Provider value={el}>{children}</ColEl.Provider>
       {sized && grip}
     </Tag>
   )

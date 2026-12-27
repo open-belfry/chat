@@ -315,6 +315,7 @@ async function startEncNow(clientSecret: string) {
   const old = packs_.setAsideOld()
   if (old.length) { await saveAside(); await saveKeys(old) }
   asked = (await kvGet<Asked>(KV_ASKED).catch(() => undefined)) ?? null
+  listedBy = (await kvGet<string>(KV_LISTED_BY).catch(() => undefined)) ?? ''
   firstN = (await kvGet<number>(KV_FIRST).catch(() => undefined)) ?? 0
   firstScreenSeen = !!(await kvGet<boolean>(KV_FIRST_SCREEN).catch(() => undefined)) || firstN > 0 // (an earlier build already saw its first list)
   for (const [d, a] of (await kvGet<[string, { by: string; answer: 'shared' | 'removed' }][]>(KV_ANSWERED).catch(() => undefined)) ?? []) answeredHere.set(d, a)
@@ -369,7 +370,7 @@ async function startEncNow(clientSecret: string) {
     const ids = myPrivateGroups().sort().join(); if (ids !== groupIds) { groupIds = ids; setExtraGroupsFilters(live, 'enc') }
     void openGroupMessages()
     if (packs_.aside.size && packs_.judge(new Map()).held.map(holdKey).some(Boolean)) { void saveAside(); void saveKeys() } // (an envelope that can be judged now)
-    noticeGone()
+    noteListedBy(); noticeGone()
     threadsMaybeChanged()
     ensureMyHostsGroups() // a host: the hosts group (then key n = 1) of every event it hosts, not only the opened one
   }, 200) })
@@ -491,11 +492,15 @@ export const encPeopleTyping = (accounts: string[]) => isEncConv(accounts) || (w
 /** A guest among these accounts (a channel's guest, or this session's own guest account). */
 let guestTest: (pk: string) => boolean = () => false
 /** dm.ts: how to tell a guest (core/invite isGuest, auth guestInfo for my own session). */
-export const setGuestTest = (f: (pk: string) => boolean) => { guestTest = f }
+export const setGuestTest = (f: (pk: string) => boolean, sure: (accounts: string[]) => Promise<boolean>) => { guestTest = f; guestsAsked = sure }
+let guestsAsked: (accounts: string[]) => Promise<boolean> = () => Promise.resolve(false)
+/** §25: whoever of ACCOUNTS is taken for a guest was said to be one by the belfry within the last minute (asked now if not). Before
+ *  anything goes out unencrypted because of a guest; false: it doesn't go. Look at who is a guest again after it. */
+export const guestsSure = (accounts: string[]) => guestsAsked(accounts)
 const guestIn = (accounts: string[]) => accounts.some((a) => guestTest(a))
 
 export class Held extends Error {
-  constructor(public reason: 'no_list' | 'not_listed' | 'no_device' | 'too_many' | 'full' | 'fork' | 'mail' | 'format' | 'guest', public who?: string) { super('held: ' + reason) }
+  constructor(public reason: 'no_list' | 'not_listed' | 'no_device' | 'too_many' | 'full' | 'fork' | 'mail' | 'format' | 'guest' | 'role', public who?: string) { super('held: ' + reason) }
 }
 /** Words for a held message (state-held; §17.4, §17.5). */
 export function heldText(h: Held, name: (pk: string) => string): string {
@@ -533,6 +538,7 @@ export async function encryptFor(rumor: E.Rumor, people: string[], opts: { recei
   const m = me()
   const all = [...new Set([m, ...people])].sort()
   // guests first (a guest's session runs no runtime: the lead): unencrypted, or held when encrypted here before
+  if (guestIn(all) && !(await guestsSure(all))) throw new Held('role') // (§25: a member taken for a guest would get it unencrypted)
   if (guestIn(all)) { if (await neverEncrypted(E.peopleId(all))) return null; throw new Held('guest') } // (re-read P1-b: never encrypted, from a complete read)
   if (!device) throw new Held('not_listed')
   if (E.peopleOf(rumor) !== E.peopleId(all)) throw new Error('the message is not for these people') // a programming error, never shown
@@ -628,6 +634,21 @@ export function unresolvedCount(): number {
     if (e.tags.some((t) => t[0] === 'p' && t[1] === m)) { const d = E.named(e); if (d && !byAlias.has(d)) n++ }
   }
   return n
+}
+/** §25, Reading: from which date on this device can't tell whether a conversation has a key: the oldest envelope or encrypted message
+ *  for my account that doesn't open here and is older than this device's first place on my list (a key made later has an entry for it).
+ *  Infinity: everything of then opens. */
+export function closedFrom(): number {
+  const m = me(), c = chainOnly(m)
+  if (!device) return Infinity
+  const listed = c?.lists.find((l) => l.devices.includes(device!.pub))?.created_at ?? Infinity
+  let from = Infinity
+  for (const e of all(m)) {
+    if ((e.kind !== E.KEY && e.kind !== E.MSG) || e.created_at >= listed || e.created_at >= from || hOf(e) || !e.tags.some((t) => t[0] === 'p' && t[1] === m)) continue
+    const d = E.named(e)
+    if (d && !byAlias.has(d)) from = e.created_at
+  }
+  return from
 }
 /** My devices listed before this one (they hold what this device misses; §17.6). */
 export function olderDevices(): string[] {
@@ -1240,6 +1261,13 @@ let saidRemoved = 0, closing = false
 const closeListeners = new Set<(why: 'app_off' | 'other', at: number) => void>()
 export const onClosing = (l: (why: 'app_off' | 'other', at: number) => void) => { closeListeners.add(l); return () => { closeListeners.delete(l) } }
 let asksAgain: ReturnType<typeof setTimeout> | undefined
+// §16.6, by which key the lists are judged: the belfry key held when this device first saw itself listed, kept once for this session. What
+// belfry.json names later proves nothing about a removal: a changed key closes, it never clears
+// (trusted at first sight, on purpose: nothing better exists without a key known from elsewhere, and only a device that has just signed in
+// can meet a swapped one; belfry-encryption, 26 Dec)
+const KV_LISTED_BY = 'enc-listed-by'
+let listedBy = ''
+function noteListedBy() { if (!listedBy && belfry() && device && chainOnly(me())?.lists.some((l) => l.devices.includes(device!.pub))) { listedBy = belfry()!; void kvSet(KV_LISTED_BY, listedBy).catch(() => { listedBy = '' }) } }
 let goneAt = 0
 /** The belfry's signed lists held here say this device was on my list and the newest one lacks it: why is asked at once, not at the next
  *  round five minutes later (the lead's switch-off test, 26 Dec: a page looked alive and held back what was written). Once for each such
@@ -1265,7 +1293,7 @@ export async function checkRemoved(): Promise<void> {
   const at = typeof d.at === 'number' ? d.at : typeof d.at === 'string' ? Math.floor(Date.parse(d.at) / 1000) || 0 : 0
   // §16.6: it clears itself only when the person removed it ('you') AND the belfry's signed lists prove the drop: those held here and the
   // one in the answer (an ended session can read nothing on the relay) judged as ONE chain, none of them trusted for itself
-  const proof = proofOfDrop(all(me()).filter((e) => e.kind === E.LIST), d.list, belfry(), me(), device.pub)
+  const proof = proofOfDrop(all(me()).filter((e) => e.kind === E.LIST), d.list, listedBy, me(), device.pub)
   if (d.why === 'you' && proof) {
     removed = { at, others: proof.others, ...(typeof d.by_name === 'string' && d.by_name.trim() ? { by: d.by_name.trim().slice(0, 80) } : {}) }
     removedListeners.forEach((l) => l())
@@ -1277,8 +1305,8 @@ export async function checkRemoved(): Promise<void> {
   closeNow(d.why === 'app_off' ? 'app_off' : 'other', at)
 }
 /** This account closes on this browser (closed.ts): App stops it, keeps what it holds, and starts the page again. */
-/** The belfry's key as this page judges lists by it (closed.ts keeps it with a closed account). */
-export const knownBelfryKey = () => belfry() ?? ''
+/** The belfry's key a removal is judged by (closed.ts keeps it with a closed account); '' : this device never saw itself listed. */
+export const knownBelfryKey = () => listedBy
 /** This device's own key, for the one question a closed browser still asks (closed.ts). */
 export const deviceSecret = () => (device ? bytesToHex(device.secret) : '')
 export function closeNow(why: 'app_off' | 'other', at = Math.floor(Date.now() / 1000)) {

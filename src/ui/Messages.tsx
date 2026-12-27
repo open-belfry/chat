@@ -33,7 +33,7 @@ import { LockPathSheet } from './LockPath'
 import { BelfryLockButton, OutsideFace, OutsideHead, RequestBar, RequestsRow } from './Outside'
 import { outsideHere, looksOutside, lookupOutside, type Lookup } from '../core/outside'
 import { isOutside, isRequest, outsideKey, outsideFailWords, outsideReport } from '../core/dm'
-import { cancelHeld, heldFailure, heldFor, heldSince, heldWhy, isHeld, retryHeldNow, address, dmSendFacts, discardDm, retryMail, MAIL_CONFIRM_MS, attachmentsOf, dmReactions, reactDm, baseSubject, checkReports, convFor, LookupFailed, convName, isMail, isNewMail, mailAddress, markRead, peers, queueState, report, retryDm, sendDm, thread, threadName, threads, isNotes, notesConv, type Conv, type Dm } from '../core/dm'
+import { dmByRid, bodiless, fetchMail, fetchOnShow, mailFetching, cancelHeld, heldFailure, heldFor, heldSince, heldWhy, isHeld, retryHeldNow, address, dmSendFacts, discardDm, retryMail, MAIL_CONFIRM_MS, attachmentsOf, dmReactions, reactDm, baseSubject, checkReports, convFor, LookupFailed, convName, isMail, isNewMail, mailAddress, markRead, peers, queueState, report, retryDm, sendDm, thread, threadName, threads, isNotes, notesConv, type Conv, type Dm } from '../core/dm'
 import { previewOf, sendDmFiles, sendConvTodo, personalTodoRumors, sendPersonalTodo } from '../core/dm'
 import { CHIP_LABEL, TypeChip, useVoice, type ChipType } from './ComposerRow'
 import { isVoiceLabel } from './audio'
@@ -49,11 +49,12 @@ import { isPicture, pictureType } from '../core/pictures'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
 import { useVisible } from '../core/unread'
+import { movedTo } from '../core/nav'
 import { BELFRY, isOwnDomain, PRIMARY } from '../config'
 import { refreshChains } from '../core/sealedrt'
 import { LOCKED_LINE, outOfHead, waitingForSibling, anyLockedHere, deviceLines, isSealed, lockedHere, lockedMsg, sealedAt, sharedBy, type DeviceLine, myDevices } from '../core/sealed'
 import { AddedBanner, DeviceLineRow, LockButton, LockedBanner, LockedBlock, LockedHereText, ShareHistorySheet, SharedByLine, DoubleLock } from './Sealed'
-import { back, Avatar, Btn, up, fmtDay, fmtTime, go, listWhen, isOpen, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
+import { useReads, back, Avatar, Btn, up, fmtDay, fmtTime, go, listWhen, isOpen, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
 import { placesOn } from './Places'
 import { useCommunityName } from './community'
 import { MarkButton, dayOf, receiptsPart, sendPart, timeOf, type MarkInfo, type StepRow } from './Sending'
@@ -248,7 +249,7 @@ export function MessageThread({ conv }: { conv: Conv }) {
   let notBeforeShown = false
   const mail = isMail(conv)
   const scroller = useRef<HTMLDivElement>(null)
-  const visible = useVisible()
+  const visible = useReads(useVisible())
   useEffect(() => { if (visible) markRead(conv) }, [conv, list.length, visible])
   useEffect(() => { if (mail || isOutside(conv)) void checkReports() }, [conv])
   const outside = isOutside(conv)
@@ -428,7 +429,7 @@ function FilesItem({ files, caption }: { files: Dm[]; caption?: Dm }) {
         <div className="dm-foot">
           <time>{fmtTime(d.at)}</time>
           {d.mine && <DmState d={state} group={all} />}
-          {d.clear && <span className="dm-state">Not encrypted</span>}
+          {(d.clear || d.unsure) && <span className="dm-state">Not encrypted</span>}
           {d.mine && d.notTo?.length ? <span className="dm-state">{d.notTo.map((p) => displayName(p)).join(', ')} won’t get this</span> : null}
         </div>
       </div>
@@ -437,6 +438,18 @@ function FilesItem({ files, caption }: { files: Dm[]; caption?: Dm }) {
   )
 }
 
+/** An e-mail whose body couldn't be fetched from the file server (core/mailfetch.ts): why it isn't here, and Try again. */
+function MailNotHere({ d }: { d: Dm }) {
+  useEffect(() => fetchOnShow(d.rid), [d.rid])
+  // its text may say that it belongs to another thread: whoever has it open goes there with it, instead of staying on an empty page
+  useEffect(() => { const { rid, conv } = d; return () => { setTimeout(() => {
+    const to = dmByRid(rid)?.conv
+    if (to && to !== conv && decodeURIComponent(location.hash) === '#/dm/' + conv) movedTo('#/dm/' + encodeURIComponent(to))
+  }, 0) } }, [d.rid, d.conv]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (mailFetching(d.rid)) return <div className="dm-text mail-wait" role="status"><span className="spinner" aria-hidden="true" /> Loading this e-mail…</div>
+  if (d.unfetched?.stopped) return <div className="dm-text mail-wait">This e-mail isn’t available any more.</div>
+  return <div className="dm-text mail-wait">This e-mail couldn’t be loaded yet. <Btn className="link" onClick={() => fetchMail(d.rid)}>Try again</Btn></div>
+}
 function Bubble({ d, head, hold }: { d: Dm; head: string; hold: React.HTMLAttributes<HTMLDivElement> }) {
   const r = d.mine ? report(d.emailId) : undefined
   const end = d.kind === 1301 ? undefined : endRef(d.text) // a reference at the end: its preview box
@@ -451,7 +464,7 @@ function Bubble({ d, head, hold }: { d: Dm; head: string; hold: React.HTMLAttrib
     <div className={'dm' + (d.mine ? ' mine' : '') + (d.pending ? ' pending' : '')} {...hold}>
       {!d.mine && d.kind !== 1301 && peers(d.conv).length > 1 && <div className="dm-who">{displayName(d.from)}</div>}
       {d.kind === 1301 && d.subject && !sameSubject(d.subject, head) && <div className="dm-subject">{d.subject}</div>}
-      {d.kind === 1301 ? (d.text ? <Markdown text={d.text} className="dm-text" /> : <div className="dm-text">{d.attachments?.length ? '' : '(empty)'}</div>)
+      {d.kind === 1301 ? bodiless(d) ? <MailNotHere d={d} /> : (d.text ? <Markdown text={d.text} className="dm-text" /> : <div className="dm-text">{d.attachments?.length ? '' : '(empty)'}</div>)
         : fold ? <FoldHead f={fold}>{words(fold.head)}</FoldHead>
         : end ? <>{end.rest && <RefText text={end.rest} className="dm-text" />}<RefPreview r={end.ref} /></>
         : d.text ? <RefText text={d.text} className="dm-text" /> : <div className="dm-text">(empty)</div>}
@@ -462,7 +475,7 @@ function Bubble({ d, head, hold }: { d: Dm; head: string; hold: React.HTMLAttrib
       <div className="dm-foot">
         <time>{fmtTime(d.at)}</time>
         {d.mine && <DmState d={d} r={r} />}
-        {d.clear && <span className="dm-state">Not encrypted</span>}
+        {(d.clear || d.unsure) && <span className="dm-state">Not encrypted</span>}
         {d.mine && d.notTo?.length ? <span className="dm-state">{d.notTo.map((p) => displayName(p)).join(', ')} won’t get this</span> : null}
         {d.kind === 1301 && !d.mine && !d.verified && <span className="dm-warn" title="The sender's provider did not prove this address (no DKIM or SPF)">unverified sender</span>}
       </div>

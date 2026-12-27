@@ -7,6 +7,7 @@
 // (todo-column/todo): its details, pictures and files, one feed (what happened, the comments), a
 // composer to comment. Anyone who may do it changes it (CH-106: 1010 edits, ✎ lines).
 import { shownTitle } from '../core/model'
+import { notice } from '../core/notice'
 import { CommentShell } from './CommentMenu'
 import { dmTodoLink } from './links'
 import { firstName } from './firstname'
@@ -125,7 +126,7 @@ function Pic({ imeta, size, onClick, label }: { imeta: string[]; size?: number; 
   const [bad, setBad] = useState(false)
   useEffect(() => { let live = true; todoFileUrl(imeta).then((u) => { if (live) setUrl(u) }, () => { if (live) setBad(true) }); return () => { live = false } }, [imeta.join('\n')])
   const st = size ? { width: size, height: size } : undefined
-  const inner = url ? <img src={url} alt="" /> : <span className={'tc-pic-wait' + (bad ? ' bad' : '')} aria-hidden="true" />
+  const inner = url ? <img src={url} alt="" /> : bad ? <span className="tc-pic-wait bad" title="Couldn’t be opened" role="img" aria-label="Couldn’t be opened">{size ? null : 'Couldn’t be opened'}</span> : <span className="tc-pic-wait" aria-hidden="true" />
   return onClick ? <button type="button" className="tc-pic" style={st} aria-label={label ?? 'Open the picture'} onClick={onClick}>{inner}</button> : <span className="tc-pic" style={st}>{inner}</span>
 }
 const isImage = (m: string[]) => (imetaFields(m).m ?? '').startsWith('image/')
@@ -946,7 +947,7 @@ export function convEditLines(conv: Conv, tasks: T[]): { at: number; key: string
  *  lose what it shows by being moved): its due date, its description, its pictures and files. */
 export function TodoExtras({ due, description, files }: { due?: number; description?: string; files: string[][] }) {
   const pics = files.filter(isImage), others = files.filter((m) => !isImage(m))
-  const open = (m: string[]) => void todoFileUrl(m).then((u) => { const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.download = imetaFields(m).alt || 'file'; a.click() }, () => {})
+  const open = (m: string[]) => void todoFileUrl(m).then((u) => { const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.download = imetaFields(m).alt || 'file'; a.click() }, () => notice('This file couldn’t be opened.'))
   if (!due && !description && !files.length) return null
   return (
     <div className="tc-extras">
