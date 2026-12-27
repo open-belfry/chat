@@ -1136,7 +1136,8 @@ async function sendEnc(rumor: Rumor, to: string[], self: boolean, conv: Conv, up
   const r = await encryptFor(rumor, [...new Set([...to, me()])], { silent: silentFor(rumor) })
   if (!r) {
     const wraps = await Promise.all([...new Set([...to, ...(self ? [me()] : [])])].map((p) => giftWrap(rumor as unknown as NostrEvent, p)))
-    if ([...to, me()].some(takenForGuest)) keepEncOut(rumor.id, { rumor, to, self, conv, upload, left: wraps.map((w) => w.id), clear: true })
+    // always: signing takes a while, and who was a guest before it may not be one now (then they are taken back at their turn)
+    keepEncOut(rumor.id, { rumor, to, self, conv, upload, left: wraps.map((w) => w.id), clear: true })
     await enqueueWraps(wraps, rumor.id, to, upload)
     return false
   }
@@ -1168,6 +1169,8 @@ function guestsOf(o: OutboxItem): string[] | undefined {
   return r?.clear ? (r.conv.startsWith('n:') ? [...new Set([...r.to, me()])] : [me()]) : undefined
 }
 function clearMustWait(o: OutboxItem): boolean {
+  // what was written to whom isn't read from this device yet (the outbox starts before it): not before that
+  if (clearCopy(o) && o.dm && !loadDone && !isLocalOnly()) { void load().then(() => flush()); return true }
   const people = guestsOf(o)
   if (!people) return false
   const taken = people.filter(takenForGuest)
@@ -1298,7 +1301,7 @@ export async function sendReceipt(conv: Conv, values: { delivered: number; read:
       if (mode === 'undecided') return false
       wraps = mode === 'sealed' ? sealWraps(rumor as unknown as Rumor, to, true) : await nip17()
     }
-    if (wraps.some((w) => w.kind === 1059 && !w.tags.some((t) => t[0] === 'lb')) && encryptedFormat() !== 1 && [...to, me()].some(takenForGuest)) q += GUEST_RCPT
+    if (wraps.some((w) => w.kind === 1059 && !w.tags.some((t) => t[0] === 'lb')) && encryptedFormat() !== 1) q += GUEST_RCPT // (whoever is a guest now: judged at their turn)
   } catch { return false } // held (a list unknown, a device waiting), no key, the signer away: none now
   if (isLocalOnly()) addEvents(wraps.filter((w) => w.tags.some((t) => t[0] === 'p' && t[1] === me())))
   try { for (const w of wraps) await enqueueSigned('main', w, undefined, q) } catch { return false }

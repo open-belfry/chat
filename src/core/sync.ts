@@ -507,7 +507,9 @@ async function send(item: OutboxItem, step: (name: string) => void): Promise<Nos
   if (item.signed) {
     if (localOnly) { await demoSendHook?.(item); return item.signed }
     if (item.upload && !item.upload.done) await uploadFirst(item, step)
-    await publish(item.target, item.signed, step)
+    // judged once more right before it leaves: a slow upload or connection can outlast what was known at its turn (docs/encrypted.md §25: a
+    // guest's word is a minute old at most)
+    await publish(item.target, item.signed, step, () => { if (holdBack(item)) throw new Error('timeout: who can read this is asked again') })
     return item.signed
   }
   const d = await db()

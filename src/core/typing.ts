@@ -75,6 +75,7 @@ async function emit(place: Place, stop: boolean) {
   for (const ev of evs) {
     try {
       if (!stillHere()) return
+      if (ev.kind === EPHEMERAL_WRAP && 'peers' in place && (encPeople(place) || !(await guestsSure([...place.peers, me()])))) { typingStats.skipped++; return } // (signed meanwhile: still a guest?)
       await within(r.publish(ev), 5_000, 'the relay did not answer')
       typingStats.sent++
     } catch (e) {
