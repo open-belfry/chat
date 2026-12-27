@@ -1,6 +1,7 @@
 // The web chat against the shared vectors (vectors/*.json, copied byte for byte from belfry-ios / belfry-android):
 // bundles src/core/model.ts for Node with the browser modules stubbed, then checks every case.
 //   node tools/vectors/check.mjs
+import { existsSync } from 'node:fs'
 import { build } from 'esbuild'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -10,7 +11,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const stubs = path.join(root, 'tools/vectors/stubs.ts')
 const out = path.join(root, 'tools/vectors/.model.mjs')
 await build({
-  entryPoints: [path.join(root, 'tools/vectors/entry.ts')], bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'error', define: { 'import.meta.env': '{}' }, // (Vite's env: none in Node)
+  entryPoints: [path.join(root, 'tools/vectors/entry.ts')], bundle: true, define: { 'import.meta.env': '{}' }, platform: 'node', format: 'esm', outfile: out, logLevel: 'error', define: { 'import.meta.env': '{}' }, // (Vite's env: none in Node)
   plugins: [{ name: 'stubs', setup(b) { b.onResolve({ filter: /^(\.\/(store|sync|access|myrole|relayself)|\.\.\/config)$/ }, () => ({ path: stubs })) } }],
 })
 const M = await import(out + '?' + Date.now())
@@ -91,7 +92,7 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
 {
   const gout = path.join(root, 'tools/vectors/.guestjoin.mjs')
   await build({
-    entryPoints: [path.join(root, 'src/core/guestjoin.ts')], bundle: true, platform: 'node', format: 'esm', outfile: gout, logLevel: 'error',
+    entryPoints: [path.join(root, 'src/core/guestjoin.ts')], bundle: true, define: { 'import.meta.env': '{}' }, platform: 'node', format: 'esm', outfile: gout, logLevel: 'error',
     plugins: [{ name: 'stubs', setup(b) { b.onResolve({ filter: /^(\.\/(store|sync|nav|guestmode|roles|auth)|\.\.\/config)$/ }, () => ({ path: stubs })) } }],
   })
   const G = await import(gout + '?' + Date.now())
@@ -117,7 +118,7 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
 {
   const dout = path.join(root, 'tools/vectors/.direct.mjs')
   await build({
-    entryPoints: [path.join(root, 'src/core/direct.ts')], bundle: true, platform: 'node', format: 'esm', outfile: dout, logLevel: 'error',
+    entryPoints: [path.join(root, 'src/core/direct.ts')], bundle: true, define: { 'import.meta.env': '{}' }, platform: 'node', format: 'esm', outfile: dout, logLevel: 'error',
     plugins: [{ name: 'stubs', setup(b) { b.onResolve({ filter: /^(\.\/(store|sync|nav|guestmode|roles|auth)|\.\.\/config)$/ }, () => ({ path: stubs })) } }],
   })
   const mem = new Map()
@@ -173,7 +174,7 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
 // dm-files.json (belfry-android): kind 15 files in direct messages, against src/core/dmfiles.ts
 {
   const dout = path.join(root, 'tools/vectors/.dmfiles.mjs')
-  await build({ entryPoints: [path.join(root, 'src/core/dmfiles.ts')], bundle: true, platform: 'node', format: 'esm', outfile: dout, logLevel: 'error' })
+  await build({ entryPoints: [path.join(root, 'src/core/dmfiles.ts')], bundle: true, define: { 'import.meta.env': '{}' }, platform: 'node', format: 'esm', outfile: dout, logLevel: 'error' })
   const F = await import(dout + '?' + Date.now())
   const v = vec('dm-files.json')
   const hx = (b) => Buffer.from(b).toString('hex'), uh = (s) => new Uint8Array(Buffer.from(s, 'hex'))
@@ -365,7 +366,7 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
   try { ev = JSON.parse(readFileSync(ef, 'utf8')) } catch { /* not there */ }
   if (ev) {
     const eout = path.join(root, 'tools/vectors/.enccheck.mjs')
-    await build({ entryPoints: [path.join(root, 'src/core/enc/core.ts')], bundle: true, platform: 'node', format: 'esm', outfile: eout, logLevel: 'error' })
+    await build({ entryPoints: [path.join(root, 'src/core/enc/core.ts')], bundle: true, define: { 'import.meta.env': '{}' }, platform: 'node', format: 'esm', outfile: eout, logLevel: 'error' })
     const E = await import(eout + '?' + Date.now())
     const B = ev.belfry, K = ev.keys, sec = (n) => Uint8Array.from(Buffer.from(ev.secrets[n], 'hex'))
     const chain = (events, a) => E.chainOf(events, B, a)
@@ -436,7 +437,7 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
     for (const x of ev.limits.group) check(`encrypted group limit: ${x.devices}`, E.groupLimit(x.devices) === x.expect, x)
     { const gf = ev.group_file
       const dout = path.join(root, 'tools/vectors/.dmfcheck.mjs')
-      await build({ entryPoints: [path.join(root, 'src/core/dmfiles.ts')], bundle: true, platform: 'node', format: 'esm', outfile: dout, logLevel: 'error' })
+      await build({ entryPoints: [path.join(root, 'src/core/dmfiles.ts')], bundle: true, define: { 'import.meta.env': '{}' }, platform: 'node', format: 'esm', outfile: dout, logLevel: 'error' })
       const F = await import(dout + '?' + Date.now())
       const o = E.openGroupMessage(gf.k, gf.message)
       const im = o.rumor.tags.find((t) => t[0] === 'imeta')
@@ -468,7 +469,7 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
   try { tv = JSON.parse(readFileSync(tf, 'utf8')) } catch { /* not there */ }
   if (tv) {
     const eout = path.join(root, 'tools/vectors/.enccheck.mjs')
-    await build({ entryPoints: [path.join(root, 'src/core/enc/core.ts')], bundle: true, platform: 'node', format: 'esm', outfile: eout, logLevel: 'error' })
+    await build({ entryPoints: [path.join(root, 'src/core/enc/core.ts')], bundle: true, define: { 'import.meta.env': '{}' }, platform: 'node', format: 'esm', outfile: eout, logLevel: 'error' })
     const E = await import(eout + '?' + Date.now())
     const chains = (a) => (a === tv.belfry ? E.SERVICE : E.chainOf(tv.lists, tv.belfry, a) ?? undefined)
     check('typing-encrypted: the skew is 10 s', E.TYPING_SKEW === tv.skew && tv.skew === 10)
@@ -492,7 +493,7 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
   const APP = /^(\.\.?\/)+(store|sync|access|db|net|config|model|myrole|relayself|privreceipts|enc\/runtime|runtime)(\.ts)?$/
   const lib = async (entry, name) => {
     const o = path.join(root, `tools/vectors/.${name}.mjs`)
-    await build({ entryPoints: [path.join(root, entry)], bundle: true, platform: 'node', format: 'esm', outfile: o, logLevel: 'error',
+    await build({ entryPoints: [path.join(root, entry)], bundle: true, define: { 'import.meta.env': '{}' }, platform: 'node', format: 'esm', outfile: o, logLevel: 'error',
       plugins: [{ name: 'no-app', setup(b) { b.onResolve({ filter: /^\./ }, (a) => { if (APP.test(a.path)) throw new Error(`${entry} imports app module ${a.path}`) ; return undefined }) } }] })
     return import(o + '?' + Date.now())
   }
@@ -563,7 +564,7 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
 // dm-todos.json (CH-103, encrypted.md §30b) and personal-todos.json (§30) against src/core/convtodos.ts
 {
   const o = path.join(root, 'tools/vectors/.convtodosc.mjs')
-  await build({ entryPoints: [path.join(root, 'src/core/convtodos.ts')], bundle: true, platform: 'node', format: 'esm', outfile: o, logLevel: 'error' })
+  await build({ entryPoints: [path.join(root, 'src/core/convtodos.ts')], bundle: true, define: { 'import.meta.env': '{}' }, platform: 'node', format: 'esm', outfile: o, logLevel: 'error' })
   const C = await import(o + '?' + Date.now())
   const f = path.join(root, 'vectors/dm-todos.json'), v = JSON.parse(readFileSync(f, 'utf8'))
   const after = (todos, id) => { const t = todos.find((y) => y.id === id); return t ? { title: t.title, done: t.done, assignee: t.assignee, comments: t.comments.length, ...(t.due !== undefined ? { due: t.due } : {}), ...(t.files.length ? { files: t.files } : {}), ...(t.description !== undefined ? { description: t.description } : {}), ...(t.edits.length ? { edits: t.edits } : {}) } : null }
@@ -616,6 +617,37 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
   }
   for (const d of pv.drop) check(`personal-todos as a conversation of one, dropped: ${d.why}`, C.dropWhy(d.rumor, [pv.me]) !== null)
 }
+// read-on-show.json (belfry-android; docs/panes.md rule 11): what counts as read in the town's feed, against src/core/onshow.ts
+{
+  const o = path.join(root, 'tools/vectors/.onshow.mjs')
+  await build({ entryPoints: [path.join(root, 'src/core/onshow.ts')], bundle: true, define: { 'import.meta.env': '{}' }, platform: 'node', format: 'esm', outfile: o, logLevel: 'error' })
+  const { OnShow, OpenReads } = await import(o + '?' + Date.now())
+  const f = path.join(root, 'vectors/read-on-show.json'), v = JSON.parse(readFileSync(f, 'utf8'))
+  for (const c of v.cases) {
+    const s = new OnShow(), marks = { ...c.marks }, got = {}
+    const set = (ch, at) => { if (at > (marks[ch] ?? 0)) { marks[ch] = at; got[ch] = at } }
+    for (const step of [...c.remote.map((r) => ({ ...r, remote: true })), ...c.looks].sort((a, b) => a.t - b.t)) {
+      if (step.remote) { set(step.channel, step.at); continue }
+      s.look(step.t, step.front, step.drawn, v.viewport)
+      for (const [ch, at] of s.marks(c.messages, c.messages.filter((m) => m.named), (m) => m.at > Math.max(c.mentions, marks[m.channel] ?? 0), (ch) => marks[ch] ?? 0)) set(ch, at)
+    }
+    const sorted = (x) => Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))
+    check(`read-on-show: ${c.name}`, eq(sorted(got), sorted(c.want)), { got, want: c.want })
+  }
+  for (const c of v.conversations) {
+    const o = new OpenReads()
+    const got = c.looks.map((l) => { if (l.opened) o.open(); return o.look(l.t, l.half && l.front) })
+    check(`read-on-show conversation: ${c.name}`, eq(got, c.looks.map((l) => l.reads)), got)
+  }
+  if (existsSync(path.join(root, 'src/ui/panes/engine.js'))) { // (this layout has no panes: Stage.tsx columns, common.tsx useReads)
+  const e = path.join(root, 'tools/vectors/.panes.mjs')
+  await build({ entryPoints: [path.join(root, 'src/ui/panes/engine.js')], bundle: true, define: { 'import.meta.env': '{}' }, platform: 'node', format: 'esm', outfile: e, logLevel: 'error' })
+  const { paneReads } = await import(e + '?' + Date.now())
+  for (const c of v.panes) check(`read-on-show pane: ${c.name}`, paneReads(c.stage, c.x, c.width, c.over ?? -1e6) === c.reads, c)
+  }
+  console.log('read-on-show.json sha256 ' + createHash('sha256').update(readFileSync(f)).digest('hex'))
+}
+
 // no-keys.json (belfry-android; UI-120): addresses, one-line texts, cards, what is sent. The messages themselves: urlkeys.cjs, in a page
 {
   const f = path.join(root, 'vectors/no-keys.json'), v = JSON.parse(readFileSync(f, 'utf8'))
@@ -630,7 +662,7 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
 // group-key-packs.json (belfry-android): group keys from key packs, against src/core/enc/packkeys.ts
 {
   const o = path.join(root, 'tools/vectors/.packkeys.mjs')
-  await build({ entryPoints: [path.join(root, 'src/core/enc/packkeys.ts')], bundle: true, platform: 'node', format: 'esm', outfile: o, logLevel: 'error' })
+  await build({ entryPoints: [path.join(root, 'src/core/enc/packkeys.ts')], bundle: true, define: { 'import.meta.env': '{}' }, platform: 'node', format: 'esm', outfile: o, logLevel: 'error' })
   const { PackKeys } = await import(o + '?' + Date.now())
   const f = path.join(root, 'vectors/group-key-packs.json'), v = JSON.parse(readFileSync(f, 'utf8'))
   // what the relay's words become here: no answer, or one that isn't whole, gives no place; a list not signed by the relay is no list
@@ -665,7 +697,7 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
 // todo-move.json (CH-109): the old place, the new place, and what a move sends, against src/core/convtodos.ts
 {
   const o = path.join(root, 'tools/vectors/.convtodosm2.mjs')
-  await build({ entryPoints: [path.join(root, 'src/core/convtodos.ts')], bundle: true, platform: 'node', format: 'esm', outfile: o, logLevel: 'error' })
+  await build({ entryPoints: [path.join(root, 'src/core/convtodos.ts')], bundle: true, define: { 'import.meta.env': '{}' }, platform: 'node', format: 'esm', outfile: o, logLevel: 'error' })
   const C = await import(o + '?' + Date.now())
   const f = path.join(root, 'vectors/todo-move.json'), v = JSON.parse(readFileSync(f, 'utf8'))
   const after = (todos, id) => { const t = todos.find((y) => y.id === id); return t ? { title: t.title, done: t.done, assignee: t.assignee, comments: t.comments.length, ...(t.due !== undefined ? { due: t.due } : {}), ...(t.description ? { description: t.description } : {}), ...(t.moved ? { moved: t.moved } : {}), ...(t.movedFrom ? { movedFrom: t.movedFrom } : {}) } : null }

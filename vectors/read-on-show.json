@@ -1,0 +1,1715 @@
+{
+ "about": "What counts as read in a feed that mixes channels (docs/panes.md rule 11). viewport: the list's height. named: it names me, somebody else wrote it. marks / mentions: read before, by channel / in the list of mentions. looks: the feed at t (ms); front: the app in front and nothing over the feed; drawn: height and visible part. remote: a mark that comes from another device at t. want: the marks at the end that were set here or came (a channel left out: none). Times of messages in seconds. Made by belfry-android. front is also false while less than half of the pane's width shows. panes: when it does (belfry-webapp): stage: the width panes have; x, width: the pane; over: how far to the right what lies over it reaches (none: nothing does); reads: at least half its width shows. conversations: a conversation, a thread, the list of mentions, at its end; looks at t (ms): half: at least half its width shows; front: the app in front; opened: the person opens it at that moment; reads: what stands in it is read then.",
+ "viewport": 800,
+ "now": 1000,
+ "cases": [
+  {
+   "name": "read only up to what was on show, not to the newest further down",
+   "messages": [
+    {
+     "id": "a1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    },
+    {
+     "id": "a2",
+     "channel": "garden",
+     "at": 200,
+     "named": false
+    },
+    {
+     "id": "a3",
+     "channel": "garden",
+     "at": 300,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      },
+      {
+       "id": "a2",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      },
+      {
+       "id": "a2",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {
+    "garden": 200
+   }
+  },
+  {
+   "name": "under a second is not on show",
+   "messages": [
+    {
+     "id": "a1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    },
+    {
+     "id": "a2",
+     "channel": "garden",
+     "at": 200,
+     "named": false
+    },
+    {
+     "id": "a3",
+     "channel": "garden",
+     "at": 300,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 999,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {}
+  },
+  {
+   "name": "gone and back starts the second again",
+   "messages": [
+    {
+     "id": "a1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    },
+    {
+     "id": "a2",
+     "channel": "garden",
+     "at": 200,
+     "named": false
+    },
+    {
+     "id": "a3",
+     "channel": "garden",
+     "at": 300,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 600,
+     "front": true,
+     "drawn": []
+    },
+    {
+     "t": 700,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1600,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {}
+  },
+  {
+   "name": "less than half of it is not on show",
+   "messages": [
+    {
+     "id": "a1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    },
+    {
+     "id": "a2",
+     "channel": "garden",
+     "at": 200,
+     "named": false
+    },
+    {
+     "id": "a3",
+     "channel": "garden",
+     "at": 300,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 39
+      }
+     ]
+    },
+    {
+     "t": 2000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 39
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {}
+  },
+  {
+   "name": "exactly half of it is",
+   "messages": [
+    {
+     "id": "a1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    },
+    {
+     "id": "a2",
+     "channel": "garden",
+     "at": 200,
+     "named": false
+    },
+    {
+     "id": "a3",
+     "channel": "garden",
+     "at": 300,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 40
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 40
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {
+    "garden": 100
+   }
+  },
+  {
+   "name": "a long message: half the height of the list is enough",
+   "messages": [
+    {
+     "id": "long",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "long",
+       "height": 3000,
+       "visible": 400
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "long",
+       "height": 3000,
+       "visible": 400
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {
+    "garden": 100
+   }
+  },
+  {
+   "name": "a long message: less than half the list is not",
+   "messages": [
+    {
+     "id": "long",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "long",
+       "height": 3000,
+       "visible": 399
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "long",
+       "height": 3000,
+       "visible": 399
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {}
+  },
+  {
+   "name": "two channels mixed: each up to its own",
+   "messages": [
+    {
+     "id": "g1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    },
+    {
+     "id": "k1",
+     "channel": "kitchen",
+     "at": 150,
+     "named": false
+    },
+    {
+     "id": "g2",
+     "channel": "garden",
+     "at": 200,
+     "named": false
+    },
+    {
+     "id": "k2",
+     "channel": "kitchen",
+     "at": 250,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "g1",
+       "height": 80,
+       "visible": 80
+      },
+      {
+       "id": "k1",
+       "height": 80,
+       "visible": 80
+      },
+      {
+       "id": "g2",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "g1",
+       "height": 80,
+       "visible": 80
+      },
+      {
+       "id": "k1",
+       "height": 80,
+       "visible": 80
+      },
+      {
+       "id": "g2",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {
+    "garden": 200,
+    "kitchen": 150
+   }
+  },
+  {
+   "name": "never past a message that names me and was not on show",
+   "messages": [
+    {
+     "id": "c1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    },
+    {
+     "id": "me",
+     "channel": "garden",
+     "at": 200,
+     "named": true
+    },
+    {
+     "id": "c3",
+     "channel": "garden",
+     "at": 300,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "c3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "c3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {
+    "garden": 199
+   }
+  },
+  {
+   "name": "once that one was on show too, the channel is read to the newest seen",
+   "messages": [
+    {
+     "id": "c1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    },
+    {
+     "id": "me",
+     "channel": "garden",
+     "at": 200,
+     "named": true
+    },
+    {
+     "id": "c3",
+     "channel": "garden",
+     "at": 300,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "c3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "c3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1100,
+     "front": true,
+     "drawn": [
+      {
+       "id": "me",
+       "height": 80,
+       "visible": 80
+      },
+      {
+       "id": "c3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 2100,
+     "front": true,
+     "drawn": [
+      {
+       "id": "me",
+       "height": 80,
+       "visible": 80
+      },
+      {
+       "id": "c3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {
+    "garden": 300
+   }
+  },
+  {
+   "name": "the same with the newer one scrolled away by then",
+   "messages": [
+    {
+     "id": "c1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    },
+    {
+     "id": "me",
+     "channel": "garden",
+     "at": 200,
+     "named": true
+    },
+    {
+     "id": "c3",
+     "channel": "garden",
+     "at": 300,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "c3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "c3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 2000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "me",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 3000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "me",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {
+    "garden": 300
+   }
+  },
+  {
+   "name": "both on show at once",
+   "messages": [
+    {
+     "id": "c1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    },
+    {
+     "id": "me",
+     "channel": "garden",
+     "at": 200,
+     "named": true
+    },
+    {
+     "id": "c3",
+     "channel": "garden",
+     "at": 300,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "me",
+       "height": 80,
+       "visible": 80
+      },
+      {
+       "id": "c3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "me",
+       "height": 80,
+       "visible": 80
+      },
+      {
+       "id": "c3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {
+    "garden": 300
+   }
+  },
+  {
+   "name": "one that names me and was read before holds nothing back",
+   "messages": [
+    {
+     "id": "c1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    },
+    {
+     "id": "me",
+     "channel": "garden",
+     "at": 200,
+     "named": true
+    },
+    {
+     "id": "c3",
+     "channel": "garden",
+     "at": 300,
+     "named": false
+    }
+   ],
+   "marks": {
+    "garden": 200
+   },
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "c3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "c3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {
+    "garden": 300
+   }
+  },
+  {
+   "name": "one seen in the list of mentions holds nothing back",
+   "messages": [
+    {
+     "id": "c1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    },
+    {
+     "id": "me",
+     "channel": "garden",
+     "at": 200,
+     "named": true
+    },
+    {
+     "id": "c3",
+     "channel": "garden",
+     "at": 300,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 200,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "c3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "c3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {
+    "garden": 300
+   }
+  },
+  {
+   "name": "a mention in another channel holds nothing back",
+   "messages": [
+    {
+     "id": "k0",
+     "channel": "kitchen",
+     "at": 50,
+     "named": true
+    },
+    {
+     "id": "g1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "g1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "g1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {
+    "garden": 100
+   }
+  },
+  {
+   "name": "the app in the background reads nothing",
+   "messages": [
+    {
+     "id": "a1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    },
+    {
+     "id": "a2",
+     "channel": "garden",
+     "at": 200,
+     "named": false
+    },
+    {
+     "id": "a3",
+     "channel": "garden",
+     "at": 300,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": false,
+     "drawn": [
+      {
+       "id": "a3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 5000,
+     "front": false,
+     "drawn": [
+      {
+       "id": "a3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {}
+  },
+  {
+   "name": "a pane over the feed: the second starts when it is gone",
+   "messages": [
+    {
+     "id": "a1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    },
+    {
+     "id": "a2",
+     "channel": "garden",
+     "at": 200,
+     "named": false
+    },
+    {
+     "id": "a3",
+     "channel": "garden",
+     "at": 300,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 500,
+     "front": false,
+     "drawn": [
+      {
+       "id": "a3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 5000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 5999,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {}
+  },
+  {
+   "name": "and then counts",
+   "messages": [
+    {
+     "id": "a1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    },
+    {
+     "id": "a2",
+     "channel": "garden",
+     "at": 200,
+     "named": false
+    },
+    {
+     "id": "a3",
+     "channel": "garden",
+     "at": 300,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 500,
+     "front": false,
+     "drawn": [
+      {
+       "id": "a3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 5000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 6000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {
+    "garden": 300
+   }
+  },
+  {
+   "name": "another device is further on: never back",
+   "messages": [
+    {
+     "id": "a1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    },
+    {
+     "id": "a2",
+     "channel": "garden",
+     "at": 200,
+     "named": false
+    },
+    {
+     "id": "a3",
+     "channel": "garden",
+     "at": 300,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [
+    {
+     "t": 500,
+     "channel": "garden",
+     "at": 300
+    }
+   ],
+   "want": {
+    "garden": 300
+   }
+  },
+  {
+   "name": "scrolled up to older ones: never back",
+   "messages": [
+    {
+     "id": "a1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    },
+    {
+     "id": "a2",
+     "channel": "garden",
+     "at": 200,
+     "named": false
+    },
+    {
+     "id": "a3",
+     "channel": "garden",
+     "at": 300,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a3",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1100,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 2100,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {
+    "garden": 300
+   }
+  },
+  {
+   "name": "more than half of the pane covered: not read, however long",
+   "messages": [
+    {
+     "id": "a1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": false,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 5000,
+     "front": false,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {}
+  },
+  {
+   "name": "uncovered again: the second starts from zero",
+   "messages": [
+    {
+     "id": "a1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 900,
+     "front": false,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1900,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {}
+  },
+  {
+   "name": "uncovered again for a whole second: read",
+   "messages": [
+    {
+     "id": "a1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 900,
+     "front": false,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 2000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {
+    "garden": 100
+   }
+  }
+ ],
+ "panes": [
+  {
+   "name": "nothing over it",
+   "stage": 868,
+   "x": 448,
+   "width": 420,
+   "over": null,
+   "reads": true
+  },
+  {
+   "name": "a strip of 88 of 420 is left",
+   "stage": 868,
+   "x": 448,
+   "width": 420,
+   "over": 780,
+   "reads": false
+  },
+  {
+   "name": "exactly half",
+   "stage": 868,
+   "x": 448,
+   "width": 420,
+   "over": 658,
+   "reads": true
+  },
+  {
+   "name": "just under half",
+   "stage": 868,
+   "x": 448,
+   "width": 420,
+   "over": 660,
+   "reads": false
+  },
+  {
+   "name": "sliding out from the left edge, less than half yet",
+   "stage": 868,
+   "x": -300,
+   "width": 420,
+   "over": null,
+   "reads": false
+  },
+  {
+   "name": "sliding out, more than half",
+   "stage": 868,
+   "x": -100,
+   "width": 420,
+   "over": null,
+   "reads": true
+  },
+  {
+   "name": "half of it past the right edge of the window",
+   "stage": 868,
+   "x": 700,
+   "width": 420,
+   "over": null,
+   "reads": false
+  },
+  {
+   "name": "a little past the right edge",
+   "stage": 868,
+   "x": 500,
+   "width": 420,
+   "over": null,
+   "reads": true
+  },
+  {
+   "name": "covered and past the right edge together",
+   "stage": 868,
+   "x": 600,
+   "width": 420,
+   "over": 700,
+   "reads": false
+  },
+  {
+   "name": "what lies over it doesn't reach it",
+   "stage": 868,
+   "x": 448,
+   "width": 420,
+   "over": 360,
+   "reads": true
+  }
+ ],
+ "conversations": [
+  {
+   "name": "opened: read as soon as half of it is out",
+   "looks": [
+    {
+     "t": 0,
+     "half": false,
+     "front": true,
+     "opened": true,
+     "reads": false
+    },
+    {
+     "t": 150,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": true
+    },
+    {
+     "t": 5000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": true
+    }
+   ]
+  },
+  {
+   "name": "uncovered: what lay over it closed: a second later",
+   "looks": [
+    {
+     "t": 0,
+     "half": true,
+     "front": true,
+     "opened": true,
+     "reads": true
+    },
+    {
+     "t": 1000,
+     "half": false,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 3000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 3999,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 4000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": true
+    }
+   ]
+  },
+  {
+   "name": "the app came back to the front: a second later",
+   "looks": [
+    {
+     "t": 0,
+     "half": true,
+     "front": true,
+     "opened": true,
+     "reads": true
+    },
+    {
+     "t": 1000,
+     "half": true,
+     "front": false,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 3000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 3999,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 4000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": true
+    }
+   ]
+  },
+  {
+   "name": "uncovered and covered again within the second: from zero",
+   "looks": [
+    {
+     "t": 0,
+     "half": true,
+     "front": true,
+     "opened": true,
+     "reads": true
+    },
+    {
+     "t": 1000,
+     "half": false,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 2000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 2900,
+     "half": false,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 3000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 3900,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 4000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": true
+    }
+   ]
+  },
+  {
+   "name": "opened again while it lay under others: as soon as half of it is out",
+   "looks": [
+    {
+     "t": 0,
+     "half": true,
+     "front": true,
+     "opened": true,
+     "reads": true
+    },
+    {
+     "t": 1000,
+     "half": false,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 3000,
+     "half": false,
+     "front": true,
+     "opened": true,
+     "reads": false
+    },
+    {
+     "t": 3150,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": true
+    }
+   ]
+  },
+  {
+   "name": "opened while it shows, covered later: uncovering still takes the second",
+   "looks": [
+    {
+     "t": 0,
+     "half": true,
+     "front": true,
+     "opened": true,
+     "reads": true
+    },
+    {
+     "t": 500,
+     "half": true,
+     "front": true,
+     "opened": true,
+     "reads": true
+    },
+    {
+     "t": 1000,
+     "half": false,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 2000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 3000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": true
+    }
+   ]
+  },
+  {
+   "name": "opened, but never half out: not read",
+   "looks": [
+    {
+     "t": 0,
+     "half": false,
+     "front": true,
+     "opened": true,
+     "reads": false
+    },
+    {
+     "t": 9000,
+     "half": false,
+     "front": true,
+     "opened": false,
+     "reads": false
+    }
+   ]
+  }
+ ]
+}
