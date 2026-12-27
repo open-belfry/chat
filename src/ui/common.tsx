@@ -607,7 +607,7 @@ export function useReads(seen: boolean): boolean {
   const [half, setHalf] = useState(el === null), [ok, setOk] = useState(false)
   useEffect(() => {
     if (!el || typeof IntersectionObserver === 'undefined') { setHalf(el !== undefined); return }
-    const io = new IntersectionObserver((l) => setHalf(l[l.length - 1].intersectionRatio >= 0.499), { threshold: [0, 0.499, 0.5] })
+    const io = new IntersectionObserver((l) => { const e = l[l.length - 1]; setHalf(e.intersectionRect.width >= e.boundingClientRect.width / 2 - 0.5) }, { threshold: Array.from({ length: 41 }, (_, i) => i / 40) }) // (its width, whatever of its height shows)
     io.observe(el)
     return () => io.disconnect()
   }, [el])
