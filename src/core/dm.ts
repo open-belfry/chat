@@ -809,7 +809,7 @@ export function startDms() {
   }))
   setHoldBack(clearMustWait) // §25: unencrypted copies for a guest, judged again at their turn
   setGuestTest(takenForGuest, sureOfGuests) // format 3: guests stay out of encryption for now (the lead)
-  setInterval(() => { if (held.size && navigator.onLine) void sendHeld(true) }, 15_000) // a silent relay: asked again
+  setInterval(() => { if (held.size && navigator.onLine) { void sendHeld(true); void askAboutMe() } }, 15_000) // a silent relay: asked again
   onWake(() => { if (held.size) void sendHeld(true); void askAboutClear(); void fetchDueMails(true) })
   setInterval(() => void fetchDueMails(), 30_000); window.addEventListener('online', () => void fetchDueMails(true))
   setTimeout(lookAtOld, TEST_RELAYS ? 3000 : 20_000)
@@ -1319,6 +1319,7 @@ function hold(h: Held) {
   void kvSet(KV_HELD + h.rumor.id, h).catch(() => setTimeout(() => void kvSet(KV_HELD + h.rumor.id, h).catch(() => {}), 1000))
   const it = items.get(h.rumor.id); if (it) it.pending = true
   save()
+  void askAboutMe()
 }
 let sending = false, sendAgain = false
 /** REFRESH: ask the relay first (the periodic try); after a complete answer it is known already. */
@@ -1437,7 +1438,17 @@ export const heldFailure = (rid: string) => held.get(rid)?.failed
 /** Whose new device a held message waits for, if that is why (v98). */
 export const heldFor = (rid: string) => held.get(rid)?.who
 /** format 3: why a held message isn't encrypted yet (state-held: "Not sent: … · Try again · Delete"). */
-export const heldWhy = (rid: string) => held.get(rid)?.enc
+export const heldWhy = (rid: string) => { const h = held.get(rid); return h?.enc && !h.old && roleNone(me()) ? LEFT_OUT : h?.enc }
+/** The belfry's answer doesn't name me (any more): a private message waits, nothing is set up and nothing closed (belfry-canvas's words). */
+const LEFT_OUT = 'Waiting for the belfry to let you in again'
+/** While something waits: am I still one of them? Asked once a minute at most; named again, it goes on by itself. */
+async function askAboutMe() {
+  if (isLocalOnly() || !navigator.onLine || ![...held.values()].some((h) => h.enc && !h.old && !h.failed)) return
+  const was = roleNone(me())
+  if (!(await askRoles([me()])) || roleNone(me()) === was) return
+  touch()
+  if (was) void sendHeld(true)
+}
 /** state-held's Try again: the held messages tried now, the lists read again. */
 export const retryHeldNow = async (rid?: string) => { const h = rid ? held.get(rid) : undefined; if (h?.old) { delete h.old; delete h.enc; await kvSet(KV_HELD + h.rumor.id, h).catch(() => {}) } return sendHeld(true) }
 /** When it was held (ms; for "why" after a minute). */
