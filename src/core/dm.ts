@@ -1737,6 +1737,8 @@ export async function sendConvTodo(conv: Conv, kind: 2100 | 2101 | 2103 | 1010 |
     for (const r of convTodoRumors.values()) if (r.id === e || (r.kind === 1010 && r.tags.some((t) => t[0] === 'e' && t[1] === e))) last = Math.max(last, r.created_at)
     if (last >= now && last < now + 600) lastAt = Math.max(lastAt, last)
   }
+  // the switch for expenses: after the one that stands, whoever's clock it came from (the newest wins)
+  if (kind === 30078) { const now = Math.floor(Date.now() / 1000), last = dmSettings(conv).at(-1)?.e.created_at ?? 0; if (last >= now && last < now + 600) lastAt = Math.max(lastAt, last) }
   const rumor = rumorOf(kind, convTags([me(), ...others], tags), content, nextAt())
   convTodoRumors.set(rumor.id, { ...rumor, conv, pending: !isLocalOnly() })
   save(); touch()

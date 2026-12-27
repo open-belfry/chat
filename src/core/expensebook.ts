@@ -7,7 +7,7 @@ import { EDIT_KIND, group, groupExpenses, profiles, type Group } from './model'
 import { groupRole } from './checkin'
 import { reading } from './guestmode'
 import { suggestions } from './meetings'
-import { dmExpenses, dmRumorWaits, peers, sealTodoFiles, sendConvTodo, type Conv } from './dm'
+import { dmExpenses, dmRumorWaits, dmSettings, peers, sealTodoFiles, sendConvTodo, type Conv } from './dm'
 import { enqueue, me, onOutbox, sendStep } from './sync'
 import { all, dropOutbox, outboxItem } from './store'
 import { AHEAD_MAX, balances, editAt, EXPENSE, EXPENSE_COMMENT, mayAdd, SETTING_D, settingOf, versionTags, type Draft, type Expense, type Rumor, type Setting } from './expenses'
@@ -107,10 +107,11 @@ export async function withoutPlace(f: File): Promise<File> {
   return new File([b], 'receipt.jpg', { type: 'image/jpeg' })
 }
 const AHEAD = 'It was last changed on a device whose clock is ahead. Try again in a few minutes.'
+/** What changes the thing dated LAST has to be dated after it, and never more than 300 s ahead of when it is sent (§2). */
+const notAhead = (last: number) => { if (last + 1 > Math.floor(Date.now() / 1000) + AHEAD_MAX - 20) throw new Error(AHEAD) }
 /** The whole new version D of X (a removal and a restore too). */
 export async function changeExpense(p: ExpPlace, x: Expense, d: Draft, files: File[] = [], step?: (s: string) => void): Promise<void> {
-  // it has to be dated after the version it changes, and never more than 300 s ahead of when it is sent (§2)
-  if (x.now.at + 1 > Math.floor(Date.now() / 1000) + AHEAD_MAX - 20) throw new Error(AHEAD)
+  notAhead(x.now.at)
   if (!inGroup(p)) {
     const more = files.length ? await sealTodoFiles(files, step) : []
     await sendConvTodo(p.conv, EDIT_KIND, [['e', x.id], ['k', String(EXPENSE)], ...versionTags({ ...d, files: [...(d.files ?? []), ...more] })], d.title)
@@ -147,5 +148,6 @@ export async function commentExpense(p: ExpPlace, x: Expense, text: string, file
 }
 export async function setExpenses(p: ExpPlace, who: 'stewards' | 'everyone' | 'off', unit: string): Promise<void> {
   if (inGroup(p)) { await setGroupExpenses(p.groupId, who, unit); return }
+  notAhead(dmSettings(p.conv).at(-1)?.e.created_at ?? 0)
   await sendConvTodo(p.conv, 30078, [['d', SETTING_D], ['expenses', who === 'off' ? 'off' : 'everyone', unit]])
 }
