@@ -91,6 +91,7 @@ export function PaneStage({ render, menu, folded, onDepth, children }: {
       // the same pane, another part of it (a message of this channel, a topic)
       for (const s of steps) for (const o of all.values()) if (o.key === keyOf(s) && write(o.route) !== write(s)) o.route = s
       p.to(steps.map((s) => ({ key: keyOf(s), size: sizeOf(s) })), (st) => make(steps.find((s) => keyOf(s) === st.key)!), { back: wentBack() })
+      if (!wentBack()) p.last?.dispatchEvent(new Event('belfry-pane-opened')) // by the person: what is in it is read once half of it is out
       busy.current = false
       remember(steps); draw(); tell()
     }

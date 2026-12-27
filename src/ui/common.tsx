@@ -1,3 +1,4 @@
+import { ON_SHOW_MS, OpenReads } from '../core/onshow'
 import { firstWord } from './firstname'
 import { nip19 } from 'nostr-tools'
 import { AudioPlayer } from './audio'
@@ -162,18 +163,20 @@ export function usePaneWide(px: number): boolean {
 }
 /** SEEN, unless the pane lies wholly under others. */
 export function useOnShow(seen: boolean): boolean { return usePaneShows(false) && seen }
-/** SEEN, for what counts as read (and so for the receipts others get): only while at least half of the pane's width shows,
- *  as it is at that moment. Once covered and uncovered again, a second must pass first (docs/panes.md rule 11). */
+/** SEEN (the app in front), for what counts as read, and so for the receipts others get: only while at least half of the pane's
+ *  width shows, as it is at that moment. At once when the person opened it, a second later when it was uncovered or the app
+ *  came back to the front (docs/panes.md rule 11, core/onshow.ts). */
 export function useReads(seen: boolean): boolean {
-  const on = usePaneShows(true), had = useRef(false)
+  const el = useContext(PaneEl), shows = usePaneShows(true) && seen, rule = useRef(new OpenReads())
   const [ok, setOk] = useState(false)
+  useEffect(() => { const f = () => rule.current.open(); el?.addEventListener('belfry-pane-opened', f); return () => el?.removeEventListener('belfry-pane-opened', f) }, [el])
   useEffect(() => {
-    if (!on) { setOk(false); return }
-    if (!had.current) { had.current = true; setOk(true); return }
-    const t = setTimeout(() => setOk(true), 1000)
+    const look = () => { const r = rule.current.look(performance.now(), shows); setOk(r); return r }
+    if (look() || !shows) return
+    const t = setTimeout(look, ON_SHOW_MS + 5)
     return () => clearTimeout(t)
-  }, [on])
-  return seen && on && ok
+  }, [shows])
+  return shows && ok
 }
 function usePaneShows(half: boolean): boolean {
   const el = useContext(PaneEl)

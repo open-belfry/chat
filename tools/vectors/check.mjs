@@ -620,7 +620,7 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
 {
   const o = path.join(root, 'tools/vectors/.onshow.mjs')
   await build({ entryPoints: [path.join(root, 'src/core/onshow.ts')], bundle: true, define: { 'import.meta.env': '{}' }, platform: 'node', format: 'esm', outfile: o, logLevel: 'error' })
-  const { OnShow } = await import(o + '?' + Date.now())
+  const { OnShow, OpenReads } = await import(o + '?' + Date.now())
   const f = path.join(root, 'vectors/read-on-show.json'), v = JSON.parse(readFileSync(f, 'utf8'))
   for (const c of v.cases) {
     const s = new OnShow(), marks = { ...c.marks }, got = {}
@@ -632,6 +632,11 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
     }
     const sorted = (x) => Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))
     check(`read-on-show: ${c.name}`, eq(sorted(got), sorted(c.want)), { got, want: c.want })
+  }
+  for (const c of v.conversations) {
+    const o = new OpenReads()
+    const got = c.looks.map((l) => { if (l.opened) o.open(); return o.look(l.t, l.half && l.front) })
+    check(`read-on-show conversation: ${c.name}`, eq(got, c.looks.map((l) => l.reads)), got)
   }
   const e = path.join(root, 'tools/vectors/.panes.mjs')
   await build({ entryPoints: [path.join(root, 'src/ui/panes/engine.js')], bundle: true, define: { 'import.meta.env': '{}' }, platform: 'node', format: 'esm', outfile: e, logLevel: 'error' })
