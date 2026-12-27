@@ -1,5 +1,5 @@
 {
- "about": "Expenses (open-belfry/server docs/expenses.md). read: which events count and what they say; the word in `dropped` is for people, compare only dropped or not. histories: the records of a group from its events. splits: shares null = Add stays locked. accounts and settles: amounts in minor units, + is owed, − owes. people null = a channel or group, else a private conversation. Made by tools/vectors/gen-expenses.mjs in open-belfry/chat.",
+ "about": "Expenses (open-belfry/server docs/expenses.md). read: which events count and what they say; the word in `dropped` is for people, compare only dropped or not. histories: the records of a group from its events. splits: shares null = Add stays locked. accounts and settles: amounts in minor units, + is owed, − owes. people null = a channel or group, else a private conversation. An event with `outer` came inside an 8572 of that date (docs/expenses.md §2, dates). Made by tools/vectors/gen-expenses.mjs in open-belfry/chat.",
  "units": {
   "bif": 0,
   "clp": 0,
@@ -1025,6 +1025,480 @@
     "files": [],
     "removed": false
    }
+  },
+  {
+   "name": "inside an 8572 of the same time",
+   "event": {
+    "id": "1c1ffe5d82e24135ee9c308e9c6c87d84b5d5a7558120602b121831f488bb283",
+    "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+    "created_at": 1798360000,
+    "kind": 2110,
+    "tags": [
+     [
+      "type",
+      "expense"
+     ],
+     [
+      "amount",
+      "4250"
+     ],
+     [
+      "unit",
+      "eur"
+     ],
+     [
+      "date",
+      "2026-12-27"
+     ],
+     [
+      "payer",
+      "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      "4250"
+     ],
+     [
+      "share",
+      "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      "1417",
+      "1"
+     ],
+     [
+      "share",
+      "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+      "1417",
+      "1"
+     ],
+     [
+      "share",
+      "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+      "1416",
+      "1"
+     ],
+     [
+      "split",
+      "equal"
+     ],
+     [
+      "alt",
+      "Expense of EUR 42.50: 🍕 Dinner"
+     ],
+     [
+      "p",
+      "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+     ],
+     [
+      "p",
+      "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+     ],
+     [
+      "p",
+      "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+     ]
+    ],
+    "content": "🍕 Dinner",
+    "outer": 1798360000
+   },
+   "people": [
+    "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+    "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+    "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+   ],
+   "version": {
+    "id": "1c1ffe5d82e24135ee9c308e9c6c87d84b5d5a7558120602b121831f488bb283",
+    "by": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+    "at": 1798360000,
+    "type": "expense",
+    "title": "🍕 Dinner",
+    "amount": 4250,
+    "unit": "eur",
+    "date": "2026-12-27",
+    "payers": [
+     {
+      "who": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      "amount": 4250
+     }
+    ],
+    "shares": [
+     {
+      "who": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      "amount": 1417
+     },
+     {
+      "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+      "amount": 1417
+     },
+     {
+      "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+      "amount": 1416
+     }
+    ],
+    "split": "equal",
+    "files": [],
+    "removed": false
+   }
+  },
+  {
+   "name": "five minutes ahead of its 8572: still counts",
+   "event": {
+    "id": "1c1ffe5d82e24135ee9c308e9c6c87d84b5d5a7558120602b121831f488bb283",
+    "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+    "created_at": 1798360000,
+    "kind": 2110,
+    "tags": [
+     [
+      "type",
+      "expense"
+     ],
+     [
+      "amount",
+      "4250"
+     ],
+     [
+      "unit",
+      "eur"
+     ],
+     [
+      "date",
+      "2026-12-27"
+     ],
+     [
+      "payer",
+      "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      "4250"
+     ],
+     [
+      "share",
+      "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      "1417",
+      "1"
+     ],
+     [
+      "share",
+      "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+      "1417",
+      "1"
+     ],
+     [
+      "share",
+      "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+      "1416",
+      "1"
+     ],
+     [
+      "split",
+      "equal"
+     ],
+     [
+      "alt",
+      "Expense of EUR 42.50: 🍕 Dinner"
+     ],
+     [
+      "p",
+      "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+     ],
+     [
+      "p",
+      "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+     ],
+     [
+      "p",
+      "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+     ]
+    ],
+    "content": "🍕 Dinner",
+    "outer": 1798359700
+   },
+   "people": [
+    "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+    "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+    "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+   ],
+   "version": {
+    "id": "1c1ffe5d82e24135ee9c308e9c6c87d84b5d5a7558120602b121831f488bb283",
+    "by": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+    "at": 1798360000,
+    "type": "expense",
+    "title": "🍕 Dinner",
+    "amount": 4250,
+    "unit": "eur",
+    "date": "2026-12-27",
+    "payers": [
+     {
+      "who": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      "amount": 4250
+     }
+    ],
+    "shares": [
+     {
+      "who": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      "amount": 1417
+     },
+     {
+      "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+      "amount": 1417
+     },
+     {
+      "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+      "amount": 1416
+     }
+    ],
+    "split": "equal",
+    "files": [],
+    "removed": false
+   }
+  },
+  {
+   "name": "written offline, sent two days later",
+   "event": {
+    "id": "1c1ffe5d82e24135ee9c308e9c6c87d84b5d5a7558120602b121831f488bb283",
+    "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+    "created_at": 1798360000,
+    "kind": 2110,
+    "tags": [
+     [
+      "type",
+      "expense"
+     ],
+     [
+      "amount",
+      "4250"
+     ],
+     [
+      "unit",
+      "eur"
+     ],
+     [
+      "date",
+      "2026-12-27"
+     ],
+     [
+      "payer",
+      "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      "4250"
+     ],
+     [
+      "share",
+      "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      "1417",
+      "1"
+     ],
+     [
+      "share",
+      "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+      "1417",
+      "1"
+     ],
+     [
+      "share",
+      "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+      "1416",
+      "1"
+     ],
+     [
+      "split",
+      "equal"
+     ],
+     [
+      "alt",
+      "Expense of EUR 42.50: 🍕 Dinner"
+     ],
+     [
+      "p",
+      "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+     ],
+     [
+      "p",
+      "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+     ],
+     [
+      "p",
+      "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+     ]
+    ],
+    "content": "🍕 Dinner",
+    "outer": 1798532800
+   },
+   "people": [
+    "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+    "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+    "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+   ],
+   "version": {
+    "id": "1c1ffe5d82e24135ee9c308e9c6c87d84b5d5a7558120602b121831f488bb283",
+    "by": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+    "at": 1798360000,
+    "type": "expense",
+    "title": "🍕 Dinner",
+    "amount": 4250,
+    "unit": "eur",
+    "date": "2026-12-27",
+    "payers": [
+     {
+      "who": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      "amount": 4250
+     }
+    ],
+    "shares": [
+     {
+      "who": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      "amount": 1417
+     },
+     {
+      "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+      "amount": 1417
+     },
+     {
+      "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+      "amount": 1416
+     }
+    ],
+    "split": "equal",
+    "files": [],
+    "removed": false
+   }
+  },
+  {
+   "name": "dated ahead of its 8572",
+   "event": {
+    "id": "1c1ffe5d82e24135ee9c308e9c6c87d84b5d5a7558120602b121831f488bb283",
+    "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+    "created_at": 1798360000,
+    "kind": 2110,
+    "tags": [
+     [
+      "type",
+      "expense"
+     ],
+     [
+      "amount",
+      "4250"
+     ],
+     [
+      "unit",
+      "eur"
+     ],
+     [
+      "date",
+      "2026-12-27"
+     ],
+     [
+      "payer",
+      "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      "4250"
+     ],
+     [
+      "share",
+      "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      "1417",
+      "1"
+     ],
+     [
+      "share",
+      "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+      "1417",
+      "1"
+     ],
+     [
+      "share",
+      "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+      "1416",
+      "1"
+     ],
+     [
+      "split",
+      "equal"
+     ],
+     [
+      "alt",
+      "Expense of EUR 42.50: 🍕 Dinner"
+     ],
+     [
+      "p",
+      "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+     ],
+     [
+      "p",
+      "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+     ],
+     [
+      "p",
+      "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+     ]
+    ],
+    "content": "🍕 Dinner",
+    "outer": 1798359699
+   },
+   "people": [
+    "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+    "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+    "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+   ],
+   "dropped": "dated ahead"
+  },
+  {
+   "name": "a private group: dated ahead of its 8572",
+   "event": {
+    "id": "806012370dbb5042abb458da6ed1010b3e15b7a106323f14491494581d077ab1",
+    "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+    "created_at": 1798360000,
+    "kind": 2110,
+    "tags": [
+     [
+      "type",
+      "expense"
+     ],
+     [
+      "amount",
+      "4250"
+     ],
+     [
+      "unit",
+      "eur"
+     ],
+     [
+      "date",
+      "2026-12-27"
+     ],
+     [
+      "payer",
+      "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      "4250"
+     ],
+     [
+      "share",
+      "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+      "1417",
+      "1"
+     ],
+     [
+      "share",
+      "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+      "1417",
+      "1"
+     ],
+     [
+      "share",
+      "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+      "1416",
+      "1"
+     ],
+     [
+      "split",
+      "equal"
+     ],
+     [
+      "alt",
+      "Expense of EUR 42.50: 🍕 Dinner"
+     ],
+     [
+      "h",
+      "kitchen"
+     ]
+    ],
+    "content": "🍕 Dinner",
+    "outer": 1798359699
+   },
+   "people": null,
+   "dropped": "dated ahead"
   },
   {
    "name": "no type",
@@ -3864,6 +4338,251 @@
       "806012370dbb5042abb458da6ed1010b3e15b7a106323f14491494581d077ab1"
      ],
      "history": [],
+     "comments": []
+    }
+   ]
+  },
+  {
+   "name": "an edit dated years ahead of its 8572 is ignored",
+   "events": [
+    {
+     "id": "806012370dbb5042abb458da6ed1010b3e15b7a106323f14491494581d077ab1",
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1798360000,
+     "kind": 2110,
+     "tags": [
+      [
+       "type",
+       "expense"
+      ],
+      [
+       "amount",
+       "4250"
+      ],
+      [
+       "unit",
+       "eur"
+      ],
+      [
+       "date",
+       "2026-12-27"
+      ],
+      [
+       "payer",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+       "4250"
+      ],
+      [
+       "share",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+       "1417",
+       "1"
+      ],
+      [
+       "share",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "1417",
+       "1"
+      ],
+      [
+       "share",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "1416",
+       "1"
+      ],
+      [
+       "split",
+       "equal"
+      ],
+      [
+       "alt",
+       "Expense of EUR 42.50: 🍕 Dinner"
+      ],
+      [
+       "h",
+       "kitchen"
+      ]
+     ],
+     "content": "🍕 Dinner",
+     "outer": 1798360000
+    },
+    {
+     "id": "2eb7355af64c2e1f448716d0a5be79767460fd88a9269647ed4e15bb43f17a0d",
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1924504000,
+     "kind": 1010,
+     "tags": [
+      [
+       "e",
+       "806012370dbb5042abb458da6ed1010b3e15b7a106323f14491494581d077ab1"
+      ],
+      [
+       "type",
+       "expense"
+      ],
+      [
+       "amount",
+       "4000"
+      ],
+      [
+       "unit",
+       "eur"
+      ],
+      [
+       "date",
+       "2026-12-27"
+      ],
+      [
+       "payer",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+       "4000"
+      ],
+      [
+       "share",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+       "1334",
+       "1"
+      ],
+      [
+       "share",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "1333",
+       "1"
+      ],
+      [
+       "share",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "1333",
+       "1"
+      ],
+      [
+       "split",
+       "equal"
+      ],
+      [
+       "alt",
+       "Expense of EUR 40.00: 🍕 Dinner"
+      ],
+      [
+       "h",
+       "kitchen"
+      ]
+     ],
+     "content": "🍕 Dinner",
+     "outer": 1798360060
+    },
+    {
+     "id": "93121e8932d54332a0e257128db6732c526534e2499241b89d70e6ce63518384",
+     "pubkey": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "created_at": 1798360120,
+     "kind": 1010,
+     "tags": [
+      [
+       "e",
+       "806012370dbb5042abb458da6ed1010b3e15b7a106323f14491494581d077ab1"
+      ],
+      [
+       "type",
+       "expense"
+      ],
+      [
+       "amount",
+       "4250"
+      ],
+      [
+       "unit",
+       "eur"
+      ],
+      [
+       "date",
+       "2026-12-27"
+      ],
+      [
+       "payer",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+       "4250"
+      ],
+      [
+       "share",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+       "1417",
+       "1"
+      ],
+      [
+       "share",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "1417",
+       "1"
+      ],
+      [
+       "share",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "1416",
+       "1"
+      ],
+      [
+       "split",
+       "equal"
+      ],
+      [
+       "alt",
+       "Expense of EUR 42.50: 🍝 Dinner"
+      ],
+      [
+       "h",
+       "kitchen"
+      ]
+     ],
+     "content": "🍝 Dinner",
+     "outer": 1798360120
+    }
+   ],
+   "records": [
+    {
+     "id": "806012370dbb5042abb458da6ed1010b3e15b7a106323f14491494581d077ab1",
+     "author": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "now": {
+      "id": "93121e8932d54332a0e257128db6732c526534e2499241b89d70e6ce63518384",
+      "by": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+      "at": 1798360120,
+      "type": "expense",
+      "title": "🍝 Dinner",
+      "amount": 4250,
+      "unit": "eur",
+      "date": "2026-12-27",
+      "payers": [
+       {
+        "who": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+        "amount": 4250
+       }
+      ],
+      "shares": [
+       {
+        "who": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+        "amount": 1417
+       },
+       {
+        "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+        "amount": 1417
+       },
+       {
+        "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+        "amount": 1416
+       }
+      ],
+      "split": "equal",
+      "files": [],
+      "removed": false
+     },
+     "versions": [
+      "806012370dbb5042abb458da6ed1010b3e15b7a106323f14491494581d077ab1",
+      "93121e8932d54332a0e257128db6732c526534e2499241b89d70e6ce63518384"
+     ],
+     "history": [
+      [
+       "title"
+      ]
+     ],
      "comments": []
     }
    ]
@@ -6820,6 +7539,83 @@
     "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
    ],
    "setting": null
+  },
+  {
+   "name": "a conversation: a switch dated ahead of its 8572",
+   "events": [
+    {
+     "id": "3681061569e8b6790499ea118699e423c4a48f70beeccd267d7ad8c84c4cc1f0",
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1798360000,
+     "kind": 30078,
+     "tags": [
+      [
+       "d",
+       "belfry:expenses"
+      ],
+      [
+       "expenses",
+       "everyone",
+       "eur"
+      ],
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ]
+     ],
+     "content": "",
+     "outer": 1798360000
+    },
+    {
+     "id": "87393680d141be5fc21b7c77e2c5f75a2e69bd8b93a4f3e57a95dc24efe646e7",
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1924504000,
+     "kind": 30078,
+     "tags": [
+      [
+       "d",
+       "belfry:expenses"
+      ],
+      [
+       "expenses",
+       "off",
+       "eur"
+      ],
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ]
+     ],
+     "content": "",
+     "outer": 1798360005
+    }
+   ],
+   "people": [
+    "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+    "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+    "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+   ],
+   "setting": {
+    "on": true,
+    "who": "everyone",
+    "unit": "eur"
+   }
   },
   {
    "name": "a conversation has no stewards",

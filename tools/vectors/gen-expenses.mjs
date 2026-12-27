@@ -20,6 +20,9 @@ const swap = (r, f) => { const tags = f(r.tags.map((t) => [...t])); return ev(r.
 const set = (k, ...v) => (l) => l.map((t) => (t[0] === k ? [k, ...v] : t))
 const without = (k) => (l) => l.filter((t) => t[0] !== k)
 
+// one that came inside an 8572 dated AT
+const inside = (r, at) => ({ ...r, outer: at })
+
 // ---- which records count
 const d1 = rec(ana, T, dinner), c1 = rec(ana, T, dinner, C)
 const back = { type: 'transfer', title: '', amount: 2000, unit: 'eur', date: '2026-12-25', payers: [{ who: ben, amount: 2000 }], shares: [{ who: ana, amount: 2000 }], split: 'amounts' }
@@ -32,6 +35,8 @@ const read = [
   ['no split tag: amounts', swap(d1, without('split')), null],
   ['parts with a weight missing: amounts, the money counts', swap(d1, (l) => set('split', 'parts')(l).map((t, i) => (t[0] === 'share' && t[1] === ben ? t.slice(0, 3) : t))), null],
   ['29 February of a leap year', swap(d1, set('date', '2028-02-29')), null],
+  ['inside an 8572 of the same time', inside(c1, T), P], ['five minutes ahead of its 8572: still counts', inside(c1, T - 300), P],
+  ['written offline, sent two days later', inside(c1, T + 172800), P], ['dated ahead of its 8572', inside(c1, T - 301), P], ['a private group: dated ahead of its 8572', inside(d1, T - 301), null],
   ['no type', swap(d1, without('type')), null], ['an unknown type', swap(d1, set('type', 'gift')), null], ['two types', swap(d1, (l) => [...l, ['type', 'income']]), null],
   ['a decimal amount', swap(d1, set('amount', '42.50')), null], ['a zero in front', swap(d1, set('amount', '04250')), null], ['nothing', swap(d1, set('amount', '0')), null], ['minus', swap(d1, set('amount', '-4250')), null], ['13 digits', swap(d1, set('amount', '1000000000000')), null],
   ['a capital unit', swap(d1, set('unit', 'EUR')), null], ['an unknown unit', swap(d1, set('unit', 'zzz')), null],
@@ -58,6 +63,7 @@ const histories = [
   ['an edit older than the record changes nothing', [d1, edit(ben, T - 5, d1.id, more)]],
   ['an edit in the same second as the record counts', [d1, edit(ben, T, d1.id, more)]],
   ['an edit that does not add up is ignored', [d1, swap(e1, set('amount', '4100'))]],
+  ['an edit dated years ahead of its 8572 is ignored', [inside(d1, T), inside(edit(ben, T + 126144000, d1.id, more), T + 60), inside(edit(chloe, T + 120, d1.id, { ...dinner, title: '🍝 Dinner' }), T + 120)]],
   ['removed', [d1, gone]], ['removed, then restored', [d1, gone, again]], ['removed, an older edit arrives late', [d1, gone, e1]],
   ['a new record cannot come removed', [rec(ana, T, { ...dinner, removed: true })]],
   ['an edit of something else', [d1, edit(ben, T + 60, 'ab'.repeat(32), more)]],
@@ -96,7 +102,8 @@ const settings = [
   ['turned off, the currency kept', [meta(T + 5, 9002, ['expenses', 'everyone', 'gbp']), meta(T + 9, 39000, ['expenses', 'off', 'gbp'])], null],
   ['no currency: not a setting', [meta(T + 5, 9002, ['expenses', 'everyone'])], null],
   ['a conversation: anybody of it, the newest', [sw(ana, T, 'everyone', 'eur'), sw(ben, T + 5, 'off', 'eur'), sw(chloe, T + 9, 'everyone', 'chf')], P],
-  ['a conversation: somebody outside', [sw(out, T, 'everyone', 'eur')], P], ['a conversation has no stewards', [sw(ana, T, 'stewards', 'eur')], P],
+  ['a conversation: somebody outside', [sw(out, T, 'everyone', 'eur')], P], ['a conversation: a switch dated ahead of its 8572', [inside(sw(ana, T, 'everyone', 'eur'), T), inside(sw(ben, T + 126144000, 'off', 'eur'), T + 5)], P],
+  ['a conversation has no stewards', [sw(ana, T, 'stewards', 'eur')], P],
 ].map(([name, events, people]) => ({ name, events, people, setting: X.settingOf(events, people) }))
 
 const two = rec(ana, T, { ...dinner, shares: eq(4250, [ana, ben], ana) }, C)
@@ -105,7 +112,7 @@ const silent = [['a new record: only the others who are in it are told', two], [
 const write = [['equal', dinner], ['parts', { ...dinner, split: 'parts', shares: X.splitParts(4250, w([ana, 2], [ben, 1], [chloe, 1]), ana) }], ['amounts, dinars', { ...dinner, unit: 'kwd', split: 'amounts' }], ['yen, five', { ...dinner, unit: 'jpy', amount: 5, payers: [{ who: ana, amount: 5 }], shares: [{ who: ana, amount: 5 }] }], ['five cents', { ...dinner, amount: 5, payers: [{ who: ana, amount: 5 }], shares: [{ who: ben, amount: 5 }] }], ['a transfer without a title', back], ['removed', { ...dinner, removed: true }]]
   .map(([name, draft]) => ({ name, draft, content: draft.title, tags: X.versionTags(draft) }))
 
-const doc = { about: 'Expenses (open-belfry/server docs/expenses.md). read: which events count and what they say; the word in `dropped` is for people, compare only dropped or not. histories: the records of a group from its events. splits: shares null = Add stays locked. accounts and settles: amounts in minor units, + is owed, − owes. people null = a channel or group, else a private conversation. Made by tools/vectors/gen-expenses.mjs in open-belfry/chat.', units: X.UNITS, read, histories, splits, accounts, settles, settings, silent, write }
+const doc = { about: 'Expenses (open-belfry/server docs/expenses.md). read: which events count and what they say; the word in `dropped` is for people, compare only dropped or not. histories: the records of a group from its events. splits: shares null = Add stays locked. accounts and settles: amounts in minor units, + is owed, − owes. people null = a channel or group, else a private conversation. An event with `outer` came inside an 8572 of that date (docs/expenses.md §2, dates). Made by tools/vectors/gen-expenses.mjs in open-belfry/chat.', units: X.UNITS, read, histories, splits, accounts, settles, settings, silent, write }
 const path = process.argv[2] ?? new URL('../../vectors/expenses.json', import.meta.url).pathname
 writeFileSync(path, JSON.stringify(doc, null, 1) + '\n')
 const n = [read, histories, splits, accounts, settles, settings, silent, write].map((l) => l.length)

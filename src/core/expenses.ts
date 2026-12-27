@@ -17,7 +17,11 @@ const CODES: Record<number, string> = {
 export const UNITS: Record<string, number> = Object.fromEntries(Object.entries(CODES).flatMap(([d, l]) => l.split(' ').map((c) => [c, Number(d)])))
 export const isUnit = (u: unknown): u is string => typeof u === 'string' && Object.prototype.hasOwnProperty.call(UNITS, u)
 
-export interface Rumor { id: string; pubkey: string; created_at: number; kind: number; tags: string[][]; content: string }
+/** `outer`: for one that came inside an 8572, that 8572's own date (the copy it arrived in); the relay holds it to
+ *  its clock, while the inner date is whatever its writer put. Absent in the clear, and on one not sent yet. */
+export interface Rumor { id: string; pubkey: string; created_at: number; kind: number; tags: string[][]; content: string; outer?: number }
+/** An inner date later than its 8572 by more than this is dropped: dated ahead, it would win over every later edit. */
+export const AHEAD_MAX = 300
 export type ExpenseType = 'expense' | 'income' | 'transfer'
 export type Split = 'equal' | 'parts' | 'amounts'
 export interface Part { who: string; amount: number }
@@ -90,6 +94,7 @@ export function readVersion(r: Rumor, people: string[] | null): Version | string
 
 /** Why an event isn't one of this place, or null. */
 function placeWhy(r: Rumor, people: string[] | null): string | null {
+  if (r.outer !== undefined && r.created_at > r.outer + AHEAD_MAX) return 'dated ahead'
   if (!people) return vals(r, 'h').length === 1 ? null : 'place'
   if (vals(r, 'h').length) return 'place'
   const want = [...new Set(people)].sort(), ps = [...new Set(vals(r, 'p').map((t) => t[1]))].sort()
@@ -226,6 +231,7 @@ export function settingOf(events: Rumor[], people: string[] | null): Setting | n
   const l = events.flatMap((r) => {
     const s = settingTag(vals(r, 'expenses')[0])
     if (!s || vals(r, 'expenses').length !== 1) return []
+    if (r.outer !== undefined && r.created_at > r.outer + AHEAD_MAX) return []
     if (people) { if (r.kind !== EXPENSE_SETTING || one(r, 'd') !== SETTING_D || placeWhy(r, people) || (s.on && s.who !== 'everyone')) return [] }
     else if (r.kind !== 9007 && r.kind !== 9002 && r.kind !== 39000) return []
     return [{ at: r.created_at, id: r.id, s }]
