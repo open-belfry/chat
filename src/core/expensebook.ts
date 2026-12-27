@@ -10,7 +10,7 @@ import { suggestions } from './meetings'
 import { dmExpenses, dmRumorWaits, dmSettings, peers, sealTodoFiles, sendConvTodo, type Conv } from './dm'
 import { enqueue, me, onOutbox, sendStep } from './sync'
 import { all, dropOutbox, outboxItem } from './store'
-import { AHEAD_MAX, balances, editAt, EXPENSE, EXPENSE_COMMENT, mayAdd, SETTING_D, settingOf, versionTags, type Draft, type Expense, type Rumor, type Setting } from './expenses'
+import { AHEAD_MAX, balances, editAt, EXPENSE, EXPENSE_COMMENT, isMarked, mayAdd, mayBecome, mayChange, maySettle, SETTING_D, settingOf, versionTags, type Draft, type Expense, type Rumor, type Setting } from './expenses'
 
 export type ExpPlace = { groupId: string } | { conv: Conv }
 const inGroup = (p: ExpPlace): p is { groupId: string } => 'groupId' in p
@@ -55,25 +55,42 @@ export function findHere(p: ExpPlace, q: string, name: (k: string) => string, li
 }
 const steward = (g: Group) => runsGroup(g) || (!(g.closed && !g.isEvent) && groupRole(g.id, me()) === 'admin')
 /** I may add, change and remove here. An agent may what its person may, in a place it is in itself. */
-export function mayAddHere(p: ExpPlace): boolean {
-  const s = setting(p)
-  if (!s?.on || reading()) return false
+export const mayAddHere = (p: ExpPlace): boolean => canWriteHere(p) && mayAdd(setting(p), stewardHere(p))
+/** Not somebody only looking, in the place, and it isn't archived: whoever may do anything here at all. */
+function canWriteHere(p: ExpPlace): boolean {
+  if (reading()) return false
+  if (!inGroup(p)) return true
+  const g = group(p.groupId)
+  return !!g && !g.archived && isHere(p, me())
+}
+/** I run this place, or the person whose agent I am does (a private conversation has no stewards: everybody of it may). */
+function stewardHere(p: ExpPlace): boolean {
   if (!inGroup(p)) return true
   const g = group(p.groupId), owner = agentOwner(me())
-  return !!g && !g.archived && isHere(p, me()) && mayAdd(s, steward(g) || (!!owner && (g.admins.has(owner) || g.stewards.has(owner))))
+  return !!g && (steward(g) || (!!owner && (g.admins.has(owner) || g.stewards.has(owner))))
 }
-/** EXP-35: added while only stewards could, by somebody who isn't one (nor the agent of one): it counts, marked. The setting is the one
+/** One person as the keys that act for them: a key, and its person's when it is an agent's (§5, "One's own repayment"). */
+const whose = (k: string): string[] => { const o = agentOwner(k); return o ? [k, o] : [k] }
+/** Settle is offered on this payment: to who pays and who is paid, a steward or not. */
+export const maySettleHere = (p: ExpPlace, pay: { from: string; to: string }) => canWriteHere(p) && maySettle(setting(p), pay, whose(me()))
+const mineOf = (x: Expense) => (agentOwner(x.author) === me() ? [...whose(me()), x.author] : whose(me()))
+/** Changing X, removing it or putting it back is offered: to whoever may add, else for the repayment I recorded myself (or my agent did). */
+export const mayChangeHere = (p: ExpPlace, x: Expense) => canWriteHere(p) && mayChange(setting(p), stewardHere(p), x, mineOf(x))
+/** …and what I may make of it: my own repayment stays one between the same two people. */
+export const mayBecomeHere = (p: ExpPlace, x: Expense, d: Draft) => canWriteHere(p) && mayBecome(setting(p), stewardHere(p), x, d, mineOf(x))
+/** EXP-35: added while only stewards could, by somebody who isn't one (nor the agent of one): it counts, marked, unless it is their own
+ *  repayment. The setting is the one
  *  that stood when it was added; anybody who ever was a steward here is left alone (their time as one isn't known for sure). */
 export function notBySteward(p: ExpPlace, x: Expense): boolean {
   if (!inGroup(p)) return false
   const g = group(p.groupId)
   if (!g) return false
   const s = settingOf((g.expensesLog ?? []).filter((e) => e.created_at <= x.at) as unknown as Rumor[], null)
-  if (!s?.on || s.who !== 'stewards') return false
+  if (!s?.on || s.who !== 'stewards') return false // (nothing to look up)
   const runs = (k: string) => g.admins.has(k) || g.stewards.has(k) || groupRole(g.id, k) === 'admin' || (k === me() && isAdmin())
     || all(me()).some((e) => (e.kind === 9002 && e.pubkey === k && e.tags.some((t) => t[0] === 'h' && t[1] === g.id)) || (e.kind === 9000 && e.tags.some((t) => t[0] === 'h' && t[1] === g.id) && e.tags.some((t) => t[0] === 'p' && t[1] === k && t[2] === 'admin')))
-  const owner = agentOwner(x.author)
-  return !runs(x.author) && !(owner && runs(owner))
+  const author = whose(x.author)
+  return isMarked(s, author.some(runs), x, author)
 }
 
 // ---- where it stands ---------------------------------------------------------------------------------

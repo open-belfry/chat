@@ -1,6 +1,7 @@
 // The small parts of expenses that stand in other screens (docs/expenses.md; boards expenses/icon, header-and-menu, feed-preview): the icon,
 // the count in a top bar, the row of a menu, the lines of a feed, the grey box of a link. The screens themselves: Expenses.tsx.
 import type { ReactNode } from 'react'
+import { ShareIcon } from './icons'
 import { changed, type Setting, type Version } from '../core/expenses'
 import { counted, listPath, mayAddHere, mine, record, recordPath, records, setting, waitsOf, type ExpPlace } from '../core/expensebook'
 import { dmSettings, type Conv } from '../core/dm'
@@ -47,7 +48,7 @@ export function ExpenseFaces({ v, size = 20 }: { v: Version; size?: number }) {
 /** Its emoji, else the receipt. */
 export function ExpenseMark({ v }: { v: Version }) {
   const e = leadEmoji(v.title)[0]
-  return <span className={'exp-mark' + (e ? '' : ' none')} aria-hidden="true">{e || (v.type === 'transfer' ? '→' : <ExpenseIcon unit={v.unit} />)}</span>
+  return <span className={'exp-mark' + (e ? '' : ' none')} aria-hidden="true">{e || (v.type === 'transfer' ? <ShareIcon /> : <ExpenseIcon unit={v.unit} />)}</span>
 }
 /** Not out yet, or refused: said beside it. */
 export function ExpenseWaits({ place, id }: { place: ExpPlace; id: string }) {

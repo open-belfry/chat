@@ -12,8 +12,9 @@ import { Sheet, up } from './common'
 import { useCommunityName } from './community'
 import { currencyName, deviceCurrency, sign } from './expensewords'
 import { firstName } from './firstname'
-import { CheckIcon, ChevronRightIcon, GlobeIcon, LockIcon } from './icons'
-import { peopleOnly } from './readline'
+import { CheckIcon, ChevronRightIcon, GlobeIcon } from './icons'
+import { amountsLock, peopleOnly } from './readline'
+import { ReadLock } from './Sealed'
 
 const inGroup = (p: ExpPlace): p is { groupId: string } => 'groupId' in p
 export interface ExpSetting { on: boolean; who: 'stewards' | 'everyone'; unit: string }
@@ -21,22 +22,25 @@ export const settingNow = (p: ExpPlace): ExpSetting => { const s = setting(p); r
 export const sameSetting = (a: ExpSetting, b: ExpSetting) => a.on === b.on && (!a.on || (a.who === b.who && a.unit === b.unit))
 export const saveSetting = (p: ExpPlace, s: ExpSetting) => setExpenses(p, s.on ? s.who : 'off', s.unit)
 
-/** Who can read the amounts (EXP-34, UI-89's words). Only a private place hides them from the rest of the belfry: a closed one is every
- *  member's to read (readline.ts peopleOnly). */
+/** Who can read the amounts (EXP-34, UI-89's words), with the lock of the bar (readline.ts). Only a private place hides them from the rest
+ *  of the belfry: a closed one is every member's to read (peopleOnly). */
 function Readers({ place }: { place: ExpPlace }) {
   const community = useCommunityName(NAME)
-  if (!inGroup(place)) { const l = peers(place.conv); return <p className="hint exp-readers"><LockIcon />{l.length === 1 ? `Only you and ${firstName(l[0], true)} can read these amounts.` : `Only the ${l.length + 1} people here can read these amounts.`}</p> }
-  const g = group(place.groupId), only = peopleOnly(g)
-  return <p className="hint exp-readers">{only ? <LockIcon /> : <GlobeIcon />}{only ? `Only the people in ${g?.name} can read these amounts.` : `Every member of ${community} can read these amounts.`}</p>
+  const g = inGroup(place) ? group(place.groupId) : undefined, l = inGroup(place) ? [] : peers(place.conv)
+  if (inGroup(place) && !peopleOnly(g)) return <p className="hint exp-readers"><GlobeIcon />{`Every member of ${community} can read these amounts.`}</p>
+  const kind = amountsLock(place)
+  const said = kind === 'agent' ? 'Your belfry can read these amounts.' : kind === 'unknown' ? 'Not known yet if your belfry can read these amounts. This device finds out once it reaches the belfry.'
+    : g ? `Only the people in ${g.name} can read these amounts.` : l.length === 1 ? `Only you and ${firstName(l[0], true)} can read these amounts.` : `Only the ${l.length + 1} people here can read these amounts.`
+  return <p className="hint exp-readers" data-lock={kind}><ReadLock kind={kind} size={16} />{said}</p>
 }
 export function ExpenseSettingRows({ place, value, onChange }: { place: ExpPlace; value: ExpSetting; onChange: (s: ExpSetting) => void }) {
   const [picking, setPicking] = useState(false)
   if (!offersSwitch(place)) return null
   return (
     <div className="field exp-settings"><span className="sec-title">Expenses</span>
-      <label className="switch-row"><span><b>Expenses</b><small>Who paid what, and who owes whom</small></span><input type="checkbox" role="switch" aria-label="Expenses" checked={value.on} onChange={(e) => onChange({ ...value, on: e.target.checked })} /></label>
+      <label className="switch-row"><span><b>Expenses</b></span><input type="checkbox" role="switch" aria-label="Expenses" checked={value.on} onChange={(e) => onChange({ ...value, on: e.target.checked })} /></label>
       {value.on && <>
-        <button type="button" className="exp-cur" onClick={() => setPicking(true)}><b>Currency</b><span>{value.unit.toUpperCase()}{sign(value.unit) !== value.unit.toUpperCase() ? ` · ${sign(value.unit)}` : ''}</span><ChevronRightIcon /></button>
+        <button type="button" className="exp-cur" onClick={() => setPicking(true)}><span className="k">Currency</span><span>{value.unit.toUpperCase()}{sign(value.unit) !== value.unit.toUpperCase() ? ` · ${sign(value.unit)}` : ''}</span><ChevronRightIcon /></button>
         <Readers place={place} />
         {inGroup(place) && <><span className="sec-title">Who can add expenses</span>
           <div className="act-group vis-rows" role="radiogroup" aria-label="Who can add expenses">{([['stewards', 'Stewards'], ['everyone', 'Everyone']] as const).map(([k, w]) => (

@@ -107,14 +107,46 @@ const settings = [
   ['a conversation has no stewards', [sw(ana, T, 'stewards', 'eur')], P],
 ].map(([name, events, people]) => ({ name, events, people, setting: X.settingOf(events, people) }))
 
+// ---- where only stewards add: one's own repayment
+const ST = { on: true, who: 'stewards', unit: 'eur' }, ALL = { ...ST, who: 'everyone' }, OFF = { ...ST, on: false }
+const agent = ben, anas = [agent, ana] // (Ben's key as the agent of Ana, in the cases that say so)
+const offers = [
+  ['only stewards add: who pays', ST, ben, ana, [ben]], ['only stewards add: who is paid', ST, ben, ana, [ana]], ['only stewards add: somebody else', ST, ben, ana, [chloe]],
+  ['only stewards add: the agent of who pays', ST, ana, chloe, anas], ['everyone adds: who pays', ALL, ben, ana, [ben]], ['everyone adds: somebody else', ALL, ben, ana, [chloe]], ['expenses are off', OFF, ben, ana, [ben]], ['never set', null, ben, ana, [ben]],
+].map(([name, setting, from, to, who]) => ({ name, setting, payment: { from, to }, who, settle: X.maySettle(setting, { from, to }, who) }))
+const paid = rec(ben, T, back), got = rec(ana, T, back), others = rec(chloe, T, back), agents = rec(agent, T, { ...back, payers: [{ who: chloe, amount: 2000 }] })
+const took = (by) => edit(by, T + 60, paid.id, { ...back, removed: true })
+// the viewer; the author is a steward or not
+const rights = [
+  ['paid by its author, who isn\'t a steward: not marked; they may change and remove it', [paid], ST, [ben], false, [ben], false],
+  ['received by its author, who isn\'t a steward', [got], ST, [ana], false, [ana], false],
+  ['the other side of it, not a steward', [paid], ST, [ben], false, [ana], false], ['a steward looks at it', [paid], ST, [ben], false, [chloe], true],
+  ['a transfer between two others: marked', [others], ST, [chloe], false, [chloe], false], ['an expense: marked, a steward may remove it', [d1], ST, [ana], false, [chloe], true],
+  ['an expense: marked, its author may not change it', [d1], ST, [ana], false, [ana], false], ['an expense by a steward', [d1], ST, [ana], true, [ben], false],
+  ['by the agent of who was paid', [agents], ST, anas, false, anas, false], ['by the agent of nobody in it', [others], ST, [chloe, out], false, [chloe, out], false],
+  ['removed by its author: they may put it back', [paid, took(ben)], ST, [ben], false, [ben], false], ['removed by a steward: its author may not put it back', [paid, took(chloe)], ST, [ben], false, [ben], false],
+  ['a repayment changed into an expense: marked', [paid, edit(ben, T + 60, paid.id, dinner)], ST, [ben], false, [ben], false],
+  ['an expense changed into a repayment: marked', [d1, edit(ana, T + 60, d1.id, back)], ST, [ana], false, [ana], false],
+  ['its amount changed: still their own', [paid, edit(chloe, T + 60, paid.id, { ...back, amount: 1500, payers: [{ who: ben, amount: 1500 }], shares: [{ who: ana, amount: 1500 }] })], ST, [ben], false, [ben], false],
+  ['everyone adds: nothing is marked', [d1], ALL, [ana], false, [ben], false], ['expenses are off: nobody changes anything', [paid], OFF, [ben], false, [ben], true],
+].map(([name, events, setting, author, authorSteward, who, steward]) => { const x = X.expensesOf(events, null)[0]
+  return { name, events, setting, author: { who: author, steward: authorSteward }, viewer: { who, steward }, marked: X.isMarked(setting, authorSteward, x, author), change: X.mayChange(setting, steward, x, who) } })
+const changes = [
+  ['another amount, day and title', ST, false, { ...back, title: 'Half of it', amount: 1000, date: '2026-12-26', payers: [{ who: ben, amount: 1000 }], shares: [{ who: ana, amount: 1000 }] }],
+  ['the other one of the two paid', ST, false, { ...back, payers: [{ who: ana, amount: 2000 }], shares: [{ who: ben, amount: 2000 }] }],
+  ['with somebody else: a steward\'s', ST, false, { ...back, shares: [{ who: chloe, amount: 2000 }] }], ['into an expense: a steward\'s', ST, false, dinner],
+  ['into an expense between the same two: a steward\'s', ST, false, { ...back, type: 'expense' }],
+  ['a steward changes it into an expense', ST, true, dinner], ['everyone adds: into an expense', ALL, false, dinner], ['expenses are off', OFF, true, back],
+].map(([name, setting, steward, draft]) => ({ name, events: [paid], setting, viewer: { who: [ben], steward }, draft, allowed: X.mayBecome(setting, steward, X.expensesOf([paid], null)[0], draft, [ben]) }))
+
 const two = rec(ana, T, { ...dinner, shares: eq(4250, [ana, ben], ana) }, C)
 const silent = [['a new record: only the others who are in it are told', two], ['an edit: nobody', edit(ben, T + 60, two.id, dinner, C)], ['the setting: nobody', sw(ana, T, 'everyone', 'eur')]]
   .map(([name, event]) => ({ name, event, copies: Object.fromEntries(P.map((p) => [p, X.expenseCopyIsSilent(event, p)])) }))
 const write = [['equal', dinner], ['parts', { ...dinner, split: 'parts', shares: X.splitParts(4250, w([ana, 2], [ben, 1], [chloe, 1]), ana) }], ['amounts, dinars', { ...dinner, unit: 'kwd', split: 'amounts' }], ['yen, five', { ...dinner, unit: 'jpy', amount: 5, payers: [{ who: ana, amount: 5 }], shares: [{ who: ana, amount: 5 }] }], ['five cents', { ...dinner, amount: 5, payers: [{ who: ana, amount: 5 }], shares: [{ who: ben, amount: 5 }] }], ['a transfer without a title', back], ['removed', { ...dinner, removed: true }]]
   .map(([name, draft]) => ({ name, draft, content: draft.title, tags: X.versionTags(draft) }))
 
-const doc = { about: 'Expenses (open-belfry/server docs/expenses.md). read: which events count and what they say; the word in `dropped` is for people, compare only dropped or not. histories: the records of a group from its events. splits: shares null = Add stays locked. accounts and settles: amounts in minor units, + is owed, − owes. people null = a channel or group, else a private conversation. An event with `outer` came inside an 8572 of that date (docs/expenses.md §2, dates). Made by tools/vectors/gen-expenses.mjs in open-belfry/chat.', units: X.UNITS, read, histories, splits, accounts, settles, settings, silent, write }
+const doc = { about: 'Expenses (open-belfry/server docs/expenses.md). read: which events count and what they say; the word in `dropped` is for people, compare only dropped or not. histories: the records of a group from its events. splits: shares null = Add stays locked. accounts and settles: amounts in minor units, + is owed, − owes. people null = a channel or group, else a private conversation. An event with `outer` came inside an 8572 of that date (docs/expenses.md §2, dates). offers: whether Settle is offered on a payment. rights: one record in a place with this setting (the one that stood when it was added too); author and viewer: the keys that act for them (an agent with its person) and whether they are a steward; marked: \"Added by someone who isn\'t a steward\"; change: changing, removing or putting back is offered to the viewer. changes: whether the viewer may make the draft of that record. Made by tools/vectors/gen-expenses.mjs in open-belfry/chat.', units: X.UNITS, read, histories, splits, accounts, settles, settings, silent, write, offers, rights, changes }
 const path = process.argv[2] ?? new URL('../../vectors/expenses.json', import.meta.url).pathname
 writeFileSync(path, JSON.stringify(doc, null, 1) + '\n')
-const n = [read, histories, splits, accounts, settles, settings, silent, write].map((l) => l.length)
+const n = [read, histories, splits, accounts, settles, settings, silent, write, offers, rights, changes].map((l) => l.length)
 console.log(n.join('+'), '=', n.reduce((a, b) => a + b), createHash('sha256').update(JSON.stringify(doc, null, 1) + '\n').digest('hex'))

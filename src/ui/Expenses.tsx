@@ -3,10 +3,10 @@
 // keeps the record; it moves no money (EXP-4).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { balances, changed, leftToPlace, settle, splitEqually, splitParts, TITLE_MAX, WEIGHT_MAX, isDay, versionTags, type Draft, type Expense, type ExpenseType, type Share, type Split } from '../core/expenses'
-import { addExpense, changeExpense, commentExpense, counted, draftOf, facesHere, findHere, isHere, listPath, mayAddHere, notBySteward, placeKey, placePath, record, recordPath, records, removeExpense, restoreExpense, setting, waitsOf, withoutPlace, type ExpPlace } from '../core/expensebook'
+import { addExpense, changeExpense, commentExpense, counted, draftOf, facesHere, findHere, isHere, listPath, mayAddHere, mayBecomeHere, mayChangeHere, maySettleHere, notBySteward, placeKey, placePath, record, recordPath, records, removeExpense, restoreExpense, setting, waitsOf, withoutPlace, type ExpPlace } from '../core/expensebook'
 import { fileName } from '../core/convtodos'
 import { convName, imetaFields } from '../core/dm'
-import { group, hashName } from '../core/model'
+import { group, hashName, realName } from '../core/model'
 import { plainError } from '../core/net'
 import { all, outboxItem, useVersion } from '../core/store'
 import { me, retry } from '../core/sync'
@@ -17,9 +17,10 @@ import { Composer, eventTags, JoinBar } from './Chat'
 import { MenuRow } from './DropMenu'
 import { ExpenseFaces, ExpenseIcon, ExpenseMark, ExpenseWaits, changeWords } from './ExpenseBits'
 import { currencyName, dayDate, KIND, leadEmoji, longName, money, myPart, nameOf, paidWords, plain, readAmount, sign, today, who } from './expensewords'
-import { CalendarIcon, CheckIcon, CloseIcon, ImageIcon, LinkIcon, MoreIcon, PencilIcon, PlusIcon, TrashIcon } from './icons'
+import { CalendarIcon, CameraIcon, CheckIcon, CloseIcon, LinkIcon, MoreIcon, PencilIcon, PlusIcon, TrashIcon } from './icons'
 import { dmExpenseLink, expenseLink } from './links'
 import { Faces, FindPerson } from './PeoplePicker'
+import { firstName } from './firstname'
 import { readsOnly } from './readline'
 import { EmojiSheet } from './Reactions'
 import { TodoComposer, TodoExtras, TodoFiles } from './TodoColumn'
@@ -35,7 +36,6 @@ export function ExpensesScreen({ place }: { place: ExpPlace }) {
   useVersion()
   const [adding, setAdding] = useState(false)
   const [settling, setSettling] = useState<{ from: string; to: string; amount: number; unit: string } | null>(null)
-  const [err, setErr] = useState('')
   const l = counted(place), gone = records(place).filter((x) => x.now.removed), may = mayAddHere(place), s = setting(place), m = me()
   const [showGone, setShowGone] = useState(false)
   const all_ = balances(l)
@@ -68,7 +68,7 @@ export function ExpensesScreen({ place }: { place: ExpPlace }) {
                 return (
                   <div key={x.from + x.to} className="exp-pay"><Avatar pubkey={x.from === m ? x.to : x.from} size={30} />
                     <span>{x.to === m ? `${named(place, other)} pays you ` : x.from === m ? `You pay ${named(place, other)} ` : `${named(place, x.from)} pays ${named(place, x.to)} `}{money(x.amount, u)}</span>
-                    {may && (x.from === m || x.to === m) && <button type="button" className="btn small exp-settle" onClick={() => { setErr(''); setSettling({ ...x, unit: u }) }}>Settle</button>}</div>
+                    {maySettleHere(place, x) && <button type="button" className="btn small exp-settle" onClick={() => setSettling({ ...x, unit: u })}>Settle</button>}</div>
                 )
               })}
             </section>
@@ -80,14 +80,35 @@ export function ExpensesScreen({ place }: { place: ExpPlace }) {
         {l.length > 0 && <p className="hint exp-foot">{MOVES}</p>}
       </div>
       {adding && <ExpenseSheet place={place} onClose={() => setAdding(false)} />}
-      {settling && <ConfirmSheet title={settling.from === m ? `You paid ${who(settling.to)} ${money(settling.amount, settling.unit)}?` : `${who(settling.from)} paid you ${money(settling.amount, settling.unit)}?`} confirmLabel="Record it" error={err || undefined} onClose={() => setSettling(null)}
-        onConfirm={async () => {
-          const { from, to, amount, unit } = settling
-          try { await addExpense(place, { type: 'transfer', title: '', amount, unit, date: today(), payers: [{ who: from, amount }], shares: [{ who: to, amount }], split: 'amounts' }); setSettling(null) } catch (e) { setErr(plainError(e)) }
-        }}><p>{MOVES} Do this once it is paid.</p></ConfirmSheet>}
+      {settling && <SettleSheet place={place} pay={settling} onClose={() => setSettling(null)} />}
     </div>
   )
 }
+
+/** Settle: asked before it is recorded, the amount as the account works it out, or what was really paid (§6). */
+function SettleSheet({ place, pay, onClose }: { place: ExpPlace; pay: { from: string; to: string; amount: number; unit: string }; onClose: () => void }) {
+  const { from, to, unit } = pay
+  const [text, setText] = useState(plain(pay.amount, unit)), [err, setErr] = useState('')
+  const amount = readAmount(text, unit)
+  return (
+    <ConfirmSheet title={from === me() ? `You paid ${who(to)}` : to === me() ? `${who(from)} paid you` : `${who(from)} paid ${who(to)}`} confirmLabel="Record it" disabled={!amount} error={err || undefined} onClose={onClose}
+      onConfirm={async () => {
+        if (!amount) return
+        setErr('')
+        try { await addExpense(place, { type: 'transfer', title: '', amount, unit, date: today(), payers: [{ who: from, amount }], shares: [{ who: to, amount }], split: 'amounts' }); onClose() } catch (e) { setErr(plainError(e)) }
+      }}>
+      <AmountField unit={unit} value={text} bad={!!text.trim() && !amount} onChange={setText} />
+      {text.trim() && !amount && <p className="hint exp-hint" role="status">{amountHint(unit)}</p>}
+      <p>{MOVES} Do this once it is paid.</p>
+    </ConfirmSheet>
+  )
+}
+const amountHint = (unit: string) => `Write the amount as ${plain(125000, unit)}`
+function AmountField({ unit, value, bad, readOnly, onChange }: { unit: string; value: string; bad: boolean; readOnly?: boolean; onChange: (v: string) => void }) {
+  return <label className="exp-amount"><span aria-hidden="true">{sign(unit)}</span><input aria-label={`Amount in ${currencyName(unit)}`} inputMode="decimal" autoComplete="off" placeholder={plain(0, unit)} value={value} readOnly={readOnly} aria-invalid={bad || undefined} onChange={(e) => onChange(e.target.value)} onBlur={() => onChange(tidy(value, unit))} /></label>
+}
+/** Left as typed, an amount gets its currency's own decimals: "20" is "20.00", none for a yen. What isn't one stays as it is. */
+const tidy = (text: string, unit: string) => { const n = readAmount(text, unit); return n ? plain(n, unit) : text }
 
 // ---- one record ----------------------------------------------------------------------------------------
 export function ExpenseScreen({ place, id }: { place: ExpPlace; id: string }) {
@@ -101,7 +122,7 @@ export function ExpenseScreen({ place, id }: { place: ExpPlace; id: string }) {
   const onBack = () => back(listPath(place))
   const bar = (title: string, right?: ReactNode) => <div className="topbar"><button className="icon-btn" aria-label="Back" onClick={onBack}>‹</button><h1>{title}<small>{placeName(place)}</small></h1>{right}</div>
   if (!x) return <div className="screen exp-screen">{bar('Expense')}<div className="empty">This isn’t here (or it hasn’t reached this device yet).</div></div>
-  const v = x.now, may = mayAddHere(place), g = inGroup(place) ? group(place.groupId) : undefined
+  const v = x.now, mayEdit = mayChangeHere(place, x), g = inGroup(place) ? group(place.groupId) : undefined
   const outside = readsOnly(g), shut = !!g?.archived || outside
   const failed = inGroup(place) ? [x.id, ...x.versions.map((y) => y.id)].find((y) => waitsOf(place, y) === 'failed') : undefined
   const waiting = inGroup(place) && !!outboxItem(x.id) && !outboxItem(x.id)?.signedOnce
@@ -112,7 +133,7 @@ export function ExpenseScreen({ place, id }: { place: ExpPlace; id: string }) {
       {bar(KIND[v.type], <button className="icon-btn" aria-label="More" aria-haspopup="menu" onClick={(e) => { const el = e.currentTarget; setMenu({ rect: () => el.getBoundingClientRect(), el }) }}><MoreIcon /></button>)}
       <div className="scroll exp-scroll">
         <div className="exp-top"><ExpenseMark v={v} /><span><h2 className={v.removed ? 'gone' : ''}>{nameOf(v)}</h2><strong>{money(v.amount, v.unit)}</strong></span></div>
-        {v.removed && <p className="exp-off" role="status">Removed: it counts for nothing. {may && <Btn className="link" onClick={() => act(() => restoreExpense(place, x))}>Put it back</Btn>}</p>}
+        {v.removed && <p className="exp-off" role="status">Removed: it counts for nothing. {mayEdit && <Btn className="link" onClick={() => act(() => restoreExpense(place, x))}>Put it back</Btn>}</p>}
         {failed && <p className="error" role="alert">Not sent. <button type="button" className="link" onClick={() => void retry(failed)}>Try again</button></p>}
         {!failed && <ExpenseWaits place={place} id={v.id} />}
         {err && <p className="error" role="alert">{err}</p>}
@@ -139,10 +160,10 @@ export function ExpenseScreen({ place, id }: { place: ExpPlace; id: string }) {
         : <TodoComposer chip={{ label: 'Comment', place: 'on this' }} placeholder="Comment" max={2000} what="comment" onSend={(text, fs, step) => commentExpense(place, x, text, fs, [], step)} />}
       {menu && <SheetOrPopover title={nameOf(v)} anchor={menu} onClose={() => setMenu(null)}>
         <div className="act-group" role="menu">
-          {may && !v.removed && <MenuRow icon={<PencilIcon />} label="Edit" onClick={() => { setMenu(null); setEditing(true) }} />}
+          {mayEdit && !v.removed && <MenuRow icon={<PencilIcon />} label="Edit" onClick={() => { setMenu(null); setEditing(true) }} />}
           {!waiting && <MenuRow icon={<LinkIcon />} label={copied ? 'Link copied' : 'Copy link'} onClick={() => { void navigator.clipboard?.writeText(link).then(() => { setCopied(true); setTimeout(() => { setCopied(false); setMenu(null) }, 1000) }, () => setMenu(null)) }} />}
-          {may && !v.removed && <MenuRow icon={<TrashIcon />} label="Remove…" danger onClick={() => { setMenu(null); setErr(''); setRemoving(true) }} />}
-          {may && v.removed && <MenuRow icon={<CheckIcon />} label="Put it back" onClick={() => { setMenu(null); void act(() => restoreExpense(place, x)) }} />}
+          {mayEdit && !v.removed && <MenuRow icon={<TrashIcon />} label="Remove…" danger onClick={() => { setMenu(null); setErr(''); setRemoving(true) }} />}
+          {mayEdit && v.removed && <MenuRow icon={<CheckIcon />} label="Put it back" onClick={() => { setMenu(null); void act(() => restoreExpense(place, x)) }} />}
         </div>
       </SheetOrPopover>}
       {editing && <ExpenseSheet place={place} edit={x} onClose={() => setEditing(false)} />}
@@ -170,17 +191,21 @@ function ExpComment({ place, x, c, off }: { place: ExpPlace; x: Expense; c: Expe
 }
 
 // ---- adding and editing (boards add, add-parts, add-amounts, add-transfer, add-income) ------------------------
-interface Typed { type: ExpenseType; emoji: string; title: string; amount: string; payer: string; to: string; date: string; split: Split; people: string[]; weights: Record<string, number>; amounts: Record<string, string> }
+interface Typed { type: ExpenseType; emoji: string; title: string; /** a transfer's title as somebody typed it (null: it follows From and To) */ paid: string | null; amount: string; payer: string; to: string; date: string; split: Split; people: string[]; weights: Record<string, number>; amounts: Record<string, string> }
 const FILES_MAX = 4
 /** ME alone is in the split of a large place until somebody is picked; in a small one everybody is. */
 const ALL_UP_TO = 8
 function fresh(place: ExpPlace): Typed {
   const f = facesHere(place)
-  return { type: 'expense', emoji: '', title: '', amount: '', payer: me(), to: '', date: today(), split: 'equal', people: !f.more && f.faces.length <= ALL_UP_TO ? f.faces : [me()], weights: {}, amounts: {} }
+  return { type: 'expense', emoji: '', title: '', paid: null, amount: '', payer: me(), to: '', date: today(), split: 'equal', people: !f.more && f.faces.length <= ALL_UP_TO ? f.faces : [me()], weights: {}, amounts: {} }
 }
+/** What a transfer is called until somebody types: names, never "You", as everybody reads it (I have no name yet: left empty, and each
+ *  device says who paid whom in its own words). */
+const paidBack = (from: string, to: string) => (from && to && from !== to && ![from, to].some((k) => k === me() && !realName(k)) ? `${firstName(from, true)} paid ${firstName(to, true)} back` : '')
 function typedOf(d: Draft): Typed {
   const [emoji, title] = leadEmoji(d.title)
-  return { type: d.type, emoji, title, amount: plain(d.amount, d.unit), payer: d.payers[0].who, to: d.type === 'transfer' ? d.shares[0].who : '', date: d.date, split: d.type === 'transfer' ? 'equal' : d.split, people: d.shares.map((s) => s.who),
+  const own = d.type === 'transfer' && title === paidBack(d.payers[0].who, d.shares[0].who) ? null : title
+  return { type: d.type, emoji, title: d.type === 'transfer' ? '' : title, paid: d.type === 'transfer' ? own : null, amount: plain(d.amount, d.unit), payer: d.payers[0].who, to: d.type === 'transfer' ? d.shares[0].who : '', date: d.date, split: d.type === 'transfer' ? 'equal' : d.split, people: d.shares.map((s) => s.who),
     weights: Object.fromEntries(d.shares.map((s) => [s.who, s.weight ?? 1])), amounts: Object.fromEntries(d.shares.map((s) => [s.who, plain(s.amount, d.unit)])) }
 }
 export function ExpenseSheet({ place, edit, onClose }: { place: ExpPlace; edit?: Expense; onClose: () => void }) {
@@ -209,7 +234,9 @@ export function ExpenseSheet({ place, edit, onClose }: { place: ExpPlace; edit?:
   const owing = Object.keys(balances(counted(place))[unit] ?? {}).filter((k) => !isHere(place, k))
   const faces = (picked: string[], left = false) => [...new Set([...here.faces, ...extra, ...picked.filter(Boolean), ...(left ? owing : [])])]
   const amount = readAmount(t.amount, unit)
-  const transfer = t.type === 'transfer'
+  const transfer = t.type === 'transfer', title = transfer ? t.paid ?? paidBack(t.payer, t.to) : t.title, titled = (x: string): Partial<Typed> => (transfer ? { paid: x } : { title: x })
+  // my own repayment where only stewards add: it stays one between the same two people, either of them the one who paid (§5)
+  const own = !!edit && !mayAddHere(place), two = own ? [edit.now.payers[0].who, edit.now.shares[0].who] : []
   const typedShares: Share[] = t.people.map((k) => ({ who: k, amount: readAmount(t.amounts[k] ?? '', unit) ?? 0 }))
   const shares: Share[] | null = !amount ? null : transfer ? (t.to && t.to !== t.payer ? [{ who: t.to, amount }] : null)
     : t.split === 'equal' ? splitEqually(amount, t.people, t.payer) : t.split === 'parts' ? splitParts(amount, t.people.map((k) => ({ who: k, weight: t.weights[k] ?? 1 })), t.payer) : typedShares
@@ -226,35 +253,35 @@ export function ExpenseSheet({ place, edit, onClose }: { place: ExpPlace; edit?:
   const send = async () => {
     if (!ok || !amount || !shares) return
     setErr('')
-    const d: Draft = { type: t.type, title: base && leadEmoji(base.title).join('\n') === [t.emoji, t.title].join('\n') ? base.title : [t.emoji, t.title.trim()].filter(Boolean).join(' ').slice(0, TITLE_MAX), amount, unit, date: t.date, payers: several && !transfer ? several : [{ who: t.payer, amount }],
+    const d: Draft = { type: t.type, title: base && leadEmoji(base.title).join('\n') === [t.emoji, title].join('\n') ? base.title : [t.emoji, title.trim()].filter(Boolean).join(' ').slice(0, TITLE_MAX), amount, unit, date: t.date, payers: several && !transfer ? several : [{ who: t.payer, amount }],
       shares, split: transfer ? 'amounts' : t.split, files: keep }
     try {
-      if (edit) { const x = record(place, edit.id) ?? edit; if (d.title !== x.now.title || JSON.stringify(versionTags(d)) !== JSON.stringify(versionTags(draftOf(x))) || add.length) await changeExpense(place, x, d, add, setStep) }
+      if (edit) { const x = record(place, edit.id) ?? edit; if (!mayBecomeHere(place, x, d)) throw new Error('Only a steward can change it into that.'); if (d.title !== x.now.title || JSON.stringify(versionTags(d)) !== JSON.stringify(versionTags(draftOf(x))) || add.length) await changeExpense(place, x, d, add, setStep) }
       else await addExpense(place, d, add, setStep)
       forget(); onClose()
     } catch (e) { setErr(plainError(e)); setStep('') }
   }
   const oneFace = (label: string, w: 'payer' | 'to', without?: string) => <div className="exp-field"><span className="exp-label">{label}</span>
-    <Faces one className="exp-pick" label={label} faces={faces([t[w]], transfer).filter((k) => k !== without)} picked={several && w === 'payer' ? several.map((p) => p.who) : [t[w]]} name={(k) => named(place, k)} onTap={(k) => set({ [w]: k, ...(w === 'payer' && k === t.to ? { to: '' } : {}) })} onAdd={finding === w ? undefined : adder(w)} />{finder(w)}</div>
+    <Faces one className="exp-pick" label={label} faces={(own ? two : faces([t[w]], transfer)).filter((k) => k !== without)} picked={several && w === 'payer' ? several.map((p) => p.who) : [t[w]]} name={(k) => named(place, k)} onTap={(k) => set({ [w]: k, ...(w === 'payer' && k === t.to ? { to: own ? t.payer : '' } : {}) })} onAdd={own || finding === w ? undefined : adder(w)} />{finder(w)}</div>
   const yesterday = today(-1)
-  const hint = t.amount.trim() && !amount ? `Write the amount as ${plain(125000, unit)}` : !payersFit ? 'Several people paid this one: the amount has to stay the same, or pick one person.'
+  const hint = t.amount.trim() && !amount ? amountHint(unit) : !payersFit ? 'Several people paid this one: the amount has to stay the same, or pick one person.'
     : amount && !transfer && t.split !== 'amounts' && t.people.length > 0 && !shares ? 'Too small to give everybody a part.' : ''
   return (
-    <Sheet title={edit ? 'Edit record' : 'New record'} onClose={onClose}>
+    <Sheet title={edit ? 'Edit record' : 'New record'} cancel onClose={onClose}>
       <Form className="exp-form" onSubmit={send}>{(busy) => <>
-        <div className="seg exp-seg" role="radiogroup" aria-label="Kind">{(['expense', 'income', 'transfer'] as const).map((k) => <button key={k} type="button" role="radio" aria-checked={t.type === k} className={t.type === k ? 'on' : ''} onClick={() => set({ type: k })}>{KIND[k]}</button>)}</div>
+        {!own && <div className="seg exp-seg" role="radiogroup" aria-label="Kind">{(['expense', 'income', 'transfer'] as const).map((k) => <button key={k} type="button" role="radio" aria-checked={t.type === k} className={t.type === k ? 'on' : ''} onClick={() => set({ type: k })}>{KIND[k]}</button>)}</div>}
         {theirs && <div className="exp-theirs" role="alert"><p><b>{who(now!.by)}</b> changed this since you opened it: {logWords(base!, now!).replace(/^changed /, '') || 'nothing you see here'}.</p>
           <button type="button" className="btn small" onClick={() => { setBase(now); setT(() => typedOf(now!)); setKeep(now!.files) }}>Start from theirs</button><button type="button" className="btn small ghost" onClick={() => setBase(now)}>Keep what I typed</button></div>}
         <div className="exp-title">
           <button type="button" className="exp-emoji" aria-label={t.emoji ? `Emoji ${t.emoji}: change it` : 'Pick an emoji'} onClick={() => setEmojiOpen(true)}>{t.emoji || <ExpenseIcon unit={unit} />}</button>
-          <input aria-label="Title" placeholder={transfer ? 'What for (optional)' : 'What was it for?'} value={t.title} maxLength={TITLE_MAX - 12} autoFocus={!edit} readOnly={busy} onChange={(e) => { const [em, rest] = leadEmoji(e.target.value); set(em && !t.emoji ? { emoji: em, title: rest } : { title: e.target.value }) }} />
-          <button type="button" className="icon-btn round" aria-label="Add a photo of the receipt" title="Add a photo of the receipt" disabled={busy || keep.length + add.length >= FILES_MAX} onClick={() => pic.current?.click()}><ImageIcon /></button>
+          <input aria-label="Title" placeholder={transfer ? 'What for (optional)' : 'What was it for?'} value={title} maxLength={TITLE_MAX - 12} autoFocus={!edit} readOnly={busy} onChange={(e) => { const [em, rest] = leadEmoji(e.target.value); set(em && !t.emoji ? { emoji: em, ...titled(rest) } : titled(e.target.value)) }} />
+          <button type="button" className="icon-btn round" aria-label="Add a photo of the receipt" title="Add a photo of the receipt" disabled={busy || keep.length + add.length >= FILES_MAX} onClick={() => pic.current?.click()}><CameraIcon /></button>
           <input ref={pic} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; setErr(''); void Promise.all(f.map(withoutPlace)).then((ok) => setAdd((l) => [...l, ...ok].slice(0, FILES_MAX - keep.length)), (x) => setErr(plainError(x))) }} />
         </div>
         {keep.length + add.length > 0 && <div className="exp-files">
           {keep.map((m) => <span key={m.join(' ')} className="chip">{imetaFields(m).alt || fileName(m)}<button type="button" aria-label="Remove this photo" onClick={() => setKeep(keep.filter((x) => x !== m))}><CloseIcon /></button></span>)}
           {add.map((f, i) => <span key={'n' + i} className="chip">{`Photo ${keep.length + i + 1}`}<button type="button" aria-label="Remove this photo" onClick={() => setAdd(add.filter((x) => x !== f))}><CloseIcon /></button></span>)}</div>}
-        <label className="exp-amount"><span aria-hidden="true">{sign(unit)}</span><input aria-label={`Amount in ${currencyName(unit)}`} inputMode="decimal" autoComplete="off" placeholder={plain(0, unit)} value={t.amount} readOnly={busy} aria-invalid={(!!t.amount.trim() && !amount) || undefined} onChange={(e) => set({ amount: e.target.value })} /></label>
+        <AmountField unit={unit} value={t.amount} bad={!!t.amount.trim() && !amount} readOnly={busy} onChange={(v) => set({ amount: v })} />
         {hint && <p className="hint exp-hint" role="status">{hint}</p>}
         {oneFace(transfer ? 'From' : t.type === 'income' ? 'Received by' : 'Paid by', 'payer')}
         {transfer && oneFace('To', 'to', t.payer)}
@@ -269,7 +296,7 @@ export function ExpenseSheet({ place, edit, onClose }: { place: ExpPlace; edit?:
           <div className="seg exp-seg" role="radiogroup" aria-label="How it is split">{(['equal', 'parts', 'amounts'] as const).map((k) => <button key={k} type="button" role="radio" aria-checked={t.split === k} className={t.split === k ? 'on' : ''} onClick={() => tapSplit(k)}>{SPLIT[k]}</button>)}</div>
           <Faces className={'exp-pick exp-' + t.split} label={t.type === 'income' ? 'Belongs to' : 'Split between'} faces={faces(t.people)} picked={t.people} name={(k) => named(place, k)} onTap={toggle} onAdd={finding === 'people' ? undefined : adder('people')} slot={(k) => {
             if (!t.people.includes(k)) return null
-            if (t.split === 'amounts') return <input className="exp-share-in" aria-label={`${named(place, k)}: amount`} inputMode="decimal" autoComplete="off" value={t.amounts[k] ?? ''} onChange={(e) => set({ amounts: { ...t.amounts, [k]: e.target.value } })} />
+            if (t.split === 'amounts') return <input className="exp-share-in" aria-label={`${named(place, k)}: amount`} inputMode="decimal" autoComplete="off" value={t.amounts[k] ?? ''} onChange={(e) => set({ amounts: { ...t.amounts, [k]: e.target.value } })} onBlur={() => set({ amounts: { ...t.amounts, [k]: tidy(t.amounts[k] ?? '', unit) } })} />
             const n = share(k), w = t.weights[k] ?? 1, to = (d: number) => set({ weights: { ...t.weights, [k]: Math.min(WEIGHT_MAX, Math.max(1, w + d)) } })
             return <>{t.split === 'parts' && <span className="exp-step"><button type="button" aria-label={`${named(place, k)}: one part less`} disabled={w <= 1} onClick={() => to(-1)}>−</button><b>×{w}</b><button type="button" aria-label={`${named(place, k)}: one part more`} disabled={w >= WEIGHT_MAX} onClick={() => to(1)}>+</button></span>}
               {n !== undefined && <span className="exp-share">{money(n, unit)}</span>}</>
@@ -293,7 +320,7 @@ function useDraft(key: string | null, start: () => Typed): [Typed, (f: (x: Typed
     return start()
   })
   const gone = useRef(false)
-  useEffect(() => { if (store && !gone.current && (v.title.trim() || v.amount.trim())) try { localStorage.setItem(store, JSON.stringify({ at: Date.now(), v })) } catch { /* private mode */ } }, [v, store])
+  useEffect(() => { if (store && !gone.current && (v.title.trim() || v.paid?.trim() || v.amount.trim())) try { localStorage.setItem(store, JSON.stringify({ at: Date.now(), v })) } catch { /* private mode */ } }, [v, store])
   return [v, setV, () => { gone.current = true; if (store) try { localStorage.removeItem(store) } catch { /* private mode */ } }]
 }
 

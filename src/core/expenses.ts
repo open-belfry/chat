@@ -240,3 +240,25 @@ export function settingOf(events: Rumor[], people: string[] | null): Setting | n
 }
 /** Whether somebody of the place is offered to add, change and remove. An agent may what its person may. */
 export const mayAdd = (s: Setting | null, steward: boolean) => !!s?.on && (s.who === 'everyone' || steward)
+
+// ---- where only stewards add: one's own repayment (§5) ----------------------------------------------------
+// WHO below is one person as the keys that act for them: their own, and an agent's together with its person's.
+/** A repayment one of WHO made or received: a transfer with one of them as its payer or its payee. */
+export const ownRepayment = (v: { type: ExpenseType; payers: Part[]; shares: Part[] }, who: string[]) =>
+  v.type === 'transfer' && [...v.payers, ...v.shares].some((p) => who.includes(p.who))
+/** The same of a record: as it was added and as it is now, so that a transfer changed into something else isn't one. */
+const staysOwn = (x: Expense, who: string[]) => ownRepayment(x.versions[0], who) && ownRepayment(x.now, who)
+/** Whether "Settle" is offered on a payment: to who pays and who is paid, a steward or not. */
+export const maySettle = (s: Setting | null, pay: { from: string; to: string }, who: string[]) => !!s?.on && (who.includes(pay.from) || who.includes(pay.to))
+/** Whether changing X, removing it or putting it back is offered: to whoever may add; else only for the repayment one
+ *  recorded oneself, and one that is removed only when one removed it oneself. */
+export const mayChange = (s: Setting | null, steward: boolean, x: Expense, who: string[]) =>
+  mayAdd(s, steward) || (!!s?.on && who.includes(x.author) && staysOwn(x, who) && (!x.now.removed || who.includes(x.now.by)))
+/** What a change may make of X: anything for whoever may add; one's own repayment stays a transfer between the same two
+ *  people, whoever of them paid (its amount, day, title and photos are free). */
+export const mayBecome = (s: Setting | null, steward: boolean, x: Expense, d: { type: ExpenseType; payers: Part[]; shares: Part[] }, who: string[]) => {
+  const two = (v: { payers: Part[]; shares: Part[] }) => [...v.payers, ...v.shares].map((p) => p.who).sort().join()
+  return mayAdd(s, steward) || (mayChange(s, steward, x, who) && d.type === 'transfer' && two(d) === two(x.now))
+}
+/** Whether X is marked "Added by someone who isn't a steward". AT: the setting that stood when it was added; STEWARD and WHO: its author. */
+export const isMarked = (at: Setting | null, steward: boolean, x: Expense, who: string[]) => !!at?.on && !mayAdd(at, steward) && !staysOwn(x, who)

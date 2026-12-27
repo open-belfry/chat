@@ -527,8 +527,9 @@ export function useFormDraft<T extends object>(key: string | null, initial: () =
   return [v, update, clear]
 }
 
-export function Sheet({ title, onClose, children, hideTitle = false, column, action, discard, done }: {
+export function Sheet({ title, onClose, children, hideTitle = false, cancel = false, column, action, discard, done }: {
   title: string; onClose: () => void; children: ReactNode; hideTitle?: boolean
+  /** Cancel at the left of its head, the title in the middle */ cancel?: boolean
   /** from 1100 px a column instead of a dialog (FormColumn.tsx, branding/wide-form-*): 'main' takes the item's place, 'side' a 420 column */
   column?: 'main' | 'side'; action?: string; discard?: string; done?: boolean
 }) {
@@ -541,8 +542,8 @@ export function Sheet({ title, onClose, children, hideTitle = false, column, act
   const seen = useRef(false)
   useEffect(() => { if (shown) seen.current = true; else if (seen.current && !column) off.current() }, [shown])
   if (column) return <FormColumn kind={column} title={title} onClose={onClose} action={action} discard={discard} done={done}>{children}</FormColumn>
-  if (wide) return <Modal title={title} hideTitle={hideTitle} onClose={onClose}>{children}</Modal>
-  return <Suspense fallback={null}><MobileDrawer title={title} hideTitle={hideTitle} onClose={onClose}>{children}</MobileDrawer></Suspense>
+  if (wide) return <Modal title={title} hideTitle={hideTitle} cancel={cancel} onClose={onClose}>{children}</Modal>
+  return <Suspense fallback={null}><MobileDrawer title={title} hideTitle={hideTitle} cancel={cancel} onClose={onClose}>{children}</MobileDrawer></Suspense>
 }
 
 // ---- a popover next to the button that opened it (laptops; to-do 2fd1780f, Xavier: "travel
@@ -620,7 +621,7 @@ const FIRST_INPUT = '[autofocus], input:not([type=hidden]):not([type=checkbox]):
 
 /** On a laptop the same content opens as a dialog in the middle (native <dialog>: focus kept
  *  inside, Escape closes, the page behind is inert); a click on the backdrop closes it too. */
-function Modal({ title, onClose, children, hideTitle = false }: { title: string; onClose: () => void; children: ReactNode; hideTitle?: boolean }) {
+function Modal({ title, onClose, children, hideTitle = false, cancel = false }: { title: string; onClose: () => void; children: ReactNode; hideTitle?: boolean; cancel?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   const closeRef = useRef(onClose)
   closeRef.current = onClose
@@ -640,9 +641,10 @@ function Modal({ title, onClose, children, hideTitle = false }: { title: string;
   return createPortal(
     <dialog ref={ref} tabIndex={-1} className="modal" aria-labelledby={titleId}
       onMouseDown={(e) => { if (e.target === ref.current) closeRef.current() }}>
-      <div className="modal-head">
+      <div className={'modal-head' + (cancel ? ' cancel-head' : '')}>
+        {cancel && <button type="button" className="link" onClick={() => closeRef.current()}>Cancel</button>}
         <h3 id={titleId} className={hideTitle ? 'sr-only' : undefined}>{title}</h3>
-        <button type="button" className="modal-close" aria-label="Close" onClick={() => closeRef.current()}><CloseIcon /></button>
+        {!cancel && <button type="button" className="modal-close" aria-label="Close" onClick={() => closeRef.current()}><CloseIcon /></button>}
       </div>
       {children}
     </dialog>,
@@ -727,8 +729,8 @@ export function SwitchRow({ title, sub, checked, onChange, disabled, className =
 }
 
 /** Shared confirmation modal/sheet with cancel + confirm actions and inline error display. */
-export function ConfirmSheet({ title, onClose, children, confirmLabel, cancelLabel = 'Cancel', danger = false, error, onConfirm }: {
-  title: string; onClose: () => void; children?: ReactNode; confirmLabel: string; cancelLabel?: string; danger?: boolean; error?: string; onConfirm: () => unknown
+export function ConfirmSheet({ title, onClose, children, confirmLabel, cancelLabel = 'Cancel', danger = false, disabled = false, error, onConfirm }: {
+  /** what is asked for in it isn't complete yet */ disabled?: boolean; title: string; onClose: () => void; children?: ReactNode; confirmLabel: string; cancelLabel?: string; danger?: boolean; error?: string; onConfirm: () => unknown
 }) {
   return (
     <Sheet title={title} onClose={onClose}>
@@ -736,7 +738,7 @@ export function ConfirmSheet({ title, onClose, children, confirmLabel, cancelLab
       {error && <p className="error" role="alert">{error}</p>}
       <div className="row" style={{ marginTop: 12 }}>
         <button type="button" className="btn ghost" onClick={onClose}>{cancelLabel}</button>
-        <Btn className={'btn' + (danger ? ' danger' : '')} onClick={onConfirm}>{confirmLabel}</Btn>
+        <Btn className={'btn' + (danger ? ' danger' : '')} disabled={disabled} onClick={onConfirm}>{confirmLabel}</Btn>
       </div>
     </Sheet>
   )

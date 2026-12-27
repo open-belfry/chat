@@ -4136,7 +4136,7 @@ html.signing-out::after { content: 'Signing out…'; position: fixed; inset: 0; 
 .exp-pay { display: flex; align-items: center; gap: 10px; min-height: 54px; border-top: 1px solid var(--line); }
 .exp-balance > strong + .exp-pay { margin-top: 8px; }
 .exp-pay > span:last-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.exp-settle { flex: none; min-height: 34px; background: var(--bg); color: var(--text); border-radius: 99px; }
+.btn.small.exp-settle { flex: none; padding: 0 16px; min-height: 34px; background: var(--bg); color: var(--text); font-weight: 700; border-radius: 99px; }
 .exp-day, .exp-h { margin: 16px 0 6px; font-size: 13px; font-weight: 650; color: var(--muted); }
 .exp-h { font-weight: 500; font-size: 14px; }
 .exp-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 0; text-align: left; background: none; border: 0; font: inherit; color: inherit; cursor: pointer; }
@@ -4199,6 +4199,7 @@ html.signing-out::after { content: 'Signing out…'; position: fixed; inset: 0; 
 .exp-field .exp-seg { margin-bottom: 8px; }
 .exp-pick { margin-bottom: 0; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
 .exp-pick .meet-face:not(.on):not(.add) .ring { opacity: 0.45; }
+.exp-pick .meet-face.on .ring { border-color: transparent; }
 .exp-pick .meet-face { width: 100%; }
 .exp-parts { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 .meet-face-box { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
@@ -4220,9 +4221,12 @@ html.signing-out::after { content: 'Signing out…'; position: fixed; inset: 0; 
 /* the settings */
 .exp-settings .switch-row { margin-bottom: 0; }
 .exp-cur { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; border-bottom: 1px solid var(--line); text-align: left; }
-.exp-cur b { flex: 1; font-weight: 600; }
-.exp-cur span { color: var(--muted); }
+.exp-cur .k { flex: 1; }
+.exp-cur span:not(.k) { color: var(--muted); }
 .exp-cur .ico { width: 16px; height: 16px; color: var(--faint); }
 .exp-readers { display: flex; gap: 6px; align-items: flex-start; margin: 10px 0; }
-.exp-readers .ico { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.exp-readers > svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.cancel-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin: 0 0 14px; }
+.cancel-head .link { justify-self: start; min-height: 44px; padding: 0; }
+.cancel-head h3, dialog.modal .cancel-head h3 { margin: 0; font-size: 18px; }
 .exp-curs { max-height: 50vh; overflow-y: auto; }
