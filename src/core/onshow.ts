@@ -36,3 +36,18 @@ export class OnShow {
     return top
   }
 }
+
+/** A conversation, a thread, the list of mentions: whether what stands in it is read NOW. SHOWS: at least half its width, the
+ *  app in front. Opened by the person: as soon as it shows. Uncovered (what lay over it closed or moved, the app came back
+ *  to the front): a second later. */
+export class OpenReads {
+  private opened = true
+  private from: number | undefined
+  /** The person opens it (a row, a link, a notification), also when it was open under others already. */
+  open() { if (this.from === undefined) this.opened = true }
+  look(now: number, shows: boolean): boolean {
+    if (!shows) { this.from = undefined; return false }
+    if (this.from === undefined) { this.from = this.opened ? now - ON_SHOW_MS : now; this.opened = false }
+    return now - this.from >= ON_SHOW_MS
+  }
+}

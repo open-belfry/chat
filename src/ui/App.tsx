@@ -1,7 +1,7 @@
 import { startGroupEntry } from '../core/groupentry'
 import { startPrivReceipts } from '../core/privsend'
 import { startSettings } from '../core/settings'
-import { dismissNotice, notices } from '../core/notice'
+import { notice, dismissNotice, notices } from '../core/notice'
 import { plainError } from '../core/net'
 import { startReceipts } from '../core/receipts'
 import { refreshMyRole } from '../core/myrole'
@@ -50,7 +50,7 @@ import { AllowPrompt, FreshElsewherePrompt } from './Sealed'
 import { CardScreen } from './Card'
 import { Shell } from './panes/Shell'
 import { welcomeDue } from './Charter'
-import { askWhileClosed, closedAtStart, closeHere, takeRemoved, takeSeat } from '../core/closed'
+import { askWhileClosed, closedAtStart, closeHere, forgetRemoved, noteRemoved, takeRemoved, takeSeat } from '../core/closed'
 import { waits } from '../core/waits'
 import { onlyDevice } from '../core/sealed'
 import { appInFront } from '../core/scope'
@@ -79,7 +79,7 @@ function RemovedScreen({ r }: { r: { at: number; by?: string; others?: boolean }
     <div className="screen login removed-device" role="alert">
       <h2>This device was removed</h2>
       <p>{r.by ? `${r.by} removed it` : 'Another of your devices removed it'}{when ? ` ${when}` : ''}. Your messages were deleted from this device.{r.others ? ' They’re still on your other devices.' : ''}</p>
-      <button className="btn" onClick={() => { location.hash = ''; location.reload() }}>Sign in again</button>
+      <button className="btn" onClick={() => { forgetRemoved(); location.hash = ''; location.reload() }}>Sign in again</button>
     </div>
   )
 }
@@ -87,8 +87,12 @@ function RemovedScreen({ r }: { r: { at: number; by?: string; others?: boolean }
 export function App() {
   const [phase, setPhase] = useState<Phase>({ p: 'loading' })
   // another of my devices removed this one (§16.6): its data goes at once, then one screen
-  const [removedHere, setRemovedHere] = useState(() => removedNow() ?? takeRemoved())
+  const [removedHere, setRemovedHere] = useState(() => removedNow() ?? (takenHere() ? null : takeRemoved()))
+  // another account of this browser cleared itself, and the one signed in opened: a line over it, not the whole screen, which would read as
+  // if THIS one had been removed
+  useEffect(() => { if (takenHere() && takeRemoved()) { forgetRemoved(); notice('Another account was removed from this browser: its messages here were deleted.') } }, [])
   useEffect(() => onRemoved(() => void (async () => {
+    const r = removedNow(); if (r) noteRemoved(r) // (said also when the page starts again meanwhile)
     await endHere(undefined, true) // (the belfry knows: another device removed this one)
     document.documentElement.classList.remove('signing-out')
     setRemovedHere(removedNow())
@@ -253,7 +257,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   }, [session])
   // my role from the belfry (whois), at start and back in the app: never the guest view for a member (myrole.ts)
   useEffect(() => {
-    const ask = () => { if (document.visibilityState === 'visible') void refreshMyRole() }
+    const ask = () => { if (appInFront()) void refreshMyRole() }
     const t = setTimeout(ask, 1500)
     document.addEventListener('visibilitychange', ask)
     return () => { clearTimeout(t); document.removeEventListener('visibilitychange', ask) }

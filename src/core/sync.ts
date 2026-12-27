@@ -160,9 +160,16 @@ export const groupWrapReady = () => !!groupWrap
 let beforeFlushHook: (() => Promise<void>) | undefined
 /** sealedrt.ts: sealed wraps are checked against fresh heads before they go out. */
 export function setBeforeFlush(f: () => Promise<void>) { beforeFlushHook = f }
-let holdBack: (item: OutboxItem) => boolean = () => false
-/** sealedrt.ts: items that must not go now (sealed wraps from a device that left my head): kept. */
-export function setHoldBack(f: (item: OutboxItem) => boolean) { holdBack = f }
+const holdBacks: ((item: OutboxItem) => boolean)[] = []
+const holdBack = (item: OutboxItem) => holdBacks.some((f) => f(item))
+/** Items that must not go now, kept (sealedrt.ts: sealed wraps from a device that left my head; dm.ts: unencrypted copies for a guest
+ *  whose role is no longer sure). */
+export function setHoldBack(f: (item: OutboxItem) => boolean) { holdBacks.push(f) }
+
+type Went = 'sent' | 'failed' | 'retry' | 'gone'
+let guard: (item: OutboxItem, go: () => Promise<Went>) => Promise<Went> = (_item, go) => go()
+/** dm.ts: a last look at an item right before its try (each tab has its own list of what waits); 'gone': not this one, not now. */
+export function setSendGuard(f: typeof guard) { guard = f }
 
 /** A receipt (38576, 8576, or a copy tagged receipt, receipts.md §2/§3): its own queue (never holds
  *  back a message), in no unsent count, and silent when it fails: dropped after its tries. */
@@ -245,7 +252,7 @@ async function runQueue(k: string, items: OutboxItem[]) {
     const item = outboxItem(snap.localId)
     if (!item || item.status === 'failed') continue // replaced, cancelled or refused meanwhile
     if (packWaits && item.kind === 8575) { waits = true; continue }
-    const r = await sendOne(item)
+    const r = await guard(item, () => sendOne(item))
     if (r === 'gone') continue
     if (r === 'retry') {
       waits = true
@@ -265,7 +272,7 @@ async function runQueue(k: string, items: OutboxItem[]) {
 }
 
 /** One try of one item: sent, refused for good, or to retry later; each try is traced. */
-async function sendOne(item: OutboxItem): Promise<'sent' | 'failed' | 'retry' | 'gone'> {
+async function sendOne(item: OutboxItem): Promise<Went> {
   const t0 = Date.now()
   const marks: [string, number][] = []
   const step = (name: string) => {

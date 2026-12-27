@@ -16,8 +16,8 @@ import { keepSize, keyOf, parse, sizeOf, stepsAlone, stepsFor, write, type Route
 type Open = { el: HTMLElement; key: string; route: Route }
 const EngineCtx = createContext<Panes | null>(null)
 let engine: Panes | null = null
-/** Is NODE in a pane nobody sees now (wholly under others, a phone's screen underneath)? What is read or seen there isn't. */
-export const covered = (node: Element | null | undefined) => { const p = node?.closest<HTMLElement>('.pane'); return !!p && (p.inert || p.style.contentVisibility === 'hidden') }
+/** Is NODE in a pane nobody reads now (more than half under others, a phone's screen underneath)? What is written there stays unread. */
+export const covered = (node: Element | null | undefined) => { const p = node?.closest<HTMLElement>('.pane'); return !!p && (p.inert || p.style.contentVisibility === 'hidden' || p.hasAttribute('data-mostly-under')) }
 
 const same = (a: Route[], b: Route[]) => a.length === b.length && a.every((r, i) => keyOf(r) === keyOf(b[i]))
 const isForm = (k: string) => k.startsWith('form:')
@@ -67,7 +67,7 @@ export function PaneStage({ render, menu, folded, onDepth, children }: {
       return box
     }
     let known: Route[] = [] // the strip the address stands for; a form's pane that goes away changes nothing about it
-    const remember = (steps: Route[]) => { known = steps; try { history.replaceState({ ...(history.state ?? {}), strip: steps.map(write) }, '') } catch { /* sandboxed */ } }
+    const remember = (steps: Route[]) => { known = steps; try { history.replaceState({ ...(history.state ?? {}), movedFrom: undefined, strip: steps.map(write) }, '') } catch { /* sandboxed */ } }
     const tell = () => {
       for (const o of all.values()) o.el.toggleAttribute('data-root', p.keysTo(o.el).length < 2)
       const l = strip(p.keys); depth.current(p.list.length, l[0] ?? ['home'])
@@ -80,10 +80,14 @@ export function PaneStage({ render, menu, folded, onDepth, children }: {
       const top = strip(p.keys)
       const steps = kept?.length && keyOf(kept.at(-1)!) === keyOf(r.length ? r : ['home']) ? [...kept.slice(0, -1), r.length ? r : ['home']]
         : src.length ? stepsFor(r, src) : stepsAlone(r, from.current?.menu ? [] : top)
+      // the pane on show has another address now (core/nav.ts movedTo): the same pane, nothing slides
+      const moved = history.state?.movedFrom as string | undefined, it = moved ? all.get(p.last!) : undefined
+      if (it && it.key === keyOf(parse(moved!))) { it.key = keyOf(r); it.route = r; p.rename(it.el, it.key) }
       busy.current = true
       // the same pane, another part of it (a message of this channel, a topic)
       for (const s of steps) for (const o of all.values()) if (o.key === keyOf(s) && write(o.route) !== write(s)) o.route = s
       p.to(steps.map((s) => ({ key: keyOf(s), size: sizeOf(s) })), (st) => make(steps.find((s) => keyOf(s) === st.key)!), { back: wentBack() })
+      if (!wentBack()) p.last?.dispatchEvent(new Event('belfry-pane-opened')) // by the person: what is in it is read once half of it is out
       busy.current = false
       remember(steps); draw(); tell()
     }
@@ -93,6 +97,7 @@ export function PaneStage({ render, menu, folded, onDepth, children }: {
       on: {
         closed: (x) => { all.delete(x); draw() },
         rest: () => dispatchEvent(new Event('belfry-panes-rest')),
+        covers: () => dispatchEvent(new Event('belfry-panes-covers')),
         sized: (x, w) => { const o = all.get(x); if (o) keepSize(o.route, w) },
         /** The panes → the address: one was slid away, or a place came out from the menu. */
         change: () => {

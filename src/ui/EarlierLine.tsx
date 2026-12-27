@@ -61,6 +61,7 @@ export function AddedCards() {
   const [rows, setRows] = useState<SessionRow[] | null>(null)
   const [reads, setReads] = useState(0)
   const waiting = addedDevices().filter((a) => !a.reader).map((a) => a.device).join()
+  useEffect(() => { if (waiting) setReads(0) }, [waiting]) // another device came: asked again at once (the list can stay open for days)
   const unnamed = !rows || waiting.split(',').some((k) => k && !rows.some((r) => r.client_pubkey === k))
   useEffect(() => {
     if (!waiting || !unnamed) return

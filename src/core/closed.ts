@@ -9,7 +9,7 @@ import { hexToBytes } from '@noble/hashes/utils'
 import { BELFRY } from '../config'
 import { belfryFetch } from './net'
 import { proofOfDrop } from './enc/removed'
-import { activeId, clearClosed, closedHere, closedSlots, dropClosed, leave, markClosed, markIn, moveToFresh, moveToSlot, openSlot, putNext, STORES, type Closed } from './accounts'
+import { accounts, activeId, clearClosed, closedHere, closedSlots, discardActiveFor, dropClosed, forgetSnap, leave, markClosed, markIn, moveToFresh, moveToSlot, openSlot, putNext, STORES, type Closed } from './accounts'
 import { claimEmpty, db, type OutboxItem } from './db'
 import { heldAgain, PRIVATE } from './owner'
 import { addTrace } from './conn'
@@ -41,7 +41,7 @@ const unsigned = (r: Record<string, unknown>): Record<string, unknown> => { if (
 /** §16.6, what waited when it closed, by its age when the account is opened again: texts go when younger than a day, else they wait for
  *  Try again; what is made or taken back goes whatever its age; everything else sets a state and is dropped after a day. */
 const DAY = 864e5, TOO_OLD = 'it was written more than a day before you signed in again. Try again sends it.'
-const PRIVATE_TEXT = new Set([14, 15, 1301]), GROUP_TEXT = new Set([9, 1111]), WHATEVER_AGE = new Set([7, 5, 1010, 2100, 2103, 1068, 9007])
+const PRIVATE_TEXT = new Set([14, 15, 1301]), GROUP_TEXT = new Set([9, 1111]), WHATEVER_AGE = new Set([7, 5, 1010, 2100, 2103, 1068, 9007]), OF_A_GROUP = new Set([9000, 9001, 9002])
 /** said once the browser stands on this account's own keys (its line is among them) */
 let after = () => { /* nothing waited */ }
 
@@ -69,15 +69,18 @@ export async function reopen(d: Any, session: Session, me: string): Promise<bool
   // counted and said
   const known = new Set([...all].flatMap(([k, v]) => (/^dm-encout:/.test(k) ? ((v as { left?: string[] }).left ?? []) : []))), sealed = (o: OutboxItem) => PRIVATE.has(o.kind) || (!!o.signed && o.signed.pubkey !== me)
   const keep: OutboxItem[] = []
+  // a group made here that the relay doesn't have yet goes with ALL that was done to it since, in its order: its name, who is in it, that
+  // it is private. Alone it would arrive open and without a name (§16.6). Nobody else can have changed it meanwhile
+  const hOf = (o: OutboxItem) => o.tags.find((t) => t[0] === 'h')?.[1], made = new Set(again.keep.filter((o) => o.kind === 9007).map(hOf).filter(Boolean)), ofIts = (o: OutboxItem) => OF_A_GROUP.has(o.kind) && made.has(hOf(o))
   for (const o of again.keep) {
     if (sealed(o)) { if (o.kind === 8572 && o.tags.some((t) => t[0] === 'h') && !(o.signed && known.has(o.signed.id))) back.unsent++; continue }
     const k = { ...o, ...(o.signedOnce && o.signedOnce.pubkey !== me ? { signedOnce: undefined } : {}), ...(o.made?.sealed ? { made: undefined } : {}) }
-    if (WHATEVER_AGE.has(o.kind) || !old(o.created_at)) { if (GROUP_TEXT.has(o.kind)) back.sending++; keep.push(k) }
+    if (WHATEVER_AGE.has(o.kind) || ofIts(o) || !old(o.created_at)) { if (GROUP_TEXT.has(o.kind)) back.sending++; keep.push(k) }
     else if (GROUP_TEXT.has(o.kind)) { back.unsent++; keep.push({ ...k, status: 'failed', error: 'error: Not sent: ' + TOO_OLD }) }
     // it sets a state: with today's date it would beat what others did meanwhile
     else dropped.push('kind ' + o.kind)
   }
-  for (const n of names) if (/^(closed|closed-device|closed-belfry|enc-asked|enc-shared-by|enc-first-n|enc-first-screen|enc-answered|dm-encout:.*|dm-held:.*|dm-out:.*|read:.*|sealed:.*)$/.test(String(n))) void kv.delete(n)
+  for (const n of names) if (/^(closed|closed-device|closed-belfry|enc-listed-by|enc-asked|enc-shared-by|enc-first-n|enc-first-screen|enc-answered|dm-encout:.*|dm-held:.*|dm-out:.*|read:.*|sealed:.*)$/.test(String(n))) void kv.delete(n)
   // the conversation keys stay; the envelopes the old device had signed for them, kept to be sent once more, don't
   for (const n of ['enc-keys', 'enc-aside']) { const l = all.get(n); if (Array.isArray(l)) void kv.put(l.map(unsigned), n) }
   void tx.objectStore('outbox').clear()
@@ -106,7 +109,14 @@ export async function takeSeat(session: Session, whose: () => Promise<string>): 
   return 'here'
 }
 /** The person takes away what is kept of the closed account here. */
-export async function discardClosed() { const d = await db(); await Promise.all(STORES.map((s) => d.clear(s))); clearClosed(); location.reload() }
+export async function discardClosed() { const d = await db(); await Promise.all(STORES.map((s) => d.clear(s))); if (!toSignedIn()) { clearClosed(); location.reload() } }
+/** The slot the browser stands on is empty now: the account signed in on another one opens, if there is one. */
+function toSignedIn(): boolean {
+  const next = accounts().find((a) => a.id !== activeId() && (a.pubkey || a.in))
+  if (!next) return false
+  clearClosed(); discardActiveFor(next.id)
+  return true
+}
 
 /** Every closed account of this browser: did its owner remove this device after all? The old key signs this question and nothing else.
  *  Cleared only by the same rule as an open one (§16.6): the belfry says 'you', and its signed lists prove it. */
@@ -131,10 +141,13 @@ export async function askWhileClosed(): Promise<void> {
         at = typeof j.at === 'number' ? j.at : 0
         if (gone) await Promise.all(STORES.map((s) => d.clear(s)))
       } catch { /* no answer: nothing changes */ } finally { d.close() }
+      if (gone && a.id === activeId()) { noteRemoved({ at, others: gone.others }); if (toSignedIn()) { forgetSnap(a.id); return } }
       if (gone) { dropClosed(a.id); if (a.id === activeId()) { try { sessionStorage.setItem(REMOVED, JSON.stringify({ at, others: gone.others })) } catch { /* private mode */ } location.reload(); return } }
     }
   } finally { asking = false }
 }
-/** said once after a closed account cleared itself (not a belfry- key: it is no account's) */
+/** kept until it was read: a page may start again in between (not a belfry- key: it is no account's) */
+export const noteRemoved = (r: { at: number; others?: boolean; by?: string }) => { try { sessionStorage.setItem(REMOVED, JSON.stringify(r)) } catch { /* private mode */ } }
+export const forgetRemoved = () => { try { sessionStorage.removeItem(REMOVED) } catch { /* private mode */ } }
 const REMOVED = 'removed-while-closed'
-export function takeRemoved(): { at: number; others: boolean } | null { try { const v = sessionStorage.getItem(REMOVED); sessionStorage.removeItem(REMOVED); return v ? JSON.parse(v) as { at: number; others: boolean } : null } catch { return null } }
+export function takeRemoved(): { at: number; others?: boolean; by?: string } | null { try { return JSON.parse(sessionStorage.getItem(REMOVED) ?? 'null') } catch { return null } }
