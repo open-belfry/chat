@@ -197,6 +197,9 @@ class Panes {
     this.#tell()
   }
 
+  /** EL is the pane of KEY from now on: the same page under another address. */
+  rename(el, key) { const p = this.by.get(el); if (p) p.key = key }
+
   /** EL whole: the strip moves as far as that takes, no further. */
   show(el) {
     const k = this.at(el), p = this.list[k], r = this.root

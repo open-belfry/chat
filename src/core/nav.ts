@@ -12,3 +12,13 @@ export function replaceHash(hashOrUrl: string) {
   try { history.replaceState(history.state, '', url) } catch { location.replace(url); return }
   if (location.hash !== before) dispatchEvent(new HashChangeEvent('hashchange'))
 }
+
+/** The page on show is now at HASH ("#/…"): the same step under another address (an e-mail that moved to its thread). The panes keep their
+ *  steps with the history entry, and each pane its address (ui/panes/Panes.tsx): both change with it, or ‹ would lead back to the one that is
+ *  gone. */
+export function movedTo(hash: string) {
+  const s = history.state as { strip?: unknown } | null
+  const at = (h: string) => h.replace(/^#\/?/, '')
+  if (Array.isArray(s?.strip) && s.strip.length) try { history.replaceState({ ...s, movedFrom: at(location.hash), strip: [...s.strip.slice(0, -1), at(hash)] }, '') } catch { /* sandboxed */ }
+  replaceHash(hash)
+}

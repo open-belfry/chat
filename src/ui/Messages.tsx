@@ -34,7 +34,7 @@ import { LockPathSheet } from './LockPath'
 import { BelfryLockButton, OutsideFace, OutsideHead, RequestBar, RequestsRow } from './Outside'
 import { outsideHere, looksOutside, lookupOutside, type Lookup } from '../core/outside'
 import { isOutside, isRequest, outsideKey, outsideFailWords, outsideReport } from '../core/dm'
-import { cancelHeld, heldFailure, heldFor, heldSince, heldWhy, isHeld, retryHeldNow, address, dmSendFacts, discardDm, retryMail, MAIL_CONFIRM_MS, attachmentsOf, dmReactions, reactDm, baseSubject, checkReports, convFor, LookupFailed, convName, isMail, isNewMail, mailAddress, markRead, peers, queueState, report, retryDm, sendDm, thread, threadName, threads, isNotes, notesConv, type Conv, type Dm } from '../core/dm'
+import { dmByRid, bodiless, fetchMail, fetchOnShow, mailFetching, cancelHeld, heldFailure, heldFor, heldSince, heldWhy, isHeld, retryHeldNow, address, dmSendFacts, discardDm, retryMail, MAIL_CONFIRM_MS, attachmentsOf, dmReactions, reactDm, baseSubject, checkReports, convFor, LookupFailed, convName, isMail, isNewMail, mailAddress, markRead, peers, queueState, report, retryDm, sendDm, thread, threadName, threads, isNotes, notesConv, type Conv, type Dm } from '../core/dm'
 import { previewOf, sendDmFiles, sendConvTodo, personalTodoRumors, sendPersonalTodo } from '../core/dm'
 import { CHIP_LABEL, TypeChip, useVoice, type ChipType } from './ComposerRow'
 import { isVoiceLabel } from './audio'
@@ -50,6 +50,7 @@ import { isPicture, pictureType } from '../core/pictures'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
 import { useVisible } from '../core/unread'
+import { movedTo } from '../core/nav'
 import { BELFRY, isOwnDomain, PRIMARY } from '../config'
 import { refreshChains } from '../core/sealedrt'
 import { LOCKED_LINE, outOfHead, waitingForSibling, anyLockedHere, deviceLines, isSealed, lockedHere, lockedMsg, sealedAt, sharedBy, type DeviceLine, myDevices } from '../core/sealed'
@@ -455,6 +456,18 @@ function FilesItem({ files, caption }: { files: Dm[]; caption?: Dm }) {
   )
 }
 
+/** An e-mail whose body couldn't be fetched from the file server (core/mailfetch.ts): why it isn't here, and Try again. */
+function MailNotHere({ d }: { d: Dm }) {
+  useEffect(() => fetchOnShow(d.rid), [d.rid])
+  // its text may say that it belongs to another thread: whoever has it open goes there with it, instead of staying on an empty page
+  useEffect(() => { const { rid, conv } = d; return () => { setTimeout(() => {
+    const to = dmByRid(rid)?.conv
+    if (to && to !== conv && decodeURIComponent(location.hash) === '#/dm/' + conv) movedTo('#/dm/' + encodeURIComponent(to))
+  }, 0) } }, [d.rid, d.conv]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (mailFetching(d.rid)) return <div className="dm-text mail-wait" role="status"><span className="spinner" aria-hidden="true" /> Loading this e-mail…</div>
+  if (d.unfetched?.stopped) return <div className="dm-text mail-wait">This e-mail isn’t available any more.</div>
+  return <div className="dm-text mail-wait">This e-mail couldn’t be loaded yet. <Btn className="link" onClick={() => fetchMail(d.rid)}>Try again</Btn></div>
+}
 function Bubble({ d, head, hold }: { d: Dm; head: string; hold: React.HTMLAttributes<HTMLDivElement> }) {
   const r = d.mine ? report(d.emailId) : undefined
   const end = d.kind === 1301 ? undefined : endRef(d.text) // a reference at the end: its preview box
@@ -469,7 +482,7 @@ function Bubble({ d, head, hold }: { d: Dm; head: string; hold: React.HTMLAttrib
     <div className={'dm' + (d.mine ? ' mine' : '') + (d.pending ? ' pending' : '')} {...hold}>
       {!d.mine && d.kind !== 1301 && peers(d.conv).length > 1 && <div className="dm-who">{displayName(d.from)}</div>}
       {d.kind === 1301 && d.subject && !sameSubject(d.subject, head) && <div className="dm-subject">{d.subject}</div>}
-      {d.kind === 1301 ? (d.text ? <Markdown text={d.text} className="dm-text" /> : <div className="dm-text">{d.attachments?.length ? '' : '(empty)'}</div>)
+      {d.kind === 1301 ? bodiless(d) ? <MailNotHere d={d} /> : (d.text ? <Markdown text={d.text} className="dm-text" /> : <div className="dm-text">{d.attachments?.length ? '' : '(empty)'}</div>)
         : fold ? <FoldHead f={fold}>{words(fold.head)}</FoldHead>
         : end ? <>{end.rest && <RefText text={end.rest} className="dm-text" />}<RefPreview r={end.ref} /></>
         : d.text ? <RefText text={d.text} className="dm-text" /> : <div className="dm-text">(empty)</div>}

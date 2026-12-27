@@ -17,6 +17,8 @@ import { FILE_KIND, MAX_FILE, MAX_FILE_GUEST, UNREADABLE, encryptFile, fileRefOf
 import { isGuest } from './invite'
 import { askRoles, roleNone, roleSaid } from './myrole'
 import { startOldLook } from './oldlook'
+import { ownFileUrl } from './ownfiles'
+import { afterFail, bytesAt, NotThere, OLD_WORDS, placeText, type Unfetched } from './mailfetch'
 import { addressOf, buildMail, parseMail, type Part } from './mime'
 import { displayName, profiles, realName } from './model'
 import { addEvents, all, outboxItems, putOutbox, subscribe, touch, dropOutbox } from './store'
@@ -85,7 +87,9 @@ export interface Dm {
   verified?: boolean // e-mail: the bridge saw DKIM or SPF aligned with From
   attachments?: { name: string; type: string; size: number }[]
   raw?: string // e-mail MIME when it fitted in the wrap (attachments are read from it)
-  large?: { url: string; key: string; nonce: string }
+  large?: { url: string; /** its hash */ x?: string; key: string; nonce: string }
+  /** …and couldn't be fetched so far (mailfetch.ts): its text is only a sentence that says so */
+  unfetched?: Unfetched
   /** Saved here, its gift wraps in the outbox (sync.ts) until the relay takes them. */
   pending?: boolean
   /** The relay refused it for good: why (Retry puts it back in the outbox). */
@@ -374,27 +378,91 @@ async function fromRumor(rumor: NostrEvent): Promise<Dm | null> {
   }
   let raw = rumor.content
   if (!raw && tag(rumor, 'x')) {
-    d.large = { url: tag(rumor, 'url') ?? `${BELFRY.blossom}/${tag(rumor, 'x')}`, key: tag(rumor, 'decryption-key') ?? '', nonce: tag(rumor, 'decryption-nonce') ?? '' }
-    try { raw = await fetchLarge(d.large) } catch { d.text = '(This e-mail is stored on the file server and could not be fetched.)' }
+    d.large = { url: tag(rumor, 'url') ?? `${BELFRY.blossom}/${tag(rumor, 'x')}`, x: tag(rumor, 'x'), key: tag(rumor, 'decryption-key') ?? '', nonce: tag(rumor, 'decryption-nonce') ?? '' }
+    // (what is on the way holds nothing else up for long: after one that didn't answer the others go straight to the queue)
+    if (Date.now() < noWaitUntil) d.unfetched = { n: 0, at: Date.now() }
+    else try { raw = await fetchLarge(d.large, 8000) } catch (x) { d.unfetched = afterFail(undefined, x); if (!(x instanceof NotThere)) noWaitUntil = Date.now() + 5 * 60_000 }
+    if (d.unfetched) d.text = placeText(d.unfetched)
   } else d.raw = raw
-  if (raw) {
-    const m = parseMail(raw)
-    d.subject = m.subject || d.subject
-    d.text = m.text
-    d.fromName = addressOf(m.from).name || undefined
-    d.messageId = m.headers.get('message-id')
-    d.references = m.headers.get('references')
-    d.attachments = m.attachments.map((a) => ({ name: a.name, type: a.type, size: a.data.length }))
-    if (d.conv.startsWith('m:')) d.conv = mailConv(mailAddress(d.conv), d.subject, [...msgIds(d.references), ...msgIds(m.headers.get('in-reply-to'))])
-  } else if (d.conv.startsWith('m:')) d.conv = mailThreadOf(mailAddress(d.conv), d.subject)
+  if (raw) fillMail(d, raw)
+  else if (d.conv.startsWith('m:')) d.conv = mailThreadOf(mailAddress(d.conv), d.subject)
   return d
+}
+/** The file server didn't answer just now: until then no message waits for an e-mail's body. */
+let noWaitUntil = 0
+/** What the e-mail RAW says, into D: its words, its sender's name, its files, its thread. */
+function fillMail(d: Dm, raw: string) {
+  const m = parseMail(raw)
+  d.subject = m.subject || d.subject
+  d.text = m.text
+  d.fromName = addressOf(m.from).name || undefined
+  d.messageId = m.headers.get('message-id')
+  d.references = m.headers.get('references')
+  d.attachments = m.attachments.map((a) => ({ name: a.name, type: a.type, size: a.data.length }))
+  if (d.conv.startsWith('m:')) d.conv = mailConv(mailAddress(d.conv), d.subject, [...msgIds(d.references), ...msgIds(m.headers.get('in-reply-to'))])
+}
+/** E-mails whose body isn't here: those of builds before this one too. */
+export const bodiless = (d: Dm) => !!d.large && (!!d.unfetched || d.text === OLD_WORDS)
+const fetching = new Set<string>()
+export const mailFetching = (rid: string) => fetching.has(rid)
+const triedAt = new Map<string, number>()
+/** The person has it in front of them: tried at once, whatever its turn is (not again within half a minute). */
+export const fetchOnShow = (rid: string) => { if (Date.now() - (triedAt.get(rid) ?? 0) > 30_000) void fetchMail(rid) }
+/** Fetch the body of RID now; at its place, date and read state as they were. */
+export async function fetchMail(rid: string): Promise<void> {
+  const d = items.get(rid)
+  if (!d?.large || !bodiless(d) || fetching.has(rid) || isLocalOnly()) return
+  const self = me()
+  fetching.add(rid); triedAt.set(rid, Date.now()); touch()
+  try {
+    const raw = await fetchLarge(d.large)
+    noWaitUntil = 0
+    const now = items.get(rid)
+    if (me() !== self || !now || !bodiless(now)) return // (discarded, or filled in by another copy meanwhile)
+    const read = now.mine || now.late || now.at <= readUpTo('d', now.conv)
+    const full: Dm = { ...now }
+    delete full.unfetched
+    fillMail(full, raw)
+    if (read && !full.mine && full.at > readUpTo('d', full.conv)) full.late = true // (its thread may be another one now: what was read stays read)
+    items.set(rid, full)
+    save()
+  } catch (x) {
+    const now = items.get(rid)
+    if (me() !== self || !now || !bodiless(now)) return
+    // without a connection it says nothing about the e-mail: no try counted
+    const u = navigator.onLine ? afterFail(now.unfetched, x) : { ...(now.unfetched ?? { n: 0 }), at: Date.now() + 60_000 }
+    items.set(rid, { ...now, text: placeText(u), unfetched: u })
+    save()
+  } finally { fetching.delete(rid); touch() }
+}
+let fetchingDue = false
+/** One after the other those that are due; ALL: every one that failed for want of a connection or a working server. */
+async function fetchDueMails(allNow = false) {
+  if (fetchingDue || !loadDone || !navigator.onLine || isLocalOnly()) return
+  fetchingDue = true
+  try {
+    for (const d of [...items.values()].filter(bodiless)) {
+      const u = d.unfetched
+      if (u?.stopped || !(Date.now() >= (u?.at ?? 0) || (allNow && !u?.gone))) continue
+      await fetchMail(d.rid)
+      const after = items.get(d.rid)?.unfetched
+      if (after && !after.gone) break // (the server is away: the others at their next turn)
+    }
+  } finally { fetchingDue = false }
 }
 
 const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
-export async function fetchLarge(l: { url: string; key: string; nonce: string }): Promise<string> {
-  const blob = new Uint8Array(await (await fetch(l.url)).arrayBuffer())
-  const key = await crypto.subtle.importKey('raw', b64(l.key), 'AES-GCM', false, ['decrypt'])
-  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(l.nonce) }, key, blob))
+export async function fetchLarge(l: { url: string; x?: string; key: string; nonce: string }, ms?: number): Promise<string> {
+  const at = ownFileUrl(l.url, l.x) // never another place than this community's own file server, whatever the message says
+  if (!at) throw new NotThere('no address of ours', true)
+  const blob = await bytesAt(at.url, ms).catch((x: unknown) => {
+    if (at.now && at.now !== at.url && !(x instanceof DOMException)) return bytesAt(at.now, ms) // (an old name of ours that only leads on)
+    throw at.foreign && x instanceof NotThere ? new NotThere('not with us', true) : x
+  })
+  try {
+    const key = await crypto.subtle.importKey('raw', b64(l.key), 'AES-GCM', false, ['decrypt'])
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(l.nonce) }, key, blob))
+  } catch { throw new NotThere('it isn’t this e-mail') }
 }
 
 /** The attachments of an e-mail, with their bytes (read from the message again). */
@@ -578,6 +646,8 @@ async function process() {
         }
         if (d) {
           const old = items.get(d.rid)
+          // another copy of an e-mail that is here, and its body can't be fetched now: what is here stays (or its own waiting)
+          if (d.unfetched && old) d = { ...old, sealed: d.sealed, dev: d.dev, plain: d.plain, clear: d.clear || old.clear, unfetched: bodiless(old) ? old.unfetched ?? d.unfetched : undefined }
           if (old?.pending && old.mine) { arrived.add(d.rid); setTimeout(() => void settle(d!.rid), 500) } // (my own message, back from the relay)
           const now: Dm = { ...d, mine: d.mine || !!old?.mine, sealed: d.sealed || old?.sealed, dev: d.dev || old?.dev, pending: old?.pending, failed: old?.failed, notTo: old?.notTo }
           if (d.plain || old?.plain) now.plain = true
@@ -745,7 +815,8 @@ export function startDms() {
   setHoldBack(clearMustWait) // §25: unencrypted copies for a guest, judged again at their turn
   setGuestTest(takenForGuest, sureOfGuests) // format 3: guests stay out of encryption for now (the lead)
   setInterval(() => { if (held.size && navigator.onLine) void sendHeld(true) }, 15_000) // a silent relay: asked again
-  onWake(() => { if (held.size) void sendHeld(true); void askAboutClear() })
+  onWake(() => { if (held.size) void sendHeld(true); void askAboutClear(); void fetchDueMails(true) })
+  setInterval(() => void fetchDueMails(), 30_000); window.addEventListener('online', () => void fetchDueMails(true))
   setTimeout(lookAtOld, TEST_RELAYS ? 3000 : 20_000)
   window.addEventListener('pagehide', flushSaveNow)
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSaveNow() })

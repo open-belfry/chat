@@ -68,7 +68,7 @@ export function PaneStage({ render, menu, folded, onDepth, children }: {
       return box
     }
     let known: Route[] = [] // the strip the address stands for; a form's pane that goes away changes nothing about it
-    const remember = (steps: Route[]) => { known = steps; try { history.replaceState({ ...(history.state ?? {}), strip: steps.map(write) }, '') } catch { /* sandboxed */ } }
+    const remember = (steps: Route[]) => { known = steps; try { history.replaceState({ ...(history.state ?? {}), movedFrom: undefined, strip: steps.map(write) }, '') } catch { /* sandboxed */ } }
     const tell = () => {
       for (const o of all.values()) o.el.toggleAttribute('data-root', p.keysTo(o.el).length < 2)
       const l = strip(p.keys); depth.current(p.list.length, l[0] ?? ['home'])
@@ -84,6 +84,9 @@ export function PaneStage({ render, menu, folded, onDepth, children }: {
         : src.length ? stepsFor(r, src) : stepsAlone(r, from.current?.menu ? [] : top)
       if (part() && steps.length > 1 && !isPlace(r) && takeSingle()) steps.splice(0, steps.length - 1)
       if (part() && steps.length > 1 && isPlace(steps[0])) steps.shift() // the shell's own list is its place (multi/frame.ts)
+      // the pane on show has another address now (core/nav.ts movedTo): the same pane, nothing slides
+      const moved = history.state?.movedFrom as string | undefined, it = moved ? all.get(p.last!) : undefined
+      if (it && it.key === keyOf(parse(moved!))) { it.key = keyOf(r); it.route = r; p.rename(it.el, it.key) }
       busy.current = true
       // the same pane, another part of it (a message of this channel, a topic)
       for (const s of steps) for (const o of all.values()) if (o.key === keyOf(s) && write(o.route) !== write(s)) o.route = s

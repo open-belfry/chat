@@ -21,6 +21,7 @@ export class Panes {
   open(el: HTMLElement, o?: PaneSize & { key?: string; after?: HTMLElement | null; focus?: boolean }): void
   close(el?: HTMLElement | null): void
   show(el: HTMLElement): void
+  /** el is the pane of key from now on: the same page under another address */ rename(el: HTMLElement, key: string): void
   fold(on: boolean): void
   tuck(on: boolean): void
   clear(): void
