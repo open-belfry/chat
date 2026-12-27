@@ -5,6 +5,7 @@ export interface Unfetched { /** tries so far */ n: number; /** when the next is
 
 /** More than any e-mail the belfry takes. */
 const MOST = 60_000_000
+const STALL = 60_000
 const MIN = 60_000, HOUR = 60 * MIN
 const LATER = [MIN, 5 * MIN, 30 * MIN, 2 * HOUR, 6 * HOUR, 12 * HOUR], GONE = [HOUR, 24 * HOUR, 72 * HOUR]
 /** The file server answered, and it isn't there; or what is there isn't this e-mail. FINAL: it named no address of ours, no use to wait. */
@@ -22,26 +23,37 @@ export function afterFail(was: Unfetched | undefined, err: unknown, now = Date.n
   return { n, at: now + LATER[Math.min(n - 1, LATER.length - 1)], ...(gone ? { gone } : {}) }
 }
 
-/** The bytes at URL, or why not: from there and nowhere else (no redirect), never longer than a minute (it used to hold up every other
- *  private message), never more than MOST. */
-export async function bytesAt(url: string, ms = 60_000, most = MOST): Promise<Uint8Array> {
-  const r = await fetch(url, { signal: AbortSignal.timeout(ms), redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' })
-  if (r.status === 404 || r.status === 410) throw new NotThere('not there')
-  if (!r.ok) throw new Error('the file server answered ' + r.status)
-  const tooBig = () => new NotThere('too large', true)
-  if (Number(r.headers.get('content-length')) > most) { void r.body?.cancel().catch(() => {}); throw tooBig() }
-  if (!r.body) return new Uint8Array(await r.arrayBuffer())
-  const parts: Uint8Array[] = [], from = r.body.getReader()
-  let n = 0
-  for (;;) {
-    const { done, value } = await from.read()
-    if (done) break
-    n += value.length
-    if (n > most) { void from.cancel().catch(() => {}); throw tooBig() }
-    parts.push(value)
-  }
-  const all = new Uint8Array(n)
-  let at = 0
-  for (const p of parts) { all.set(p, at); at += p.length }
-  return all
+/** The bytes at URL, or why not: from there and nowhere else (no redirect), never more than MOST. Given up after STALL without a byte (the
+ *  headers too), however long the whole takes: a slow connection gets its file. TOTAL: not longer than that in all, for what others wait
+ *  for (it used to hold up every other private message). Given up is a DOMException. */
+export async function bytesAt(url: string, total?: number, most = MOST, stall = STALL): Promise<Uint8Array> {
+  const ctl = new AbortController(), stop = () => ctl.abort()
+  let still = setTimeout(stop, stall)
+  const end = total === undefined ? undefined : setTimeout(stop, total)
+  const moved = () => { clearTimeout(still); still = setTimeout(stop, stall) }
+  try {
+    const r = await fetch(url, { signal: ctl.signal, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' })
+    moved()
+    if (r.status === 404 || r.status === 410) throw new NotThere('not there')
+    if (!r.ok) throw new Error('the file server answered ' + r.status)
+    if (Number(r.headers.get('content-length')) > most) throw new NotThere('too large', true)
+    if (!r.body) return new Uint8Array(await r.arrayBuffer())
+    const parts: Uint8Array[] = [], from = r.body.getReader()
+    let n = 0
+    for (;;) {
+      const { done, value } = await from.read()
+      if (done) break
+      moved()
+      n += value.length
+      if (n > most) throw new NotThere('too large', true)
+      parts.push(value)
+    }
+    const all = new Uint8Array(n)
+    let at = 0
+    for (const p of parts) { all.set(p, at); at += p.length }
+    return all
+  } catch (x) {
+    stop() // (what is left of it isn't downloaded for nothing)
+    throw x
+  } finally { clearTimeout(still); clearTimeout(end) }
 }

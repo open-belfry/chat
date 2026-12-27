@@ -21,11 +21,11 @@ export function ownFileUrl(url: string | undefined, x?: string): { url: string; 
 }
 
 /** The bytes of a file a message names, from our own server only, whatever address it gives. Throws NotThere when we don't have it. */
-export async function ownFileBytes(url: string | undefined, x?: string, ms?: number): Promise<Uint8Array> {
+export async function ownFileBytes(url: string | undefined, x?: string, /** at most this long in all */ total?: number): Promise<Uint8Array> {
   const at = ownFileUrl(url, x)
   if (!at) throw new NotThere('no address of ours', true)
-  return bytesAt(at.url, ms).catch((e: unknown) => {
-    if (at.now && at.now !== at.url && !(e instanceof DOMException)) return bytesAt(at.now, ms) // (an old name of ours that only leads on)
+  return bytesAt(at.url, total).catch((e: unknown) => {
+    if (at.now && at.now !== at.url && !(e instanceof DOMException)) return bytesAt(at.now, total) // (an old name of ours that only leads on)
     throw at.foreign && e instanceof NotThere ? new NotThere('not with us', true) : e
   })
 }
