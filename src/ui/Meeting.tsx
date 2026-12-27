@@ -7,7 +7,8 @@ import { jitsiLink } from '../core/actions'
 import { calendar, displayName } from '../core/model'
 import { useVersion } from '../core/store'
 import { createMeeting, findPeople, lastPlace, LENGTHS, type MeetingForm, type Named } from '../core/meetings'
-import { Avatar, Form, localInput, Sheet, useFormDraft } from './common'
+import { Form, localInput, Sheet, useFormDraft } from './common'
+import { Faces, Matches } from './PeoplePicker'
 
 export const lengthLabel = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) : ''}`)
 
@@ -35,23 +36,13 @@ function PeoplePicker({ channel, people, named, onChange }: { channel: string; p
   }
   return (
     <div className="meet-people-pick">
-      <div className="meet-faces" role="group" aria-label="People">
-        {faces.map((k) => (
-          <button type="button" key={k} className={'meet-face' + (people.includes(k) ? ' on' : '')} aria-pressed={people.includes(k)} onClick={() => toggle(k)} aria-label={displayName(k)}>
-            <span className="ring"><Avatar pubkey={k} size={44} />{people.includes(k) && <b className="tick" aria-hidden="true">✓</b>}</span><small>{displayName(k)}</small>
-          </button>
-        ))}
+      <Faces label="People" faces={faces} picked={people} onTap={toggle} onAdd={step ? undefined : () => setStep('who')} addLabel="Add someone">
         {named.map((n, i) => (
           <button type="button" key={'n' + i} className="meet-face on" aria-pressed="true" onClick={() => onChange(people, named.filter((_, j) => j !== i))} aria-label={`${n.name}: remove`}>
             <span className="ring"><span className="meet-initial big" aria-hidden="true">{n.name.trim()[0]?.toUpperCase()}</span><b className="tick" aria-hidden="true">✓</b></span><small>{n.name}</small>
           </button>
         ))}
-        {!step && (
-          <button type="button" className="meet-face add" onClick={() => setStep('who')} aria-label="Add someone">
-            <span className="ring"><span className="meet-plus" aria-hidden="true">+</span></span><small>Add</small>
-          </button>
-        )}
-      </div>
+      </Faces>
       {step === 'who' && (
         <div className="meet-add-step">
           <div className="row">
@@ -60,14 +51,7 @@ function PeoplePicker({ channel, people, named, onChange }: { channel: string; p
             <button type="button" className="btn small" disabled={!who.trim()} onClick={() => setStep('more')}>OK</button>
             <button type="button" className="btn small ghost" onClick={reset} aria-label="Cancel">✕</button>
           </div>
-          {matches.length > 0 && (
-            <div className="meet-matches">
-              <span className="hint">Already here:</span>
-              {matches.map((k) => (
-                <button type="button" key={k} className="meet-person" onClick={() => { toggle(k); reset() }}><Avatar pubkey={k} size={24} /><span>{displayName(k)}</span></button>
-              ))}
-            </div>
-          )}
+          <Matches label="Already here:" people={matches} onPick={(k) => { toggle(k); reset() }} />
         </div>
       )}
       {step === 'more' && (

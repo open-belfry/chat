@@ -35,6 +35,7 @@ import { encOn, isPrivateGroup } from '../core/enc/runtime'
 import { ChannelSettingsForm, Files, Log, Members } from './ChannelInfo'
 import { NewDropLink } from './Drop'
 import { GroupTodos } from './TodoColumn'
+import { ExpenseMenuRow } from './ExpenseBits'
 import { NotifyOptions, NotifySheet, useNotifyRow } from './Follow'
 import { InviteSheet } from './Invite'
 import { Markdown } from './markdown'
@@ -117,6 +118,7 @@ export function ChannelMenu({ id, onPick }: { id: string; onPick: () => void }) 
       {/* a belfry steward outside a closed group (MOD-9, ch133/group-menu-belfry-steward): Members, Activity log, then its safety rows */}
       {!outside && <MenuRow className="cmenu-row row-search" icon={<SearchIcon />} label="Search" chev onClick={() => { onPick(); go(`search/${encodeURIComponent(id)}`) }} />}
       {!outside && row({ page: 'todos', icon: <TodoIcon />, title: 'To-dos', n: f.todos.length })}
+      {!outside && <ExpenseMenuRow place={{ groupId: id }} onPick={() => { leftByMenu(id); onPick() }} />}
       {f.pins.length > 0 && row({ page: 'pinned', icon: <PushPinIcon />, title: 'Pinned', n: f.pins.length })}
       {c.photos + c.files > 0 && row({ page: 'files', icon: <FolderIcon />, title: 'Files', n: c.photos + c.files })}
       {content.map(row)}

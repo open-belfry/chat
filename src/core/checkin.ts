@@ -340,8 +340,8 @@ export async function archiveGroupMeta(groupId: string, tags: string[][], on: bo
 
 /** A group's new metadata: TAGS as a 9002 when I can publish one, else FIELDS through the belfry
  *  (which keeps every other tag of the current metadata). */
-export async function editGroupMeta(groupId: string, tags: string[][], fields: { name?: string; about?: string; picture?: string; closed?: boolean; private?: boolean; prompt?: string; vouches?: number; tags?: string[] }): Promise<void> {
-  const ev = { kind: 9002, tags: [['h', groupId], ...tags] }
+export async function editGroupMeta(groupId: string, tags: string[][], fields: { name?: string; about?: string; picture?: string; closed?: boolean; private?: boolean; prompt?: string; vouches?: number; tags?: string[]; expenses?: { who: 'stewards' | 'everyone' | 'off'; unit: string } }, /** never dated before this */ at?: number): Promise<void> {
+  const ev = { kind: 9002, tags: [['h', groupId], ...tags], ...(at ? { created_at: at } : {}) }
   // both through the outbox: saved at once, shown at once, sent when it can be (a reload or
   // being offline doesn't lose it); a refusal shows next to the channel's name (ChannelHeader)
   if (isLocalOnly() ? !demoViaBelfry : relayAdmin(groupId)) { await enqueue('groups', ev); return }
@@ -389,7 +389,7 @@ export const forgetPowers = (channel: string) => { powersCache.delete(channel); 
 // messages is archived instead. The belfry checks again (POST /group-delete → 409 not_empty).
 
 /** What people post in a group: an empty group has none (the belfry's checkin.CONTENT_KINDS). */
-export const CONTENT_KINDS = [9, 10, 11, 12, 20, 1063, 1068, 1111, 9802, 30023, 31922, 31923]
+export const CONTENT_KINDS = [9, 10, 11, 12, 20, 1063, 1068, 1111, 2110, 9802, 30023, 31922, 31923]
 
 /** Whether nobody posted in group ID; null when the relay doesn't say (offline). */
 export async function channelIsEmpty(id: string): Promise<boolean | null> {

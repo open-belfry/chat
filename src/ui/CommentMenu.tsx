@@ -5,7 +5,7 @@ import { react } from '../core/actions'
 import { dmReactions, reactDm, type Conv } from '../core/dm'
 import { reactions, type Task } from '../core/model'
 import { CopyIcon, LinkIcon, MoreIcon } from './icons'
-import { dmTodoLink, todoLink } from './links'
+import { dmExpenseLink, dmTodoLink, expenseLink, todoLink } from './links'
 import { EmojiSheet, ReactionChips, type Chip } from './Reactions'
 
 /** Copy text · Copy link, in a message's menu. */
@@ -22,7 +22,7 @@ export function CopyItems({ text, link, onDone }: { text?: string; link: string;
 
 type Place = { groupId: string } | { conv: Conv }
 /** C of the to-do TODO in PLACE. OFF: read only here. CHILDREN gets the ⋯ button; the rest goes under. */
-export function CommentShell({ c, todo, place, off = false, className, children }: { c: Task['comments'][number]; todo: string; place: Place; off?: boolean; className: string; children: (more: ReactNode) => ReactNode }) {
+export function CommentShell({ c, todo, expense = false, place, off = false, className, children }: { /** TODO is an expense's id */ expense?: boolean; c: Task['comments'][number]; todo: string; place: Place; off?: boolean; className: string; children: (more: ReactNode) => ReactNode }) {
   const [menu, setMenu] = useState<'' | 'menu' | 'emoji'>('')
   const t = useRef<ReturnType<typeof setTimeout> | null>(null)
   const clear = () => { if (t.current) clearTimeout(t.current); t.current = null }
@@ -36,7 +36,7 @@ export function CommentShell({ c, todo, place, off = false, className, children 
     else void react(place.groupId, { id, pubkey: c.author, kind: 2103 }, emoji, reactions(place.groupId).get(id)?.find((r) => r.emoji === emoji)?.mine)
   }
   const chips: Chip[] = rx.map((r) => ({ emoji: r.emoji, who: r.who, mine: !!r.mine }))
-  const link = 'conv' in place ? dmTodoLink(todo, id) : todoLink(place.groupId, todo, id)
+  const link = 'conv' in place ? (expense ? dmExpenseLink : dmTodoLink)(todo, id) : (expense ? expenseLink : todoLink)(place.groupId, todo, id)
   return (
     <div className={className} data-item={id}
       onPointerDown={(e) => { if (e.pointerType === 'mouse' || (e.target as HTMLElement).closest('a, button')) return; clear(); t.current = setTimeout(() => setMenu('menu'), 500) }}

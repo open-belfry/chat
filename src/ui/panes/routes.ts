@@ -41,12 +41,13 @@ export function chainOf(r: Route): Route[] {
       return root ? [...place, base, ['c', a, 'thread', root, 'm', c]] : [...place, r]
     }
     if (b === 'u' && d === 'todos') return [...place, base, ['c', a, 'u', c], r]
+    if (b === 'expense') return [...place, base, ['c', a, 'expenses'], r]
     return [...place, base, r]
   }
   if (s === 'dm' && a) {
-    if (a === 'requests' || a === 'unlock' || a === 'm' || a === 'todo' || !b) return [['dm'], r] // (m, todo: a link to one thing there, links.tsx)
+    if (a === 'requests' || a === 'unlock' || a === 'm' || a === 'todo' || a === 'expense' || !b) return [['dm'], r] // (m, todo: a link to one thing there, links.tsx)
     if (b === 'u' && d === 'todos') return [['dm'], ['dm', a], ['dm', a, 'u', c], r]
-    if (b === 'todos' && c) return [['dm'], ['dm', a], ['dm', a, 'todos'], r]
+    if ((b === 'todos' || b === 'expenses') && c) return [['dm'], ['dm', a], ['dm', a, b], r]
     return [['dm'], ['dm', a], r]
   }
   if (s === 'events' && a) return keyOf(r) === write(['events', a]) ? [['calendar'], r] : [['calendar'], ['events', a], r]

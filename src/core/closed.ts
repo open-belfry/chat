@@ -3,6 +3,7 @@
 // gone; nothing connects or is sent; the start screen says so. The old device's key stays for ONE thing: asking the belfry, at each start
 // and return, whether the person removed this device after all (a stolen laptop opened before the proof was out); then it clears itself.
 // It opens again only when the SAME account signs in: a new session with a new device key, the old one gone in the same step. "Closed" means hidden by the app: it is NOT encrypted on the computer's disk.
+import { isRecord } from './expenses'
 import type { IDBPDatabase } from 'idb'
 import { finalizeEvent, getPublicKey } from 'nostr-tools'
 import { hexToBytes } from '@noble/hashes/utils'
@@ -41,7 +42,9 @@ const unsigned = (r: Record<string, unknown>): Record<string, unknown> => { if (
 /** §16.6, what waited when it closed, by its age when the account is opened again: texts go when younger than a day, else they wait for
  *  Try again; what is made or taken back goes whatever its age; everything else sets a state and is dropped after a day. */
 const DAY = 864e5, TOO_OLD = 'it was written more than a day before you signed in again. Try again sends it.'
-const PRIVATE_TEXT = new Set([14, 15, 1301]), GROUP_TEXT = new Set([9, 1111]), WHATEVER_AGE = new Set([7, 5, 1010, 2100, 2103, 1068, 9007]), OF_A_GROUP = new Set([9000, 9001, 9002])
+const PRIVATE_TEXT = new Set([14, 15, 1301]), GROUP_TEXT = new Set([9, 1111]), WHATEVER_AGE = new Set([7, 5, 1010, 2100, 2103, 2110, 1068, 9007]), OF_A_GROUP = new Set([9000, 9001, 9002])
+/** An expense's edit is a state others may have changed since (docs/expenses.md §2), unlike a message's */
+const anyAge = (r: { kind: number; tags: string[][] }) => WHATEVER_AGE.has(r.kind) && !(r.kind === 1010 && isRecord(r))
 /** said once the browser stands on this account's own keys (its line is among them) */
 let after = () => { /* nothing waited */ }
 
@@ -61,7 +64,7 @@ export async function reopen(d: Any, session: Session, me: string): Promise<bool
     const left = (all.get('dm-encout:' + rid) as { left?: string[] } | undefined)?.left, rest = left ? waiting.filter((o) => o.signed && left.includes(o.signed.id)) : []
     // the others have it, only the copy for my own devices waited: not unsent
     if (rest.length && rest.every((o) => { const to = o.signed!.tags.filter((t: string[]) => t[0] === 'p').map((t: string[]) => t[1]); return to.length > 0 && to.every((p: string) => p === me) })) { held.delete(rid); continue }
-    if (WHATEVER_AGE.has(h.rumor.kind)) continue
+    if (anyAge(h.rumor as unknown as { kind: number; tags: string[][] })) continue
     if (!PRIVATE_TEXT.has(h.rumor.kind)) { if (old(h.rumor.created_at)) { held.delete(rid); dropped.push('kind ' + h.rumor.kind) } continue }
     if (old(h.rumor.created_at)) { held.set(rid, { ...h, old: true, enc: 'Not sent: ' + TOO_OLD }); if (!back.unsent++) back.conv = h.conv } else { back.sending++; back.conv ??= h.conv }
   }
@@ -75,7 +78,7 @@ export async function reopen(d: Any, session: Session, me: string): Promise<bool
   for (const o of again.keep) {
     if (sealed(o)) { if (o.kind === 8572 && o.tags.some((t) => t[0] === 'h') && !(o.signed && known.has(o.signed.id))) back.unsent++; continue }
     const k = { ...o, ...(o.signedOnce && o.signedOnce.pubkey !== me ? { signedOnce: undefined } : {}), ...(o.made?.sealed ? { made: undefined } : {}) }
-    if (WHATEVER_AGE.has(o.kind) || ofIts(o) || !old(o.created_at)) { if (GROUP_TEXT.has(o.kind)) back.sending++; keep.push(k) }
+    if (anyAge(o) || ofIts(o) || !old(o.created_at)) { if (GROUP_TEXT.has(o.kind)) back.sending++; keep.push(k) }
     else if (GROUP_TEXT.has(o.kind)) { back.unsent++; keep.push({ ...k, status: 'failed', error: 'error: Not sent: ' + TOO_OLD }) }
     // it sets a state: with today's date it would beat what others did meanwhile
     else dropped.push('kind ' + o.kind)

@@ -1,5 +1,6 @@
 import { inWords, KEY_WORD, noKeysInUrls } from './nokeys'
 import { metadataPinned, relaySelf } from './relayself'
+import { EXPENSE, EXPENSE_COMMENT, EXPENSE_EDIT, expensesOf, settingOf, type Expense, type Rumor, type Setting } from './expenses'
 import { carried, textAndFiles, titleAndFiles, movedFromOf, movedToOf, type Moved, type MovedFrom } from './convtodos'
 import { roleOf } from './myrole'
 import { clearInGroup } from './enc/core'
@@ -271,6 +272,9 @@ export interface Group {
    *  that says anything about it wins): out of every list, read only, until it is unarchived.
    *  Never for `general`, events or proposals. The relay enforces none of it. */
   archived: boolean
+  /** docs/expenses.md §5: its expenses setting (none: never set, so off), and the events that said it */
+  expenses?: Setting
+  expensesLog?: Ev[]
   /** Its own metadata is here (a 9007, 9002 or 39000): the group exists, or did. */
   known: boolean
 }
@@ -428,6 +432,7 @@ const rawGroupSets: () => GroupSets = perLog((list) => {
   const made = new Map<string, string>() // group id → its creator (first 9007)
   const listed = new Map<string, string[]>() // group id → the relay's latest 39001
   const byRole = new Map<string, boolean>() // group id + pubkey → admin by role
+  const expMeta = new Map<string, Ev[]>() // group id → its metadata that says who may add expenses
   const get = (id: string, at: number) => {
     let g = map.get(id)
     if (!g) {
@@ -484,6 +489,7 @@ const rawGroupSets: () => GroupSets = perLog((list) => {
       // archived or not: the latest of them that says so ("1" / "0"); an edit without the tag changes nothing
       const arch = tag(e, 'archived')
       if (arch !== undefined && archivable(id) && (g.metaAt.archived ?? 0) <= e.created_at) { g.archived = arch === '1'; g.metaAt.archived = e.created_at }
+      if (tag(e, 'expenses') !== undefined) pushMap(expMeta, id, e)
       const access = e.tags.some((t) => t[0] === 'closed') ? true : e.tags.some((t) => t[0] === 'open') ? false : undefined
       if (access !== undefined && (g.metaAt.closed ?? 0) <= e.created_at) { g.closed = access; g.inviteOnly = access && e.tags.some((t) => t[0] === 'private'); g.metaAt.closed = e.created_at }
       const prompt = tag(e, 'prompt')
@@ -529,6 +535,7 @@ const rawGroupSets: () => GroupSets = perLog((list) => {
     if (e.kind === 9022) applied.delete(id + e.pubkey)
     if (e.kind === 9022) g.members.delete(e.pubkey)
   }
+  for (const [id, l] of expMeta) { const g = map.get(id), s = settingOf(l as unknown as Rumor[], null); if (g && s) { g.expenses = s; g.expensesLog = l } }
   // a pod lives where it was announced: the first post carrying its `pod` tag
   for (const e of sorted) {
     const pod = e.kind === 9 ? podOf(e) ?? proposalOf(e) : undefined
@@ -1149,6 +1156,14 @@ export const tasklist: (groupId: string) => { name?: string; tasks: Task[]; move
   if (ppl) for (const t of tasks.values()) if (t.everybody) t.done = everybodyDone(t, ppl)
   const list = [...tasks.values()]
   return { name, tasks: list.filter((t) => !t.moved), moved: list.filter((t) => t.moved), gone }
+})
+
+/** A channel's or group's expenses (docs/expenses.md), newest day first; removed ones too, marked. What the relay took off (a kind 5 by
+ *  its author, a steward's 9005) is off here too: a device that never had it counts the same. */
+export const groupExpenses: (groupId: string) => Expense[] = perLogMap((groupId) => {
+  const idx = logIndex()
+  const l = (idx.byGroup.get(groupId) ?? []).filter((e) => (e.kind === EXPENSE || e.kind === EXPENSE_EDIT || e.kind === EXPENSE_COMMENT) && !idx.deleted.has(e.id))
+  return l.some((e) => e.kind === EXPENSE) ? expensesOf(l as unknown as Rumor[], null) : []
 })
 
 /** CH-118: the people an everybody's to-do counts in GROUPID: a closed or private group's members; undefined in an

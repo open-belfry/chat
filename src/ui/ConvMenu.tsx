@@ -9,7 +9,8 @@ import { isSealed } from '../core/sealed'
 import { Avatar, go } from './common'
 import { MenuRow } from './DropMenu'
 import { dmTasks } from './DmTodos'
-import { FolderIcon, ImageIcon, PeopleIcon, TodoIcon } from './icons'
+import { ExpenseMenuRow } from './ExpenseBits'
+import { FolderIcon, GearIcon, ImageIcon, PeopleIcon, TodoIcon } from './icons'
 import { convMedia } from './ConvFiles'
 import { firstName } from './firstname'
 import { openProfile } from './Profile'
@@ -30,9 +31,11 @@ export function ConvMenu({ conv, onPick }: { conv: Conv; onPick: () => void }) {
       {who && <MenuRow className="cmenu-row row-who" icon={kind === 'unknown' ? <PeopleIcon /> : <ReadLock kind={kind} size={20} />} label={who} chev onClick={() => { onPick(); go('dm/' + enc + '/read') }} />}
       {/* Notes to myself: my own to-dos are in To-dos (Mine); a conversation: its To-dos column */}
       <MenuRow className="cmenu-row row-todos" icon={<TodoIcon />} label="To-dos" value={open || undefined} chev onClick={() => { onPick(); go(notes ? 'todos' : 'dm/' + enc + '/todos') }} />
+      {!notes && <ExpenseMenuRow place={{ conv }} onPick={onPick} />}
       {media.photos.length > 0 && <MenuRow className="cmenu-row row-photos" icon={<ImageIcon />} label="Photos" value={media.photos.length} chev onClick={() => { onPick(); go('dm/' + enc + '/photos') }} />}
       {media.files.length > 0 && <MenuRow className="cmenu-row row-files" icon={<FolderIcon />} label="Files" value={media.files.length} chev onClick={() => { onPick(); go('dm/' + enc + '/files') }} />}
       {ps.length === 1 && !notes && <MenuRow className="cmenu-row row-profile" icon={<Avatar pubkey={ps[0]} size={22} />} label={`${first}’s profile`} chev onClick={() => { onPick(); openProfile(ps[0]) }} />}
+      {!notes && ps.length > 0 && <MenuRow className="cmenu-row row-settings" icon={<GearIcon />} label="Settings" chev onClick={() => { onPick(); go('dm/' + enc + '/settings') }} />}
     </div>
   )
 }

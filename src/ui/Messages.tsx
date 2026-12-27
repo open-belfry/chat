@@ -10,11 +10,12 @@ import { devicesOf, myListDevices } from '../core/enc/runtime'
 import { NO_PREVIEW, buildPreviewTags, outsideLink, shownFor } from '../core/linkpreview'
 import { encryptedFormat } from '../core/access'
 /** Format 3 (the lead): a people conversation that is, or will be, encrypted: no link previews in it. */
+const ExpenseSheet = lazy(() => import('./Expenses').then((m) => ({ default: m.ExpenseSheet })))
 const encryptedHere = (conv: string) => (conv.startsWith('n:') || conv.startsWith('m:')) && (encryptedFormat() === 3 || encConvHere(conv))
 import { ComposerPreview, OgCard } from './LinkPreview'
 import { encConvHere, encFirstAt } from '../core/enc/runtime'
 import { AddedCards, EarlierLine } from './EarlierLine'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLastFirst } from './lastfirst'
 import { ListRow } from './ListRow'
 import { comesBackUp } from './places-back'
@@ -66,6 +67,7 @@ import { manualTries } from '../core/sync'
 import { useTyping, WritingBubble, writingListWords, writingWords } from './Typing'
 import { cleared, messageSent, onTyping, typed, typingIn, type Place } from '../core/typing'
 import { isAgent } from '../core/invite'
+import { expenseFeed, ExpenseHeadLine, offersExpense, settingLines } from './ExpenseBits'
 import { NewDmTodoSheet, TodoHeadLine, dmTasks, dmTodoFeed, type FeedRow } from './DmTodos'
 import { StepRun } from './Activity'
 import { lineKey, runsOf } from '../core/activitycore'
@@ -294,7 +296,7 @@ export function MessageThread({ conv }: { conv: Conv }) {
   // Notes to myself: my personal to-dos as cards, at the time they were made (CH-102)
   const todoRows = notes ? personalTasks(personalTodoRumors()).map((k) => ({ k, t: k.at * 1000 })) : []
   // a people conversation's to-dos (CH-103): a card when one is made, a line for each step
-  const convTodoRows: { x: FeedRow; t: number }[] = !notes && !mail && conv.startsWith('n:') ? [...dmTodoFeed(conv), ...convEditLines(conv, dmTasks(conv))].map((x) => ({ x, t: x.at * 1000 })) : []
+  const convTodoRows: { x: FeedRow; t: number }[] = !notes && !mail && conv.startsWith('n:') ? [...dmTodoFeed(conv), ...convEditLines(conv, dmTasks(conv)), ...expenseFeed({ conv }), ...settingLines(conv)].map((x) => ({ x, t: x.at * 1000 })) : []
   const rows: ({ d: Dm; files: Dm[]; caption?: Dm } | { l: DeviceLine } | { k: Task } | { x: FeedRow })[] = [...bs, ...lines.map((l) => ({ l, t: l.at })), ...todoRows, ...convTodoRows].sort((a, b) => a.t - b.t)
   // CH-85, as in channels: four or more to-do steps of one kind by one person in a row fold; a message or a new day ends a run
   const runs = new Map(runsOf(rows.map((r) => ('x' in r && r.x.run ? lineKey(r.x.run.who, r.x.run.verb) : undefined)), rows.map((r) => ('x' in r ? new Date(r.x.at * 1000).toDateString() : ''))))
@@ -318,7 +320,7 @@ export function MessageThread({ conv }: { conv: Conv }) {
           : outside ? <OutsideHead conv={conv} />
           : !mail && peers(conv).length === 1
           ? <PersonHead pubkey={peers(conv)[0]} sealed={sealed ? conv : undefined} writing={writers.length > 0} conv={conv} onTap={toggleMenu} open={menu} />
-          : <><Who conv={conv} size={30} /><h1 className={mail ? undefined : 'tap'} onClick={mail ? undefined : toggleMenu} aria-expanded={mail ? undefined : menu}><span className="seal-title">{title}{mail ? <BelfryLockButton conv={conv} /> : sealed && <LockButton conv={conv} />}</span>{writers.length ? <small className="writing-text">{writingWords(writers)}</small> : sub && <small>{sub}</small>}</h1>{!mail && <TodoHeadLine conv={conv} />}</>}
+          : <><Who conv={conv} size={30} /><h1 className={mail ? undefined : 'tap'} onClick={mail ? undefined : toggleMenu} aria-expanded={mail ? undefined : menu}><span className="seal-title">{title}{mail ? <BelfryLockButton conv={conv} /> : sealed && <LockButton conv={conv} />}</span>{writers.length ? <small className="writing-text">{writingWords(writers)}</small> : sub && <small>{sub}</small>}</h1>{!mail && <><TodoHeadLine conv={conv} /><ExpenseHeadLine place={{ conv }} /></>}</>}
         {mail && !isNewMail(conv) && <button className="icon-btn" aria-label={`New e-mail to ${who}`} title="New e-mail (a new thread)" onClick={() => go('dm/' + enc('m:' + addr))}>＋</button>}
         {!mail && !outside && <button type="button" className="icon-btn tc-caret chead-caret" aria-label={menu ? 'Close the conversation menu' : 'Open the conversation menu'} aria-expanded={menu} onClick={toggleMenu}><Caret open={menu} /></button>}
       </div>
@@ -396,7 +398,7 @@ function PersonHead({ pubkey, sealed, writing = false, conv, onTap, open }: { pu
     </button>
   )
   // board messages/encryption-thread: the small lock by the name opens the Encryption screen
-  const todos = conv ? <TodoHeadLine conv={conv} /> : null
+  const todos = conv ? <><TodoHeadLine conv={conv} /><ExpenseHeadLine place={{ conv }} /></> : null
   return sealed || todos ? <span className="dm-person-wrap">{head}{sealed && <LockButton conv={sealed} />}{todos}</span> : head
 }
 
@@ -720,6 +722,7 @@ function DmComposer({ conv, needsSubject }: { conv: Conv; needsSubject: boolean 
   const [menu, setMenu] = useState(false)
   const [recording, setRecording] = useState(false)
   const [todo, setTodo] = useState(false)
+  const [expense, setExpense] = useState(false)
   const [busy, setBusy] = useState(false)
   const ta = useRef<HTMLTextAreaElement>(null)
   // UI-101: the chip (Message <who>; To-do where a conversation has to-dos); UI-102: the microphone (not by e-mail,
@@ -829,7 +832,8 @@ function DmComposer({ conv, needsSubject }: { conv: Conv; needsSubject: boolean 
         ? <p className="todo-limit error comp-limit" role="alert">{tOver === 1 ? '1 character' : `${tOver} characters`} too long. A to-do holds {TODO_MAX}; put the rest in a comment on it.</p>
         : <p className="todo-limit count comp-limit" aria-live="polite">{tCount} of {TODO_MAX}</p>)}
       </>}</CompBox>
-      {menu && <AttachSheet onFiles={add} onRecord={() => setRecording(true)} onClose={() => setMenu(false)} onTodo={conv.startsWith('n:') && !isNotes(conv) && peers(conv).length > 0 ? () => setTodo(true) : undefined} />}
+      {menu && <AttachSheet onFiles={add} onRecord={() => setRecording(true)} onClose={() => setMenu(false)} onTodo={conv.startsWith('n:') && !isNotes(conv) && peers(conv).length > 0 ? () => setTodo(true) : undefined} onExpense={conv.startsWith('n:') && offersExpense({ conv }) ? () => setExpense(true) : undefined} />}
+      {expense && <Suspense fallback={null}><ExpenseSheet place={{ conv }} onClose={() => setExpense(false)} /></Suspense>}
       {todo && <NewDmTodoSheet conv={conv} onClose={() => setTodo(false)} />}
       {recording && <DmRecordSheet conv={conv} onClose={() => setRecording(false)} onSend={(file, seconds) => sendDmFiles(conv, [{ file, duration: seconds }])} />}
     </div>

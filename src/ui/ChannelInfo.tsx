@@ -5,6 +5,7 @@ import { AliasFailed, channelAddress, checkAlias, mailOff, setAlias, setMailOn, 
 import { keptGet, keptNow, keptSet } from '../core/keep'
 import { ArrowIcon, MoveColumn, MovedBar, MovedFoot, MovedHere } from './TodoMove'
 import { groupVersion, movingTo } from '../core/todomove'
+import { ExpenseSettingRows, sameSetting, saveSetting, settingNow, type ExpSetting } from './ExpenseSettings'
 import { ByDay, DueSheet, dueLong, dueWords, editWords, GiveSheet, GroupTodos, InPlace, MenuRow, TodoCtas, TodoDesc, TodoEditScreen, dueShort, TodoFiles, TodoWho, type WhoActs } from './TodoColumn'
 import { TodoStateIcon } from './Activity'
 import { acceptedHere } from '../core/requests'
@@ -221,6 +222,7 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
   // ENC-114 (Xavier, 27 Dec: "Yes, always a new group"): a private group never becomes public again; the belfry refuses it too
   const isPriv = !!g?.isPod && (vis0 === 'private' || privateHere(id))
   const [askPublic, setAskPublic] = useState(false)
+  const [exp, setExp] = useState<ExpSetting | null>(null) // null: untouched, it follows what others set
   const [archiving, setArchiving] = useState(false)
   const [archiveError, setArchiveError] = useState('')
   if (!g || g.archived) return null
@@ -254,6 +256,7 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
             if (g.isPod) await editPod(id, name.trim(), about.trim(), { ...access, closed, inviteOnly: isPriv || vis === 'private' }, undefined, tagsOn && tags.join('\n') !== g.tags.join('\n') ? tags : undefined)
             else if (closed !== !!g.closed) await editPod(id, name.trim(), about.trim(), { closed, prompt: g.prompt ?? '', vouches: 0 })
             else if (name.trim() !== g.whole || about.trim() !== g.about) await editChannel(id, name.trim(), about.trim())
+            if (exp && !sameSetting(exp, settingNow({ groupId: id }))) await saveSetting({ groupId: id }, exp)
             // public from now on, or not any more (a period opens or closes; never retroactive)
             if ((vis === 'public') !== isPublicChannel(g)) {
               const page = await setVisibility(id, vis === 'public' ? 'public' : 'members')
@@ -313,6 +316,7 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
                 <input type="checkbox" role="switch" checked={web.notes !== false} onChange={(e) => setWeb({ ...web, notes: e.target.checked ? undefined : false })} />
               </label>
             </div>}
+            {!g.isEvent && !g.isProposal && <ExpenseSettingRows place={{ groupId: id }} value={exp ?? settingNow({ groupId: id })} onChange={setExp} />}
             {/* CH-128 (channels/settings-email-off, -on): one switch; on, and only then, the address and the rest */}
             <div className="field mail-settings"><span className="sec-title">E-mail</span>
               {mailOn !== undefined && (
@@ -905,12 +909,12 @@ function Summary({ id, tab, open }: { id: string; tab: Tab; open: (t: Tab) => vo
 }
 
 /** A to-do comment as a channel message shows: names for mentions, #channels, its pictures and files, its link preview (CH-101). */
-function TodoComment({ c, groupId, taskId, off }: { c: Task['comments'][number]; groupId: string; taskId: string; off?: boolean }) {
+export function TodoComment({ c, groupId, taskId, off, expense }: { expense?: boolean; c: Task['comments'][number]; groupId: string; taskId: string; off?: boolean }) {
   const m = c.ev ? parseMedia(c.ev) : null
   const text = m ? m.text : c.text
   const og = c.ev ? shownFor(text, c.ev.tags) : null
   return (
-    <CommentShell c={c} todo={taskId} place={{ groupId }} off={off} className="todo-comment">{(more) => <><Avatar pubkey={c.author} size={28} />
+    <CommentShell c={c} todo={taskId} expense={expense} place={{ groupId }} off={off} className="todo-comment">{(more) => <><Avatar pubkey={c.author} size={28} />
       <div className="b"><b>{displayName(c.author)}<small>{fmtTime(c.at)}</small>{more}</b>{text && <RichText text={text} groupId={groupId} />}{og && <OgCard shown={og} />}{m && m.media.length > 0 && <MediaGrid media={m.media} />}</div></>}
     </CommentShell>
   )

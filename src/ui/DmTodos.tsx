@@ -7,7 +7,7 @@ import { shownTitle } from '../core/model'
 import type { ActVerb } from '../core/activitycore'
 import { firstName } from './firstname'
 import { useState } from 'react'
-import { dmFind, dmTodoRumors, dmTodos, peers, personalTodoRumors, sendConvTodo, type Conv } from '../core/dm'
+import { dmExpenses, dmFind, dmTodoRumors, dmTodos, peers, personalTodoRumors, sendConvTodo, type Conv } from '../core/dm'
 import { setPrivateRefs } from '../core/refs'
 import { BEAT_FRESH, displayName, doneBy, doneToday, personalTasks, type Task } from '../core/model'
 import { isAgent } from '../core/invite'
@@ -44,7 +44,9 @@ export function dmTasks(conv: Conv, withMoved = false): Task[] {
 
 // CH-135: a link into a private conversation: who wrote the message, or the to-do
 setPrivateRefs((r) => {
-  const f = dmFind(r.type === 'dm_message' ? r.id : r.task)
+  const f = dmFind(r.type === 'dm_todo' ? r.task : r.id)
+  if (r.type === 'dm_expense') { const x = f?.expense && dmExpenses(f.conv).list.find((y) => y.id === r.id); return x ? { expense: { id: x.id, name: x.now.title, conv: f!.conv } } : undefined }
+  if (f?.expense) return undefined
   if (!f || f.todo !== (r.type === 'dm_todo')) return undefined
   if (!f.todo) return { pubkey: f.from }
   const task = f.notes ? personalTasks(personalTodoRumors()).find((t) => t.id === (r as { task: string }).task) : dmTasks(f.conv, true).find((t) => t.id === (r as { task: string }).task)

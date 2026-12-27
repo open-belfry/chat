@@ -34,7 +34,14 @@ const vals = (r: { tags: string[][] }, k: string) => r.tags.filter((t) => t[0] =
 const one = (r: { tags: string[][] }, k: string) => { const l = vals(r, k); return l.length === 1 && typeof l[0][1] === 'string' ? l[0][1] : undefined }
 const uniq = (l: string[]) => new Set(l).size === l.length
 const sum = (l: Part[]) => l.reduce((n, p) => n + p.amount, 0)
-const files = (r: { tags: string[][] }) => vals(r, 'imeta').filter((t) => t.slice(1).some((x) => /^url https:\/\/\S+$/.test(x)))
+let webUrl = /^url https:\/\/\S+$/
+/** the demo and tests against a local relay only: their files are on this device or on http://127.0.0.1 */
+export const allowTestFiles = () => { webUrl = /^url (https?:\/\/|idb:)\S+$/ }
+const files = (r: { tags: string[][] }) => vals(r, 'imeta').filter((t) => t.slice(1).some((x) => webUrl.test(x)))
+/** A 2110, or a 1010 that carries a whole version of one (a 1010 also edits messages and to-dos). */
+export const isRecord = (r: { kind: number; tags: string[][] }) => r.kind === EXPENSE || (r.kind === EXPENSE_EDIT && r.tags.some((t) => t[0] === 'payer') && r.tags.some((t) => t[0] === 'share'))
+/** A private conversation's own expense setting. */
+export const isSetting = (r: { kind: number; tags: string[][] }) => r.kind === EXPENSE_SETTING && one(r, 'd') === SETTING_D
 
 /** A real calendar day, YYYY-MM-DD. */
 export function isDay(s: unknown): s is string {
