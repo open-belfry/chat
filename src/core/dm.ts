@@ -17,8 +17,8 @@ import { FILE_KIND, MAX_FILE, MAX_FILE_GUEST, UNREADABLE, encryptFile, fileRefOf
 import { isGuest } from './invite'
 import { askRoles, roleNone, roleSaid } from './myrole'
 import { startOldLook } from './oldlook'
-import { ownFileUrl } from './ownfiles'
-import { afterFail, bytesAt, NotThere, OLD_WORDS, placeText, type Unfetched } from './mailfetch'
+import { ownFileBytes } from './ownfiles'
+import { afterFail, NotThere, OLD_WORDS, placeText, type Unfetched } from './mailfetch'
 import { addressOf, buildMail, parseMail, type Part } from './mime'
 import { displayName, profiles, realName } from './model'
 import { addEvents, all, outboxItems, putOutbox, subscribe, touch, dropOutbox } from './store'
@@ -453,12 +453,7 @@ async function fetchDueMails(allNow = false) {
 
 const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 export async function fetchLarge(l: { url: string; x?: string; key: string; nonce: string }, ms?: number): Promise<string> {
-  const at = ownFileUrl(l.url, l.x) // never another place than this community's own file server, whatever the message says
-  if (!at) throw new NotThere('no address of ours', true)
-  const blob = await bytesAt(at.url, ms).catch((x: unknown) => {
-    if (at.now && at.now !== at.url && !(x instanceof DOMException)) return bytesAt(at.now, ms) // (an old name of ours that only leads on)
-    throw at.foreign && x instanceof NotThere ? new NotThere('not with us', true) : x
-  })
+  const blob = await ownFileBytes(l.url, l.x, ms) // never another place than this community's own file server, whatever the message says
   try {
     const key = await crypto.subtle.importKey('raw', b64(l.key), 'AES-GCM', false, ['decrypt'])
     return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(l.nonce) }, key, blob))
@@ -1753,9 +1748,7 @@ export function todoFileUrl(t: string[]): Promise<string> {
     p = (async () => {
       let bytes: Uint8Array | undefined
       if (isLocalOnly()) { const h = await kvGet<string>('dmfile:' + x); bytes = h ? hexToBytes(h) : undefined }
-      else for (const u of [f.url, `${BELFRY.blossom.replace(/\/+$/, '')}/${x}`]) {
-        try { const r = await fetch(u); if (r.ok) { bytes = new Uint8Array(await r.arrayBuffer()); break } } catch { /* the next */ }
-      }
+      else bytes = await ownFileBytes(f.url, x).catch(() => undefined)
       if (!bytes) throw new Error(UNREADABLE)
       const o = await openFile([['encryption-algorithm', f['encryption-algorithm'] ?? ''], ['decryption-key', f['decryption-key']], ['decryption-nonce', f['decryption-nonce'] ?? ''], ['x', x], ['ox', f.ox ?? ''], ['file-type', f.m ?? '']], bytes)
       if (!o.ok) throw new Error(UNREADABLE)
@@ -1871,11 +1864,7 @@ export function fileUrl(d: Dm): Promise<string> {
       if (!d.file || !d.fileTags) throw new Error(UNREADABLE)
       let bytes: Uint8Array | undefined
       if (isLocalOnly()) { const h = await kvGet<string>('dmfile:' + d.file.x); bytes = h ? hexToBytes(h) : undefined }
-      else {
-        for (const u of [d.file.url, `${BELFRY.blossom.replace(/\/+$/, '')}/${d.file.x}`]) {
-          try { const r = await fetch(u); if (r.ok) { bytes = new Uint8Array(await r.arrayBuffer()); break } } catch { /* the next */ }
-        }
-      }
+      else bytes = await ownFileBytes(d.file.url, d.file.x).catch(() => undefined) // (its writer chose the address: never asked but ours)
       if (!bytes) throw new Error(UNREADABLE)
       const o = await openFile(d.fileTags, bytes)
       if (!o.ok) throw new Error(UNREADABLE)

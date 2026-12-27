@@ -1,6 +1,7 @@
 // The address of a file in a message is written by its sender. Fetching it from anywhere else than this community's own file server would
 // tell a stranger's server the reader's address and when they are here (the lead, 27 Dec). So: ours, or the same file from ours by its hash.
 import { BELFRY, OWN } from '../config'
+import { bytesAt, NotThere } from './mailfetch'
 
 const FILE = /^\/(?:blossom\/)?([0-9a-f]{64})(?:\.[a-z0-9]{1,8})?$/
 /** The file named by URL (and X, its hash, when the message says it) on this community's own server; undefined: no such address. FOREIGN:
@@ -17,4 +18,14 @@ export function ownFileUrl(url: string | undefined, x?: string): { url: string; 
   }
   const h = x && /^[0-9a-f]{64}$/.test(x) ? x : hash
   return h ? { url: `${base}/${h}`, foreign: true } : undefined
+}
+
+/** The bytes of a file a message names, from our own server only, whatever address it gives. Throws NotThere when we don't have it. */
+export async function ownFileBytes(url: string | undefined, x?: string, ms?: number): Promise<Uint8Array> {
+  const at = ownFileUrl(url, x)
+  if (!at) throw new NotThere('no address of ours', true)
+  return bytesAt(at.url, ms).catch((e: unknown) => {
+    if (at.now && at.now !== at.url && !(e instanceof DOMException)) return bytesAt(at.now, ms) // (an old name of ours that only leads on)
+    throw at.foreign && e instanceof NotThere ? new NotThere('not with us', true) : e
+  })
 }

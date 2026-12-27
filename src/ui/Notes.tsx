@@ -357,7 +357,7 @@ function NotePic({ url, alt, onOpen }: { url: string; alt: string; onOpen: () =>
   const src = useMediaUrl(url)
   return src
     ? <a className="note-pic" href={src} target="_blank" rel="noreferrer noopener" onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); onOpen() }}><img src={src} alt={alt} loading="lazy" /></a>
-    : <span className="note-pic loading" aria-label={alt || 'A picture'} />
+    : <span className="note-pic loading" aria-label={alt || 'A picture'}>{src === '' ? 'Couldn’t be opened' : null}</span>
 }
 
 // ---- the reading view (notes/read-*): it covers the chat; one calm column ------------------

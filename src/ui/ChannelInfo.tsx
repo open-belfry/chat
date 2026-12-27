@@ -836,7 +836,7 @@ function FileRow({ m }: { m: Media }) {
   const name = m.name || decodeURIComponent(m.url.split('/').pop() || 'File')
   const ext = (name.match(/\.([a-z0-9]{1,5})$/i)?.[1] ?? '').toUpperCase()
   const badge = ({ XLSX: 'XLS', DOCX: 'DOC', PPTX: 'PPT', JPEG: 'JPG', MPEG: 'MP3' } as Record<string, string>)[ext] ?? (ext.slice(0, 4) || 'FILE')
-  const bits = [m.from ? displayName(m.from.pubkey) : '', m.size ? sizeLabel(m.size) : '', m.from ? listWhen(m.from.at) : ''].filter(Boolean)
+  const bits = [src === '' ? 'Couldn’t be opened' : '', m.from ? displayName(m.from.pubkey) : '', m.size ? sizeLabel(m.size) : '', m.from ? listWhen(m.from.at) : ''].filter(Boolean)
   return (
     <a className="file-row" href={src || undefined} target="_blank" rel="noreferrer" download={m.name} aria-disabled={!src}>
       <span className="dm-filebadge" aria-hidden="true">{badge}</span>
