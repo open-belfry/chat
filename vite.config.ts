@@ -31,8 +31,9 @@ function belfryNames(): Plugin {
         .replace(/<title>[^<]*<\/title>/, `<title>${process.env.VITE_MULTI === '1' ? 'Belfry' : 'Chat'}</title>`)
         .replace(/(apple-mobile-web-app-title" content=")[^"]*/, process.env.VITE_MULTI === '1' ? '$1Belfry' : '$&')
         .replace(/(<meta name="theme-color" content=")[^"]*/, '$1#ffffff')
-        .replace('./icons/apple-touch-icon.png', './icons/belfry/apple-touch-icon.png')
-        .replace('./icons/icon-192.png', './icons/belfry/icon-192.png')
+        .replace('./icons/apple-touch-icon.png', process.env.VITE_MULTI === '1' ? './icons/app/towers-180.png' : './icons/belfry/apple-touch-icon.png')
+        // the app for all communities has its own mark (UI-124), under names of its own: nobody's cache has an older one
+        .replace('<link rel="icon" href="./icons/icon-192.png">', process.env.VITE_MULTI === '1' ? '<link rel="icon" type="image/png" sizes="16x16" href="./icons/app/towers-16.png">\n<link rel="icon" type="image/png" sizes="32x32" href="./icons/app/towers-32.png">\n<link rel="icon" type="image/png" sizes="192x192" href="./icons/app/towers-192.png">' : '<link rel="icon" href="./icons/belfry/icon-192.png">')
         // always at the root of chat.<domain>, also opened at a path (chat.<domain>/login/<username>,
         // served as is so the #l= secret survives): the page's own files from the root
         .replace(/(src|href)="\.\//g, '$1="/')
@@ -51,7 +52,11 @@ function belfryNames(): Plugin {
           // a click on the dock icon brings back the open window instead of a second one
           launch_handler: { client_mode: 'focus-existing' },
           background_color: '#ffffff', theme_color: '#ffffff',
-          icons: [
+          icons: process.env.VITE_MULTI === '1' ? [
+            { src: 'icons/app/towers-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+            { src: 'icons/app/towers-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+            { src: 'icons/app/towers-mask-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          ] : [
             { src: 'icons/belfry/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
             { src: 'icons/belfry/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
             // the mark sits inside the maskable safe circle (radius 0.4): masks can't clip it
@@ -74,14 +79,17 @@ const version = (() => {
 
 // app.<domain>, all communities in one app (VITE_MULTI=1): the shell is its index.html, a community's chat its frame.html
 const MULTI = process.env.VITE_MULTI === '1'
+// the app's own mark (tools/icons/app-towers.mjs); only its build has them
+const ICONS = ['towers-180', 'towers-192', 'towers-512', 'towers-mask-512', 'towers-32', 'towers-16']
 function multiPages(): Plugin {
   return {
     name: 'multi-pages', apply: 'build', enforce: 'post',
     generateBundle(_o, b) {
+      for (const n of ICONS) this.emitFile({ type: 'asset', fileName: `icons/app/${n}.png`, source: readFileSync(`src/multi/icons/${n}.png`) })
       const m = b['multi.html']
       if (m) m.fileName = 'index.html'
       // kept whole on the device, but the big parts few open (the members map, the QR scanner's reader)
-      const files = ['/index.html', '/frame.html', '/boot.js', '/manifest.webmanifest', '/icons/belfry/icon-192.png', ...Object.values(b).map((x) => '/' + x.fileName).filter((f) => f.startsWith('/assets/') && !/globe|MembersMap|jsQR/.test(f))]
+      const files = ['/index.html', '/frame.html', '/boot.js', '/manifest.webmanifest', '/icons/app/towers-192.png', ...Object.values(b).map((x) => '/' + x.fileName).filter((f) => f.startsWith('/assets/') && !/globe|MembersMap|jsQR/.test(f))]
       const list = [...new Set(files)].sort(), build = version.replace(/[^\w.-]+/g, '_') + '-' + Object.values(b).filter((x) => /(multi|frame)-.*js$/.test(x.fileName)).map((x) => x.fileName.replace(/.*-|\.js/g, '')).sort().join('-')
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: readFileSync('src/multi/sw.js', 'utf8').replace('__BUILD__', build).replace('= __FILES__', '= ' + JSON.stringify(list)) })
     },

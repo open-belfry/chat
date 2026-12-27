@@ -324,7 +324,7 @@ export function MultiShell() {
     <div className={'mu pane-shell ' + (wide ? 'wide' : 'phone') + (joining || first ? ' alone' : '')}>
       {wide && !first && !joining && (
         <nav className="pane-menu" aria-label="Places">
-          <div className="pm-head"><img className="brand-logo" src="/icons/belfry/icon-192.png" alt="" /><b className="pm-name">Belfry</b></div>
+          <div className="pm-head"><img className="brand-logo" src="/icons/app/towers-192.png" alt="" /><b className="pm-name">Belfry</b></div>
           {TABS.map((t) => <button key={t} type="button" className="pm-item" aria-current={t === tab ? 'page' : undefined} onClick={() => goTab(t)}>{ICONS[t]}<span>{NAMES[t]}</span>{badge(t)}</button>)}
           <div className="pm-fill" />
           <Me c={one ?? inside[0]} feeds={feeds} n={inside.length} />
