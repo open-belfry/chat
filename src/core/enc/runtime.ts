@@ -22,6 +22,7 @@ import { belfryGroupsKey, belfryNostrKey, encryptedFormat, loadAccessInfo, onAcc
 import { kvGet, kvSet } from '../db'
 import { addEvents, all, outboxItems, recheck, setRefuse, subscribe } from '../store'
 import { allGroups, group as groupOf, setEncryptedHere } from '../model'
+import { isRecord } from '../expenses'
 import { connectionOf, enqueueSigned, me, onEose, onOutbox, queryPaged, setEncryptsFiles, setExtraGroupsFilters, setExtraMainFilters, setGroupWrap, setPagedMainFilters, setStreams, testHold } from '../sync'
 import { sinceOf } from '../catchup'
 import { proofOfDrop } from './removed'
@@ -1068,7 +1069,8 @@ async function openGroupMessages() {
     }
     outerToRumor.set(e.id, o.rumor.id)
     if (keyAt !== undefined) noteConv('g:' + h, keyAt)
-    add.push({ ...o.rumor, sig: '' } as NostrEvent) // into the store as the group's event (mentions from the rumor only, §18.8)
+    // (an expense keeps the date of the 8572 it came in: one dated ahead of it is dropped when read, docs/expenses.md §2)
+    add.push({ ...o.rumor, sig: '', ...(isRecord(o.rumor) ? { outer: e.created_at } : {}) } as NostrEvent) // into the store as the group's event (mentions from the rumor only, §18.8)
   }
   if (add.length) addEvents(add)
 }

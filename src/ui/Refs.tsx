@@ -13,6 +13,7 @@ import { isGuest } from '../core/invite'
 import { peopleOnly } from './readline'
 import { PeopleIcon } from './icons'
 import { TodoNow, todoNow } from './TodoNow'
+import { ExpenseBox } from './ExpenseBits'
 import { TodoStateIcon } from './Activity'
 import { deletedWords, kindWord, lockedWords, resolveRef, type Ref, type RefKind } from '../core/refs'
 import { EventCard } from './Calendar'
@@ -32,7 +33,7 @@ function useWaited() {
   return waited
 }
 
-const mark = (k: RefKind) => (k === 'dm' ? '💬 ' : k === 'channel' || k === 'group' ? '#' : k === 'event' ? '📅 ' : k === 'todo' ? '☐ ' : k === 'message' ? '💬 ' : k === 'person' ? '@' : k === 'drop' ? '📥 ' : k === 'note' ? '📝 ' : '☑️ ')
+const mark = (k: RefKind) => (k === 'dm' ? '💬 ' : k === 'channel' || k === 'group' ? '#' : k === 'event' ? '📅 ' : k === 'todo' ? '☐ ' : k === 'message' ? '💬 ' : k === 'person' ? '@' : k === 'drop' ? '📥 ' : k === 'note' ? '📝 ' : k === 'expense' ? '🧾 ' : '☑️ ')
 /** A drop box opens its page outside the chat, in a new tab. */
 const openOut = (href: string) => window.open(href, '_blank', 'noopener')
 import { foldHead } from '../lib/fold'
@@ -68,7 +69,7 @@ export function RefName({ r }: { r: Ref }) {
   )
 }
 
-const KIND_LABEL: Record<RefKind, string> = { dm: 'Private conversation', channel: 'Channel', group: 'Group', event: 'Event', proposal: 'Proposal', todo: 'To-do', message: 'Message', person: 'Person', drop: 'Drop box', note: 'Note' }
+const KIND_LABEL: Record<RefKind, string> = { dm: 'Private conversation', channel: 'Channel', group: 'Group', event: 'Event', proposal: 'Proposal', todo: 'To-do', message: 'Message', person: 'Person', drop: 'Drop box', note: 'Note', expense: 'Expense' }
 
 /** At the end of a message: a box that opens it. */
 export function RefPreview({ r }: { r: Ref }) {
@@ -91,6 +92,7 @@ export function RefPreview({ r }: { r: Ref }) {
     )
   }
   const tap = (e: React.MouseEvent) => { e.stopPropagation(); if (x.href) openOut(x.href); else go(x.route!) }
+  if (x.expense && x.state === 'ok') return <ExpenseBox place={x.expense.conv ? { conv: x.expense.conv } : { groupId: x.group!.id }} id={x.expense.id} where={x.expense.conv ? '' : ` in ${hashName(x.group!)}`} onClick={tap} />
   if (x.kind === 'dm' && x.state === 'ok') { // CH-135: who wrote it or the to-do, never the words: such a link can stand in a public channel
     const t = x.task
     return (

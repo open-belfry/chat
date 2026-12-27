@@ -36,6 +36,32 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
   }
 }
 
+// expenses.json (docs/expenses.md): what counts, which version, splits, balances, settling, the setting, silent copies, what is written
+{
+  const x = vec('expenses.json'), X = M.X
+  const plain = (o) => JSON.parse(JSON.stringify(o)), sorted = (o) => (Array.isArray(o) ? o.map(sorted) : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, sorted(o[k])])) : o)
+  const same = (a, b) => eq(sorted(plain(a)), sorted(plain(b)))
+  for (const c of x.read) { const got = X.readVersion(c.event, c.people); check(`expenses read ${c.name}`, c.dropped ? typeof got === 'string' : same(got, c.version), { got, want: c.version ?? c.dropped }) }
+  for (const c of x.histories) for (const events of [c.events, [...c.events].reverse()]) {
+    const got = X.expensesOf(events, null).map((r) => ({ id: r.id, author: r.author, now: r.now, versions: r.versions.map((v) => v.id), history: r.versions.slice(1).map((v, i) => X.changed(r.versions[i], v)), comments: r.comments.map((m) => m.text) }))
+    check(`expenses history ${c.name}${events === c.events ? '' : ' (the other way round)'}`, same(got, c.records), { got, want: c.records })
+  }
+  for (const c of x.splits) { const got = X.splitParts(c.amount, c.people, c.first); check(`expenses split ${c.name}`, same(got, c.shares), { got, want: c.shares }) }
+  for (const c of x.accounts) { const b = X.balances(X.expensesOf(c.events, null)); check(`expenses balances ${c.name}`, same(b, c.balances) && same(Object.fromEntries(Object.entries(b).map(([u, l]) => [u, X.settle(l)])), c.settle), b) }
+  for (const c of x.settles) { const got = X.settle(c.balances); check(`expenses settle ${c.name}`, same(got, c.payments), got) }
+  for (const c of x.settings) { const got = X.settingOf(c.events, c.people); check(`expenses setting ${c.name}`, same(got, c.setting), got) }
+  // where only stewards add: Settle for who pays and who is paid; the mark, changing and removing
+  for (const c of x.offers) { const got = X.maySettle(c.setting, c.payment, c.who); check(`expenses offers ${c.name}`, got === c.settle, got) }
+  for (const c of x.rights) {
+    const r = X.expensesOf(c.events, null)[0], got = { marked: X.isMarked(c.setting, c.author.steward, r, c.author.who), change: X.mayChange(c.setting, c.viewer.steward, r, c.viewer.who) }
+    check(`expenses rights ${c.name}`, same(got, { marked: c.marked, change: c.change }), got)
+  }
+  for (const c of x.changes) { const got = X.mayBecome(c.setting, c.viewer.steward, X.expensesOf(c.events, null)[0], c.draft, c.viewer.who); check(`expenses changes ${c.name}`, got === c.allowed, got) }
+  // the app's own choice of silent copies (convtodos.ts), mine always silent
+  for (const c of x.silent) { const got = Object.fromEntries(Object.keys(c.copies).map((p) => [p, M.copyIsSilent(c.event, p, c.event.pubkey)])); check(`expenses silent ${c.name}`, same(got, c.copies), got) }
+  for (const c of x.write) { const got = X.versionTags(c.draft); check(`expenses write ${c.name}`, eq(got, c.tags) && c.draft.title === c.content, got) }
+}
+
 // groups.json: names (never the id), named, about, type, parent, closed, prompt, members, admins
 for (const c of vec('groups.json').cases) {
   globalThis.__EVENTS = c.events; globalThis.__ME = c.me

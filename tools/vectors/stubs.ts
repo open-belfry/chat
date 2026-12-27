@@ -121,3 +121,4 @@ export const askRoles = nothing as any
 export const roleNone = () => false
 export const roleSaid = () => true
 export const setSendGuard = nothing as any
+export const expensesOffered = nothing as any

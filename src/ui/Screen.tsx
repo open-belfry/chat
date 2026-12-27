@@ -61,6 +61,9 @@ const BelfryEventsScreen = lazyOf(() => import('./BelfryEvents'), 'BelfryEventsS
 const BelfryEventPane = lazyOf(() => import('./BelfryEvents'), 'BelfryEventPane')
 const BrandingScreen = lazyOf(() => import('./Branding'), 'BrandingScreen')
 const ChannelInfo = lazyOf(() => import('./ChannelInfo'), 'ChannelInfo')
+const ExpensesScreen = lazyOf(() => import('./Expenses'), 'ExpensesScreen')
+const ExpenseScreen = lazyOf(() => import('./Expenses'), 'ExpenseScreen')
+const ConvSettingsScreen = lazyOf(() => import('./ExpenseSettings'), 'ConvSettingsScreen')
 const TodoScreen = lazyOf(() => import('./ChannelInfo'), 'TodoScreen')
 const ChannelPage = lazyOf(() => import('./ChannelMenu'), 'ChannelPage')
 const Connections = lazyOf(() => import('./Connections'), 'Connections')
@@ -117,6 +120,8 @@ export function Screen({ route, next, session, onSignOut }: { route: Route; next
     const col = <ConvTodosColumn key={a + (c ?? '')} conv={a} todo={c} />
     view = col
   }
+  else if (section === 'dm' && a && b === 'expenses') view = c ? <ExpenseScreen key={a + c} place={{ conv: a }} id={c} /> : <ExpensesScreen key={a} place={{ conv: a }} />
+  else if (section === 'dm' && a && b === 'settings') view = <ConvSettingsScreen key={a} conv={a} />
   else if (section === 'dm' && a && b === 'read') view = <ConvReadScreen conv={a} />
   else if (section === 'dm' && a && (b === 'photos' || b === 'files')) view = <ConvFilesScreen key={a + b} conv={a} kind={b} />
   else if (section === 'dm' && a) view = <MessageThread conv={a} />
@@ -162,7 +167,9 @@ export function Screen({ route, next, session, onSignOut }: { route: Route; next
       view = col
     } else if (b === 'u' && c) { // a profile opened from the channel: a column right of it with room (openProfile)
       view = <ProfileView key={c + (d === 'in' ? e : '')} id={c} inGroup={d === 'in' ? e : undefined} pane={'c/' + encodeURIComponent(id)} />
-    } else if (group(id)?.archived && b && ARCHIVED_READS.has(b)) view = <ChannelInfo key={b} id={id} initial={b === 'info' ? (c === 'members' ? 'members' : 'about') : INFO_PAGES[b] === 'tasks' ? 'about' : INFO_PAGES[b]} />
+    } else if (b === 'expenses') view = <ExpensesScreen key={id} place={{ groupId: id }} /> // (an archived one's too: reading)
+    else if (b === 'expense' && c) view = <ExpenseScreen key={c} place={{ groupId: id }} id={c} />
+    else if (group(id)?.archived && b && ARCHIVED_READS.has(b)) view = <ChannelInfo key={b} id={id} initial={b === 'info' ? (c === 'members' ? 'members' : 'about') : INFO_PAGES[b] === 'tasks' ? 'about' : INFO_PAGES[b]} />
     else if (b === 'todo' && c) view = <TodoScreen key={c} groupId={id} taskId={c} />
     // CH-93: a note's reading view covers its channel (focus mode); ‹ goes back to it
     else if (b === 'note' && c && d) view = <NoteView key={c + '/' + d} groupId={id} who={c} d={d} />

@@ -10,6 +10,7 @@ import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
 import { ACCESS_KINDS, BELFRY, CLIENT_TAG, PLACE, TEST_RELAYS, getBackend } from '../config'
 import { demoAllowLocalFiles } from './convtodos'
+import { allowTestFiles, isRecord } from './expenses'
 import { guestInfo, type Signer } from './auth'
 import { myRole } from './myrole'
 import { GUEST_MODE, askToJoin, reading, guestTopicPost } from './guestmode'
@@ -19,7 +20,7 @@ import { setOutboxOwner, demoReorderOutbox, heldEvent, addEvents, flushWritesNow
 // Offline first: every write lands in the outbox (IndexedDB) and shows in the UI
 // at once. A flush loop signs, uploads attachments and publishes when it can.
 
-export const KINDS_GROUPS = [0, 39000, 39001, 39002, 9, 1111, 30023, 1010, 7, 9007, 9002, 9008, 9000, 9001, 9005, 9021, 9022, 1068, 1018, 5, 1985, 30078, 2100, 2101, 2102, 2103, 31925, ...ACCESS_KINDS]
+export const KINDS_GROUPS = [0, 39000, 39001, 39002, 9, 1111, 30023, 1010, 7, 9007, 9002, 9008, 9000, 9001, 9005, 9021, 9022, 1068, 1018, 5, 1985, 30078, 2100, 2101, 2102, 2103, 2110, 31925, ...ACCESS_KINDS]
 export const KINDS_MAIN = [0, 31922, 31923, 31925, 30023, 30402, 5]
 
 const URLS: Record<Target, string> = { groups: BELFRY.groupsRelay, main: BELFRY.mainRelay }
@@ -70,7 +71,7 @@ export async function enqueue(
 
 /** Like enqueue, but sent as a call to the belfry (POST BELFRY.api + PATH with BODY), which
  *  publishes the change itself; T is how it shows meanwhile. */
-export async function enqueueApi(target: Target, t: { kind: number; content?: string; tags: string[][] }, path: string, body: unknown, more: Omit<NonNullable<OutboxItem['http']>, 'path' | 'body'> = {}) {
+export async function enqueueApi(target: Target, t: { kind: number; content?: string; tags: string[][]; created_at?: number }, path: string, body: unknown, more: Omit<NonNullable<OutboxItem['http']>, 'path' | 'body'> = {}) {
   if (reading()) { askToJoin(); throw new Error(GUEST_MODE) }
   const refused = target === 'groups' ? writeGuard?.(t) : undefined
   if (refused) throw new Error(refused)
@@ -369,7 +370,7 @@ export function retryNow() {
 // browser tests only (?backend=demo, nothing leaves the device): publish raw events, e.g. a to-do heartbeat
 if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __demoEnqueue: typeof enqueue; __demoAt: (secs: number) => void }).__demoEnqueue = (...a) => enqueue(...a)
 // and pretend the clock is earlier for the next events (to test what a long stretch looks like)
-if (typeof window !== 'undefined' && getBackend() === 'demo') demoAllowLocalFiles()
+if (typeof window !== 'undefined' && getBackend() === 'demo') { demoAllowLocalFiles(); allowTestFiles() }
 if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __demoAt: (secs: number) => void }).__demoAt = (secs) => { demoShift = secs }
 let demoShift = 0
 // and hold the outbox (a slow relay: what is queued stays queued until released)
@@ -559,6 +560,8 @@ async function send(item: OutboxItem, step: (name: string) => void): Promise<Nos
       ...(sealed ? [`ox ${sealed.ox}`, 'encryption-algorithm aes-gcm', `decryption-key ${sealed.key}`, `decryption-nonce ${sealed.nonce}`] : []),
       ...(a.width ? [`dim ${a.width}x${a.height}`] : []), `alt ${a.name}`])
     // a note (CH-93): its pictures stand where they were dropped, "](att:N)" in the Markdown, not appended
+    // an expense's receipt is its imeta alone: its text is the title, never an address
+    if (isRecord(item)) continue
     const ph = `](att:${ai})`
     content = content.includes(ph) ? content.split(ph).join(`](${url})`) : content ? content + '\n' + url : url
   }

@@ -13,6 +13,9 @@ const at = (hash: string) => `${ownOrigin()}${ownPath()}#/${hash}`
 const enc = encodeURIComponent
 export const dmMessageLink = (rid: string) => at('dm/m/' + rid)
 export const dmTodoLink = (id: string, comment?: string) => at('dm/todo/' + id + (comment ? '/c/' + comment : ''))
+/** the same for an expense (docs/expenses.md §2) */
+export const dmExpenseLink = (id: string, comment?: string) => at('dm/expense/' + id + (comment ? '/c/' + comment : ''))
+export const expenseLink = (groupId: string, id: string, comment?: string) => at(`c/${enc(groupId)}/expense/${enc(id)}` + (comment ? '/c/' + comment : ''))
 export const todoLink = (groupId: string, id: string, comment?: string) => at(`c/${enc(groupId)}/todo/${enc(id)}` + (comment ? '/c/' + comment : ''))
 
 let run = 0
@@ -34,7 +37,7 @@ export function showItem(item: string) {
 }
 
 /** Is R (an address's parts) one of these links? */
-export const isItemLink = (r: string[]) => (r[0] === 'dm' && (r[1] === 'm' || r[1] === 'todo') && HEX.test(r[2] ?? '')) || (r[0] === 'c' && r[2] === 'todo' && r[4] === 'c' && HEX.test(r[5] ?? ''))
+export const isItemLink = (r: string[]) => (r[0] === 'dm' && (r[1] === 'm' || r[1] === 'todo' || r[1] === 'expense') && HEX.test(r[2] ?? '')) || (r[0] === 'c' && (r[2] === 'todo' || r[2] === 'expense') && r[4] === 'c' && HEX.test(r[5] ?? ''))
 
 export const NOT_HERE = 'This link opens only for the people in that conversation. If you are one of them, the message may not have reached this device yet.'
 /** The screen such an address opens for a moment: it moves on to the thing, or says the one sentence (the same for everybody). */
@@ -43,10 +46,10 @@ export function ItemLink({ r }: { r: string[] }) {
   const [waited, setWaited] = useState(false)
   useEffect(() => { const t = setTimeout(() => setWaited(true), 8000); return () => clearTimeout(t) }, [])
   const inTown = r[0] === 'c', found = inTown ? undefined : dmFind(r[2])
-  const comment = inTown ? r[5] : r[1] === 'todo' && r[3] === 'c' && HEX.test(r[4] ?? '') ? r[4] : undefined
+  const comment = inTown ? r[5] : r[1] !== 'm' && r[3] === 'c' && HEX.test(r[4] ?? '') ? r[4] : undefined
   const to = inTown ? r.slice(0, 4).map((x) => enc(x)).join('/')
-    : !found || (r[1] === 'm') === found.todo ? undefined
-    : 'dm/' + enc(found.conv) + (found.todo && !found.notes ? '/todos/' + r[2] : '')
+    : !found || r[1] !== (found.todo ? 'todo' : found.expense ? 'expense' : 'm') ? undefined
+    : 'dm/' + enc(found.conv) + (found.expense ? '/expenses/' + r[2] : found.todo && !found.notes ? '/todos/' + r[2] : '')
   useEffect(() => { if (to) { replaceHash('#/' + to); showItem(comment ?? (inTown ? '' : r[2])) } }, [to]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="screen">

@@ -3,6 +3,8 @@
 // participant, no h. Personal to-dos (§30, CH-102) are the case of a conversation of one. Pure:
 // no store, no network; checked by vectors/dm-todos.json and vectors/personal-todos.json.
 
+import { EXPENSE, expenseCopyIsSilent, isSetting, type Rumor } from './expenses'
+
 export const TODO = 2100, TODO_ACTION = 2101, TODO_COMMENT = 2103, TODO_EDIT = 1010
 const HEX = /^[0-9a-f]{64}$/
 const ACTIONS = new Set(['claim', 'unclaim', 'working', 'idle', 'done', 'undone', 'assign', 'unassign', 'delete', 'moved'])
@@ -182,6 +184,8 @@ export function silentCopy(r: { pubkey: string; kind: number; tags: string[][] }
  *  other kind (a message) only mine. What dm.ts puts on each outer copy. */
 export function copyIsSilent(r: { pubkey: string; kind: number; tags: string[][] }, recipient: string, me: string): boolean {
   if (recipient === me) return true
+  // expenses (docs/expenses.md §3): only somebody else who is in a new record is told; its edits and comments go silent below
+  if (r.kind === EXPENSE || isSetting(r)) return expenseCopyIsSilent(r as Rumor, recipient)
   return ((r.kind >= TODO && r.kind <= TODO_COMMENT) || r.kind === TODO_EDIT) && silentCopy(r, recipient)
 }
 

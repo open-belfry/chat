@@ -31,6 +31,7 @@ import { createChannel, createPod } from '../core/actions'
 import { hasEvent, loadAll, outboxItems, status, useVersion } from '../core/store'
 import { all as allEvents } from '../core/store'
 import { testAllowHttpFiles } from '../core/convtodos'
+import { allowTestFiles } from '../core/expenses'
 import { enqueue, isLocalOnly, isUnsent, joinWithAccount, me, start, stop } from '../core/sync'
 import { BELFRY, PLACE, TEST_RELAYS, THEME, getBackend, PRIMARY, ownOrigin, ownPath } from '../config'
 import { startRequests } from '../core/requests'
@@ -302,7 +303,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
           // plain message in between (belfry-encryption, 27 Dec). A member who becomes a guest keeps this running: only ever more encrypted
           setEncryptedHere(undefined)
           void startEnc(session.clientSecret!)
-          if (TEST_RELAYS) testAllowHttpFiles()
+          if (TEST_RELAYS) { testAllowHttpFiles(); allowTestFiles() }
           if (TEST_RELAYS) Object.assign(window, { __log: () => allEvents(me()), __send: (kind: number, content: string, tags: string[][]) => enqueue('groups', { kind, content, tags }), __enc: { state: encTest, format3: testFormat3, why: encWhy, probe: encProbe, relaySelf, typing: typingWhy, typingStats, share: (k: string) => shareWith({ device: k, at: 0, reader: false }, () => {}).then(() => 'shared', (e) => String((e as Error).message)) } })
           expectSealed()
         }

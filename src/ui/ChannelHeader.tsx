@@ -28,6 +28,7 @@ import { PeopleIcon, TodoIcon, BellIcon, Caret, ChevronDownIcon, ChevronUpIcon, 
 import { encOn, isPrivateGroup } from '../core/enc/runtime'
 import { LockPathSheet } from './LockPath'
 import { ReadLock } from './Sealed'
+import { ExpenseCount } from './ExpenseBits'
 
 const ChannelMenu = lazy(() => import('./ChannelMenu').then((m) => ({ default: m.ChannelMenu })))
 
@@ -49,7 +50,8 @@ function ChannelSubtitle({ g }: { g: Group }) {
       {page && <a className="sub-url" href={`https://${page}`} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>{page}</a>}
       {writers.length > 0 ? <span className="sub-writing writing-text">{writingWords(writers)}</span> : <>
       {people > 0 && <span className="sub-count sub-people" aria-label={`${people} ${followsIt(g) ? (people === 1 ? 'follower' : 'followers') : people === 1 ? 'member' : 'members'}`}><PeopleIcon />{people}</span>}
-      {todos > 0 && <span className="sub-count sub-todos" aria-label={`${todos} open to-dos`}><TodoIcon />{todos}</span>}</>}
+      {todos > 0 && <span className="sub-count sub-todos" aria-label={`${todos} open to-dos`}><TodoIcon />{todos}</span>}
+      <ExpenseCount place={{ groupId: g.id }} /></>}
     </small>
   )
 }

@@ -73,7 +73,7 @@ export async function createPod(name: string, about: string, parent = 'general',
  *  metadata with each 9002, so an edit that leaves a setting out would drop it from the relay's
  *  copy (name, about, picture, open / closed with its question and vouches; what the relay's copy
  *  holds that this app doesn't model is kept as it is). `archived` is only ever in CHANGE. */
-const META_KNOWN = new Set(['d', 'h', '-', 'name', 'about', 'picture', 'open', 'closed', 'prompt', 'vouches', 'public', 'private', 'archived', 'client', 't'])
+const META_KNOWN = new Set(['d', 'h', '-', 'name', 'about', 'picture', 'open', 'closed', 'prompt', 'vouches', 'public', 'private', 'archived', 'client', 't', 'expenses'])
 const ACCESS_TAGS = ['open', 'closed', 'public', 'private', 'prompt', 'vouches']
 /** ENC-114: a private group stays private, whatever an edit says (a form opened before somebody made it so); the relay and the belfry
  *  refuse anything else. */
@@ -90,6 +90,8 @@ export function metaTags(id: string, change: string[][], drop: string[] = []): s
     else if (g.isEvent) kept.push(['open'])
     // CH-123: its hashtags ride on every 9002 (one without them would drop them)
     for (const w of g.tags) kept.push(['t', w])
+    // docs/expenses.md §5: so does who may add expenses (one without it would switch them off)
+    if (g.expenses) kept.push(['expenses', g.expenses.on ? g.expenses.who : 'off', g.expenses.unit])
     const copy = all(me()).filter((e) => e.kind === 39000 && e.tags.some((t) => t[0] === 'd' && t[1] === id)).sort((a, b) => b.created_at - a.created_at)[0]
     for (const t of copy?.tags ?? []) if (t[0] && !META_KNOWN.has(t[0])) kept.push(t)
   }
@@ -113,6 +115,12 @@ export const editPod = (id: string, typed: string, about: string, access: PodAcc
   if (stays) access = { ...access, closed: !!group(id)?.closed, inviteOnly: true }
   const words = tags && cleanGroupTags(tags)
   return editGroupMeta(id, metaTags(id, [['name', name], ['about', about], ...accessTags(access, pod), ...(words ?? []).map((w) => ['t', w])], words ? ['t'] : []), { name, about, closed: access.closed, ...(pod ? { private: priv } : {}), prompt: access.closed && !priv ? access.prompt.trim() : '', vouches: access.closed && !priv ? Math.min(5, Math.max(0, access.vouches ?? 0)) : 0, ...(words ? { tags: words } : {}) })
+}
+/** Who may add expenses in a channel or group, and its currency (docs/expenses.md §5). Dated after the word that stands: another change
+ *  of the settings in the same second carries the old one, and the lowest id would win. */
+export function setGroupExpenses(id: string, who: 'stewards' | 'everyone' | 'off', unit: string) {
+  const last = Math.max(0, ...(group(id)?.expensesLog ?? []).map((e) => e.created_at))
+  return editGroupMeta(id, metaTags(id, [['expenses', who, unit]]), { expenses: { who, unit } }, last + 1)
 }
 /** An edit of a group's settings that was refused because the group is private now (it waited offline, or stood in another form). */
 export const refusedPrivate = (o: { kind: number; error?: string }) => o.kind === 9002 && /stays private|always_private/i.test(o.error ?? '')

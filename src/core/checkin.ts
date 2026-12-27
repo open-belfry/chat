@@ -110,9 +110,10 @@ export function roleWord(groupId: string, pk: string, e?: Pick<CalEvent, 'creato
 
 // ---- errors ----------------------------------------------------------------------------------
 
-export type CheckError = 'archived' | 'always_open' | 'not_empty' | 'not_allowed' | 'not_in_group' | 'not_member' | 'last_admin' | 'guest_not_saved' | 'agent' | 'events_only' | 'always_admin' | 'no_ticket' | 'not_found' | 'invalid' | 'relay' | 'offline' | 'failed'
+export type CheckError = 'archived' | 'expenses_off' | 'always_open' | 'not_empty' | 'not_allowed' | 'not_in_group' | 'not_member' | 'last_admin' | 'guest_not_saved' | 'agent' | 'events_only' | 'always_admin' | 'no_ticket' | 'not_found' | 'invalid' | 'relay' | 'offline' | 'failed'
 export const CHECK_ERRORS: Record<CheckError, string> = {
   archived: 'This group is archived. Unarchive it first.',
+  expenses_off: 'This belfry doesn’t have expenses yet.', // docs/expenses.md §5
   always_open: 'This channel can’t be archived.',
   not_empty: 'People wrote in this channel: archive it instead.',
   not_allowed: 'Only the admins can change this.',
@@ -340,8 +341,8 @@ export async function archiveGroupMeta(groupId: string, tags: string[][], on: bo
 
 /** A group's new metadata: TAGS as a 9002 when I can publish one, else FIELDS through the belfry
  *  (which keeps every other tag of the current metadata). */
-export async function editGroupMeta(groupId: string, tags: string[][], fields: { name?: string; about?: string; picture?: string; closed?: boolean; private?: boolean; prompt?: string; vouches?: number; tags?: string[] }): Promise<void> {
-  const ev = { kind: 9002, tags: [['h', groupId], ...tags] }
+export async function editGroupMeta(groupId: string, tags: string[][], fields: { name?: string; about?: string; picture?: string; closed?: boolean; private?: boolean; prompt?: string; vouches?: number; tags?: string[]; expenses?: { who: 'stewards' | 'everyone' | 'off'; unit: string } }, /** never dated before this */ at?: number): Promise<void> {
+  const ev = { kind: 9002, tags: [['h', groupId], ...tags], ...(at ? { created_at: at } : {}) }
   // both through the outbox: saved at once, shown at once, sent when it can be (a reload or
   // being offline doesn't lose it); a refusal shows next to the channel's name (ChannelHeader)
   if (isLocalOnly() ? !demoViaBelfry : relayAdmin(groupId)) { await enqueue('groups', ev); return }
@@ -389,7 +390,7 @@ export const forgetPowers = (channel: string) => { powersCache.delete(channel); 
 // messages is archived instead. The belfry checks again (POST /group-delete → 409 not_empty).
 
 /** What people post in a group: an empty group has none (the belfry's checkin.CONTENT_KINDS). */
-export const CONTENT_KINDS = [9, 10, 11, 12, 20, 1063, 1068, 1111, 9802, 30023, 31922, 31923]
+export const CONTENT_KINDS = [9, 10, 11, 12, 20, 1063, 1068, 1111, 2110, 9802, 30023, 31922, 31923]
 
 /** Whether nobody posted in group ID; null when the relay doesn't say (offline). */
 export async function channelIsEmpty(id: string): Promise<boolean | null> {

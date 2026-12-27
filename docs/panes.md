@@ -206,3 +206,18 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 - 25 Dec 2026: the town's main channel is "Town square", two words and without #, while the group `general` has its default name (vectors/placenames.json, eb92ac6d; the older "Townsquare" counts as the default). A name a community chose stays, with its #. Only what is shown changes: never the id, the address or what is sent.
 - 25 Dec 2026: "Members" in All channels is called Contacts, as the place.
 - 25 Dec 2026: first version.
+
+### Expenses `[expenses]` (branch panes-expenses, not shipped)
+
+Rules and wire: open-belfry/server docs/expenses.md, vectors/expenses.json. The panes: `#/c/<id>/expenses` and `#/dm/<conv>/expenses` (the
+account) stand right of their conversation, one record (`#/c/<id>/expense/<record>`, `#/dm/<conv>/expenses/<record>`) right of the account;
+a link straight to a record opens all three. `#/dm/<conv>/settings` is a private conversation's Settings.
+
+- Offered only where belfry.json says `"expenses": true`; a place that has them on keeps them (§5).
+- Settle's sheet has one field, the amount, filled in with what the account works out. Where only stewards add, a member settles their own
+  payments and may change, remove and put back what they recorded; the editor then shows no kind and only the two people.
+- New record: Cancel at the left, the title in the middle. A transfer's title is filled in ("Ben paid Ana back") and follows From and To until
+  somebody types; names of their own only, never "You" nor a stand-in, else it stays empty. An amount gets its currency's decimals when the field is left.
+- The line on who can read the amounts takes its lock from the bar's function: double end to end; plain and "Your belfry can read these
+  amounts." with an agent the belfry runs, a guest, or no encryption; none while that isn't known.
+

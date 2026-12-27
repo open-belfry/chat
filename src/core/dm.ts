@@ -2,6 +2,7 @@ import { countedVerify } from './perf'
 import { guestInfo } from './auth'
 import { foldHead } from '../lib/fold'
 import { wellKnown } from './wellknown'
+import { EXPENSE, expensesOf, isSetting, settingOf, type Expense, type Rumor as ExpRumor, type Setting } from './expenses'
 import { convTodos, convTags, copyIsSilent, dropWhy, type ConvTodo, type TodoRumor } from './convtodos'
 import { outsidePeople, readReceiptsOff } from './settings'
 import { asReceiptCopy, hideWaitingCopy, privReceiptTags } from './receiptscore'
@@ -325,7 +326,10 @@ function convOf(rumor: NostrEvent, bridgePk?: string): Conv {
   return 'n:' + ([...people].sort().join(',') || self)
 }
 
-async function fromRumor(rumor: NostrEvent): Promise<Dm | null> {
+/** The date of the 8572 a rumor came in, kept with what expenses are read from (docs/expenses.md §2); of several copies the latest. */
+const cameIn = (id: string, outer?: number) => { const n = Math.max(outer ?? 0, (convTodoRumors.get(id) as { outer?: number } | undefined)?.outer ?? 0); return n ? { outer: n } : {} }
+/** OUTER: the date of the 8572 it came in (none: another way). */
+async function fromRumor(rumor: NostrEvent, outer?: number): Promise<Dm | null> {
   // CH-106: an edit (1010) of a conversation's to-do: p = the others, no h; kept with its conversation's
   // to-do rumors and judged when read (convtodos.ts: one that names no to-do there changes nothing)
   if (rumor.kind === 1010 && !tag(rumor, 'h') && tag(rumor, 'e')) {
@@ -334,7 +338,18 @@ async function fromRumor(rumor: NostrEvent): Promise<Dm | null> {
     if (others.length || rumor.pubkey !== self) {
       const id = rumor.id || getEventHash(rumor)
       const conv = 'n:' + [...new Set([rumor.pubkey, ...tagsOf(rumor, 'p')])].filter((p) => p !== self).sort().join(',')
-      convTodoRumors.set(id, { ...rumor, id, conv })
+      convTodoRumors.set(id, { ...rumor, id, conv, ...cameIn(id, outer) })
+      save()
+    }
+    return null
+  }
+  // an expense, or the switch for them (docs/expenses.md §3, §5): kept with its conversation's to-do rumors, judged when read
+  if (rumor.kind === EXPENSE || isSetting(rumor)) {
+    const self = me()
+    if (!tag(rumor, 'h') && tagsOf(rumor, 'p').some((p) => p !== self)) {
+      const id = rumor.id || getEventHash(rumor)
+      const conv = 'n:' + [...new Set([rumor.pubkey, ...tagsOf(rumor, 'p')])].filter((p) => p !== self).sort().join(',')
+      convTodoRumors.set(id, { ...rumor, id, conv, ...cameIn(id, outer) })
       save()
     }
     return null
@@ -350,7 +365,7 @@ async function fromRumor(rumor: NostrEvent): Promise<Dm | null> {
     } else if (others.length && !tag(rumor, 'h')) { // a conversation's to-do (§30b): kept by its conversation, judged when read
       const id = rumor.id || getEventHash(rumor)
       const conv = 'n:' + [...new Set([rumor.pubkey, ...tagsOf(rumor, 'p')])].filter((p) => p !== self).sort().join(',')
-      convTodoRumors.set(id, { ...rumor, id, conv }) // (my own copy back: no longer pending)
+      convTodoRumors.set(id, { ...rumor, id, conv, ...cameIn(id, outer) }) // (my own copy back: no longer pending)
       save()
     }
     return null
@@ -591,7 +606,7 @@ async function process() {
           const rumor = o.rumor
           if (rumor.kind === PRIV_RECEIPT_KIND) privReceipt(rumor, o.dev) // the device check passed (openEnc), as for a message
           else if (rumor.kind === 7 || rumor.kind === 5) reactionRumor(rumor)
-          else { d = await fromRumor(rumor); if (d) { d.sealed = true; d.dev = o.dev; if (lookedAt.has(e.id)) d.late = true } }
+          else { d = await fromRumor(rumor, e.kind === ENC_MSG ? e.created_at : undefined); if (d) { d.sealed = true; d.dev = o.dev; if (lookedAt.has(e.id)) d.late = true } }
         } else if (e.kind === 1059 && e.tags.some((t) => t[0] === 'lb')) {
           // sealed (docs/sealed.md §4): opened with my letterbox key, never by the signer; no key
           // or chain yet: keep the wrap and try again later (not marked seen)
@@ -703,7 +718,10 @@ async function secondLook(self: string) {
  *  (format 2) are not re-read: they would ask the signer (an extension, a bunker) once per wrap. */
 let rereading = false
 async function rereadTodos(self: string) {
-  if (rereading || !self || isLocalOnly() || (await kvGet<boolean>('dm-todos-reread2'))) return
+  if (rereading || !self || isLocalOnly()) return
+  // the same for expenses (2110 and their switch), which builds before docs/expenses.md dropped
+  const todosDone = await kvGet<boolean>('dm-todos-reread2'), expDone = await kvGet<boolean>('dm-expenses-reread1')
+  if (todosDone && expDone) return
   rereading = true
   try {
     let found = 0
@@ -712,10 +730,11 @@ async function rereadTodos(self: string) {
       if (!encConvOfCopy(e)) continue // a conversation whose key is already here (no relay read, nothing asked): Notes, and since CH-103 any people conversation
       try {
         const o = await openEnc(e)
-        if (o.ok && o.rumor.kind >= 2100 && o.rumor.kind <= 2103) { await fromRumor(o.rumor as unknown as NostrEvent); found++ }
+        if (o.ok && ((!todosDone && o.rumor.kind >= 2100 && o.rumor.kind <= 2103) || (!expDone && (o.rumor.kind === EXPENSE || isSetting(o.rumor))))) { await fromRumor(o.rumor as unknown as NostrEvent, e.created_at); found++ }
       } catch { /* not openable: as before */ }
     }
     await kvSet('dm-todos-reread2', true)
+    await kvSet('dm-expenses-reread1', true)
     if (found) { save(); touch() }
   } finally { rereading = false }
 }
@@ -924,11 +943,12 @@ export function unreadTotal(): number {
   return n
 }
 /** CH-135: where the message or to-do ID (its inner id) is, among what this device has. NOTES: a to-do of mine in Notes to myself. */
-export function dmFind(id: string): { conv: Conv; from: string; todo: boolean; notes?: boolean } | undefined {
+export function dmFind(id: string): { conv: Conv; from: string; todo: boolean; notes?: boolean; expense?: boolean } | undefined {
   const d = items.get(id)
   if (d && !d.opening) return visible(d.conv, [d]).length ? { conv: d.conv, from: d.from, todo: false } : undefined
   const t = convTodoRumors.get(id)
   if (t?.kind === 2100) return { conv: t.conv, from: t.pubkey, todo: true }
+  if (t?.kind === EXPENSE && dmExpenses(t.conv).list.some((x) => x.id === id)) return { conv: t.conv, from: t.pubkey, todo: false, expense: true }
   const m = myTodos.get(id)
   return m?.kind === 2100 ? { conv: notesConv(), from: m.pubkey, todo: true, notes: true } : undefined
 }
@@ -1683,11 +1703,29 @@ export function dmTodos(conv: Conv): ConvTodo[] {
   const rs = [...convTodoRumors.values()].filter((r) => r.conv === conv)
   return rs.length ? convTodos(rs, [me(), ...peers(conv)]) : []
 }
+/** A people conversation's expenses and its switch (docs/expenses.md §3, §5), from the rumors kept with its to-dos. */
+const expCache = new Map<Conv, { v: number; list: Expense[]; setting: Setting | null }>()
+export function dmExpenses(conv: Conv): { list: Expense[]; setting: Setting | null } {
+  if (!conv.startsWith('n:') || isNotes(conv)) return { list: [], setting: null }
+  const was = expCache.get(conv)
+  if (was?.v === dmVer) return was
+  const rs = [...convTodoRumors.values()].filter((r) => r.conv === conv) as unknown as ExpRumor[], people = [me(), ...peers(conv)]
+  const now = { v: dmVer, list: rs.some((r) => r.kind === EXPENSE) ? expensesOf(rs, people) : [], setting: settingOf(rs, people) }
+  expCache.set(conv, now)
+  return now
+}
+/** Its switch, each time it was set, oldest first. */
+export function dmSettings(conv: Conv): { e: ExpRumor; s: Setting }[] {
+  const people = [me(), ...peers(conv)]
+  return ([...convTodoRumors.values()].filter((r) => r.conv === conv && isSetting(r)) as unknown as ExpRumor[]).sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? 1 : -1)).flatMap((e) => { const s = settingOf([e], people); return s ? [{ e, s }] : [] })
+}
+/** One of a conversation's rumors still waits to be written to its people. */
+export const dmRumorWaits = (id: string) => !!convTodoRumors.get(id)?.pending || held.has(id)
 /** a conversation's to-do rumors themselves (the feed's activity lines) */
 export const dmTodoRumors = (conv: Conv): TodoRumor[] => [...convTodoRumors.values()].filter((r) => r.conv === conv && dropWhy(r, [me(), ...peers(conv)]) === null)
 /** Send a to-do rumor in CONV (§30b): p = every participant, no h; like a message of it (saved, the
  *  outbox sends it), every copy silent but an assignment's to someone else. */
-export async function sendConvTodo(conv: Conv, kind: 2100 | 2101 | 2103 | 1010, tags: string[][], content = ''): Promise<string> {
+export async function sendConvTodo(conv: Conv, kind: 2100 | 2101 | 2103 | 1010 | 2110 | 30078, tags: string[][], content = ''): Promise<string> {
   await load()
   const others = peers(conv)
   if (!conv.startsWith('n:') || !others.length || isNotes(conv)) throw new Error('not a people conversation')
@@ -1701,6 +1739,8 @@ export async function sendConvTodo(conv: Conv, kind: 2100 | 2101 | 2103 | 1010, 
     for (const r of convTodoRumors.values()) if (r.id === e || (r.kind === 1010 && r.tags.some((t) => t[0] === 'e' && t[1] === e))) last = Math.max(last, r.created_at)
     if (last >= now && last < now + 600) lastAt = Math.max(lastAt, last)
   }
+  // the switch for expenses: after the one that stands, whoever's clock it came from (the newest wins)
+  if (kind === 30078) { const now = Math.floor(Date.now() / 1000), last = dmSettings(conv).at(-1)?.e.created_at ?? 0; if (last >= now && last < now + 600) lastAt = Math.max(lastAt, last) }
   const rumor = rumorOf(kind, convTags([me(), ...others], tags), content, nextAt())
   convTodoRumors.set(rumor.id, { ...rumor, conv, pending: !isLocalOnly() })
   save(); touch()

@@ -31,6 +31,7 @@ import { Guard, PaneEl, useReads, Avatar, useMailAlias, back, fmtDay, fmtTime, g
 import { EventCard, NewEventSheet } from './Calendar'
 import { RefPreview } from './Refs'
 import { ADD_FILES } from './drop'
+import { expenseFeed, ExpenseIcon, offersExpense, type ExpenseFeedRow } from './ExpenseBits'
 import { NEW_TODO_EVENT, openNewTodo, TODO_MAX, TODO_NEAR, TodoField, todoCount, todoOver } from './TodoField'
 import { CHIP_LABEL, TypeChip, useVoice, type ChipType } from './ComposerRow'
 import { NoteEditor, NoteRow } from './Notes'
@@ -76,6 +77,7 @@ import { inOrder, mayOrder, setChannelOrder, shownCategories, LIFE } from '../co
 import { mayPin } from './ChannelLine'
 import { inChannel, inviteMember, isAgent, isGuest } from '../core/invite'
 
+const ExpenseSheet = lazy(() => import('./Expenses').then((m) => ({ default: m.ExpenseSheet })))
 const InviteSheet = lazy(() => import('./Invite').then((m) => ({ default: m.InviteSheet })))
 const VisibilitySheet = lazy(() => import('./ChannelInfo').then((m) => ({ default: m.VisibilitySheet })))
 import { directory, loadDirectory, requestCount } from '../core/requests'
@@ -831,6 +833,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   const [proposeFrom, setProposeFrom] = useState<Message | null>(null)
   const [proposeSite, setProposeSite] = useState<Message | null>(null)
   const [newTodo, setNewTodo] = useState(false)
+  const [newExpense, setNewExpense] = useState(false)
   // CH-93: the note editor, with what the composer had (the chip's Note) as the start of its body
   const [noteBody, setNoteBody] = useState<string | null>(null)
   // Turn into a to-do with a message too long for one: New to-do opens with its text (never cut)
@@ -871,7 +874,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   // a shared inbox's e-mails: one row per e-mail thread, where its latest activity is (mailthreads.ts)
   const gkey = knownGroupsKey()
   const mt = mailThreads(id, gkey)
-  type Item = { t: 'msg'; m: Message; at: number } | { t: 'join'; j: GuestJoin; at: number } | { t: 'entered'; j: BelfryJoin; at: number } | { t: 'act'; root: Message; last: Message; at: number } | { t: 'mail'; th: MailThread; at: number } | { t: 'card'; m: Message; at: number } | { t: 'newq'; m: Message; at: number } | { t: 'member'; e: Ev; at: number } | { t: 'line'; a: Activity; at: number } | { t: 'note'; n: Note; at: number }
+  type Item = { t: 'msg'; m: Message; at: number } | { t: 'join'; j: GuestJoin; at: number } | { t: 'entered'; j: BelfryJoin; at: number } | { t: 'act'; root: Message; last: Message; at: number } | { t: 'mail'; th: MailThread; at: number } | { t: 'card'; m: Message; at: number } | { t: 'newq'; m: Message; at: number } | { t: 'member'; e: Ev; at: number } | { t: 'line'; a: Activity; at: number } | { t: 'note'; n: Note; at: number } | { t: 'exp'; x: ExpenseFeedRow; at: number }
   const items: Item[] = []
   // the groups key's "started this group from a printed card" line (core/cards.ts): a system line, never a person's message
   const msgById = new Map<string, Message>()
@@ -888,6 +891,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   for (const j of entered) items.push({ t: 'entered', j, at: j.at })
   // UI-45: the activity lines (to-dos made, taken, given, done; answers to events sent here; votes)
   if (!topic) for (const a of activities(id)) items.push({ t: 'line', a, at: a.at })
+  if (!topic) for (const x of expenseFeed({ groupId: id })) items.push({ t: 'exp', x, at: x.at })
   // CH-93: notes, at their published_at
   if (!topic) for (const n of notesIn(id)) items.push({ t: 'note', n, at: n.published })
   if (!topic && th.size > 0) {
@@ -1039,6 +1043,10 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
               const newDay = !prevAt || new Date(prevAt * 1000).toDateString() !== d.toDateString()
               return <Fragment key={'line:' + it.a.id}>{newDay && <div className="day" role="separator"><span>{fmtDay(d)}</span></div>}<ActivityLine a={it.a} groupId={id} onReply={replyTo_} disabled={frozen || readOnly} /></Fragment>
             }
+            if (it.t === 'exp') {
+              const prevAt = items[i - 1]?.at, d = new Date(it.at * 1000), newDay = !prevAt || new Date(prevAt * 1000).toDateString() !== d.toDateString()
+              return <Fragment key={it.x.key}>{newDay && <div className="day" role="separator"><span>{fmtDay(d)}</span></div>}{it.x.node}</Fragment>
+            }
             if (it.t === 'note') return <NoteRow key={'n:' + it.n.addr} note={it.n} groupId={id} prevAt={items[i - 1]?.at} frozen={frozen || readOnly} />
             if (it.t === 'join') return <JoinLine key={'j' + it.j.id} j={it.j} />
             if (it.t === 'card') return <CardLine key={'c' + it.m.ev.id} m={it.m} groupId={id} />
@@ -1100,11 +1108,12 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
         onTodoSend={events ? (title, files) => addTask(id, title, undefined, files) : undefined} placeholder={topic && topic !== ANNOUNCE ? `Message #${topic}` : placeholder ?? (g && !g.unnamed ? `Message ${hashName(g)}` : undefined)} canAnnounce={admin} announcing={topic === ANNOUNCE}
         onEditLast={() => { const m = lastEditable(list); if (m) setEditing(m); return !!m }}
         onSend={(text, files, announce, pv) => { stick.current = true; onSent?.(); return postMessage(id, text, files, topic === ANNOUNCE ? undefined : topic, announce, [...eventTags(text), ...pv]) }} prefill={prefill} mention={mention}
-        onEvent={events && !noExtrasHere(id) ? () => setNewEvent(true) : undefined} onMeeting={events && !guestInfo() && !noExtrasHere(id) ? () => setNewMeeting(true) : undefined} onPod={events ? () => setNewPod(true) : undefined} onProposal={events && !noExtrasHere(id) ? () => setNewProp(true) : undefined} onTodo={events ? () => setNewTodo(true) : undefined} />}
+        onEvent={events && !noExtrasHere(id) ? () => setNewEvent(true) : undefined} onMeeting={events && !guestInfo() && !noExtrasHere(id) ? () => setNewMeeting(true) : undefined} onPod={events ? () => setNewPod(true) : undefined} onProposal={events && !noExtrasHere(id) ? () => setNewProp(true) : undefined} onTodo={events ? () => setNewTodo(true) : undefined} onExpense={events && offersExpense({ groupId: id }) ? () => setNewExpense(true) : undefined} />}
       {recording && <RecorderSheet groupId={id} onClose={() => setRecording(false)} />}
       {newMeeting && <MeetingSheet channel={id} onClose={() => setNewMeeting(false)} onCreated={(d) => { const url = `https://${PRIMARY}/events/${d}`; void postMessage(id, url, [], undefined, false, eventTags(url)) }} />} {/* SPEC 19.63: the meeting's URL is sent in the channel at once, not left in the composer */}
       {noteBody !== null && <NoteEditor groupId={id} initialBody={noteBody} onClose={() => setNoteBody(null)} onPublished={() => { stick.current = true }} />}
       {newTodo && <NewTodoSheet groupId={id} onClose={() => { setNewTodo(false); setTodoFrom(null) }} initial={todoFrom?.text} from={todoFrom?.from} />}
+      {newExpense && <Suspense fallback={null}><ExpenseSheet place={{ groupId: id }} onClose={() => setNewExpense(false)} /></Suspense>}
       {newThread && <NewThreadSheet groupId={id} onClose={() => setNewThread(false)} onSent={() => { stick.current = true }} />}
       {newProp && <NewProposalSheet parent={id} onClose={() => setNewProp(false)} />}
       {newPod && <NewPod parent={id} onClose={() => setNewPod(false)} />}
@@ -1569,7 +1578,7 @@ export function MessageActions({ m, groupId, mine, onClose, thread, onThread, on
 
 // ---- composer --------------------------------------------------------------------
 
-export function Composer({ onNote, noteDraft = false, chip, onTodoSend, voice = true, onSend, onEvent, onMeeting, onRecord, onPod, onProposal, onTodo, groupId, placeholder = 'Message', canAnnounce = false, announcing = false, autoFocus = false, compact = false, prefill, mention, draft, above, below, imagesOnly = false, className, plain = false, linkPreview = true, onEditLast }: { /** CH-93: Note in the + menu and the chip: the editor opens with BODY (what was typed) */ onNote?: (body: string) => void; /** a note's draft is kept here: the + menu's Note says Draft */ noteDraft?: boolean; /** UI-101: what will be posted and where (the type strong, the place dimmed), shown in use */ chip?: { label: string; place?: string }; /** UI-101: the chip also offers To-do: send makes a to-do here */ onTodoSend?: (title: string, files: File[]) => Promise<unknown>; /** UI-102: the microphone (where a voice message makes sense) */ voice?: boolean; /** ↑ in the empty field: edit my latest message here; true when there was one */ onEditLast?: () => boolean; /** the preview of an outside link above the field, ✕ = sent without it (channels/og-composer); off where the message can't carry the tag */ linkPreview?: boolean; /** a line above the text field (who receives it: an e-mail thread) */ above?: ReactNode; /** a line under it ("Sending as a guest · Log in") */ below?: ReactNode; /** photos only from the + (a guest in a topic from a card) */ imagesOnly?: boolean; /** an extra class (mail-mode: going out by e-mail) */ className?: string; /** plain text only: no files, no @people or #channels (an e-mail) */ plain?: boolean; /** where its unsent text is kept on this device (a channel, a thread): switching away and back brings it back */ draft?: string; prefill?: string; /** CH-86: Reply on an activity line: an @mention of this person put in, the field focused (N: each Reply anew) */ mention?: { pubkey: string; n: number }; onSend: (text: string, files: File[], announce: boolean, preview: string[][]) => Promise<unknown>; onEvent?: () => void; /** a members-only meeting (Meeting.tsx) */ onMeeting?: () => void; /** an audio recording (Recorder.tsx) */ onRecord?: () => void; onPod?: () => void; onProposal?: () => void; onTodo?: () => void; /** the channel written in: mentions of people who are not in it are pointed out */ groupId?: string; placeholder?: string; canAnnounce?: boolean; announcing?: boolean; autoFocus?: boolean; compact?: boolean }) {
+export function Composer({ onExpense, onNote, noteDraft = false, chip, onTodoSend, voice = true, onSend, onEvent, onMeeting, onRecord, onPod, onProposal, onTodo, groupId, placeholder = 'Message', canAnnounce = false, announcing = false, autoFocus = false, compact = false, prefill, mention, draft, above, below, imagesOnly = false, className, plain = false, linkPreview = true, onEditLast }: { /** CH-93: Note in the + menu and the chip: the editor opens with BODY (what was typed) */ onNote?: (body: string) => void; /** a note's draft is kept here: the + menu's Note says Draft */ noteDraft?: boolean; /** UI-101: what will be posted and where (the type strong, the place dimmed), shown in use */ chip?: { label: string; place?: string }; /** UI-101: the chip also offers To-do: send makes a to-do here */ onTodoSend?: (title: string, files: File[]) => Promise<unknown>; /** UI-102: the microphone (where a voice message makes sense) */ voice?: boolean; /** ↑ in the empty field: edit my latest message here; true when there was one */ onEditLast?: () => boolean; /** the preview of an outside link above the field, ✕ = sent without it (channels/og-composer); off where the message can't carry the tag */ linkPreview?: boolean; /** a line above the text field (who receives it: an e-mail thread) */ above?: ReactNode; /** a line under it ("Sending as a guest · Log in") */ below?: ReactNode; /** photos only from the + (a guest in a topic from a card) */ imagesOnly?: boolean; /** an extra class (mail-mode: going out by e-mail) */ className?: string; /** plain text only: no files, no @people or #channels (an e-mail) */ plain?: boolean; /** where its unsent text is kept on this device (a channel, a thread): switching away and back brings it back */ draft?: string; prefill?: string; /** CH-86: Reply on an activity line: an @mention of this person put in, the field focused (N: each Reply anew) */ mention?: { pubkey: string; n: number }; onSend: (text: string, files: File[], announce: boolean, preview: string[][]) => Promise<unknown>; onEvent?: () => void; /** a members-only meeting (Meeting.tsx) */ onMeeting?: () => void; /** an audio recording (Recorder.tsx) */ onRecord?: () => void; onPod?: () => void; onProposal?: () => void; onExpense?: () => void; onTodo?: () => void; /** the channel written in: mentions of people who are not in it are pointed out */ groupId?: string; placeholder?: string; canAnnounce?: boolean; announcing?: boolean; autoFocus?: boolean; compact?: boolean }) {
   const [text, setText] = useState('')
   // typing indicators (docs/typing.md): this conversation or this thread; not by e-mail
   // MSG-43: nothing in the clear in a private group, so no typing there (nothing sent, nothing shown)
@@ -1891,6 +1900,7 @@ export function Composer({ onNote, noteDraft = false, chip, onTodoSend, voice = 
           <div className="act-group">
             {canAnnounce && <button className="act" onClick={() => { setMenu(false); setAnn(true); ta.current?.focus() }}><MegaphoneIcon /><span>Announcement<small>Stands out; followers get it by e-mail</small></span></button>}
             {onTodo && <button className="act" onClick={() => { setMenu(false); onTodo() }}><TodoIcon /><span>To-do<small>Something to get done, on the channel's list</small></span></button>}
+            {onExpense && <button className="act" onClick={() => { setMenu(false); onExpense() }}><ExpenseIcon /><span>Expense<small>Who paid, and who it was for</small></span></button>}
             {onMeeting && <button className="act" onClick={() => { setMenu(false); onMeeting() }}><PeopleIcon /><span>Meeting<small>Members only: a topic, people, a time</small></span></button>}
             {onEvent && <button className="act" onClick={() => { setMenu(false); onEvent() }}><CalendarIcon /><span>Event</span></button>}
             {onProposal && <button className="act" onClick={() => { setMenu(false); onProposal() }}><DocIcon /><span>Proposal<small>A text to discuss and vote on</small></span></button>}

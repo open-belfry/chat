@@ -84,6 +84,9 @@ export async function loadAccessInfo(): Promise<AccessInfo | null> {
       const om = (doc as { outside?: { messages?: unknown } }).outside
       outsideMsgs = !!om && typeof om === 'object' && om.messages === true
       try { localStorage.setItem(OUTSIDE_KEY, outsideMsgs ? '1' : '0') } catch { /* private mode */ }
+      // expenses (docs/expenses.md §5): offered only where belfry.json says "expenses": true
+      expensesHere = (doc as { expenses?: unknown }).expenses === true
+      try { localStorage.setItem(EXPENSES_KEY, expensesHere ? '1' : '0') } catch { /* private mode */ }
       // mail clients (docs/imap.md §4): only where belfry.json has an "imap" block
       const im = (doc as { imap?: unknown }).imap
       imapBelfry = !!im && typeof im === 'object'
@@ -216,6 +219,13 @@ let imapBelfry = (() => { try { return localStorage.getItem(IMAP_KEY) === '1' } 
 export const mailClientsOn = () => imapBelfry
 /** Tests and the demo only. */
 export function demoSetRemoteApps(on: boolean) { remoteBunker = on }
+const EXPENSES_KEY = 'belfry-expenses-here'
+let expensesHere = (() => { try { return getBackend() === 'demo' || localStorage.getItem(EXPENSES_KEY) === '1' } catch { return false } })()
+/** This belfry has expenses, as its belfry.json last said (never said: no). It guards only turning them on: a place that has them on keeps
+ *  them whatever this says. */
+export const expensesOffered = () => expensesHere
+/** The demo only (its tests): a belfry without them. */
+export function demoSetExpenses(on: boolean) { expensesHere = on; listeners.forEach((l) => l()) }
 const OUTSIDE_KEY = 'belfry-outside-messages'
 let outsideMsgs = (() => { try { return localStorage.getItem(OUTSIDE_KEY) === '1' } catch { return false } })()
 /** belfry.json outside.messages: members can be written to from any Nostr app (off: nothing of it shows). */
