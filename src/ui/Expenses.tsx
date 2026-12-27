@@ -134,7 +134,7 @@ export function ExpenseScreen({ place, id }: { place: ExpPlace; id: string }) {
       {bar(KIND[v.type], <button className="icon-btn" aria-label="More" aria-haspopup="menu" onClick={(e) => { const el = e.currentTarget; setMenu({ rect: () => el.getBoundingClientRect(), el }) }}><MoreIcon /></button>)}
       <div className="scroll exp-scroll">
         <div className="exp-top"><ExpenseMark v={v} /><span><h2 className={v.removed ? 'gone' : ''}>{nameOf(v)}</h2><strong>{money(v.amount, v.unit)}</strong></span></div>
-        {v.removed && <p className="exp-off" role="status">Removed: it counts for nothing. {mayEdit && <Btn className="link" onClick={() => act(() => restoreExpense(place, x))}>Put it back</Btn>}</p>}
+        {v.removed && <p className="exp-off" role="status">Removed. It no longer counts. {mayEdit && <Btn className="link" onClick={() => act(() => restoreExpense(place, x))}>Put it back</Btn>}</p>}
         {failed && <p className="error" role="alert">Not sent. <button type="button" className="link" onClick={() => void retry(failed)}>Try again</button></p>}
         {!failed && <ExpenseWaits place={place} id={v.id} />}
         {err && <p className="error" role="alert">{err}</p>}
