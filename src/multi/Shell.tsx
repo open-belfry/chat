@@ -2,7 +2,7 @@
 // a frame of its own (scope.ts) that stays loaded; this draws what they say mixed, in one list per tab, and shows a community's
 // frame for what was opened, or whole when that one is chosen in the title.
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { CalendarIcon, ChevronDownIcon, DocIcon, GlobeIcon, HomeIcon, InfoIcon, MessageIcon, NoteIcon, PeopleIcon, PlusIcon, TodoIcon, TownIcon } from '../ui/icons'
+import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GlobeIcon, HomeIcon, InfoIcon, MessageIcon, NoteIcon, PeopleIcon, PlusIcon, TodoIcon, TownIcon } from '../ui/icons'
 import { cleanFeed, HOME, DEMO, find, forget, hue, KEY, load, loadPick, mix, parseAddress, save, savePick, type Community, type Found, type Mixed } from './places'
 import { prefixOf } from '../core/scope'
 import { Form } from '../ui/form'
@@ -46,12 +46,13 @@ function dayName(at: number): string {
 
 const N = ({ n }: { n: number }) => (n > 0 ? <i className="pm-n" aria-label={`${n} waiting`}>{n > 99 ? '99+' : n}</i> : null)
 
-function Line({ r, on, open, name }: { r: Mixed; on: boolean; open: (r: Mixed) => void; name: boolean }) {
+function Line({ r, on, open, name, more }: { r: Mixed; on: boolean; open: (r: Mixed) => void; name: boolean; /** a › at its end */ more?: boolean }) {
   return (
     <button type="button" className={'chan dm-row list-row' + (r.n ? ' unread' : '') + (on ? ' sel' : '')} aria-current={on ? 'page' : undefined} onClick={() => open(r)}>
       {r.face && <span className="lr-face"><FaceOf f={r.face} /></span>}
       <span className="t"><b><span className="lr-name">{r.title}</span></b>{r.line && <small>{r.line}</small>}{name && <small className="of"><Mark c={r.of} size={14} />{r.of.name}</small>}</span>
       <span className="dm-meta">{r.at !== undefined && r.part !== 'today' && !r.allDay && <time>{listTime(r.at)}</time>}<N n={r.n ?? 0} /></span>
+      {more && <ChevronRightIcon />}
     </button>
   )
 }
@@ -94,13 +95,13 @@ function Finder({ have, onChoose, first }: { have: Community[]; onChoose: (c: Co
     setTimeout(() => { const s = said.current; if (!s) return; if (s.getBoundingClientRect().bottom <= bottom()) field.current?.focus(); else { field.current?.blur(); s.scrollIntoView({ block: 'nearest' }) } }, 50)
   }
   return <div ref={box}><Form className="mu-find" enterAnywhere noValidate onSubmit={onward}>{(busy) => <>
-    <p className="hint">Type your community’s address, or your own there, like name@yourcommunity.tld. Or paste the invitation link you were sent.</p>
+    <p className="hint">Type your community’s address, or your own address there (name@yourcommunity.org). Or paste the invitation link you were sent.</p>
     <input ref={field} className="input" type="text" inputMode="email" enterKeyHint="go" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus aria-label="Address or invitation link" placeholder="Address or invitation link" value={q} onChange={(e) => { setQ(e.target.value); setUnread(false) }} />
     <p className="trust-line"><InfoIcon />This app is run by {HOME} and keeps your sign-ins to all your communities in this browser.</p>
     <button ref={button} className="btn">{busy ? 'Looking…' : 'Continue'}</button>
   </>}</Form>
     <div ref={said} className="mu-said" aria-live="polite">
-      {unread && <p className="error">This can’t be read as an address. Type one like yourcommunity.tld, or paste the whole invitation link.</p>}
+      {unread && <p className="error">This can’t be read as an address. Type one like yourcommunity.org, or paste the whole invitation link.</p>}
       {f?.ok && f.accepts && <button type="button" className="found" onClick={() => onChoose(f.c, shows!.to)}><Mark c={f.c} size={36} /><span className="t"><b>{f.c.name}</b><small>{shows!.to.startsWith('join/') ? 'Invitation' : f.c.domain}</small></span>{have.some((c) => c.domain === f.c.domain && c.in) && <small>Joined</small>}</button>}
       {f?.ok && !f.accepts && <div className="refused"><Mark c={f.c} size={56} /><h2>{f.c.name}</h2><p className="hint">{f.c.domain}</p><p>{f.c.name} doesn’t accept this app yet.</p><a className="btn" href={`https://chat.${f.c.domain}/${shows!.to}`} rel="noopener">Open its own chat</a></div>}
       {f && !f.ok && (f.why === 'offline' ? <p className="error">You’re offline. Try again when you’re connected.</p>
@@ -250,12 +251,23 @@ export function MultiShell() {
   useEffect(() => { setMany(PAGE) }, [tab, aud])
   const every = tab === 'dm' && aud !== 'all' ? all.filter((r) => r.kind === aud) : all
   const rows = tab !== 'home' && every.length > many ? every.slice(0, many) : every
-  const line = (r: Mixed) => r.part === 'todo' ? <div key={r.of.domain + r.id} className={'mu-todo' + (ticked.has(r.of.domain + r.id) ? ' done' : '')}><button type="button" className="check claimed" aria-label={`Mark “${r.title}” as done`} disabled={ticked.has(r.of.domain + r.id)} onClick={() => tick(r)}>{ticked.has(r.of.domain + r.id) ? '✓' : ''}</button><Line r={{ ...r, face: undefined }} name={inside.length > 1} open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} /></div> : <Line key={r.of.domain + r.id} r={r} name={inside.length > 1} open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} />
+  const line = (r: Mixed) => r.part === 'todo' ? <div key={r.of.domain + r.id} className={'mu-todo' + (ticked.has(r.of.domain + r.id) ? ' done' : '')}><button type="button" className="check claimed" aria-label={`Mark “${r.title}” as done`} disabled={ticked.has(r.of.domain + r.id)} onClick={() => tick(r)}>{ticked.has(r.of.domain + r.id) ? '✓' : ''}</button><Line r={{ ...r, face: undefined, line: `${r.of.name} · ${r.line}` }} name={false} more open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} /></div> : r.part === 'act' ? <Line key={r.of.domain + r.id} r={{ ...r, line: `${r.line} · ${r.of.name}` }} name={false} open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} /> : <Line key={r.of.domain + r.id} r={r} more={r.part === 'wait'} name={inside.length > 1} open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} />
+  // still loading: a community whose page hasn't told anything yet, or says that this tab's newest isn't all here. One that doesn't answer
+  // in time is said so instead, and may still come
+  const silent = inside.filter((c) => !feeds.has(c.domain)).map((c) => c.domain).join()
+  const [late, setLate] = useState('')
+  useEffect(() => { if (!silent) return; const t = setTimeout(() => setLate(silent), 30_000); return () => clearTimeout(t) }, [silent])
+  const isLate = (c: Community) => !feeds.has(c.domain) && late.split(',').includes(c.domain)
+  const loading = inside.some((c) => (feeds.has(c.domain) ? feeds.get(c.domain)!.still?.includes(tab) : !isLate(c))), gone = inside.filter((c) => isLate(c) || feeds.get(c.domain)?.away)
   const body = (): ReactNode => {
-    if (!inside.every((c) => feeds.has(c.domain)) && !rows.length) return <div className="empty">Opening your communities…</div>
+    // (nothing is only said to be nothing once every community has answered)
+    if (loading && !rows.length) return <div className="empty">Loading…</div>
+    if (gone.length && !rows.length) return null
+    const without = tab === 'members' ? inside.filter((c) => feeds.get(c.domain)?.noList) : []
+    if (without.length && !rows.length) return <div className="empty">The contacts of {without.map((c) => c.name).join(', ')} can’t be loaded just now.</div>
     if (tab === 'home') {
-      const parts = [['wait', 'Waiting for you'], ['todo', 'Your to-dos'], ['today', 'On today'], ['new', 'New for you']] as const
-      return rows.length ? parts.map(([k, name]) => { const l = rows.filter((r) => r.part === k); return l.length ? <section key={k}><h3 className="pane-sec">{name}</h3>{l.map(line)}</section> : null }) : <div className="empty">Nothing is waiting for you.</div>
+      const parts = [['wait', 'Waiting for you'], ['todo', 'Your to-dos'], ['today', 'On today'], ['new', 'New for you'], ['act', 'Latest activity']] as const
+      return rows.length ? parts.map(([k, name]) => { const l = rows.filter((r) => r.part === k).slice(0, k === 'act' ? 15 : undefined); return l.length ? <section key={k}><h3 className="pane-sec">{name}</h3>{l.map(line)}</section> : null }) : <div className="empty">Nothing is waiting for you.</div>
     }
     if (tab === 'calendar') {
       const days = new Map<string, Mixed[]>()
@@ -265,11 +277,15 @@ export function MultiShell() {
     return rows.length ? rows.map(line) : <div className="empty">{tab === 'dm' ? 'No conversations yet.' : tab === 'town' ? 'Nothing said here yet.' : 'Nobody here yet.'}</div>
   }
 
+  // a phone: what a list opened slides in from the right, and out again; a community shown whole doesn't
+  const lastOn = useRef({ domain: '', slid: false })
+  const slides = !wide && !one && !joining && (!!opened || (!shown && lastOn.current.slid))
+  useEffect(() => { if (shown) lastOn.current = { domain: shown, slid: !!opened && !one && !joining } })
   const first = !inside.length
   const pages = list.map((c) => {
     const on = c.domain === shown
     const st = starts.get(c.domain)
-    return <iframe key={c.domain + '#' + (st?.n ?? 0)} title={c.name} className={'mu-frame' + (on ? ' on' : '')} {...quiet(!on)} src={`/frame.html?in=${encodeURIComponent(c.domain)}${DEMO ? '&backend=demo' : ''}${st?.to ? '#/' + st.to : ''}`} ref={(el) => { if (el) frames.current.set(c.domain, el); else frames.current.delete(c.domain) }} />
+    return <iframe key={c.domain + '#' + (st?.n ?? 0)} title={c.name} className={'mu-frame' + (on ? ' on' : !shown && lastOn.current.domain === c.domain ? ' last' : '')} {...quiet(!on)} src={`/frame.html?in=${encodeURIComponent(c.domain)}${DEMO ? '&backend=demo' : ''}${st?.to ? '#/' + st.to : ''}`} ref={(el) => { if (el) frames.current.set(c.domain, el); else frames.current.delete(c.domain) }} />
   })
   const signedInAs = (c: Community) => { const n = feeds.get(c.domain)?.me?.name; return n ? `Signed in as ${n}` : 'Signed in' } // (a guest has no name yet)
   const joinC = list.find((c) => c.domain === joining), aboutC = list.find((c) => c.domain === about)
@@ -294,7 +310,7 @@ export function MultiShell() {
     try { asked = Object.keys(localStorage).some((k) => k.startsWith(`@${joining}/`) && /applicant|apply/i.test(k)) } catch { asked = true }
     if (!asked && joinC && !joinC.in) takeOff(joinC)
   }
-  const listOn = !joining && !one && !first && (wide || !opened) && !adding
+  const listOn = !joining && !one && !first && !adding // (a phone: also under what was opened from it, which slides over it)
   const makes = tab === 'dm' ? 'New message' : tab === 'calendar' ? 'New event' : tab === 'town' ? 'Write in the town' : ''
   return (
     <div className={'mu pane-shell ' + (wide ? 'wide' : 'phone') + (joining || first ? ' alone' : '')}>
@@ -307,15 +323,15 @@ export function MultiShell() {
         </nav>
       )}
       {listOn && (
-        <section className="mu-list screen" aria-label={NAMES[tab]}>
-          <div className="topbar"><h1>{NAMES[tab]}<small><button type="button" className="which" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom }) }}>All communities<ChevronDownIcon /></button></small></h1>
+        <section className="mu-list screen" aria-label={NAMES[tab]} {...quiet(!wide && !!opened)}>
+          <div className="topbar"><h1>{NAMES[tab]}{loading && <i className="spinner small mu-still" role="status" aria-label="Loading" />}<small><button type="button" className="which" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom }) }}>All communities<ChevronDownIcon /></button></small></h1>
             {makes && <button type="button" className="icon-btn" aria-label={makes} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); if (inside.length === 1) make(inside[0].domain); else setMenu({ x: r.right - 270, y: r.bottom, making: true }) }}><PlusIcon /></button>}
           </div>
           {tab === 'dm' && <div className="filters" role="group" aria-label="Show">{([['all', 'All'], ['direct', 'Direct'], ['groups', 'Groups'], ['agents', 'Agents']] as const).map(([k, l]) => <button key={k} type="button" className="fchip" aria-pressed={aud === k} onClick={() => setAud(k)}>{l}</button>)}</div>}
-          <div className="scroll" key={tab} onScroll={(e) => { const el = e.currentTarget; if (every.length > many && el.scrollHeight - el.scrollTop - el.clientHeight < 900) setMany((n) => n + PAGE) }}>{body()}</div>
+          <div className="scroll" key={tab} onScroll={(e) => { const el = e.currentTarget; if (every.length > many && el.scrollHeight - el.scrollTop - el.clientHeight < 900) setMany((n) => n + PAGE) }}>{gone.length > 0 && <p className="hint mu-gone" role="status">{gone.map((c) => c.name).join(', ')} can’t be reached just now.{gone.some((c) => feeds.has(c.domain)) ? ' You see what was here before.' : ''}</p>}{body()}</div>
         </section>
       )}
-      <div className={'mu-pages' + (one || joining ? ' whole' : '') + (shown ? ' on' : '')} style={{ '--mu-bar': !wide && !first && !joining && !below ? '1' : '0' } as CSSProperties}>{pages}
+      <div className={'mu-pages' + (one || joining ? ' whole' : '') + (shown ? ' on' : '') + (slides ? ' slides' : '')} style={{ '--mu-bar': !wide && !first && !joining && !below ? '1' : '0' } as CSSProperties}>{pages}
         {wide && listOn && !opened && <p className="empty mu-none">Choose something from the list.</p>}
       </div>
       {joining && <button type="button" className="mu-back icon-btn" aria-label="Back" onClick={cancel}>‹</button>}

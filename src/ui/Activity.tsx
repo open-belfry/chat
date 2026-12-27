@@ -15,6 +15,7 @@ import { personActRows, rowRoute, type Activity, type PersonAct } from '../core/
 import { lineParts, runParts, TO_EVERYBODY, type ActVerb } from '../core/activitycore'
 import { hashName, calendar, displayName, eventLink, group, proposals, reactions, tasklist, type Reaction } from '../core/model'
 import { me } from '../core/sync'
+import { privateHere } from '../core/enc/runtime'
 import { Avatar, fmtTime, go } from './common'
 import { EmojiSheet, ReactionChips, type Chip } from './Reactions'
 import { CalendarIcon, CheckCircleIcon, ChevronRightIcon, MessageIcon, ReplyIcon, SmilePlusIcon } from './icons'
@@ -208,6 +209,15 @@ export function LatestActRows({ pk, n = 5, empty }: { pk: string | null; n?: num
           <small><span className="la-k" aria-hidden="true">{actIcon(a)}</span>{one ? `${kindWord(a)} in` : 'in'} {placeName(a.groupId)} · {whenWords(a.at)}</small></span>
       </button>)
   })}</>
+}
+
+/** The same rows as plain words, for the app for all communities (multi/frame.ts): everyone's, and nothing of a private group. */
+export function latestActs(n: number): { id: string; at: number; who: string; title: string; line: string; to: string }[] {
+  return personActRows(null, 60).filter((r) => { const h = r.items[0].groupId; return !privateHere(h) && !group(h)?.inviteOnly }).slice(0, n).map((r) => {
+    const a = r.items[0], one = r.items.length === 1, route = rowRoute(r), ev = route.startsWith('ev:') ? calendar().find((e) => e.coord === route.slice(3)) : undefined
+    return { id: a.id, at: a.at, who: a.who, title: `${a.who === me() ? 'You' : first(a.who)} ${one ? pointer(a) : many(a, r.items.length)}`, line: `${one ? `${kindWord(a)} in` : 'in'} ${placeName(a.groupId)}`,
+      to: ev ? 'events/' + encodeURIComponent(eventLink(ev)) : route.startsWith('ev:') ? `c/${encodeURIComponent(a.groupId)}` : route }
+  })
 }
 
 /** "Latest activity" on a profile: its last 5 actions; none = no section (an agent: an empty line). */

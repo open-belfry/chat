@@ -4,10 +4,11 @@ import { NAME } from '../config'
 import { HERE } from '../core/scope'
 import { useCommunityName } from '../ui/community'
 import { ChevronDownIcon } from '../ui/icons'
-import { askChoice } from './frame'
+import { askChoice, isStill, useMode } from './frame'
 
 export function Under({ children }: { children?: ReactNode }) {
   const community = useCommunityName(NAME)
+  useMode() // (drawn again when the loading ends)
   if (!HERE) return children ? <small>{children}</small> : null
-  return <small><button type="button" className="which" aria-haspopup="menu" onClick={(e) => askChoice(e.currentTarget)}>{community}<ChevronDownIcon /></button></small>
+  return <>{isStill() && <i className="spinner small mu-still" role="status" aria-label="Loading" />}<small><button type="button" className="which" aria-haspopup="menu" onClick={(e) => askChoice(e.currentTarget)}>{community}<ChevronDownIcon /></button></small></>
 }

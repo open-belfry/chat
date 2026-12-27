@@ -69,7 +69,7 @@ export function cleanFeed(f: Feed): Feed {
     rows[t] = (Array.isArray(f.rows?.[t]) ? f.rows[t] : []).slice(0, 2000).map((r) => ({ id: text(r.id, 300), to: text(r.to, 600), title: text(r.title, 300), line: text(r.line, 300), face: face(r.face), at: num(r.at), n: num(r.n), part: r.part, kind: r.kind, allDay: !!r.allDay }))
     counts[t] = Math.max(0, num(f.counts?.[t]) ?? 0); dots[t] = !!f.dots?.[t]
   }
-  return { signedIn: f.signedIn === true, kept: f.kept === true, name: text(f.name, 60), logo: picture(f.logo), primary: colour(f.primary), me: face(f.me), counts, dots, rows }
+  return { signedIn: f.signedIn === true, kept: f.kept === true, name: text(f.name, 60), logo: picture(f.logo), primary: colour(f.primary), me: face(f.me), still: TABS.filter((t) => Array.isArray(f.still) && f.still.includes(t)), away: f.away === true, noList: f.noList === true, counts, dots, rows }
 }
 
 /** What this browser keeps of DOMAIN, gone (a community taken off the app). */

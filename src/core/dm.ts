@@ -538,6 +538,8 @@ const knownConv = (conv: string) => { for (const d of items.values()) if (d.conv
 const privReceipt = (rumor: NostrEvent, dev?: string) => takePeopleReceipt({ id: rumor.id || getEventHash(rumor), pubkey: rumor.pubkey, created_at: rumor.created_at, tags: rumor.tags }, me(), knownConv, dev)
 
 let busy = false, askedAgain = false
+/** Private messages are being opened now. */
+export const dmsOpening = () => busy || askedAgain
 let oldWaitSince: number | null = null
 /** §25: the same message left both unencrypted and encrypted (its author's role changed on the way): one message, marked "Not encrypted"
  *  for good, whichever copy came first. */

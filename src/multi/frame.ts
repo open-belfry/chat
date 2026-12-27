@@ -9,14 +9,15 @@ import { faceOf, go } from '../ui/common'
 import { replaceHash } from '../core/nav'
 import { communityNow } from '../ui/community'
 import { branding } from '../core/branding'
-import { convName, isMail, isNotes, isOutside, peers, previewOf, threadName, threads, unreadTotal } from '../core/dm'
+import { convName, dmsOpening, isMail, isNotes, isOutside, peers, previewOf, threadName, threads, unreadTotal } from '../core/dm'
 import { directory, loadDirectory, requestCount } from '../core/requests'
 import { displayName, group, groups, hashName, hiddenFromMe, messages, plainRefs, authorOf, profiles, shownTitle } from '../core/model'
 import { isAgent } from '../core/invite'
 import { isCardLine } from '../ui/Chat'
 import { channelUnread } from '../core/unread'
-import { tag, useVersion } from '../core/store'
-import { me } from '../core/sync'
+import { status, tag, useVersion } from '../core/store'
+import { me, newestHere } from '../core/sync'
+import { latestActs } from '../ui/Activity'
 import { belfryFetch, onAppOff } from '../core/net'
 import { waits } from '../core/waits'
 import { onlyDevice } from '../core/sealed'
@@ -26,7 +27,7 @@ import { nip19 } from 'nostr-tools'
 import { BELFRY, NAME, PRIMARY } from '../config'
 import { closedHere } from '../core/accounts'
 import { checkRemoved, closeNow } from '../core/enc/runtime'
-import type { Asked, Feed, Row, Told } from './wire'
+import { TABS, type Asked, type Feed, type Row, type Tab, type Told } from './wire'
 
 const tell = (m: Told) => { if (HERE) window.parent.postMessage(m, location.origin) }
 let mode: 'whole' | 'part' | 'away' = 'away'
@@ -67,6 +68,7 @@ export function rows(): Feed['rows'] {
   const named = new Set<string>()
   for (const e of mentions(99).filter((x) => isNew(x))) { const h = tag(e, 'h')!; named.add(h); home.push({ id: e.id, to: e.kind === 1111 ? `${c(h)}/thread/${tag(e, 'E') || tag(e, 'e')}` : `${c(h)}/m/${e.id}`, part: 'new', title: `${displayName(e.pubkey)} · ${group(h)?.name ?? h}`, line: preview(e.content), at: e.created_at, face: faceOf(e.pubkey) }) }
   for (const r of dm) if (r.n && !named.has(r.id)) home.push({ ...r, part: 'new' })
+  if (!amGuest()) for (const a of latestActs(12)) home.push({ id: 'act:' + a.id, to: a.to, part: 'act', title: a.title, line: a.line, at: a.at, face: faceOf(a.who) })
 
   const calendar: Row[] = upcoming().map((e) => ({ id: e.coord, to: eventPath(e), title: e.title, line: [when(e), e.location, stateLabel(e)].filter(Boolean).join(' · '), at: +e.start / 1000, allDay: e.allDay }))
   const ps = profiles()
@@ -98,21 +100,43 @@ const send = (feed: Feed) => { const s = JSON.stringify(feed); if (s !== last) {
 /** Nobody is signed in on this page. */
 export function useSignedOut(out: boolean) { useEffect(() => { if (HERE && out) send({ signedIn: false, kept: !!closedHere(), ...brandBits(), counts: none(() => 0), dots: none(() => false), rows: none(() => []) }) }, [out]) }
 
+// ---- still loading? Each part once: until the first whole answer of this page's life. An empty list looked finished (Xavier, 27 Dec)
+const REACH_MS = 25_000, began = performance.now(), came = new Set<Tab>()
+let listAsked = false // the member list was asked for, and came or didn't
+function stillLoading(): { still: Tab[]; away: boolean; noList: boolean } {
+  const newest = newestHere(), guest = amGuest()
+  if (newest) for (const t of ['calendar', 'town'] as Tab[]) came.add(t)
+  if (newest && !dmsOpening()) for (const t of ['dm', 'home'] as Tab[]) came.add(t)
+  if (guest || directory() || listAsked) came.add('members')
+  // no answer from its relays: said, instead of a sign that turns for ever; it goes on trying, and an answer takes the word back
+  const away = !came.has('town') && (!status.online || performance.now() - began > REACH_MS)
+  return { still: away ? [] : TABS.filter((t) => !came.has(t)), away, noList: !guest && listAsked && !directory() }
+}
+let stillNow = HERE ? TABS.length : 0
+/** For the title of a place when this community is on show whole (Under.tsx). */
+export const isStill = () => stillNow > 0
+
 /** Signed in: the shell gets this community's rows, a moment after anything changed, only when they did. */
 export function FrameFeed() {
   useVersion()
   const may = HERE && !reading() && !amGuest() // (a guest may not ask who the members are: the app would answer with its Join sheet)
-  useEffect(() => { if (may) void loadDirectory() }, [may])
+  useEffect(() => { if (may) void loadDirectory().catch(() => { /* said by noList */ }).finally(() => { listAsked = true }) }, [may])
+  const [, look] = useState(0)
   useEffect(() => {
     if (!HERE) return
     const f = () => {
       const guest = amGuest(), town = groups().some((g) => isTownChannel(g.id) && channelUnread(g.id) > 0)
-      send({ signedIn: true, ...brandBits(), me: { ...faceOf(me()), name: profiles().get(me())?.name || profiles().get(me())?.nip05 || '' }, rows: rows(),
+      const load = stillLoading(), was = stillNow
+      stillNow = load.still.length
+      if (!was !== !stillNow) for (const r of redraw) r()
+      if (came.size < TABS.length) again = setTimeout(() => look((n) => n + 1), 700) // (not everything that ends tells it)
+      send({ signedIn: true, ...load, ...brandBits(), me: { ...faceOf(me()), name: profiles().get(me())?.name || profiles().get(me())?.nip05 || '' }, rows: rows(),
         counts: { home: homeCount(), calendar: 0, members: guest ? 0 : requestCount(), dm: guest ? 0 : unreadTotal() + groupsUnread(), town: 0 },
         dots: { ...none(() => false), calendar: invitedNew() > 0, town } })
     }
+    let again: ReturnType<typeof setTimeout> | undefined
     const t = setTimeout(f, 200)
-    return () => clearTimeout(t)
+    return () => { clearTimeout(t); clearTimeout(again) }
   })
   useEffect(() => { const t = setInterval(() => dispatchEvent(new Event('belfry-frame-minute')), 60_000); return () => clearInterval(t) }, [])
   return null

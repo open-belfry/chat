@@ -25,6 +25,8 @@ interface Io {
   conn: (target: Target) => number
   /** resolves when nothing of mine waits to go out and nobody just tapped */
   quiet: () => Promise<void>
+  /** the newest of everything came (what is on screen is no longer a part of it) */
+  newest?: () => void
   now: () => number
 }
 const HOUR = 3600, BROKEN_MS = 60_000
@@ -132,6 +134,7 @@ export function catcher(io: Io, streams: (t: Target) => Stream[], whole: (t: Tar
   const running = new Map<Target, boolean>(), again = new Map<Target, boolean>(), brokeOn = new Map<Target, { conn: number; at: number }>()
   const upTo = new Map<string, number>() // stream → the connection it was brought up to date on
   const wholeOn = new Map<string, string>() // a whole filter, as asked → the connection it was read on
+  const newestOn = new Map<Target, number>() // the connection on which the newest of everything came
   let timers: Partial<Record<Target, ReturnType<typeof setTimeout>>> = {}
   const broke = (t: Target, conn: number) => {
     brokeOn.set(t, { conn, at: performance.now() })
@@ -175,9 +178,10 @@ export function catcher(io: Io, streams: (t: Target) => Stream[], whole: (t: Tar
             else if (r === 'more') next.push(s)
           }
           left = next
-          if (first) { first = false; if (!(await wholes())) return } // the newest page of each first, then the lists, then the rest of the history
+          if (first) { first = false; if (!(await wholes())) return; newestOn.set(t, conn); io.newest?.() } // the newest page of each first, then the lists, then the rest of the history
         }
         if (first && !(await wholes())) return
+        if (newestOn.get(t) !== conn) { newestOn.set(t, conn); io.newest?.() }
       } while (again.get(t))
       if (hurt) broke(t, conn)
     } catch { broke(t, conn) /* not written (a full disk): the page and its mark wait in store.ts, no further page meanwhile */
@@ -188,6 +192,8 @@ export function catcher(io: Io, streams: (t: Target) => Stream[], whole: (t: Tar
     run,
     /** The app was asleep: what came meanwhile is asked for again, also on the same connection. */
     again: (t: Target) => { upTo.clear(); wholeOn.clear(); return run(t) },
+    /** Has the newest of everything come on this connection (older history may still be on its way)? */
+    newest: (t: Target) => io.conn(t) >= 0 && newestOn.get(t) === io.conn(t),
     /** Is this stream read to its beginning, and up to this connection? */
     done: (name: string, t: Target) => markOf(name)?.t === 0 && upTo.get(name) === io.conn(t),
     stop: () => { for (const x of Object.values(timers)) clearTimeout(x); timers = {} },

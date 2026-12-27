@@ -14,7 +14,7 @@ import { guestInfo, type Signer } from './auth'
 import { myRole } from './myrole'
 import { GUEST_MODE, askToJoin, reading, guestTopicPost } from './guestmode'
 import { db, type Attachment, type OutboxItem, type Target } from './db'
-import { setOutboxOwner, demoReorderOutbox, heldEvent, addEvents, flushWritesNow, all, dropOutbox, outboxSent, hasEvent, latestCreatedAt, nextOutboxSeq, outboxItem, outboxItems, putOutbox, subscribe, setRelay, setStatus, status } from './store'
+import { setOutboxOwner, demoReorderOutbox, heldEvent, addEvents, flushWritesNow, all, dropOutbox, outboxSent, hasEvent, latestCreatedAt, nextOutboxSeq, outboxItem, outboxItems, putOutbox, subscribe, setRelay, setStatus, status, touch } from './store'
 
 // Offline first: every write lands in the outbox (IndexedDB) and shows in the UI
 // at once. A flush loop signs, uploads attachments and publishes when it can.
@@ -1082,7 +1082,10 @@ const catching = catcher({
     while (performance.now() - t0 < 10_000 && (performance.now() - tapAt < 400 || (flushing && outboxItems().some((o) => o.status === 'queued')))) await new Promise((r) => setTimeout(r, 120))
   },
   now: () => Math.floor(Date.now() / 1000),
+  newest: touch,
 }, streams, whole)
+/** What is new since last time is all here: an empty list is empty, not still loading. */
+export const newestHere = () => localOnly || (['groups', 'main'] as Target[]).every((t) => catching.newest(t))
 /** One page: what the relay had up to its own end; null when it didn't come to one. 15 s without anything new is no answer. */
 function askPage(target: Target, f: Filter): Promise<NostrEvent[] | null> {
   const r = relayOf(target), conn = connectionOf(target)
