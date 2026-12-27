@@ -17,8 +17,8 @@ import { keepSize, keyOf, parse, sizeOf, stepsAlone, stepsFor, write, type Route
 type Open = { el: HTMLElement; key: string; route: Route }
 const EngineCtx = createContext<Panes | null>(null)
 let engine: Panes | null = null
-/** Is NODE in a pane nobody sees now (wholly under others, a phone's screen underneath)? What is read or seen there isn't. */
-export const covered = (node: Element | null | undefined) => { const p = node?.closest<HTMLElement>('.pane'); return !!p && (p.inert || p.style.contentVisibility === 'hidden') }
+/** Is NODE in a pane nobody reads now (more than half under others, a phone's screen underneath)? What is written there stays unread. */
+export const covered = (node: Element | null | undefined) => { const p = node?.closest<HTMLElement>('.pane'); return !!p && (p.inert || p.style.contentVisibility === 'hidden' || p.hasAttribute('data-mostly-under')) }
 
 const same = (a: Route[], b: Route[]) => a.length === b.length && a.every((r, i) => keyOf(r) === keyOf(b[i]))
 const isForm = (k: string) => k.startsWith('form:')
@@ -100,6 +100,7 @@ export function PaneStage({ render, menu, folded, onDepth, children }: {
       on: {
         closed: (x) => { all.delete(x); draw() },
         rest: () => dispatchEvent(new Event('belfry-panes-rest')),
+        covers: () => dispatchEvent(new Event('belfry-panes-covers')),
         sized: (x, w) => { const o = all.get(x); if (o) keepSize(o.route, w) },
         /** The panes → the address: one was slid away, or a place came out from the menu. */
         change: () => {

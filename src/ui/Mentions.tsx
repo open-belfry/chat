@@ -6,7 +6,8 @@ import { displayName, group, plainRefs } from '../core/model'
 import { all, tag, useVersion, type Ev } from '../core/store'
 import { me } from '../core/sync'
 import { markRead, readUpTo } from '../core/readstate'
-import { Avatar, fmtDay, fmtTime, go, up } from './common'
+import { Avatar, fmtDay, fmtTime, go, up, useReads } from './common'
+import { useVisible } from '../core/unread'
 import { closeDrawer } from './drawer'
 
 // #/mentions (Xavier, 2026-11-11): the latest messages that name you, from every channel; a tap
@@ -60,7 +61,8 @@ export function MentionsScreen() {
   const fresh = new Set(list.filter((e) => isNew(e, seenBefore.current)).map((e) => e.id))
   // on screen: seen up to the newest (they stay marked new until next time)
   const newest = list[0]?.created_at ?? 0
-  useEffect(() => { if (newest) markRead('m', '', newest) }, [newest])
+  const visible = useReads(useVisible())
+  useEffect(() => { if (visible && newest) markRead('m', '', newest) }, [newest, visible])
   return (
     <div className="screen">
       <div className="topbar">

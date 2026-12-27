@@ -7,8 +7,9 @@ export interface PanesOptions {
   /** what a pane is taken by */ bar?: string
   peek?: number; /** how many wait underneath, on one stack */ deep?: number
   feel?: { speed?: number; bounce?: number; slow?: number }
-  on?: { change?: () => void; closed?: (el: HTMLElement) => void; place?: (key: string | null) => void; sized?: (el: HTMLElement, w: number) => void; resize?: () => void; /** nothing moves any more */ rest?: () => void }
+  on?: { change?: () => void; closed?: (el: HTMLElement) => void; place?: (key: string | null) => void; sized?: (el: HTMLElement, w: number) => void; resize?: () => void; /** nothing moves any more */ rest?: () => void; /** a pane shows at least half its width now, or no longer */ covers?: () => void }
 }
+export function paneReads(stage: number, x: number, w: number, over: number): boolean
 export class Panes {
   constructor(stage: HTMLElement, opts?: PanesOptions)
   readonly keys: string[]; readonly last: HTMLElement | null; readonly one: boolean; folded: boolean

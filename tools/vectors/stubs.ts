@@ -117,3 +117,7 @@ export const threadedApplications = nothing as any
 export const uploadBlob = nothing as any
 export const uploadCipher = nothing as any
 export const setOutboxOwner = () => {}
+export const askRoles = nothing as any
+export const roleNone = () => false
+export const roleSaid = () => true
+export const setSendGuard = nothing as any

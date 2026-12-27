@@ -160,13 +160,32 @@ export function usePaneWide(px: number): boolean {
   }, [el, px]) // eslint-disable-line react-hooks/exhaustive-deps
   return on
 }
-/** SEEN, unless the pane lies wholly under others: what is written there meanwhile stays unread. */
-export function useOnShow(seen: boolean): boolean {
+/** SEEN, unless the pane lies wholly under others. */
+export function useOnShow(seen: boolean): boolean { return usePaneShows(false) && seen }
+/** SEEN, for what counts as read (and so for the receipts others get): only while at least half of the pane's width shows,
+ *  as it is at that moment. Once covered and uncovered again, a second must pass first (docs/panes.md rule 11). */
+export function useReads(seen: boolean): boolean {
+  const on = usePaneShows(true), had = useRef(false)
+  const [ok, setOk] = useState(false)
+  useEffect(() => {
+    if (!on) { setOk(false); return }
+    if (!had.current) { had.current = true; setOk(true); return }
+    const t = setTimeout(() => setOk(true), 1000)
+    return () => clearTimeout(t)
+  }, [on])
+  return seen && on && ok
+}
+function usePaneShows(half: boolean): boolean {
   const el = useContext(PaneEl)
-  const now = () => !el || !(el.inert || el.style.contentVisibility === 'hidden')
+  const now = () => !el || !(el.inert || el.style.contentVisibility === 'hidden' || (half && el.hasAttribute('data-mostly-under')))
   const [on, set] = useState(now)
-  useEffect(() => { const f = () => set(now()); f(); addEventListener('belfry-panes-rest', f); return () => removeEventListener('belfry-panes-rest', f) }, [el]) // eslint-disable-line react-hooks/exhaustive-deps
-  return seen && on
+  useEffect(() => {
+    const f = () => set(now()), names = half ? ['belfry-panes-rest', 'belfry-panes-covers'] : ['belfry-panes-rest']
+    f()
+    for (const n of names) addEventListener(n, f)
+    return () => { for (const n of names) removeEventListener(n, f) }
+  }, [el]) // eslint-disable-line react-hooks/exhaustive-deps
+  return on
 }
 
 /** The panes' part in going back (panes/Panes.tsx): close = the pane whose ‹ was tapped slides back in (false: there is

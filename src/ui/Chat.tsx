@@ -27,7 +27,7 @@ import { isLocalOnly, joinWithAccount, me, retry, sendStep, signedFetch } from '
 import { isBelfryAdmin } from '../core/people'
 import { useFold, FoldHead, FoldRule } from './Fold'
 import { foldHead } from '../lib/fold'
-import { Guard, PaneEl, useOnShow, Avatar, useMailAlias, back, fmtDay, fmtTime, go, MediaGrid, openProfile, Sheet, SyncDot, Btn, Form, up, useFormDraft, useNow, WorkRing, PersonName, SheetOrPopover, takeAnchor } from './common'
+import { Guard, PaneEl, useReads, Avatar, useMailAlias, back, fmtDay, fmtTime, go, MediaGrid, openProfile, Sheet, SyncDot, Btn, Form, up, useFormDraft, useNow, WorkRing, PersonName, SheetOrPopover, takeAnchor } from './common'
 import { EventCard, NewEventSheet } from './Calendar'
 import { RefPreview } from './Refs'
 import { ADD_FILES } from './drop'
@@ -993,7 +993,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
     return () => { el?.removeEventListener('wheel', off); el?.removeEventListener('touchmove', off) }
   }, [gone])
   // on screen at the newest message: read up to it (readstate.ts, shared with my other devices)
-  const visible = useOnShow(useVisible())
+  const visible = useReads(useVisible())
   const newest = channelNewest(id)
   const [atEnd, setAtEnd] = useState(stick.current)
   useEffect(() => { if (visible && atEnd && !topic && newest && !feed) markRead('c', id, newest) }, [id, visible, atEnd, topic, newest])
@@ -1184,7 +1184,7 @@ function ThreadBody({ groupId, rootId: asked, pane = false, replying = false, fo
     if (!focused.current) el.scrollTop = el.scrollHeight
   }, [flow.length, focus, resolvedFocus])
   // on screen: its replies are read (readstate.ts), up to the newest (the message itself when none)
-  const visible = useOnShow(useVisible())
+  const visible = useReads(useVisible())
   const newestReply = threadNewest(rootId) || root?.ev.created_at || 0
   useEffect(() => {
     if (!visible) return

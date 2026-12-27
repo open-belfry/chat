@@ -55,7 +55,7 @@ import { BELFRY, isOwnDomain, PRIMARY } from '../config'
 import { refreshChains } from '../core/sealedrt'
 import { LOCKED_LINE, outOfHead, waitingForSibling, anyLockedHere, deviceLines, isSealed, lockedHere, lockedMsg, sealedAt, sharedBy, type DeviceLine, myDevices } from '../core/sealed'
 import { AddedBanner, DeviceLineRow, LockButton, LockedBanner, LockedBlock, LockedHereText, ShareHistorySheet, SharedByLine, DoubleLock } from './Sealed'
-import { useOnShow, useWide, back, Avatar, Btn, up, fmtDay, fmtTime, go, listWhen, isOpen, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
+import { useReads, useWide, back, Avatar, Btn, up, fmtDay, fmtTime, go, listWhen, isOpen, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
 import { GroupRow, groupsUnread, lastLine, placesOn } from './Places'
 import { NewPod } from './Chat'
 import { Filters } from './Filters'
@@ -267,7 +267,7 @@ export function MessageThread({ conv }: { conv: Conv }) {
   let notBeforeShown = false
   const mail = isMail(conv)
   const scroller = useRef<HTMLDivElement>(null)
-  const visible = useOnShow(useVisible())
+  const visible = useReads(useVisible())
   useEffect(() => { if (visible) markRead(conv) }, [conv, list.length, visible])
   useEffect(() => { if (mail || isOutside(conv)) void checkReports() }, [conv])
   const outside = isOutside(conv)

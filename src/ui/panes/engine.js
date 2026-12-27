@@ -39,6 +39,10 @@ class Spring {
   }
 }
 const band = (d, room) => (room * d) / (room + Math.abs(d)) // the further past the stop, the harder it pulls
+/** What is written in a pane is read there only while at least half its width shows (docs/panes.md rule 11;
+ *  vectors/read-on-show.json, "panes"). STAGE: the width panes have; X, W: the pane's left edge and width; OVER: how far
+ *  to the right what lies over it reaches. */
+export const paneReads = (stage, x, w, over) => Math.min(x + w, stage) - Math.max(x, over, 0) >= w / 2 - 0.5
 const make = (cls, attrs = {}) => { const e = document.createElement('div'); e.className = cls; for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e }
 const topOf = (stack) => stack.findLast((p) => !p.out)
 const pathFrom = (p) => { const l = []; for (; p; p = topOf(p.kids)) l.push(p); return l }
@@ -231,6 +235,7 @@ class Panes {
     const p = { el, up, kids: [], depth: up ? up.depth + 1 : 0, from: null, out: false, off: 0, free: false, tucked: false,
       w: n(o.width, 380), min: n(o.min, 280), max: n(o.max, 900), grow: !!o.grow, set: 0, now: 0, x: new Spring(0), sw: null }
     el.classList.add('pane')
+    el.setAttribute('data-mostly-under', '') // until half of it is out
     if (!el.hasAttribute('tabindex')) el.tabIndex = -1
     p.dark = make('pane-dark')
     p.grip = make('pane-grip', { role: 'separator', tabindex: '0', 'aria-orientation': 'vertical', 'aria-label': 'Resize this pane' })
@@ -339,11 +344,14 @@ class Panes {
     const m = this.inset.x
     if (this.menu) this.menu.style.width = this.one ? '' : m.toFixed(1) + 'px'
     const one = this.one
+    let turned = false
     let over = -1e6 // how far what lies over it reaches: the more of a pane is covered, the darker it is
     for (const p of this.#order()) {
       const d = p.x.x - this.cam.x // a phone: how far right of the screen on show
       p.dark.style.opacity = (one ? Math.min(1, Math.max(0, -d / this.#W)) * 0.16 : Math.max(0, Math.min(1, (over - p.x.x) / p.now)) * 0.28).toFixed(3)
       p.el.style.transform = `translate3d(${(one ? (d < 0 ? d * UNDER : d) : m + p.x.x).toFixed(2)}px,0,0)`
+      const under = !(one ? paneReads(this.#W, d, this.#W, -1e6) : paneReads(this.full - m, p.x.x, p.now, over)) // as it is now, not where it goes
+      if (under !== p.el.hasAttribute('data-mostly-under')) { p.el.toggleAttribute('data-mostly-under', under); turned = true }
       over = Math.max(over, p.x.x + p.now)
       if (p.y) {
         const h = p.y
@@ -353,6 +361,7 @@ class Panes {
         h.dim.style.opacity = (Math.max(0, Math.min(1, h.s.x / (h.h || 1))) * 0.32).toFixed(3)
       }
     }
+    if (turned) this.on.covers?.()
   }
   #run() {
     if (this.raf) return
