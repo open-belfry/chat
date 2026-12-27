@@ -7,6 +7,7 @@ import { EDIT_KIND, PIN_NS, hashtags, WEB_D, type WebPage, webPageRaw, type Chan
 import { enqueue, me, newId } from './sync'
 import { all, dropOutbox, outboxItems } from './store'
 import { reading } from './guestmode'
+import { privateHere } from './enc/runtime'
 import { isAdmin } from './access'
 import { wireName } from './places'
 
@@ -74,6 +75,9 @@ export async function createPod(name: string, about: string, parent = 'general',
  *  holds that this app doesn't model is kept as it is). `archived` is only ever in CHANGE. */
 const META_KNOWN = new Set(['d', 'h', '-', 'name', 'about', 'picture', 'open', 'closed', 'prompt', 'vouches', 'public', 'private', 'archived', 'client', 't'])
 const ACCESS_TAGS = ['open', 'closed', 'public', 'private', 'prompt', 'vouches']
+/** ENC-114: a private group stays private, whatever an edit says (a form opened before somebody made it so); the relay and the belfry
+ *  refuse anything else. */
+const staysPrivate = (id: string) => { const g = group(id); return !!g?.isPod && (g.inviteOnly || privateHere(id)) }
 /** DROP: tag names CHANGE replaces even when it says none of them (a group's hashtags set to none). */
 export function metaTags(id: string, change: string[][], drop: string[] = []): string[][] {
   const g = group(id)
@@ -91,7 +95,8 @@ export function metaTags(id: string, change: string[][], drop: string[] = []): s
   }
   const said = new Set([...change.map((t) => t[0]), ...drop])
   if (ACCESS_TAGS.some((k) => said.has(k))) for (const k of ACCESS_TAGS) said.add(k) // the access tags go together
-  return [...kept.filter((t) => !said.has(t[0])), ...change]
+  const out = [...kept.filter((t) => !said.has(t[0])), ...change]
+  return staysPrivate(id) ? [...out.filter((t) => !ACCESS_TAGS.includes(t[0])), [g!.closed ? 'closed' : 'open'], ['private']] : out
 }
 
 /** Archive a group (or bring it back): out of every list and read only, by its admins. A softer
@@ -104,9 +109,20 @@ export async function setArchived(id: string, on: boolean, viaBelfryOnly = false
 /** TAGS: the group's hashtags as they should be (CH-123), cleaned here as the belfry does; undefined: unchanged. */
 export const editPod = (id: string, typed: string, about: string, access: PodAccess, name = wireName(id, typed), tags?: string[]) => {
   const pod = !!group(id)?.isPod
-  const priv = pod && access.closed && !!access.inviteOnly
+  const stays = staysPrivate(id), priv = stays || (pod && access.closed && !!access.inviteOnly)
+  if (stays) access = { ...access, closed: !!group(id)?.closed, inviteOnly: true }
   const words = tags && cleanGroupTags(tags)
   return editGroupMeta(id, metaTags(id, [['name', name], ['about', about], ...accessTags(access, pod), ...(words ?? []).map((w) => ['t', w])], words ? ['t'] : []), { name, about, closed: access.closed, ...(pod ? { private: priv } : {}), prompt: access.closed && !priv ? access.prompt.trim() : '', vouches: access.closed && !priv ? Math.min(5, Math.max(0, access.vouches ?? 0)) : 0, ...(words ? { tags: words } : {}) })
+}
+/** An edit of a group's settings that was refused because the group is private now (it waited offline, or stood in another form). */
+export const refusedPrivate = (o: { kind: number; error?: string }) => o.kind === 9002 && /stays private|always_private/i.test(o.error ?? '')
+/** …made again: its name, description and hashtags, over the group's settings as they are now. */
+export async function editAgain(o: { localId: string; tags: string[][] }) {
+  const id = o.tags.find((t) => t[0] === 'h')?.[1], of = (k: string) => o.tags.find((t) => t[0] === k)?.[1]
+  if (!id) return
+  const words = o.tags.filter((t) => t[0] === 't'), name = of('name'), about = of('about')
+  await dropOutbox(o.localId)
+  await editGroupMeta(id, metaTags(id, [...(name !== undefined ? [['name', name]] : []), ...(about !== undefined ? [['about', about]] : []), ...words], ['t']), { ...(name !== undefined ? { name } : {}), ...(about !== undefined ? { about } : {}), tags: words.map((t) => t[1]) })
 }
 /** CH-123: a group's hashtags as the belfry takes them (checkin.clean_group_tags): lower case, no #, spaces as -,
  *  letters, digits, _ and - only, 30 characters, each once, 10 at most. */

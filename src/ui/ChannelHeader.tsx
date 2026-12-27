@@ -10,7 +10,7 @@ import { runsGroup } from '../core/access'
 import { GroupName, GroupMark } from './GroupName'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DropHead } from './DropMenu'
-import { markSeen } from '../core/actions'
+import { editAgain, refusedPrivate, markSeen } from '../core/actions'
 import { hashName, channelIcon, displayName, group, isPublicChannel, messages, publicPeriods, recentlyActive, webPage, type Group, nameOf, emojiName, followsIt } from '../core/model'
 import { isVisual } from '../core/pictures'
 import { PRIMARY } from '../config'
@@ -222,17 +222,18 @@ export function SaveFailedIcon({ id }: { id: string }) {
   const [open, setOpen] = useState(false)
   const failed = outboxItems().filter((o) => o.status === 'failed' && o.kind === 9002 && o.tags.some((t) => t[0] === 'h' && t[1] === id))
   if (!failed.length) return null
-  const why = (failed[failed.length - 1].error ?? '').replace(/^(error|blocked|invalid|restricted):\s*/, '').trim()
+  const priv = failed.some(refusedPrivate)
+  const why = priv ? 'This group is private now, so it stays private' : (failed[failed.length - 1].error ?? '').replace(/^(error|blocked|invalid|restricted):\s*/, '').trim()
   return (
     // (the header around it is dragged and tapped: nothing of this reaches it, the sheet neither)
     <span className="save-failed-wrap" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
       <button type="button" className="icon-btn save-failed" aria-label="The channel's settings weren't saved" onClick={() => setOpen(true)}>!</button>
       {open && (
         <Sheet title="Not saved" onClose={() => setOpen(false)}>
-          <p className="save-failed-why">The new settings of this channel weren't saved{why ? `: ${why.replace(/[.!]$/, '')}` : ''}.</p>
+          <p className="save-failed-why">The new settings of this {priv ? 'group' : 'channel'} weren't saved{priv ? `. ${why}` : why ? `: ${why.replace(/[.!]$/, '')}` : ''}.</p>
           <div className="row-btns">
             <Btn className="btn ghost" onClick={async () => { for (const o of failed) await dropOutbox(o.localId); setOpen(false) }}>Discard</Btn>
-            <Btn className="btn" onClick={async () => { for (const o of failed) await retry(o.localId); setOpen(false) }}>Try again</Btn>
+            <Btn className="btn" onClick={async () => { for (const o of failed) await (refusedPrivate(o) ? editAgain(o) : retry(o.localId)); setOpen(false) }}>Try again</Btn>
           </div>
         </Sheet>
       )}

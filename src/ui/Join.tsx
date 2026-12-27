@@ -8,7 +8,7 @@
 //              declined = said so. Opening the chat later in this browser asks first.
 // One address and one code per device: never asked twice.
 import { InfoIcon } from './icons'
-import { HERE } from '../core/scope'
+import { appInFront, HERE } from '../core/scope'
 import { closedHere } from '../core/accounts'
 import { KeptClear, KeptRows, KeptWords } from './Kept'
 import { plainError } from '../core/net'
@@ -137,9 +137,11 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
   }
 
   // opened again in this browser: where is my application?
+  const unsure = useRef(false) // no answer when this page opened: asked again, whatever screen it shows
   const check = async (quiet = false) => {
     try {
       const st = await applyStatus()
+      unsure.current = false
       if (st.state === 'approved') {
         if (st.signed) { await onIn(st.signed); return }
         return go({ s: 'approved', address: st.nip05 || appliedEmail() })
@@ -147,21 +149,24 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
       if (st.state === 'pending') { if (st.pending) setPend(st.pending); return step.s === 'pending' ? undefined : go({ s: 'pending' }) }
       if (st.state === 'declined') { setNote2(st.note ?? ''); return go({ s: 'declined' }) }
       if (!quiet) go(atApply ? { s: 'apply' } : { s: 'start' })
-    } catch { if (!quiet) go(atApply ? { s: 'apply' } : { s: 'start' }) }
+    } catch { if (!quiet) { unsure.current = true; go(atApply ? { s: 'apply' } : { s: 'start' }) } }
   }
   useEffect(() => { if (step.s === 'checking') void check() }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  // pending, tab open: every 5 s and when the tab comes back
+  // pending, tab open: every 5 s (every minute after half an hour), and at once when the app comes back to the front, the page out of
+  // the browser's memory, or the network returns. In the app for all communities also while another community is on show
   useEffect(() => {
-    if (step.s !== 'pending') return
+    if (step.s !== 'pending' && !(step.s === 'start' && unsure.current)) return
     // one tab of this browser asks at a time (takePollTurn); the others still ask when shown
     const since = Date.now()
     let t: ReturnType<typeof setTimeout>
-    const next = () => { t = setTimeout(() => { if (document.visibilityState === 'visible' && takePollTurn()) void check(true); next() }, Date.now() - since < FAST_FOR ? POLL : SLOW) }
+    let asking = 0 // one that hangs (cut after 20 s) holds up nothing: one more goes beside it, no pile of them
+    const ask = async () => { asking++; try { await check(true) } finally { asking-- } }
+    const next = () => { t = setTimeout(() => { if (appInFront() && asking < 2 && takePollTurn()) void ask(); next() }, Date.now() - since < FAST_FOR ? POLL : SLOW) }
     next()
-    const back = () => { if (document.visibilityState === 'visible') void check(true) }
-    document.addEventListener('visibilitychange', back)
-    addEventListener('focus', back)
-    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', back); removeEventListener('focus', back) }
+    const back = () => { if (appInFront()) void ask() }
+    const on: [EventTarget, string][] = [[document, 'visibilitychange'], [window, 'focus'], [window, 'online'], [window, 'pageshow']]
+    for (const [w, n] of on) w.addEventListener(n, back)
+    return () => { clearTimeout(t); for (const [w, n] of on) w.removeEventListener(n, back) }
   }, [step.s]) // eslint-disable-line react-hooks/exhaustive-deps
   // the charter, for the apply screen
   useEffect(() => { if (step.s === 'apply' && !rules) void loadRemoteCharter(true).then((r) => setRules([...r].sort((a, b) => a.order - b.order))).catch((e) => setCharterError(plainError(e))) }, [step.s, charterTry]) // eslint-disable-line react-hooks/exhaustive-deps
