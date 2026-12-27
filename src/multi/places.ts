@@ -15,6 +15,12 @@ const picture = (v: unknown) => (typeof v === 'string' && /^(https:\/\/[^\s"<>]+
 export function load(): Community[] {
   try { return (JSON.parse(localStorage.getItem(KEY) ?? '[]') as Community[]).filter((c) => HOST.test(c?.domain)).map((c) => ({ domain: c.domain, name: text(c.name, 60) || c.domain, logo: picture(c.logo), primary: colour(c.primary), in: !!c.in, off: !!c.off, kept: !!c.kept })) } catch { return [] }
 }
+/** Two of mine with the same name: each says its address with it. */
+export function apart(l: Community[]): Community[] {
+  const n = new Map<string, number>(), key = (c: Community) => c.name.trim().toLowerCase()
+  for (const c of l) n.set(key(c), (n.get(key(c)) ?? 0) + 1)
+  return l.map((c) => (n.get(key(c))! > 1 && c.name !== c.domain ? { ...c, name: `${c.name} (${c.domain})` } : c))
+}
 export const save = (l: Community[]) => { try { localStorage.setItem(KEY, JSON.stringify(l)) } catch { /* private mode */ } }
 /** Each tab keeps its own choice; '' : all of them. */
 export const loadPick = (): Partial<Record<Tab, string>> => { try { return JSON.parse(localStorage.getItem(PICK) ?? '{}') } catch { return {} } }

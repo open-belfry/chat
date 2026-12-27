@@ -34,6 +34,9 @@ let mode: 'whole' | 'part' | 'away' = 'away'
 /** Only the thing asked for is on show: the shell has the list it was opened from. */
 export const part = () => !!HERE && mode !== 'whole'
 const redraw = new Set<() => void>()
+let called = ''
+/** The community's name as the shell shows it; '' : its own. */
+export const calledHere = () => called
 /** For the app's outer part: re-rendering when the shell shows this page another way. */
 export function useMode() { const [, set] = useState(0); useEffect(() => { const f = () => set((n) => n + 1); redraw.add(f); return () => { redraw.delete(f) } }, []); return mode }
 /** ‹ on the first pane: the shell's list again. */
@@ -158,18 +161,19 @@ if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
   if (m.t === 'ask') { void waits().then((w) => tell({ t: 'leaving', waits: closedHere()?.waits ?? w, only: closedHere()?.only ?? onlyDevice() })); return }
   if (m.t === 'leave') { if (leaveHere) void leaveHere().then((told) => tell({ t: 'left', told }), () => tell({ t: 'left', told: false })); else tell({ t: 'left', told: true }); return }
   if (m.t !== 'show') return
-  const was = mode
+  const was = mode, wasCalled = called
   mode = m.mode
+  if (m.as !== undefined) called = String(m.as).slice(0, 400)
   const root = document.documentElement
   root.dataset.shown = mode
   root.toggleAttribute('data-beside', !!m.beside)
   // under the name of what is open: whose it is (UI-117: said before one writes). A CSS string: every sign as its number
-  root.style.setProperty('--whose', '"' + [...(communityNow() || PRIMARY)].map((x) => '\\' + x.codePointAt(0)!.toString(16) + ' ').join('') + '"')
+  root.style.setProperty('--whose', '"' + [...(called || communityNow() || PRIMARY)].map((x) => '\\' + x.codePointAt(0)!.toString(16) + ' ').join('') + '"')
   if (m.to !== undefined) {
     const to = '#/' + m.to
     // one thing alone: under it in this page's history lies a place, so the browser's Back ends there: the shell's list
     if (m.push && location.hash !== to) { coming = performance.now() + 1500; replaceHash('#/home'); single = true; go(m.to) } else { replaceHash(to); dispatchEvent(new HashChangeEvent('hashchange')) }
   }
   setOnShow(mode !== 'away')
-  if (was !== mode) for (const f of redraw) f()
+  if (was !== mode || wasCalled !== called) for (const f of redraw) f()
 })

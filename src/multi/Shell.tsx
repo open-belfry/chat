@@ -3,7 +3,7 @@
 // frame for what was opened, or whole when that one is chosen in the title.
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GlobeIcon, HomeIcon, InfoIcon, MessageIcon, NoteIcon, PeopleIcon, PlusIcon, TodoIcon, TownIcon } from '../ui/icons'
-import { cleanFeed, HOME, DEMO, find, forget, hue, KEY, load, loadPick, mix, parseAddress, save, savePick, type Community, type Found, type Mixed } from './places'
+import { apart, cleanFeed, HOME, DEMO, find, forget, hue, KEY, load, loadPick, mix, parseAddress, save, savePick, type Community, type Found, type Mixed } from './places'
 import { prefixOf } from '../core/scope'
 import { Form } from '../ui/form'
 import { TABS, type Asked, type Face, type Feed, type Tab, type Told } from './wire'
@@ -57,6 +57,13 @@ function Line({ r, on, open, name, more }: { r: Mixed; on: boolean; open: (r: Mi
   )
 }
 
+/** The globe (UI-122), brought after the screen is there: its room is kept, nothing waits for it. */
+function Globe() {
+  const [svg, setSvg] = useState('')
+  useEffect(() => { let on = true; void import('./globe.svg').then((m) => { if (on) setSvg(m.default) }, () => { /* the screen does without */ }); return () => { on = false } }, [])
+  return <span className="mu-lens" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />
+}
+
 /** Typed or pasted: which community that is (boards multi/start*, add-find). Whom one trusts stands above Continue from the start. */
 function Finder({ have, onChoose, first }: { have: Community[]; onChoose: (c: Community, to: string) => void; first?: boolean }) {
   const [q, setQ] = useState('')
@@ -79,6 +86,7 @@ function Finder({ have, onChoose, first }: { have: Community[]; onChoose: (c: Co
       const page = box.current?.closest<HTMLElement>('.mu-start, .scroll'), b = button.current
       if (!page || !b) return
       const under = Math.max(0, page.getBoundingClientRect().bottom - bottom()), up = document.activeElement === field.current && under > 80
+      page.classList.toggle('kb', up)
       box.current!.style.paddingBottom = up ? `${under}px` : ''
       if (up) page.scrollTop += Math.max(0, b.getBoundingClientRect().bottom + 12 - bottom())
     }
@@ -115,7 +123,7 @@ function Finder({ have, onChoose, first }: { have: Community[]; onChoose: (c: Co
 const offWords = (c: Community) => `${c.name} no longer accepts this app. Its own chat goes on as before: chat.${c.domain}`
 type Opened = { domain: string; to: string }
 export function MultiShell() {
-  const [list, setList] = useState<Community[]>(load)
+  const [stored, setList] = useState<Community[]>(load), list = useMemo(() => apart(stored), [stored])
   const [feeds, setFeeds] = useState<Map<string, Feed>>(new Map())
   const [tab, setTab] = useState<Tab>('home')
   const [pick, setPick] = useState<Partial<Record<Tab, string>>>(loadPick)
@@ -141,7 +149,7 @@ export function MultiShell() {
   const [starts, setStarts] = useState<Map<string, { to: string; n: number }>>(new Map())
   const lastAt = useRef(new Map<string, string>()), invited = useRef(new Set<string>())
   const say = useCallback((domain: string, m: Asked) => {
-    if (m.t === 'show') m = { ...m, beside: wideNow() }
+    if (m.t === 'show') m = { ...m, beside: wideNow(), as: had.current.find((c) => c.domain === domain)?.name }
     const w = frames.current.get(domain)?.contentWindow
     if (w && ready.current.has(domain)) w.postMessage(m, location.origin)
     else {
@@ -193,7 +201,7 @@ export function MultiShell() {
         const w = waiting.current.get(domain) ?? []
         waiting.current.delete(domain)
         if (!w.some((x) => x.t === 'show')) w.unshift(domain !== front ? { t: 'show', mode: 'away' } : s.one ? { t: 'show', mode: 'whole', to: s.tab } : s.joining ? { t: 'show', mode: 'whole' } : { t: 'show', mode: 'part', to: s.opened!.to })
-        for (const x of w) (e.source as Window).postMessage(x.t === 'show' ? { ...x, beside: wideNow() } : x, location.origin)
+        for (const x of w) (e.source as Window).postMessage(x.t === 'show' ? { ...x, beside: wideNow(), as: had.current.find((c) => c.domain === domain)?.name } : x, location.origin)
         return
       }
       if (m.t === 'feed') {
@@ -224,7 +232,7 @@ export function MultiShell() {
   }, [])
 
   // each page is told how it is on show
-  useEffect(() => { for (const c of list) say(c.domain, c.domain !== shown ? { t: 'show', mode: 'away' } : one || joining ? { t: 'show', mode: 'whole', ...(one ? { to: tab } : {}) } : { t: 'show', mode: 'part' }) }, [shown, one?.domain, joining, tab, list.length, wide]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { for (const c of list) say(c.domain, c.domain !== shown ? { t: 'show', mode: 'away' } : one || joining ? { t: 'show', mode: 'whole', ...(one ? { to: tab } : {}) } : { t: 'show', mode: 'part' }) }, [shown, one?.domain, joining, tab, list.map((c) => c.name).join(), wide]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setBelow(false) }, [tab, one?.domain])
 
   const open = (r: Mixed) => { setOpened({ domain: r.of.domain, to: r.to }); say(r.of.domain, { t: 'show', mode: 'part', to: r.to, push: true }) }
@@ -336,9 +344,11 @@ export function MultiShell() {
       </div>
       {joining && <button type="button" className="mu-back icon-btn" aria-label="Back" onClick={cancel}>‹</button>}
       {!joining && !about && first && (
-        <main className="screen login start mu-start"><img className="mu-logo" src="/icons/belfry/icon-192.png" alt="" /><h1>Log in or join</h1>
-          <Finder first have={list} onChoose={start} />
-          {list.map((c) => <button key={c.domain} type="button" className="found" onClick={() => setAbout(c.domain)}><Mark c={c} size={36} /><span className="t"><b>{c.name}</b><small>{c.off ? 'No longer accepts this app' : c.kept ? 'Signed out' : 'Not signed in'}</small></span></button>)}
+        <main className="screen login start mu-start"><div className="mu-two">
+          <div className="mu-hero"><Globe /><h1>Connect to the internet of sovereign communities</h1></div>
+          <div className="mu-card"><Finder first have={list} onChoose={start} />
+            {list.map((c) => <button key={c.domain} type="button" className="found" onClick={() => setAbout(c.domain)}><Mark c={c} size={36} /><span className="t"><b>{c.name}</b><small>{c.off ? 'No longer accepts this app' : c.kept ? 'Signed out' : 'Not signed in'}</small></span></button>)}</div>
+        </div>
         </main>
       )}
       {!joining && !first && adding && !about && (

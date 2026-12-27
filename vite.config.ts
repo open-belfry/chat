@@ -81,7 +81,7 @@ function multiPages(): Plugin {
       const m = b['multi.html']
       if (m) m.fileName = 'index.html'
       // kept whole on the device, but the big parts few open (the members map, the QR scanner's reader)
-      const files = ['/index.html', '/frame.html', '/boot.js', '/manifest.webmanifest', '/icons/belfry/icon-192.png', ...Object.values(b).map((x) => '/' + x.fileName).filter((f) => f.startsWith('/assets/') && !/MembersMap|jsQR/.test(f))]
+      const files = ['/index.html', '/frame.html', '/boot.js', '/manifest.webmanifest', '/icons/belfry/icon-192.png', ...Object.values(b).map((x) => '/' + x.fileName).filter((f) => f.startsWith('/assets/') && !/globe|MembersMap|jsQR/.test(f))]
       const list = [...new Set(files)].sort(), build = version.replace(/[^\w.-]+/g, '_') + '-' + Object.values(b).filter((x) => /(multi|frame)-.*js$/.test(x.fileName)).map((x) => x.fileName.replace(/.*-|\.js/g, '')).sort().join('-')
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: readFileSync('src/multi/sw.js', 'utf8').replace('__BUILD__', build).replace('= __FILES__', '= ' + JSON.stringify(list)) })
     },
