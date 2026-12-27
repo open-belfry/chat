@@ -3,7 +3,7 @@
 // keeps the record; it moves no money (EXP-4).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { balances, changed, leftToPlace, settle, splitEqually, splitParts, TITLE_MAX, WEIGHT_MAX, isDay, versionTags, type Draft, type Expense, type ExpenseType, type Share, type Split } from '../core/expenses'
-import { addExpense, changeExpense, commentExpense, counted, draftOf, facesHere, findHere, isHere, listPath, mayAddHere, notBySteward, placeKey, placePath, record, recordPath, records, removeExpense, restoreExpense, setting, waitsOf, type ExpPlace } from '../core/expensebook'
+import { addExpense, changeExpense, commentExpense, counted, draftOf, facesHere, findHere, isHere, listPath, mayAddHere, notBySteward, placeKey, placePath, record, recordPath, records, removeExpense, restoreExpense, setting, waitsOf, withoutPlace, type ExpPlace } from '../core/expensebook'
 import { fileName } from '../core/convtodos'
 import { convName, imetaFields } from '../core/dm'
 import { group, hashName } from '../core/model'
@@ -249,11 +249,11 @@ export function ExpenseSheet({ place, edit, onClose }: { place: ExpPlace; edit?:
           <button type="button" className="exp-emoji" aria-label={t.emoji ? `Emoji ${t.emoji}: change it` : 'Pick an emoji'} onClick={() => setEmojiOpen(true)}>{t.emoji || <ExpenseIcon unit={unit} />}</button>
           <input aria-label="Title" placeholder={transfer ? 'What for (optional)' : 'What was it for?'} value={t.title} maxLength={TITLE_MAX - 12} autoFocus={!edit} readOnly={busy} onChange={(e) => { const [em, rest] = leadEmoji(e.target.value); set(em && !t.emoji ? { emoji: em, title: rest } : { title: e.target.value }) }} />
           <button type="button" className="icon-btn round" aria-label="Add a photo of the receipt" title="Add a photo of the receipt" disabled={busy || keep.length + add.length >= FILES_MAX} onClick={() => pic.current?.click()}><ImageIcon /></button>
-          <input ref={pic} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; setAdd((l) => [...l, ...f].slice(0, FILES_MAX - keep.length)) }} />
+          <input ref={pic} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; setErr(''); void Promise.all(f.map(withoutPlace)).then((ok) => setAdd((l) => [...l, ...ok].slice(0, FILES_MAX - keep.length)), (x) => setErr(plainError(x))) }} />
         </div>
         {keep.length + add.length > 0 && <div className="exp-files">
           {keep.map((m) => <span key={m.join(' ')} className="chip">{imetaFields(m).alt || fileName(m)}<button type="button" aria-label="Remove this photo" onClick={() => setKeep(keep.filter((x) => x !== m))}><CloseIcon /></button></span>)}
-          {add.map((f, i) => <span key={'n' + i} className="chip">{f.name || 'Photo'}<button type="button" aria-label="Remove this photo" onClick={() => setAdd(add.filter((x) => x !== f))}><CloseIcon /></button></span>)}</div>}
+          {add.map((f, i) => <span key={'n' + i} className="chip">{`Photo ${keep.length + i + 1}`}<button type="button" aria-label="Remove this photo" onClick={() => setAdd(add.filter((x) => x !== f))}><CloseIcon /></button></span>)}</div>}
         <label className="exp-amount"><span aria-hidden="true">{sign(unit)}</span><input aria-label={`Amount in ${currencyName(unit)}`} inputMode="decimal" autoComplete="off" placeholder={plain(0, unit)} value={t.amount} readOnly={busy} aria-invalid={(!!t.amount.trim() && !amount) || undefined} onChange={(e) => set({ amount: e.target.value })} /></label>
         {hint && <p className="hint exp-hint" role="status">{hint}</p>}
         {oneFace(transfer ? 'From' : t.type === 'income' ? 'Received by' : 'Paid by', 'payer')}

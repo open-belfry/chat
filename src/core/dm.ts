@@ -326,7 +326,10 @@ function convOf(rumor: NostrEvent, bridgePk?: string): Conv {
   return 'n:' + ([...people].sort().join(',') || self)
 }
 
-async function fromRumor(rumor: NostrEvent): Promise<Dm | null> {
+/** The date of the 8572 a rumor came in, kept with what expenses are read from (docs/expenses.md §2); of several copies the latest. */
+const cameIn = (id: string, outer?: number) => { const n = Math.max(outer ?? 0, (convTodoRumors.get(id) as { outer?: number } | undefined)?.outer ?? 0); return n ? { outer: n } : {} }
+/** OUTER: the date of the 8572 it came in (none: another way). */
+async function fromRumor(rumor: NostrEvent, outer?: number): Promise<Dm | null> {
   // CH-106: an edit (1010) of a conversation's to-do: p = the others, no h; kept with its conversation's
   // to-do rumors and judged when read (convtodos.ts: one that names no to-do there changes nothing)
   if (rumor.kind === 1010 && !tag(rumor, 'h') && tag(rumor, 'e')) {
@@ -335,7 +338,7 @@ async function fromRumor(rumor: NostrEvent): Promise<Dm | null> {
     if (others.length || rumor.pubkey !== self) {
       const id = rumor.id || getEventHash(rumor)
       const conv = 'n:' + [...new Set([rumor.pubkey, ...tagsOf(rumor, 'p')])].filter((p) => p !== self).sort().join(',')
-      convTodoRumors.set(id, { ...rumor, id, conv })
+      convTodoRumors.set(id, { ...rumor, id, conv, ...cameIn(id, outer) })
       save()
     }
     return null
@@ -346,7 +349,7 @@ async function fromRumor(rumor: NostrEvent): Promise<Dm | null> {
     if (!tag(rumor, 'h') && tagsOf(rumor, 'p').some((p) => p !== self)) {
       const id = rumor.id || getEventHash(rumor)
       const conv = 'n:' + [...new Set([rumor.pubkey, ...tagsOf(rumor, 'p')])].filter((p) => p !== self).sort().join(',')
-      convTodoRumors.set(id, { ...rumor, id, conv })
+      convTodoRumors.set(id, { ...rumor, id, conv, ...cameIn(id, outer) })
       save()
     }
     return null
@@ -362,7 +365,7 @@ async function fromRumor(rumor: NostrEvent): Promise<Dm | null> {
     } else if (others.length && !tag(rumor, 'h')) { // a conversation's to-do (§30b): kept by its conversation, judged when read
       const id = rumor.id || getEventHash(rumor)
       const conv = 'n:' + [...new Set([rumor.pubkey, ...tagsOf(rumor, 'p')])].filter((p) => p !== self).sort().join(',')
-      convTodoRumors.set(id, { ...rumor, id, conv }) // (my own copy back: no longer pending)
+      convTodoRumors.set(id, { ...rumor, id, conv, ...cameIn(id, outer) }) // (my own copy back: no longer pending)
       save()
     }
     return null
@@ -601,7 +604,7 @@ async function process() {
           const rumor = o.rumor
           if (rumor.kind === PRIV_RECEIPT_KIND) privReceipt(rumor, o.dev) // the device check passed (openEnc), as for a message
           else if (rumor.kind === 7 || rumor.kind === 5) reactionRumor(rumor)
-          else { d = await fromRumor(rumor); if (d) { d.sealed = true; d.dev = o.dev; if (lookedAt.has(e.id)) d.late = true } }
+          else { d = await fromRumor(rumor, e.kind === ENC_MSG ? e.created_at : undefined); if (d) { d.sealed = true; d.dev = o.dev; if (lookedAt.has(e.id)) d.late = true } }
         } else if (e.kind === 1059 && e.tags.some((t) => t[0] === 'lb')) {
           // sealed (docs/sealed.md §4): opened with my letterbox key, never by the signer; no key
           // or chain yet: keep the wrap and try again later (not marked seen)
@@ -725,7 +728,7 @@ async function rereadTodos(self: string) {
       if (!encConvOfCopy(e)) continue // a conversation whose key is already here (no relay read, nothing asked): Notes, and since CH-103 any people conversation
       try {
         const o = await openEnc(e)
-        if (o.ok && ((!todosDone && o.rumor.kind >= 2100 && o.rumor.kind <= 2103) || (!expDone && (o.rumor.kind === EXPENSE || isSetting(o.rumor))))) { await fromRumor(o.rumor as unknown as NostrEvent); found++ }
+        if (o.ok && ((!todosDone && o.rumor.kind >= 2100 && o.rumor.kind <= 2103) || (!expDone && (o.rumor.kind === EXPENSE || isSetting(o.rumor))))) { await fromRumor(o.rumor as unknown as NostrEvent, e.created_at); found++ }
       } catch { /* not openable: as before */ }
     }
     await kvSet('dm-todos-reread2', true)

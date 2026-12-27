@@ -10,7 +10,7 @@ import { suggestions } from './meetings'
 import { dmExpenses, dmRumorWaits, peers, sealTodoFiles, sendConvTodo, type Conv } from './dm'
 import { enqueue, me, onOutbox, sendStep } from './sync'
 import { all, dropOutbox, outboxItem } from './store'
-import { balances, editAt, EXPENSE, EXPENSE_COMMENT, mayAdd, SETTING_D, settingOf, versionTags, type Draft, type Expense, type Rumor, type Setting } from './expenses'
+import { AHEAD_MAX, balances, editAt, EXPENSE, EXPENSE_COMMENT, mayAdd, SETTING_D, settingOf, versionTags, type Draft, type Expense, type Rumor, type Setting } from './expenses'
 
 export type ExpPlace = { groupId: string } | { conv: Conv }
 const inGroup = (p: ExpPlace): p is { groupId: string } => 'groupId' in p
@@ -94,8 +94,23 @@ export async function addExpense(p: ExpPlace, d: Draft, files: File[] = [], step
   const more = files.length ? await sealTodoFiles(files, step) : []
   await sendConvTodo(p.conv, EXPENSE, versionTags({ ...d, files: [...(d.files ?? []), ...more] }), d.title)
 }
+/** A photo without what the camera wrote in it (the place, the time): drawn again, at most 2400 px (§7). */
+export async function withoutPlace(f: File): Promise<File> {
+  let img: ImageBitmap
+  try { img = await createImageBitmap(f) } catch { throw new Error('This picture can’t be read here. Try a JPEG or a PNG.') }
+  const k = Math.min(1, 2400 / Math.max(img.width, img.height)), c = document.createElement('canvas')
+  c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k))
+  const x = c.getContext('2d')!
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); img.close()
+  const b = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.88))
+  if (!b) throw new Error('This picture can’t be read here. Try a JPEG or a PNG.')
+  return new File([b], 'receipt.jpg', { type: 'image/jpeg' })
+}
+const AHEAD = 'It was last changed on a device whose clock is ahead. Try again in a few minutes.'
 /** The whole new version D of X (a removal and a restore too). */
 export async function changeExpense(p: ExpPlace, x: Expense, d: Draft, files: File[] = [], step?: (s: string) => void): Promise<void> {
+  // it has to be dated after the version it changes, and never more than 300 s ahead of when it is sent (§2)
+  if (x.now.at + 1 > Math.floor(Date.now() / 1000) + AHEAD_MAX - 20) throw new Error(AHEAD)
   if (!inGroup(p)) {
     const more = files.length ? await sealTodoFiles(files, step) : []
     await sendConvTodo(p.conv, EDIT_KIND, [['e', x.id], ['k', String(EXPENSE)], ...versionTags({ ...d, files: [...(d.files ?? []), ...more] })], d.title)
