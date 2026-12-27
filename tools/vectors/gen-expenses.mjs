@@ -99,6 +99,7 @@ const sw = (by, at, ...v) => ev(by, at, 30078, [['d', 'belfry:expenses'], ['expe
 const settings = [
   ['never set: off', [meta(T, 9007)], null], ['on, stewards', [meta(T, 9007), meta(T + 5, 9002, ['expenses', 'stewards', 'eur'])], null],
   ['a later change that does not say it changes nothing', [meta(T + 5, 9002, ['expenses', 'everyone', 'gbp']), meta(T + 9, 9002)], null],
+  ['an older app renames the channel without the tag, and the relay copies that: still on', [meta(T + 5, 9002, ['expenses', 'everyone', 'gbp']), meta(T + 5, 39000, ['expenses', 'everyone', 'gbp']), meta(T + 9, 9002, ['about', 'New']), meta(T + 9, 39000, ['about', 'New'])], null],
   ['turned off, the currency kept', [meta(T + 5, 9002, ['expenses', 'everyone', 'gbp']), meta(T + 9, 39000, ['expenses', 'off', 'gbp'])], null],
   ['no currency: not a setting', [meta(T + 5, 9002, ['expenses', 'everyone'])], null],
   ['a conversation: anybody of it, the newest', [sw(ana, T, 'everyone', 'eur'), sw(ben, T + 5, 'off', 'eur'), sw(chloe, T + 9, 'everyone', 'chf')], P],
