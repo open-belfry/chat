@@ -881,7 +881,7 @@ if (typeof window !== 'undefined' && TEST_RELAYS) (window as unknown as { __lose
 /** Tests against a local relay only: a signer (by kind) or an upload ('uploaded') that takes its time, until __slowGo(). */
 const holds = new Set<number | string>()
 let held: (() => void)[] = []
-async function testHold(what: number | string) { if (TEST_RELAYS && holds.has(what)) { holds.delete(what); await new Promise<void>((r) => held.push(r)) } }
+export async function testHold(what: number | string) { if (TEST_RELAYS && holds.has(what)) { holds.delete(what); await new Promise<void>((r) => held.push(r)) } }
 if (typeof window !== 'undefined' && TEST_RELAYS) Object.assign(window, { __mark: markOf, __readAll: () => { forgetAll(); for (const t of ['groups', 'main'] as Target[]) void catching.again(t) }, __slow: (w: number | string) => { holds.add(w) }, __slowHeld: () => held.length, __slowGo: () => { const l = held; held = []; l.forEach((r) => r()) } })
 /** Signed with my account; what is about to be published looks once more after it (publish's LAST). */
 export async function signLate(t: EventTemplate): Promise<NostrEvent> { const ev = await signer!.sign(t); await testHold(t.kind); return ev }

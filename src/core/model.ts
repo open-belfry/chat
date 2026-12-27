@@ -671,7 +671,8 @@ export const group = (id: string): Group | undefined => groupSets().byId.get(id)
 // (re-read P1-a) a key of the group seen on this device: encrypted whatever the format says; until
 // enc/runtime has loaded what it saw (setEncryptedHere), a device that ever saw format 3 holds
 let encryptedHere: ((h: string) => boolean) | undefined
-export const setEncryptedHere = (f: (h: string) => boolean) => { encryptedHere = f }
+/** undefined: not known (any more): group writes wait until enc/runtime has read what this device saw */
+export const setEncryptedHere = (f: ((h: string) => boolean) | undefined) => { encryptedHere = f }
 const privateMeta = (h: string) => { const g = group(h); return !!(g?.isPod && g.closed && g.inviteOnly) }
 const anyPrivate39000 = (h: string) => all(me()).some((e) => e.kind === 39000 && tag(e, 'd') === h && e.tags.some((t) => t[0] === 'private'))
 /** Whether writing in group H is encrypted ('enc'), must wait ('hold'), or is plain (undefined). */
