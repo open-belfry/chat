@@ -1,10 +1,10 @@
 // Expenses of one place (a channel, a group, a private conversation), the same words for all of them: what is there, who is in it, who may
 // add, and sending (docs/expenses.md; the rules themselves are expenses.ts). Everything goes through the outbox: on this device at once.
-import { agentOwner, isAdmin, runsGroup } from './access'
+import { agentOwner, expensesOffered, isAdmin, runsGroup } from './access'
 import { isGuest } from './invite'
 import { mentionTags, setGroupExpenses } from './actions'
 import { EDIT_KIND, group, groupExpenses, profiles, type Group } from './model'
-import { groupRole } from './checkin'
+import { CheckFailed, groupRole } from './checkin'
 import { reading } from './guestmode'
 import { suggestions } from './meetings'
 import { dmExpenses, dmRumorWaits, dmSettings, peers, sealTodoFiles, sendConvTodo, type Conv } from './dm'
@@ -146,7 +146,10 @@ export async function commentExpense(p: ExpPlace, x: Expense, text: string, file
   if (!id) throw new Error('You can comment on it once it is sent.')
   await enqueue('groups', { kind: EXPENSE_COMMENT, content: text.slice(0, 2000), tags: [['h', p.groupId], ['e', id], k, ...mentionTags(text), ...extra] }, files)
 }
+/** The switch is offered here: this belfry has expenses, or they are on in this place already (then it can be turned off). */
+export const offersSwitch = (p: ExpPlace) => expensesOffered() || !!setting(p)?.on
 export async function setExpenses(p: ExpPlace, who: 'stewards' | 'everyone' | 'off', unit: string): Promise<void> {
+  if (who !== 'off' && !offersSwitch(p)) throw new CheckFailed('expenses_off')
   if (inGroup(p)) { await setGroupExpenses(p.groupId, who, unit); return }
   notAhead(dmSettings(p.conv).at(-1)?.e.created_at ?? 0)
   await sendConvTodo(p.conv, 30078, [['d', SETTING_D], ['expenses', who === 'off' ? 'off' : 'everyone', unit]])

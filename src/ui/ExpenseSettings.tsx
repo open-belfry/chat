@@ -2,7 +2,7 @@
 // group's settings, saved with the rest; a private conversation's own Settings screen, where a switch counts at once.
 import { useMemo, useState } from 'react'
 import { UNITS } from '../core/expenses'
-import { placePath, setExpenses, setting, type ExpPlace } from '../core/expensebook'
+import { offersSwitch, placePath, setExpenses, setting, type ExpPlace } from '../core/expensebook'
 import { convName, isNotes, peers, type Conv } from '../core/dm'
 import { group } from '../core/model'
 import { plainError } from '../core/net'
@@ -31,6 +31,7 @@ function Readers({ place }: { place: ExpPlace }) {
 }
 export function ExpenseSettingRows({ place, value, onChange }: { place: ExpPlace; value: ExpSetting; onChange: (s: ExpSetting) => void }) {
   const [picking, setPicking] = useState(false)
+  if (!offersSwitch(place)) return null
   return (
     <div className="field exp-settings"><span className="sec-title">Expenses</span>
       <label className="switch-row"><span><b>Expenses</b><small>Who paid what, and who owes whom</small></span><input type="checkbox" role="switch" aria-label="Expenses" checked={value.on} onChange={(e) => onChange({ ...value, on: e.target.checked })} /></label>
@@ -63,7 +64,7 @@ function CurrencySheet({ value, onPick, onClose }: { value: string; onPick: (u: 
 export function ConvSettingsScreen({ conv }: { conv: Conv }) {
   useVersion()
   const place = { conv }, [err, setErr] = useState('')
-  const n = peers(conv).length, ok = conv.startsWith('n:') && !isNotes(conv)
+  const n = peers(conv).length, ok = conv.startsWith('n:') && !isNotes(conv) && offersSwitch(place)
   const [v, setV] = useState<ExpSetting | null>(null), shown = v ?? { ...settingNow(place), who: 'everyone' as const }
   const change = async (s: ExpSetting) => { setErr(''); setV(s); try { await saveSetting(place, { ...s, who: 'everyone' }) } catch (e) { setErr(plainError(e)) } finally { setV(null) } }
   return (

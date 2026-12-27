@@ -9,6 +9,7 @@ import { isSealed } from '../core/sealed'
 import { Avatar, go } from './common'
 import { MenuRow } from './DropMenu'
 import { dmTasks } from './DmTodos'
+import { offersSwitch } from '../core/expensebook'
 import { ExpenseMenuRow } from './ExpenseBits'
 import { FolderIcon, GearIcon, ImageIcon, PeopleIcon, TodoIcon } from './icons'
 import { convMedia } from './ConvFiles'
@@ -35,7 +36,8 @@ export function ConvMenu({ conv, onPick }: { conv: Conv; onPick: () => void }) {
       {media.photos.length > 0 && <MenuRow className="cmenu-row row-photos" icon={<ImageIcon />} label="Photos" value={media.photos.length} chev onClick={() => { onPick(); go('dm/' + enc + '/photos') }} />}
       {media.files.length > 0 && <MenuRow className="cmenu-row row-files" icon={<FolderIcon />} label="Files" value={media.files.length} chev onClick={() => { onPick(); go('dm/' + enc + '/files') }} />}
       {ps.length === 1 && !notes && <MenuRow className="cmenu-row row-profile" icon={<Avatar pubkey={ps[0]} size={22} />} label={`${first}’s profile`} chev onClick={() => { onPick(); openProfile(ps[0]) }} />}
-      {!notes && ps.length > 0 && <MenuRow className="cmenu-row row-settings" icon={<GearIcon />} label="Settings" chev onClick={() => { onPick(); go('dm/' + enc + '/settings') }} />}
+      {/* (its Settings holds only the expenses' switch so far) */}
+      {!notes && ps.length > 0 && offersSwitch({ conv }) && <MenuRow className="cmenu-row row-settings" icon={<GearIcon />} label="Settings" chev onClick={() => { onPick(); go('dm/' + enc + '/settings') }} />}
     </div>
   )
 }

@@ -5,6 +5,8 @@ import { AliasFailed, channelAddress, checkAlias, mailOff, setAlias, setMailOn, 
 import { keptGet, keptNow, keptSet } from '../core/keep'
 import { ArrowIcon, MoveColumn, MovedBar, MovedFoot, MovedHere } from './TodoMove'
 import { groupVersion, movingTo } from '../core/todomove'
+import { isRecord, readVersion, type Rumor } from '../core/expenses'
+import { money, nameOf as recordName } from './expensewords'
 import { ExpenseSettingRows, sameSetting, saveSetting, settingNow, type ExpSetting } from './ExpenseSettings'
 import { ByDay, DueSheet, dueLong, dueWords, editWords, GiveSheet, GroupTodos, InPlace, MenuRow, TodoCtas, TodoDesc, TodoEditScreen, dueShort, TodoFiles, TodoWho, type WhoActs } from './TodoColumn'
 import { TodoStateIcon } from './Activity'
@@ -729,12 +731,15 @@ function logItem(e: Ev, groupId: string, titles: Map<string, string>): LogItem |
       return { ev: e, icon: '💬', text: 'posted a message', detail: short(e.content, 200), go: at('m/' + e.id) }
     }
     case 1111: return { ev: e, icon: '↩️', text: 'replied in a thread', detail: short(e.content, 200), go: at('thread/' + (t('E') ?? e.id)) }
-    case 1010: return { ev: e, icon: '✏️', text: 'edited a message', detail: short(e.content, 200), go: t('e') ? at('m/' + t('e')) : undefined }
+    case 2110: { const v = readVersion(e as Rumor, null); return typeof v === 'string' ? null : { ev: e, icon: '🧾', text: v.type === 'transfer' ? 'recorded a transfer' : v.type === 'income' ? 'added income' : 'added an expense', detail: `${recordName(v)} · ${money(v.amount, v.unit)}`, go: at('expense/' + e.id) } }
+    case 1010: if (isRecord(e)) { const v = readVersion(e as Rumor, null); return typeof v === 'string' ? null : { ev: e, icon: '🧾', text: `${v.removed ? 'removed' : 'changed'} ${v.type === 'transfer' ? 'a transfer' : v.type === 'income' ? 'income' : 'an expense'}`, detail: `${recordName(v)} · ${money(v.amount, v.unit)}`, go: t('e') ? at('expense/' + t('e')) : undefined } }
+      return { ev: e, icon: '✏️', text: 'edited a message', detail: short(e.content, 200), go: t('e') ? at('m/' + t('e')) : undefined }
     case 7: return { ev: e, icon: e.content && e.content.length <= 4 && e.content !== '+' ? e.content : '👍', text: 'reacted', go: t('e') ? at('m/' + t('e')) : undefined }
     case 5: case 9005: return { ev: e, icon: '🗑', text: t('k') === '7' ? 'took back a reaction' : 'deleted something' }
     case 2100: return { ev: e, icon: '☑️', text: 'made a to-do', detail: short(t('title') || e.content, 200), go: at('todos') }
     case 2101: { const w = TASK_WORDS[t('action') ?? ''] ; if (!w) return null; const title = titles.get(t('e') ?? ''); return { ev: e, icon: t('action') === 'done' ? '✅' : '☑️', text: w, detail: title, go: at('todos') } }
-    case 2103: return { ev: e, icon: '💬', text: 'commented on a to-do', detail: short(e.content, 200), go: at('todos') }
+    case 2103: if (t('k') === '2110') return { ev: e, icon: '💬', text: 'commented on an expense', detail: short(e.content, 200), go: t('e') ? at('expense/' + t('e')) : at('expenses') }
+      return { ev: e, icon: '💬', text: 'commented on a to-do', detail: short(e.content, 200), go: at('todos') }
     case 9000: return { ev: e, icon: '👋', text: e.tags.some((x) => x[0] === 'p' && x[2] === 'admin') ? 'made someone an admin' : 'added someone', detail: t('p') ? displayName(t('p')!) : undefined, go: at('members') }
     case 9001: return { ev: e, icon: '🚪', text: 'removed someone', detail: t('p') ? displayName(t('p')!) : undefined, go: at('members') }
     case 9021: return { ev: e, icon: '🙋', text: 'asked to join', detail: short(e.content, 200) }

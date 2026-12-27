@@ -110,9 +110,10 @@ export function roleWord(groupId: string, pk: string, e?: Pick<CalEvent, 'creato
 
 // ---- errors ----------------------------------------------------------------------------------
 
-export type CheckError = 'archived' | 'always_open' | 'not_empty' | 'not_allowed' | 'not_in_group' | 'not_member' | 'last_admin' | 'guest_not_saved' | 'agent' | 'events_only' | 'always_admin' | 'no_ticket' | 'not_found' | 'invalid' | 'relay' | 'offline' | 'failed'
+export type CheckError = 'archived' | 'expenses_off' | 'always_open' | 'not_empty' | 'not_allowed' | 'not_in_group' | 'not_member' | 'last_admin' | 'guest_not_saved' | 'agent' | 'events_only' | 'always_admin' | 'no_ticket' | 'not_found' | 'invalid' | 'relay' | 'offline' | 'failed'
 export const CHECK_ERRORS: Record<CheckError, string> = {
   archived: 'This group is archived. Unarchive it first.',
+  expenses_off: 'This belfry doesn’t have expenses yet.', // docs/expenses.md §5
   always_open: 'This channel can’t be archived.',
   not_empty: 'People wrote in this channel: archive it instead.',
   not_allowed: 'Only the admins can change this.',
