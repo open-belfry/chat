@@ -32,6 +32,7 @@ import { endRef } from '../core/refs'
 import { LockPathSheet } from './LockPath'
 import { BelfryLockButton, OutsideFace, OutsideHead, RequestBar, RequestsRow } from './Outside'
 import { outsideHere, looksOutside, lookupOutside, type Lookup } from '../core/outside'
+import { takesOldWay } from '../core/dm'
 import { isOutside, isRequest, outsideKey, outsideFailWords, outsideReport } from '../core/dm'
 import { dmByRid, bodiless, fetchMail, fetchOnShow, mailFetching, cancelHeld, heldFailure, heldFor, heldSince, heldWhy, isHeld, retryHeldNow, address, dmSendFacts, discardDm, retryMail, MAIL_CONFIRM_MS, attachmentsOf, dmReactions, reactDm, baseSubject, checkReports, convFor, LookupFailed, convName, isMail, isNewMail, mailAddress, markRead, peers, queueState, report, retryDm, sendDm, thread, threadName, threads, isNotes, notesConv, type Conv, type Dm } from '../core/dm'
 import { previewOf, sendDmFiles, sendConvTodo, personalTodoRumors, sendPersonalTodo } from '../core/dm'
@@ -313,7 +314,7 @@ export function MessageThread({ conv }: { conv: Conv }) {
           {/* encrypted/new-thread, new-asked, new-arrived: above the history of an encrypted conversation */}
           {encConvHere(conv) && <EarlierLine where="thread" />}
           {notes && list.length === 0 && !todoRows.length && !locked && <p className="notes-empty">Write anything you want to keep: ideas, lists, pictures, files.</p>}
-          {list.length === 0 && !locked && !notes && <div className="empty">{mail ? `A new e-mail to ${addr}: its subject names the thread. It goes out from ${address() || 'your address here'}; answers land in the thread.` : outside ? 'No messages yet. They travel through your belfry.' : 'No messages yet. Only you two can read them.'}</div>}
+          {list.length === 0 && !locked && !notes && <div className="empty">{mail ? `A new e-mail to ${addr}: its subject names the thread. It goes out from ${address() || 'your address here'}; answers land in the thread.` : outside ? 'No messages yet. They travel through your belfry.' : `No messages yet.${sealed || (encryptedHere(conv) && !takesOldWay(conv)) ? ` ${readByConv(conv)}.` : ''}`}</div>}
           {(() => { notBeforeShown = false; return null })()}
           {rows.map((r, i) => {
             const t = 'd' in r ? r.d.at * 1000 : 'l' in r ? r.l.at : 'x' in r ? r.x.at * 1000 : r.k.at * 1000
