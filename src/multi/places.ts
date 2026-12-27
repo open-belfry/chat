@@ -6,6 +6,8 @@ import { TABS, type Face, type Feed, type Row, type Tab } from './wire'
 export interface Community { domain: string; name: string; logo?: string; primary?: string; /** somebody is signed in there */ in?: boolean; /** it accepts this app no more */ off?: boolean; /** nobody is signed in there, but an account's messages are kept, closed */ kept?: boolean }
 export const KEY = 'belfry-app:communities', PICK = 'belfry-app:pick'
 const HOST = /^(?=.{3,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z][a-z0-9-]*[a-z0-9]$/
+/** (as core/accounts.ts LOGIN_USER, which this page can't load) */
+const USERNAME = /^[a-z0-9](?:[a-z0-9._-]{0,28}[a-z0-9])?$/
 const text = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '')
 const colour = (v: unknown) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined)
 const picture = (v: unknown) => (typeof v === 'string' && /^(https:\/\/[^\s"<>]+|data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)$/.test(v) ? v : undefined)
@@ -18,10 +20,13 @@ export const save = (l: Community[]) => { try { localStorage.setItem(KEY, JSON.s
 export const loadPick = (): Partial<Record<Tab, string>> => { try { return JSON.parse(localStorage.getItem(PICK) ?? '{}') } catch { return {} } }
 export const savePick = (p: Partial<Record<Tab, string>>) => { try { localStorage.setItem(PICK, JSON.stringify(p)) } catch { /* private mode */ } }
 
-/** An address or an invitation link → the community's domain and what to open there. */
-export function parseAddress(raw: string): { domain: string; to: string } | null {
+/** An address, an invitation link or somebody's own address there (name@domain) → the community's domain and what to open there. */
+export function parseAddress(raw: string): { domain: string; to: string; mail?: boolean } | null {
   const s = raw.trim()
   if (!s || /\s/.test(s) || s.length > 500) return null
+  // name@domain: its sign-in, the name filled in (a name no community gives: its sign-in, empty). https://name:word@host stays refused
+  const m = /^([^\s@/:?#]{1,64})@([^\s@/:?#]+)$/.exec(s)
+  if (m) { const at = parseAddress(m[2]), name = m[1].toLowerCase(); return at && { domain: at.domain, to: USERNAME.test(name) ? 'login/' + name : '', mail: true } }
   let u: URL
   try { u = new URL(/^[a-z]+:\/\//i.test(s) ? s : 'https://' + s) } catch { return null }
   if (u.protocol !== 'https:' || u.username || u.password || u.port) return null

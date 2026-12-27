@@ -33,10 +33,14 @@
 .mu-add { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
 .mu.wide .mu-add { left: 232px; }
 .mu-add .scroll { padding: 16px; max-width: 560px; }
-.mu .screen.mu-start { max-width: 440px; margin: 0 auto; padding: 64px 20px; justify-content: flex-start; align-items: stretch; text-align: left; overflow-y: auto; }
+.mu .screen.mu-start { height: 100%; min-height: 0; max-width: 440px; margin: 0 auto; padding: 32px 20px; justify-content: flex-start; align-items: stretch; text-align: left; overflow-y: auto; }
 .mu .mu-start > *, .mu .mu-start .hint { text-align: left; }
 .mu .mu-start h1 { margin: 16px 0 6px; }
 .mu-logo { width: 56px; height: 56px; border-radius: 14px; }
+.mu-find > .hint { margin: 0 0 12px; }
+.mu-find > .btn { width: 100%; margin-top: 12px; }
+.mu-said { min-height: 72px; }
+.mu-said > .error { margin: 12px 0 0; }
 .found { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: var(--surface); text-align: left; }
 .found .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .found small { color: var(--muted); }

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { CalendarIcon, ChevronDownIcon, DocIcon, GlobeIcon, HomeIcon, InfoIcon, MessageIcon, NoteIcon, PeopleIcon, PlusIcon, TodoIcon, TownIcon } from '../ui/icons'
 import { cleanFeed, HOME, DEMO, find, forget, hue, KEY, load, loadPick, mix, parseAddress, save, savePick, type Community, type Found, type Mixed } from './places'
 import { prefixOf } from '../core/scope'
+import { Form } from '../ui/form'
 import { TABS, type Asked, type Face, type Feed, type Tab, type Told } from './wire'
 
 const NAMES: Record<Tab, string> = { home: 'Today', calendar: 'Calendar', members: 'Contacts', dm: 'Messages', town: 'Town' }
@@ -55,29 +56,59 @@ function Line({ r, on, open, name }: { r: Mixed; on: boolean; open: (r: Mixed) =
   )
 }
 
-/** Typed or pasted: which community that is (boards multi/start*, add-find). */
+/** Typed or pasted: which community that is (boards multi/start*, add-find). Whom one trusts stands above Continue from the start. */
 function Finder({ have, onChoose, first }: { have: Community[]; onChoose: (c: Community, to: string) => void; first?: boolean }) {
   const [q, setQ] = useState('')
-  const [got, setGot] = useState<{ q: string; to: string; f: Found } | null>(null)
-  const p = parseAddress(q)
+  const [got, setGot] = useState<{ q: string; to: string; mail: boolean; f: Found } | null>(null)
+  const [unread, setUnread] = useState(false) // Continue on what is no address
+  const box = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null), button = useRef<HTMLButtonElement>(null), said = useRef<HTMLDivElement>(null)
+  const p = parseAddress(q), shows = got && got.q === q ? got : null, f = shows?.f
+  const look = async () => ({ q, to: p!.to, mail: !!p!.mail, f: await find(p!.domain) })
   useEffect(() => {
     if (!p) { setGot(null); return }
     let off = false
-    const t = setTimeout(() => void find(p.domain).then((f) => { if (!off) setGot({ q, to: p.to, f }) }), 350)
+    const t = setTimeout(() => void look().then((g) => { if (!off) setGot(g) }), 350)
     return () => { off = true; clearTimeout(t) }
   }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
-  const f = got && got.q === q ? got.f : null, mine = f?.ok ? have.find((c) => c.domain === f.c.domain && c.in) : undefined
-  return <>
-    <input className="input" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus aria-label="Address or invitation link" placeholder="Address or invitation link" value={q} onChange={(e) => setQ(e.target.value)} />
-    <div aria-live="polite">
-      {q.trim() && p && !f && <p className="hint">Looking…</p>}
-      {f?.ok && f.accepts && <button type="button" className="found" onClick={() => onChoose(f.c, got!.to)}><Mark c={f.c} size={36} /><span className="t"><b>{f.c.name}</b><small>{got!.to.startsWith('join/') ? 'Invitation' : f.c.domain}</small></span>{mine && <small>Joined</small>}</button>}
-      {f?.ok && f.accepts && !mine && <p className="trust-line"><InfoIcon />This app is run by {HOME} and keeps your sign-ins to all your communities in this browser.</p>}
-      {f?.ok && !f.accepts && <div className="refused"><Mark c={f.c} size={56} /><h2>{f.c.name}</h2><p className="hint">{f.c.domain}</p><p>{f.c.name} doesn’t accept this app yet.</p><a className="btn" href={`https://chat.${f.c.domain}/${got!.to}`} rel="noopener">Open its own chat</a></div>}
-      {f && !f.ok && (f.why === 'offline' ? <p>You’re offline. Try again when you’re connected.</p> : <><p>No community answers at this address.</p><p className="hint">Check the spelling, or ask a member for an invitation link.</p></>)}
-      {!q.trim() && first && <p className="hint">You can add more communities later.</p>}
+  // the phone's keyboard: the field, the line and Continue stay above it (the page gets room to scroll, and scrolls)
+  const bottom = () => { const v = window.visualViewport; return v ? v.offsetTop + v.height : innerHeight }
+  useEffect(() => {
+    const v = window.visualViewport
+    const fit = () => {
+      const page = box.current?.closest<HTMLElement>('.mu-start, .scroll'), b = button.current
+      if (!page || !b) return
+      const under = Math.max(0, page.getBoundingClientRect().bottom - bottom()), up = document.activeElement === field.current && under > 80
+      box.current!.style.paddingBottom = up ? `${under}px` : ''
+      if (up) page.scrollTop += Math.max(0, b.getBoundingClientRect().bottom + 12 - bottom())
+    }
+    v?.addEventListener('resize', fit)
+    return () => v?.removeEventListener('resize', fit)
+  }, [])
+  const onward = async () => {
+    if (p) {
+      const g = f?.ok ? shows! : await look() // (what was no answer is asked again)
+      if (g.f.ok && g.f.accepts) return onChoose(g.f.c, g.to)
+      setGot(g)
+    } else setUnread(true)
+    // the answer stands under the button: under the keyboard the keyboard goes, else one types on
+    setTimeout(() => { const s = said.current; if (!s) return; if (s.getBoundingClientRect().bottom <= bottom()) field.current?.focus(); else { field.current?.blur(); s.scrollIntoView({ block: 'nearest' }) } }, 50)
+  }
+  return <div ref={box}><Form className="mu-find" enterAnywhere noValidate onSubmit={onward}>{(busy) => <>
+    <p className="hint">Type your community’s address, or your own there, like name@yourcommunity.tld. Or paste the invitation link you were sent.</p>
+    <input ref={field} className="input" type="text" inputMode="email" enterKeyHint="go" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus aria-label="Address or invitation link" placeholder="Address or invitation link" value={q} onChange={(e) => { setQ(e.target.value); setUnread(false) }} />
+    <p className="trust-line"><InfoIcon />This app is run by {HOME} and keeps your sign-ins to all your communities in this browser.</p>
+    <button ref={button} className="btn">{busy ? 'Looking…' : 'Continue'}</button>
+  </>}</Form>
+    <div ref={said} className="mu-said" aria-live="polite">
+      {unread && <p className="error">This can’t be read as an address. Type one like yourcommunity.tld, or paste the whole invitation link.</p>}
+      {f?.ok && f.accepts && <button type="button" className="found" onClick={() => onChoose(f.c, shows!.to)}><Mark c={f.c} size={36} /><span className="t"><b>{f.c.name}</b><small>{shows!.to.startsWith('join/') ? 'Invitation' : f.c.domain}</small></span>{have.some((c) => c.domain === f.c.domain && c.in) && <small>Joined</small>}</button>}
+      {f?.ok && !f.accepts && <div className="refused"><Mark c={f.c} size={56} /><h2>{f.c.name}</h2><p className="hint">{f.c.domain}</p><p>{f.c.name} doesn’t accept this app yet.</p><a className="btn" href={`https://chat.${f.c.domain}/${shows!.to}`} rel="noopener">Open its own chat</a></div>}
+      {f && !f.ok && (f.why === 'offline' ? <p className="error">You’re offline. Try again when you’re connected.</p>
+        : shows!.mail ? <><p className="error">No community answers at this e-mail address.</p><p className="hint">Type your community’s address instead, or ask a member for an invitation link.</p></>
+        : <><p className="error">No community answers at this address.</p><p className="hint">Check the spelling, or ask a member for an invitation link.</p></>)}
+      {!q.trim() && !unread && first && <p className="hint">You can add more communities later.</p>}
     </div>
-  </>
+  </div>
 }
 
 const offWords = (c: Community) => `${c.name} no longer accepts this app. Its own chat goes on as before: chat.${c.domain}`
@@ -200,6 +231,7 @@ export function MultiShell() {
   const choose = (d: string) => { setOnce(''); setPick((p) => { const n = { ...p, [tab]: d }; savePick(n); return n }); setOpened(null); setMenu(null); setAdding(false) }
   const start = (c: Community, to: string) => {
     const have = list.find((x) => x.domain === c.domain)
+    if (have?.in && to.startsWith('login/')) to = '' // (signed in there already: that community, nothing to open)
     if (have?.off) change((l) => l.map((x) => (x.domain === c.domain ? { ...x, off: false } : x))) // (found just now: it accepts it again)
     if (!have) { change((l) => [...l, { ...c, in: false }]); try { localStorage.setItem(prefixOf(c.domain) + 'belfry-community-name', c.name) } catch { /* private mode */ } } // (its page says it from its first moment)
     if (have?.in) { setAdding(false); if (to) { setPick((p) => ({ ...p, [tab]: '' })); setOpened({ domain: c.domain, to }); say(c.domain, { t: 'show', mode: 'part', to, push: true }) } else choose(c.domain); return }
@@ -288,7 +320,7 @@ export function MultiShell() {
       </div>
       {joining && <button type="button" className="mu-back icon-btn" aria-label="Back" onClick={cancel}>‹</button>}
       {!joining && !about && first && (
-        <main className="screen login start mu-start"><img className="mu-logo" src="/icons/belfry/icon-192.png" alt="" /><h1>Log in or join</h1><p className="hint">Type your community’s address, or paste the invitation link you were sent.</p>
+        <main className="screen login start mu-start"><img className="mu-logo" src="/icons/belfry/icon-192.png" alt="" /><h1>Log in or join</h1>
           <Finder first have={list} onChoose={start} />
           {list.map((c) => <button key={c.domain} type="button" className="found" onClick={() => setAbout(c.domain)}><Mark c={c} size={36} /><span className="t"><b>{c.name}</b><small>{c.off ? 'No longer accepts this app' : c.kept ? 'Signed out' : 'Not signed in'}</small></span></button>)}
         </main>
