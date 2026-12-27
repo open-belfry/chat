@@ -206,3 +206,9 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 - 25 Dec 2026: the town's main channel is "Town square", two words and without #, while the group `general` has its default name (vectors/placenames.json, eb92ac6d; the older "Townsquare" counts as the default). A name a community chose stays, with its #. Only what is shown changes: never the id, the address or what is sent.
 - 25 Dec 2026: "Members" in All channels is called Contacts, as the place.
 - 25 Dec 2026: first version.
+
+### Expenses `[expenses]` (branch panes-expenses, not shipped; the boards wait for Xavier)
+
+Rules and wire: open-belfry/server docs/expenses.md, vectors/expenses.json. The panes: `#/c/<id>/expenses` and `#/dm/<conv>/expenses` (the
+account) stand right of their conversation, one record (`#/c/<id>/expense/<record>`, `#/dm/<conv>/expenses/<record>`) right of the account;
+a link straight to a record opens all three. `#/dm/<conv>/settings` is a private conversation's Settings.
