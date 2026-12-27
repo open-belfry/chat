@@ -110,7 +110,7 @@ export async function takeSeat(session: Session, whose: () => Promise<string>): 
 }
 /** The person takes away what is kept of the closed account here: its database, and all it left in the browser's own storage (drafts,
  *  notices, settings), or the next person to sign in here would find it. The page writes nothing more and starts again. */
-export async function discardClosed() { const d = await db(); await Promise.all(STORES.map((s) => d.clear(s))); if (!toSignedIn()) { dropClosed(activeId()); leave() } }
+export async function discardClosed() { const d = await db(); await Promise.all(STORES.map((s) => d.clear(s))); /* the address, and the panes' steps kept with it, name the conversation that was open by the person's key */ history.replaceState(null, '', location.pathname + location.search); if (!toSignedIn()) { dropClosed(activeId()); leave() } }
 /** The slot the browser stands on is empty now: the account signed in on another one opens, if there is one. */
 function toSignedIn(): boolean {
   const next = accounts().find((a) => a.id !== activeId() && (a.pubkey || a.in))

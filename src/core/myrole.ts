@@ -40,6 +40,10 @@ export async function refreshMyRole(): Promise<void> {
   applyRole(v)
 }
 
+/** Told each time the belfry says I am a member: what only a member's session runs starts then, not at the next opening (27 Dec: a guest who
+ *  became a member with the chat open had no encryption, and their messages waited). */
+const memberHere = new Set<() => void>()
+export const onMember = (f: () => void) => { memberHere.add(f); return () => { memberHere.delete(f) } }
 /** The belfry's answer for my key: kept, and a member's leftover guest-link info dropped (the demo's
  *  window.demoRole drives this too). */
 export function applyRole(v: Role) {
@@ -50,6 +54,7 @@ export function applyRole(v: Role) {
   try { localStorage.setItem(KEY(pk), v) } catch { /* private mode */ }
   if (v === 'member' && guestInfo()) { setGuestInfo(null); changed = true } // (a guest link's info from before: not mine any more)
   if (changed) touch()
+  if (v === 'member') for (const f of memberHere) f()
 }
 
 // ---- other people's roles, from the same belfry answer (the lead, 25 Nov: older guests' joins carry no

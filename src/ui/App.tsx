@@ -5,7 +5,7 @@ import { startSettings } from '../core/settings'
 import { notice, dismissNotice, notices } from '../core/notice'
 import { plainError } from '../core/net'
 import { startReceipts } from '../core/receipts'
-import { refreshMyRole } from '../core/myrole'
+import { onMember, refreshMyRole } from '../core/myrole'
 import { loadRelaySelf, relaySelf } from '../core/relayself'
 import { startNames } from '../core/names'
 import { typingStats, watchDms } from '../core/typing'
@@ -269,7 +269,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
     return () => { clearTimeout(t); document.removeEventListener('visibilitychange', ask) }
   }, [session])
   useEffect(() => {
-    let cancelled = false
+    let cancelled = false, lists = false, offMember = () => {}
     void (async () => {
       try {
         const signer = await makeSigner(session)
@@ -290,23 +290,34 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         void startPrivReceipts() // private receipts, sending (§3): my 8576 in people conversations and private groups
         // sealed conversations (docs/sealed.md): this sign-in's device key is the session's client
         // key; members and admins only, never a guest session (§5.1). Sends wait until it has loaded.
-        const sealedOn = (session.backend === 'belfry' || TEST_RELAYS) && !!session.clientSecret && !guestInfo()
         // encrypted conversations, format 3 (docs/encrypted.md): every chat session is a device, a
         // guest's too (the lead's ruling, the review's P1.1); read always, written when belfry.json says 3
         // (never for a guest's session: guests aren't on the community relay's whitelist; the lead, 2026-11-23)
-        if ((session.backend === 'belfry' || TEST_RELAYS) && session.clientSecret && !guestInfo()) {
-          void startEnc(session.clientSecret)
+        // Both at the start, or at the moment a guest becomes a member (myrole.ts onMember), once.
+        const mayRun = () => (session.backend === 'belfry' || TEST_RELAYS) && !!session.clientSecret && !guestInfo()
+        let runs = false
+        const runEnc = () => {
+          runs = true
+          void startEnc(session.clientSecret!)
           if (TEST_RELAYS) testAllowHttpFiles()
           if (TEST_RELAYS) Object.assign(window, { __log: () => allEvents(me()), __send: (kind: number, content: string, tags: string[][]) => enqueue('groups', { kind, content, tags }), __enc: { state: encTest, format3: testFormat3, why: encWhy, probe: encProbe, relaySelf, typing: typingWhy, typingStats, share: (k: string) => shareWith({ device: k, at: 0, reader: false }, () => {}).then(() => 'shared', (e) => String((e as Error).message)) } })
-        } else setEncryptedHere(() => false) // no runtime here (a guest, no device key): no key ever seen, nothing waits for it
-        if (sealedOn) expectSealed()
-        startDms()
-        if (sealedOn && session.clientSecret) {
+          expectSealed()
+        }
+        const runSealed = () => {
           setSealedUsername((session.membership.nip05 ?? profiles().get(signer.pubkey)?.nip05 ?? '').split('@')[0])
-          void startSealed(session.clientSecret)
+          void startSealed(session.clientSecret!)
           // tests against a local relay only (sealedwire.cjs): public facts, never a secret
           if (TEST_RELAYS) Object.assign(window, { __sealed: { device: devicePub, inHead: deviceIn, ready: readyChain, sealed: isSealedConv, keys: keyCount, askNow, signRoster: testSignRoster, signerIn: signerCallsIn, signerCalls: () => signerCalls.map((c) => c.method), has: hasEvent, root: (pk: string) => chainOf(pk)?.rosters[0].id ?? '', fresh: (pk: string) => !!freshStart(pk), notices: () => sealedNotices().map((n) => n.device), itWasMe: (dev: string) => itWasMe(dev) } })
         }
+        if (mayRun()) runEnc()
+        else setEncryptedHere(() => false) // no runtime here (a guest, no device key): no key ever seen, nothing waits for it
+        startDms()
+        if (runs) runSealed()
+        offMember = onMember(() => {
+          if (cancelled || !mayRun()) return
+          if (!runs) { runEnc(); runSealed() }
+          if (THEME === 'belfry' && !reading() && !lists) { lists = true; void loadRoles(); startRequests() }
+        })
         watchDms() // others typing to me (typing.ts): one live subscription on the community relay
         startGroupEntry() // a closed or private group I come into: read from its beginning
         startNames() // names never known: asked for, never a shortened npub
@@ -317,15 +328,14 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         // the village's read-only state (admins, whether it needs a first admin)
         if (session.backend === 'belfry') void loadAccessInfo()
         // members' roles (roles.ts): shown next to names; not asked in guest mode
-        if (THEME === 'belfry' && !reading()) void loadRoles()
         // requests waiting for me (Requests.tsx) and the Membership settings
-        if (THEME === 'belfry' && !reading()) startRequests()
+        if (THEME === 'belfry' && !reading() && !lists) { lists = true; void loadRoles(); startRequests() }
       } catch (e) {
         setOpening(null)
         setError(plainError(e))
       }
     })()
-    return () => { cancelled = true; stop() }
+    return () => { cancelled = true; offMember(); stop() }
   }, [session.bunkerUrl, session.demoSecret])
   // this account's row in Accounts (who it is, its role); the same person signed in twice in two
   // slots: this new slot goes (its session ended) and the older one opens

@@ -541,6 +541,7 @@ export async function encryptFor(rumor: E.Rumor, people: string[], opts: { recei
   if (guestIn(all) && !(await guestsSure(all))) throw new Held('role') // (§25: a member taken for a guest would get it unencrypted)
   if (guestIn(all)) { if (await neverEncrypted(E.peopleId(all))) return null; throw new Held('guest') } // (re-read P1-b: never encrypted, from a complete read)
   if (!device) throw new Held('not_listed')
+  await whenEncLoaded() // the keys kept here first: started a moment ago (a guest just made a member), it must not make a new one beside them
   if (E.peopleOf(rumor) !== E.peopleId(all)) throw new Error('the message is not for these people') // a programming error, never shown
   if (new TextEncoder().encode(JSON.stringify(E.withId(rumor))).length > E.MAX_RUMOR) throw new Error('the message is too long to encrypt') // before any key (P2.1)
   // P2.5: lists count only after one complete read for these accounts on this connection

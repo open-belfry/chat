@@ -1027,6 +1027,8 @@ async function sendMail3(rumor: Rumor, self: boolean, conv: Conv, upload?: Blob)
  *  when the relay answers, retried until it does (sync.ts). Never waits for the network. */
 // docs/encrypted.md §25, a guest's word must be fresh (26 Dec: a tab in the background still took a new member for a guest, and
 // sent four notes unencrypted)
+/** A guest is in it (me or another): it goes the old way, not end-to-end encrypted (§25). */
+export const takesOldWay = (conv: Conv) => [...peers(conv), me()].some(takenForGuest)
 const takenForGuest = (pk: string) => !roleNone(pk) && (isGuest(pk) || (pk === me() && !!guestInfo()))
 /** Everybody of ACCOUNTS who is taken for a guest was said to be one within the last minute (asked now if not). On a belfry
  *  without encryption nothing depends on it. */
