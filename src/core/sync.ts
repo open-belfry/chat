@@ -1228,7 +1228,6 @@ function resubscribe(target: Target) {
       if (target !== 'groups') return
       if (status.access !== 'ok') setStatus({ access: 'ok', accessReason: '' })
       markSeenIn(); refusalBackoff = 0 // the groups relay answered our subscription to its end: let in
-      void firstChannel()
     },
     onclose: (reason) => {
       if (reason.startsWith('auth-required')) { // _onauth resubscribes; it never comes (no challenge, a sign-in the relay forgot): another connection
@@ -1336,20 +1335,6 @@ export async function start(s: Signer, opts: { localOnly: boolean }) {
     void connect('groups')
     void connect('main')
   }
-  void flush()
-}
-
-// A new belfry's groups relay has no channel yet: the first member in opens #general (any member
-// may create a group; its creator administers it). Once per page load, after the relay's EOSE.
-let firstChannelTried = false
-async function firstChannel() {
-  // only once signed in to the relay: before, its answer can't show the members-only channels
-  // never a guest: the relay shows a guest only their own channels, so "no channel" proves nothing there (a guest's
-  // app made #general on belfry.brussels' view, Xavier 27 Nov); members only
-  if (firstChannelTried || reading() || guestInfo() || myRole() === 'guest' || !relayAuthed('groups') || latestCreatedAt((e) => e.kind === 39000)) return
-  firstChannelTried = true
-  await enqueue('groups', { kind: 9007, tags: [['h', 'general']] })
-  await enqueue('groups', { kind: 9002, tags: [['h', 'general'], ['name', 'general'], ['about', `Everything about ${PLACE}. Say hi 👋`]] })
   void flush()
 }
 

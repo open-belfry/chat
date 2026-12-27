@@ -33,6 +33,7 @@ import type { Media } from '../core/model'
 import { parseMedia, mediaFrom, allGroups, archivable, authorOf, viaAirtable, followsIt, channelIcon, displayName, group, groups, guestJoins, memberLabels, messages, doneBy, doneToday, recentlyActive, tasklist, isWorking, workingSince, type Task } from '../core/model'
 import { isGuest } from '../core/invite'
 import { useVersion } from '../core/store'
+import { privateHere } from '../core/enc/runtime'
 import { InviteSheet } from './Invite'
 import { canAdmin, mustAsk, runsGroup } from '../core/access'
 import { me } from '../core/sync'
@@ -181,6 +182,7 @@ export function ChannelSettingsSheet({ id, onClose }: { id: string; onClose: () 
 /** A channel's settings (its admins): name, description, visibility, posts, mail, its web page,
  *  archive. In a sheet, or as the channel's Settings screen (ChannelMenu.tsx). */
 export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => void }) {
+  useVersion() // (somebody else may make it private meanwhile)
   const onClose = onDone
   const g = group(id)
   const [name, setName] = useState(g && !g.unnamed ? g.whole : '')
@@ -216,6 +218,8 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
   // steward lets them in). Public and closed exclude each other. Saved with the rest.
   const vis0: Vis = g ? visOf(g) : 'members'
   const [vis, setVis] = useState<Vis>(vis0)
+  // ENC-114 (Xavier, 27 Dec: "Yes, always a new group"): a private group never becomes public again; the belfry refuses it too
+  const isPriv = !!g?.isPod && (vis0 === 'private' || privateHere(id))
   const [askPublic, setAskPublic] = useState(false)
   const [archiving, setArchiving] = useState(false)
   const [archiveError, setArchiveError] = useState('')
@@ -246,8 +250,8 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
   return (
           <Form className="chan-settings-form" onSubmit={async (e) => {
             e.preventDefault()
-            const closed = vis === 'closed' || vis === 'private'
-            if (g.isPod) await editPod(id, name.trim(), about.trim(), { ...access, closed, inviteOnly: vis === 'private' }, undefined, tagsOn && tags.join('\n') !== g.tags.join('\n') ? tags : undefined)
+            const closed = isPriv || vis === 'closed' || vis === 'private'
+            if (g.isPod) await editPod(id, name.trim(), about.trim(), { ...access, closed, inviteOnly: isPriv || vis === 'private' }, undefined, tagsOn && tags.join('\n') !== g.tags.join('\n') ? tags : undefined)
             else if (closed !== !!g.closed) await editPod(id, name.trim(), about.trim(), { closed, prompt: g.prompt ?? '', vouches: 0 })
             else if (name.trim() !== g.whole || about.trim() !== g.about) await editChannel(id, name.trim(), about.trim())
             // public from now on, or not any more (a period opens or closes; never retroactive)
@@ -285,18 +289,19 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
             <CardSettings group={g.id} word={g.isPod ? 'group' : 'topic'} />
             <div className="field who-reads"><span className="sec-title">{g.isPod ? 'Who can join' : 'Who can read it'}</span>
               <div className="act-group vis-rows" role="radiogroup" aria-label={g.isPod ? 'Who can join' : 'Who can read it'}>
-                {(g.isPod ? POD_VIS : VIS.filter(([v]) => v !== 'closed' || g.id !== 'general')).map(([v, Icon, title, line]) => (
-                  <button key={v} type="button" role="radio" aria-checked={vis === v} className={'act vis-row' + (vis === v ? ' on' : '')}
+                {(isPriv ? POD_VIS.filter(([v]) => v === 'private') : g.isPod ? POD_VIS : VIS.filter(([v]) => v !== 'closed' || g.id !== 'general')).map(([v, Icon, title, line]) => (
+                  <button key={v} type="button" role="radio" aria-checked={isPriv || vis === v} className={'act vis-row' + (isPriv || vis === v ? ' on' : '')}
                     onClick={() => { if (v === vis) return; if (v === 'public') setAskPublic(true); else setVis(v) }}>
                     <span className="cmenu-ico"><Icon /></span>
                     <span className="t"><b>{title}</b><small>{line}</small></span>
-                    {vis === v && <CheckIcon />}
+                    {(isPriv || vis === v) && <CheckIcon />}
                   </button>
                 ))}
               </div>
+              {g.isPod && !isPriv && vis === 'private' && <small className="hint vis-foot" role="status">Once private, it stays private.</small>}
               {!g.isPod && <small className="hint vis-foot">A change counts from now on. Messages keep the visibility they were posted with.</small>}
             </div>
-            {g.isPod && vis === 'closed' && <ClosedFields prompt={access.prompt} vouches={access.vouches} set={(a) => setAccess({ ...access, ...a })} />}
+            {g.isPod && !isPriv && vis === 'closed' && <ClosedFields prompt={access.prompt} vouches={access.vouches} set={(a) => setAccess({ ...access, ...a })} />}
             {!g.isPod && <div className="field visibility"><span>Posts</span>
               {([['', 'Anything', 'messages, threads, events, proposals'], ['thread', 'Threads only', 'every post has a title; talk goes in its thread'], ['event', 'Events only', 'the composer becomes "New event"'], ['proposal', 'Proposals only', 'to discuss and vote on'],
                 ...(web.posts === 'request' ? [['request', 'Requests', 'from the web; members turn them into proposals']] : [])] as [string, string, string][]).map(([v, label, hint]) => (
