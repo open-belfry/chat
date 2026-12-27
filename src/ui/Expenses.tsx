@@ -170,7 +170,7 @@ export function ExpenseScreen({ place, id }: { place: ExpPlace; id: string }) {
       {editing && <ExpenseSheet place={place} edit={x} onClose={() => setEditing(false)} />}
       {removing && <ConfirmSheet title={`Remove “${nameOf(v)}”?`} danger confirmLabel="Remove" error={err || undefined} onClose={() => setRemoving(false)}
         onConfirm={async () => { try { const alone = waiting; await removeExpense(place, x); setRemoving(false); if (alone) onBack() } catch (e) { setErr(plainError(e)) } }}>
-        <p>{waiting ? 'It was not sent yet: nothing is left of it.' : 'It counts for nothing then, for everyone. It stays in the history and can be put back.'}</p></ConfirmSheet>}
+        <p>{waiting ? 'It was not sent yet: nothing is left of it.' : 'It will no longer count, for anyone. It stays in the history and can be put back.'}</p></ConfirmSheet>}
     </div>
   )
 }
