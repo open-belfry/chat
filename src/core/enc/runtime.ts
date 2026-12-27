@@ -22,7 +22,7 @@ import { belfryGroupsKey, belfryNostrKey, encryptedFormat, loadAccessInfo, onAcc
 import { kvGet, kvSet } from '../db'
 import { addEvents, all, outboxItems, recheck, setRefuse, subscribe } from '../store'
 import { allGroups, group as groupOf, setEncryptedHere } from '../model'
-import { connectionOf, enqueueSigned, me, onEose, onOutbox, queryPaged, setEncryptsFiles, setExtraGroupsFilters, setExtraMainFilters, setGroupWrap, setPagedMainFilters, setStreams } from '../sync'
+import { connectionOf, enqueueSigned, me, onEose, onOutbox, queryPaged, setEncryptsFiles, setExtraGroupsFilters, setExtraMainFilters, setGroupWrap, setPagedMainFilters, setStreams, testHold } from '../sync'
 import { sinceOf } from '../catchup'
 import { proofOfDrop } from './removed'
 import * as E from './core'
@@ -307,6 +307,7 @@ async function startEncNow(clientSecret: string) {
   startedAt = Date.now()
   // ENC-63/64: the hosts' group keys and the event threads (pod-hosts- / pod-apply-)
   startThreads(device, { chainFor, readLists })
+  await testHold('enc-keys')
   for (const r of (await kvGet<KeyRec[]>(KV_KEYS).catch(() => undefined)) ?? []) if (r && E.isKey(r.K) && E.isKey(r.k)) holdKey(r)
   const convs = (await kvGet<[string, number][]>(KV_CONVS).catch(() => undefined)) ?? []
   for (const [c, at] of Array.isArray(convs) ? convs : []) if (typeof c === 'string' && typeof at === 'number') noteConv(c, at)
@@ -541,12 +542,14 @@ export async function encryptFor(rumor: E.Rumor, people: string[], opts: { recei
   if (guestIn(all) && !(await guestsSure(all))) throw new Held('role') // (§25: a member taken for a guest would get it unencrypted)
   if (guestIn(all)) { if (await neverEncrypted(E.peopleId(all))) return null; throw new Held('guest') } // (re-read P1-b: never encrypted, from a complete read)
   if (!device) throw new Held('not_listed')
+  await whenEncLoaded() // the keys kept here first: started a moment ago (a guest just made a member), it must not make a new one beside them
   if (E.peopleOf(rumor) !== E.peopleId(all)) throw new Error('the message is not for these people') // a programming error, never shown
   if (new TextEncoder().encode(JSON.stringify(E.withId(rumor))).length > E.MAX_RUMOR) throw new Error('the message is too long to encrypt') // before any key (P2.1)
   // P2.5: lists count only after one complete read for these accounts on this connection
   // (an account with no list known is read again at every try: its list may have come since)
   const toRead = all.filter((a) => chainFor(a) !== E.SERVICE && (!readOnThisConnection(a) || chainFor(a) === undefined))
   if (toRead.length && !(await readLists(toRead, 3000))) throw new Held('no_list')
+  await takeEnvelopes() // a key that has arrived and isn't opened yet (they are taken 150 ms after they came): never a second one beside it
   const here = listedHere()
   if (here === 'full') throw new Held('full')
   if (here !== 'yes') throw new Held('not_listed')
