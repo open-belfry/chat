@@ -10,10 +10,9 @@ import { mailThreads } from '../core/mailthreads'
 import { authorOf, displayName, group, groups, hashName, isAnnouncement, messages, plainRefs, profiles, reactions, threadsOf, type Group, type Message } from '../core/model'
 import { inOrder } from '../core/order'
 import { OnShow } from '../core/onshow'
-import { markRead, readUpTo } from '../core/readstate'
-import { isNew, mentions } from './Mentions'
+import { readTown } from './townread'
 import { newQuestionCard } from '../core/applications'
-import { tag, useVersion } from '../core/store'
+import { useVersion } from '../core/store'
 import { channelUnread } from '../core/unread'
 import { Conversation, EditSheet, isCardLine, MessageActions, NewTodoSheet, Row } from './Chat'
 import { InFeed } from './Buttons'
@@ -97,9 +96,7 @@ export function TownSquare({ channel }: { channel?: string }) {
         return { id: x.dataset.said!, height: r.height, visible: Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top) }
       }), box.height)
       if (!more && !(back && s.seen.size)) return // back: a mention that held newer ones may have been read in its own place
-      const saidOf = (id: string, channel: string, at: number) => ({ id, channel, at })
-      const named = mentions(99).filter((e) => e.kind === 9 && isNew(e)).map((e) => saidOf(e.id, tag(e, 'h') ?? '', e.created_at))
-      for (const [g, at] of s.marks(feed.map((x) => saidOf(x.m.ev.id, x.g.id, x.m.ev.created_at)), named, () => true, (g) => readUpTo('c', g))) markRead('c', g, at)
+      readTown(s, feed.map((x) => ({ id: x.m.ev.id, channel: x.g.id, at: x.m.ev.created_at })))
     }
     const io = new IntersectionObserver((l) => { for (const e of l) { if (e.isIntersecting) inView.add(e.target as HTMLElement); else inView.delete(e.target as HTMLElement) } look() }, { root: el })
     for (const x of el.querySelectorAll<HTMLElement>('[data-said]')) io.observe(x)

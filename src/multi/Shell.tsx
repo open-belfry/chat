@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GlobeIcon, HomeIcon, InfoIcon, MessageIcon, NoteIcon, PeopleIcon, PlusIcon, TodoIcon, TownIcon } from '../ui/icons'
 import { apart, cleanFeed, HOME, DEMO, find, forget, hue, KEY, load, loadPick, mix, parseAddress, save, savePick, type Community, type Found, type Mixed } from './places'
 import { SaidRow } from './Said'
+import { useTownSeen } from './seen'
 import { MORE_EMOJIS } from '../ui/emojis'
 import { prefixOf } from '../core/scope'
 import { Form } from '../ui/form'
@@ -332,6 +333,7 @@ export function MultiShell() {
     if (!asked && joinC && !joinC.in) takeOff(joinC)
   }
   const listOn = !joining && !one && !first && !adding // (a phone: also under what was opened from it, which slides over it)
+  useTownSeen(scroller, tab === 'town' && listOn, rows.map((r) => r.of.domain + r.id).join(), (d, l) => say(d, { t: 'seen', l }))
   const makes = tab === 'dm' ? 'New message' : tab === 'calendar' ? 'New event' : tab === 'town' ? 'Write in the town' : ''
   return (
     <div className={'mu pane-shell ' + (wide ? 'wide' : 'phone') + (joining || first ? ' alone' : '')}>

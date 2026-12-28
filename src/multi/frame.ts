@@ -14,6 +14,8 @@ import { directory, loadDirectory, requestCount } from '../core/requests'
 import { displayName, group, groups, hashName, hashtags, hiddenFromMe, messages, plainRefs, authorOf, profiles, reactions, shownTitle, threadReplies, threadsOf, type Group, type Message } from '../core/model'
 import { react } from '../core/actions'
 import { runsGroup } from '../core/access'
+import { OnShow } from '../core/onshow'
+import { readTown } from '../ui/townread'
 import { foldAt, isLong } from '../lib/fold'
 import { hashtagRoute } from '../ui/HashWord'
 import { isAgent } from '../core/invite'
@@ -171,6 +173,9 @@ if (HERE) tell({ t: 'hello' }) // (its listener below is set in this same step)
 let leaveHere: (() => Promise<boolean>) | null = null
 /** App.tsx: how this page signs out, everything asked already. */
 export const setLeave = (f: (() => Promise<boolean>) | null) => { leaveHere = f }
+/** What was seen of this town in the shell's list of all communities: the shell says which, what is read by it is settled here. */
+const seenTown = new OnShow()
+const townSays = () => groups().filter((g) => isTownChannel(g.id) && !g.archived).flatMap((g) => messages(g.id).map((x) => ({ id: x.ev.id, channel: g.id, at: x.ev.created_at })))
 const MAKE = { dm: '[aria-label="New message"]', calendar: '[aria-label="New event"]', town: '.town-square .composer textarea', out: '.sign-out:not(.forget-device)' }
 if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
   if (e.origin !== location.origin || e.source !== window.parent || !e.data || typeof e.data !== 'object') return
@@ -180,6 +185,10 @@ if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
     const g = isTownChannel(m.ch) ? group(m.ch) : undefined, x = g && messages(g.id).find((y) => y.ev.id === m.id), emoji = String(m.emoji).slice(0, 16)
     if (x && !x.ev.pending && emoji && mayReact(g)) void react(g!.id, x.ev, emoji, reactions(g!.id).get(x.ev.id)?.find((r) => r.emoji === emoji)?.mine)
     return
+  }
+  if (m.t === 'seen') {
+    for (const x of Array.isArray(m.l) ? m.l.slice(0, 200) : []) if (townSays().some((y) => y.id === x?.id && y.channel === x.ch)) seenTown.seen.add(x.id)
+    readTown(seenTown, townSays()); return
   }
   if (m.t === 'done') { const x = myTodos().mine.find((t) => t.id === m.id); if (x) void Promise.resolve(todoDone(x)).catch(() => tell({ t: 'undone', id: m.id })); return }
   // belfry.json may lack the field for a moment (a service starting, a kept copy): it never closes anything. The API's own word does:
@@ -202,5 +211,6 @@ if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
     if (m.push && location.hash !== to) { coming = performance.now() + 1500; replaceHash('#/home'); single = true; go(m.to) } else { replaceHash(to); dispatchEvent(new HashChangeEvent('hashchange')) }
   }
   setOnShow(mode !== 'away')
+  if (mode === 'away' && seenTown.seen.size) readTown(seenTown, townSays()) // a mention that held newer ones back may have been read in its own place
   if (was !== mode || wasCalled !== called) for (const f of redraw) f()
 })

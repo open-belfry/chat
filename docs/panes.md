@@ -222,3 +222,4 @@ a link straight to a record opens all three. `#/dm/<conv>/settings` is a private
 - The line on who can read the amounts takes its lock from the bar's function: double end to end; plain and "Your belfry can read these
   amounts." with an agent the belfry runs, a guest, or no encryption; none while that isn't known.
 
+- 28 Dec 2026, the app for all communities: **Town of all communities** is drawn as a community's own town square: the whole message (folded as there), its pictures, its reactions with one tap to add one, "2 replies" with the last one; under the name in one line "Community · #channel". The newest first. A reaction is asked of the community's own page, which looks again for the message and the right to react, and sends it with its own key. What counts as read there: rule 11, as in the town square (a second on show, not under a menu or an open page); the list only says which messages were seen, each community's page decides and marks its own.

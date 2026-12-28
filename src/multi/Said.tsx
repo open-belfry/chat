@@ -34,7 +34,7 @@ function words(text: string, tags: Record<string, string>, to: (route: string) =
 export function SaidRow({ r, face, small, when, on, open, react, pick }: { r: Mixed; face: ReactNode; /** the faces of those who replied */ small: ReactNode; when: string; on: boolean; open: (to?: string) => void; react: (emoji: string) => void; pick: (at: DOMRect) => void }) {
   const s = r.said!, rx = s.rx ?? []
   return (
-    <article className={'feed-item mu-post' + (on ? ' sel' : '')} data-said={r.id}>
+    <article className={'feed-item mu-post' + (on ? ' sel' : '')} data-said={r.id} data-of={r.of.domain} data-ch={s.ch}>
       <div className="msg first opens" tabIndex={0} aria-label={`${s.by}, ${r.of.name}, ${s.where}`}
         onClick={(e) => { if (!(e.target as HTMLElement).closest('a, button') && !getSelection()?.toString().trim()) open() }}
         onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); open() } }}>
