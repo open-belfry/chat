@@ -7,11 +7,12 @@ import { apart, cleanFeed, HOME, DEMO, find, forget, hue, KEY, load, loadPick, m
 import { SaidRow } from './Said'
 import { useTownSeen } from './seen'
 import { keepFeed, loadFeeds, overKept } from './kept'
+import { NewMessage } from './NewMessage'
 import { MORE_EMOJIS } from '../ui/emojis'
 import { prefixOf } from '../core/scope'
 import { Form } from '../ui/form'
 import { hasWords, PullSearch } from '../ui/PullSearch'
-import { TABS, type Asked, type Face, type Feed, type Tab, type Told } from './wire'
+import { TABS, type Asked, type Face, type Feed, type Join, type Tab, type Told } from './wire'
 
 const NAMES: Record<Tab, string> = { home: 'Today', calendar: 'Calendar', members: 'Contacts', dm: 'Messages', town: 'Town' }
 const ICONS: Record<Tab, ReactNode> = { home: <HomeIcon />, calendar: <CalendarIcon />, members: <PeopleIcon />, dm: <MessageIcon />, town: <TownIcon /> }
@@ -167,6 +168,13 @@ export function MultiShell() {
     }
   }, [])
 
+  // a question to one community's page, and its answer (null: none in time). Only that page can answer it
+  const asks = useRef(new Map<string, { domain: string; done: (m: Told & { t: 'answer' }) => void }>())
+  const ask = useCallback((domain: string, m: { t: 'who'; a: string } | { t: 'group'; name: string; join: Join; people: string[] }, ms = 15_000) => new Promise<Told & { t: 'answer' } | null>((r) => {
+    const n = crypto.randomUUID(), t = setTimeout(() => { asks.current.delete(n); r(null) }, ms)
+    asks.current.set(n, { domain, done: (x) => { clearTimeout(t); asks.current.delete(n); r(x) } })
+    say(domain, { ...m, n })
+  }), [say])
   /** C accepts the app again: its page starts anew, and what was said about it is no longer true. */
   const again = (c: Community) => { ready.current.delete(c.domain); setStarts((o) => new Map(o).set(c.domain, { to: '', n: (o.get(c.domain)?.n ?? 0) + 1 })); setNotes((l) => l.filter((t) => t !== offWords(c))) }
   // another tab of the app took a community off: its page goes here too, and what that one wrote meanwhile
@@ -240,6 +248,7 @@ export function MultiShell() {
         if (!m.feed.signedIn && s.opened?.domain === domain) setOpened(null)
         return
       }
+      if (m.t === 'answer') { const q = asks.current.get(String(m.n)); if (q?.domain === domain) q.done(m); return }
       if (m.t === 'leaving') { setLeaving({ waits: (Array.isArray(m.waits) ? m.waits : []).slice(0, 500).map((x) => String(x).slice(0, 80)), only: m.only === true }); return }
       if (m.t === 'off') { turnedOff(domain); if (s.opened?.domain === domain) setOpened(null); return }
       if (m.t === 'left') { leftOf.current?.(m.told !== false); return }
@@ -287,6 +296,7 @@ export function MultiShell() {
   const asked = tab === 'members' ? q.trim() : ''
   const every = tab === 'dm' && aud !== 'all' ? all.filter((r) => r.kind === aud) : asked ? all.filter((r) => hasWords(r.title, asked)) : all
   const rows = tab !== 'home' && every.length > many ? every.slice(0, many) : every
+  const [writing, setWriting] = useState(false) // New message
   const [picking, setPicking] = useState<{ r: Mixed; x: number; y: number } | null>(null) // an emoji for that message
   const react = (r: Mixed, emoji: string) => { setPicking(null); say(r.of.domain, { t: 'react', id: r.id, ch: r.said!.ch, emoji }) }
   const line = (r: Mixed) => r.said ? <SaidRow key={r.of.domain + r.id} r={r} face={<FaceOf f={r.face} />} small={r.said.replies?.faces.map((f, i) => <FaceOf key={i} f={f} size={18} />)} when={r.at === undefined ? '' : listTime(r.at)} on={wide && opened?.domain === r.of.domain && opened.to === r.to} open={(to) => open(to ? { ...r, to } : r)} react={(e) => react(r, e)} pick={(b) => setPicking({ r, x: b.left, y: b.bottom + 4 })} />
@@ -367,7 +377,7 @@ export function MultiShell() {
       {listOn && (
         <section className="mu-list screen" aria-label={NAMES[tab]} {...quiet(!wide && !!opened)}>
           <div className="topbar"><h1>{NAMES[tab]}{loading && <i className="spinner small mu-still" role="status" aria-label="Loading" />}<small><button type="button" className="which" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom }) }}>All communities<ChevronDownIcon /></button></small></h1>
-            {makes && <button type="button" className="icon-btn" aria-label={makes} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); if (inside.length === 1) make(inside[0].domain); else setMenu({ x: r.right - 270, y: r.bottom, making: true }) }}><PlusIcon /></button>}
+            {makes && <button type="button" className="icon-btn" aria-label={makes} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); if (tab === 'dm') setWriting(true); else if (inside.length === 1) make(inside[0].domain); else setMenu({ x: r.right - 270, y: r.bottom, making: true }) }}><PlusIcon /></button>}
           </div>
           {tab === 'dm' && <div className="filters" role="group" aria-label="Show">{([['all', 'All'], ['direct', 'Direct'], ['groups', 'Groups'], ['agents', 'Agents']] as const).map(([k, l]) => <button key={k} type="button" className="fchip" aria-pressed={aud === k} onClick={() => setAud(k)}>{l}</button>)}</div>}
           <div className="scroll" key={tab} ref={scroller} onScroll={(e) => { const el = e.currentTarget; if (every.length > many && el.scrollHeight - el.scrollTop - el.clientHeight < 900) setMany((n) => n + PAGE) }}>{tab === 'members' && <PullSearch scroller={scroller} value={q} onChange={setQ} label="Search contacts" />}{gone.length > 0 && <p className="hint mu-gone" role="status">{gone.map((c) => c.name).join(', ')} can’t be reached just now.{gone.some((c) => feeds.has(c.domain)) ? ' You see what was here before.' : ''}</p>}{body()}</div>
@@ -415,6 +425,7 @@ export function MultiShell() {
         </nav>
       )}
       {notes.length > 0 && <div className="toast mu-note" role="status"><span>{notes.at(-1)}</span><button type="button" onClick={() => setNotes((l) => l.slice(0, -1))}>OK</button></div>}
+      {writing && <NewMessage inside={inside} feeds={feeds} ask={ask} FaceOf={FaceOf} Mark={Mark} onClose={() => setWriting(false)} open={(domain, to, words) => { setWriting(false); setOpened({ domain, to }); say(domain, { t: 'show', mode: 'part', to, push: true }); if (words) note(words) }} />}
       {picking && <Choice at={picking} label="Add a reaction" onClose={() => setPicking(null)}><div className="emoji-grid">{MORE_EMOJIS.map((e) => <button key={e} type="button" className={picking.r.said?.rx?.some((x) => x.e === e && x.mine) ? 'on' : ''} aria-label={`React with ${e}`} onClick={() => react(picking.r, e)}>{e}</button>)}</div></Choice>}
       {menu && <Choice at={menu} onClose={() => setMenu(null)}>
         {menu.making ? <p className="hint">{makes === 'Write in the town' ? 'Write in the town of' : `${makes} in`}</p> : <button type="button" role="menuitemradio" aria-checked={!one} onClick={() => choose('')}><GlobeIcon /><span>All communities</span><N n={sum(tab)} /></button>}

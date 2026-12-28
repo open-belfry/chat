@@ -142,3 +142,5 @@ export const PlayIcon = () => <Svg size={18} fill="currentColor"><path d="M8 5v1
 export const PauseIcon = () => <Svg size={18} fill="currentColor"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></Svg>
 export const FolderIcon = () => <Svg><path d="M3 6h6l2 2h10v11H3z" /></Svg>
 export const CameraIcon = () => <Svg><path d="M4 8h3l2-2.5h6L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></Svg>
+/** Closed: one asks to join. */
+export const HandIcon = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4" /><path d="M2 21v-1a6 6 0 0 1 9.5-4.9M15 18l2 2 4-4" /></svg>

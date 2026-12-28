@@ -45,7 +45,7 @@ import { all, type Ev } from '../core/store'
 import { isAdmin } from '../core/access'
 import { GroupRequest } from './Requests'
 import { groupRequestsFor, openApplications } from '../core/requests'
-import { ArchiveIcon, CalendarIcon, LinkIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, GearIcon, PencilIcon, GlobeIcon, LockIcon, MoreIcon, ThreadIcon, TrashIcon } from './icons'
+import { ArchiveIcon, CalendarIcon, LinkIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, GearIcon, PencilIcon, GlobeIcon, LockIcon, MoreIcon, ThreadIcon, TrashIcon, HandIcon } from './icons'
 import { ArchivedBar } from './GroupPage'
 import { CardSettings } from './Card'
 
@@ -379,7 +379,7 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
 type Vis = 'members' | 'public' | 'closed' | 'private'
 const visOf = (g: Group): Vis => (g.isPod ? (g.closed ? (g.inviteOnly ? 'private' : 'closed') : 'members') : isPublicChannel(g) ? 'public' : g.closed ? 'closed' : 'members')
 const chanLabel = hashName
-const VisAsk = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4" /><path d="M2 21v-1a6 6 0 0 1 9.5-4.9M15 18l2 2 4-4" /></svg>
+const VisAsk = HandIcon
 const CheckIcon = () => <svg className="vis-check" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Selected"><path d="M5 12l5 5 9-10" /></svg>
 const VIS: [Vis, () => JSX.Element, string, string][] = [
   ['members', LockIcon, 'Members only', 'Everyone with a pass in this belfry'],

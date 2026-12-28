@@ -9,16 +9,17 @@ import { faceOf, go } from '../ui/common'
 import { replaceHash } from '../core/nav'
 import { communityNow } from '../ui/community'
 import { branding } from '../core/branding'
-import { convName, dmsOpening, isMail, isNotes, isOutside, peers, previewOf, threadName, threads, unreadTotal } from '../core/dm'
+import { address, convName, dmsOpening, isMail, isNotes, isOutside, peers, previewOf, threadName, threads, unreadTotal } from '../core/dm'
 import { directory, loadDirectory, requestCount } from '../core/requests'
 import { displayName, group, groups, hashName, hashtags, hiddenFromMe, messages, plainRefs, authorOf, profiles, reactions, shownTitle, threadReplies, threadsOf, type Group, type Message } from '../core/model'
 import { react } from '../core/actions'
 import { runsGroup } from '../core/access'
 import { OnShow } from '../core/onshow'
 import { readTown } from '../ui/townread'
+import { makeGroup, mayMake, whoIs } from './begin'
 import { foldAt, isLong } from '../lib/fold'
 import { hashtagRoute } from '../ui/HashWord'
-import { isAgent } from '../core/invite'
+import { isAgent, isGuest } from '../core/invite'
 import { isCardLine, replyText } from '../ui/Chat'
 import { channelUnread } from '../core/unread'
 import { status, tag, useVersion } from '../core/store'
@@ -33,7 +34,7 @@ import { nip19 } from 'nostr-tools'
 import { BELFRY, NAME, PRIMARY } from '../config'
 import { closedHere } from '../core/accounts'
 import { checkRemoved, closeNow } from '../core/enc/runtime'
-import { TABS, type Asked, type Feed, type Row, type Said, type Tab, type Told } from './wire'
+import { TABS, type Asked, type Feed, type Row, type Said, type Tab, type Told, type Who } from './wire'
 
 const tell = (m: Told) => { if (HERE) window.parent.postMessage(m, location.origin) }
 let mode: 'whole' | 'part' | 'away' = 'away'
@@ -80,7 +81,7 @@ export function rows(): Feed['rows'] {
   const dm: Row[] = threads().map((t): Row => ({ id: t.conv, to: 'dm/' + encodeURIComponent(t.conv), title: isNotes(t.conv) ? 'Notes to myself' : isMail(t.conv) ? threadName(t.conv) : convName(t.conv), at: t.last.at, n: t.unread,
     line: `${isMail(t.conv) ? convName(t.conv) + ' · ' : ''}${t.last.mine && !isNotes(t.conv) ? 'You: ' : ''}${one(previewOf(t.last))}`,
     kind: !isMail(t.conv) && !isOutside(t.conv) && peers(t.conv).some((k) => k !== me() && isAgent(k)) ? 'agents' : 'direct',
-    face: isNotes(t.conv) ? { name: 'Notes', icon: 'note' } : isMail(t.conv) || isOutside(t.conv) ? { name: convName(t.conv) } : faceOf(peers(t.conv).find((k) => k !== me()) ?? me()) }))
+    guest: peers(t.conv).some(isGuest), face: isNotes(t.conv) ? { name: 'Notes', icon: 'note' } : isMail(t.conv) || isOutside(t.conv) ? { name: convName(t.conv) } : faceOf(peers(t.conv).find((k) => k !== me()) ?? me()) }))
   const pods = groups().filter((g) => g.isPod && !hiddenFromMe(g) && mineIn(g))
   for (const g of pods) { const l = lastLine(g.id); dm.push({ id: g.id, to: c(g.id), title: g.name || g.id, line: l?.text ?? `${g.members.size} members`, at: l?.at ?? g.lastActivity, n: channelUnread(g.id), kind: 'groups', face: { name: g.name || g.id, pic: g.picture, icon: 'group' } }) }
 
@@ -98,7 +99,7 @@ export function rows(): Feed['rows'] {
 
   const calendar: Row[] = upcoming().map((e) => ({ id: e.coord, to: eventPath(e), title: e.title, line: [when(e), e.location, stateLabel(e)].filter(Boolean).join(' · '), at: +e.start / 1000, allDay: e.allDay }))
   const ps = profiles()
-  const members: Row[] = (directory() ?? []).map((m) => ({ id: m.pubkey, to: 'u/' + nip19.npubEncode(m.pubkey), title: ps.get(m.pubkey)?.name || m.name || displayName(m.pubkey), line: '', face: faceOf(m.pubkey) }))
+  const members: Row[] = (directory() ?? []).map((m) => ({ id: m.pubkey, to: 'u/' + nip19.npubEncode(m.pubkey), title: ps.get(m.pubkey)?.name || m.name || displayName(m.pubkey), line: '', face: faceOf(m.pubkey), me: m.pubkey === me() }))
   const town: Row[] = [], of = new Map<string, { g: Group; m: Message }>()
   for (const g of groups()) {
     if (!isTownChannel(g.id) || g.archived) continue
@@ -160,7 +161,7 @@ export function FrameFeed() {
       stillNow = load.still.length
       if (!was !== !stillNow) for (const r of redraw) r()
       if (came.size < TABS.length) again = setTimeout(() => look((n) => n + 1), 700) // (not everything that ends tells it)
-      send({ signedIn: true, who: me() || undefined, ...load, ...brandBits(), me: { ...faceOf(me()), name: profiles().get(me())?.name || profiles().get(me())?.nip05 || '' }, rows: rows(),
+      send({ signedIn: true, who: me() || undefined, mail: guest ? undefined : address() || undefined, makes: mayMake(), ...load, ...brandBits(), me: { ...faceOf(me()), name: profiles().get(me())?.name || profiles().get(me())?.nip05 || '' }, rows: rows(),
         counts: { home: homeCount(), calendar: 0, members: guest ? 0 : requestCount(), dm: guest ? 0 : unreadTotal() + groupsUnread(), town: 0 },
         dots: { ...none(() => false), calendar: invitedNew() > 0, town } })
     }
@@ -182,13 +183,15 @@ const townSays = () => groups().filter((g) => isTownChannel(g.id) && !g.archived
 const MAKE = { dm: '[aria-label="New message"]', calendar: '[aria-label="New event"]', town: '.town-square .composer textarea', out: '.sign-out:not(.forget-device)' }
 if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => { if (e.origin === location.origin && e.source === window.parent && e.data && typeof e.data === 'object') asked(e.data) })
 function asked(m: Asked) {
-  if (!fed && ['done', 'react', 'seen'].includes(m.t)) { if (early.length < 500) early.push(m); return }
+  if (!fed && ['done', 'react', 'seen', 'who', 'group'].includes(m.t)) { if (early.length < 500) early.push(m); return }
   if (m.t === 'make') { const s = Object.hasOwn(MAKE, m.what) ? MAKE[m.what] : ''; const el = s ? document.querySelector<HTMLElement>(s) : null; if (m.what === 'town') el?.focus(); else el?.click(); return }
   if (m.t === 'react') {
     const g = isTownChannel(m.ch) ? group(m.ch) : undefined, x = g && messages(g.id).find((y) => y.ev.id === m.id), emoji = String(m.emoji).slice(0, 16)
     if (x && !x.ev.pending && emoji && mayReact(g)) void react(g!.id, x.ev, emoji, reactions(g!.id).get(x.ev.id)?.find((r) => r.emoji === emoji)?.mine)
     return
   }
+  if (m.t === 'who') { void whoIs(m.a).catch((): Who => ({ is: 'failed' })).then((who) => tell({ t: 'answer', n: m.n, who })); return }
+  if (m.t === 'group') { void makeGroup(m.n, m.name, m.join, m.people).catch(() => ({ to: undefined, left: 0 })).then((group) => tell({ t: 'answer', n: m.n, group })); return }
   if (m.t === 'seen') {
     for (const x of Array.isArray(m.l) ? m.l.slice(0, 200) : []) if (townSays().some((y) => y.id === x?.id && y.channel === x.ch)) seenTown.seen.add(x.id)
     readTown(seenTown, townSays()); return

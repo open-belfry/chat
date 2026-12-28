@@ -1,7 +1,7 @@
 // The communities of this app: which ones, how one is found from what somebody types or pastes, and what each tab shows.
 import { wellKnown } from '../core/wellknown'
 import { prefixOf } from '../core/scope'
-import { TABS, type Face, type Said, type Feed, type Row, type Tab } from './wire'
+import { TABS, type Face, type Said, type Feed, type Row, type Tab, type Who } from './wire'
 
 export interface Community { domain: string; name: string; logo?: string; primary?: string; /** somebody is signed in there */ in?: boolean; /** it accepts this app no more */ off?: boolean; /** nobody is signed in there, but an account's messages are kept, closed */ kept?: boolean }
 export const KEY = 'belfry-app:communities', PICK = 'belfry-app:pick'
@@ -65,10 +65,18 @@ export async function find(domain: string, step = true): Promise<Found> {
   } catch { return { ok: false, why: navigator.onLine ? 'none' : 'offline' } }
 }
 
+/** …and what it answered about an address (wire.ts Who). */
+export function cleanWho(w?: Who): Who {
+  if (!w || typeof w !== 'object') return { is: 'failed' }
+  if (w.is === 'nobody' || w.is === 'off') return { is: w.is }
+  if ((w.is !== 'member' && w.is !== 'outside') || !/^[0-9a-f]{64}$/.test(w.pk)) return { is: 'failed' }
+  return { is: w.is, pk: w.pk, name: text(w.name, 120), nip05: text(w.nip05, 200), face: cleanFace(w.face), guest: w.guest === true }
+}
+const cleanFace = (x?: Face): Face | undefined => (x && typeof x === 'object' ? { name: text(x.name, 120), pic: picture(x.pic), color: colour(x.color), icon: x.icon && ['group', 'todo', 'people', 'doc', 'note'].includes(x.icon) ? x.icon : undefined } : undefined)
 /** What a community's page told, once more taken for what it is: texts are texts, a colour is #rrggbb, a picture https or data. React
  *  writes texts as texts; a colour goes to one style property, a picture to one src. */
 export function cleanFeed(f: Feed): Feed {
-  const face = (x?: Face): Face | undefined => (x && typeof x === 'object' ? { name: text(x.name, 120), pic: picture(x.pic), color: colour(x.color), icon: x.icon && ['group', 'todo', 'people', 'doc', 'note'].includes(x.icon) ? x.icon : undefined } : undefined)
+  const face = cleanFace
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
   const list = <T,>(v: unknown, n: number) => (Array.isArray(v) ? (v as (T | null)[]).filter((x): x is T => !!x && typeof x === 'object').slice(0, n) : [])
   const said = (s?: Said): Said | undefined => {
@@ -82,10 +90,10 @@ export function cleanFeed(f: Feed): Feed {
   }
   const rows = {} as Feed['rows'], counts = {} as Feed['counts'], dots = {} as Feed['dots']
   for (const t of TABS) {
-    rows[t] = (Array.isArray(f.rows?.[t]) ? f.rows[t] : []).slice(0, 2000).map((r) => ({ id: text(r.id, 300), to: text(r.to, 600), title: text(r.title, 300), line: text(r.line, 300), face: face(r.face), at: num(r.at), n: num(r.n), part: r.part, kind: r.kind, allDay: !!r.allDay, said: t === 'town' ? said(r.said) : undefined }))
+    rows[t] = (Array.isArray(f.rows?.[t]) ? f.rows[t] : []).slice(0, 2000).map((r) => ({ id: text(r.id, 300), to: text(r.to, 600), title: text(r.title, 300), line: text(r.line, 300), face: face(r.face), at: num(r.at), n: num(r.n), part: r.part, kind: r.kind, allDay: !!r.allDay, said: t === 'town' ? said(r.said) : undefined, guest: r.guest === true, me: r.me === true }))
     counts[t] = Math.max(0, num(f.counts?.[t]) ?? 0); dots[t] = !!f.dots?.[t]
   }
-  return { signedIn: f.signedIn === true, who: typeof f.who === 'string' && /^[0-9a-f]{64}$/.test(f.who) ? f.who : undefined, kept: f.kept === true, name: text(f.name, 60), logo: picture(f.logo), primary: colour(f.primary), me: face(f.me), still: TABS.filter((t) => Array.isArray(f.still) && f.still.includes(t)), away: f.away === true, noList: f.noList === true, counts, dots, rows }
+  return { signedIn: f.signedIn === true, who: typeof f.who === 'string' && /^[0-9a-f]{64}$/.test(f.who) ? f.who : undefined, kept: f.kept === true, name: text(f.name, 60), logo: picture(f.logo), primary: colour(f.primary), me: face(f.me), still: TABS.filter((t) => Array.isArray(f.still) && f.still.includes(t)), away: f.away === true, noList: f.noList === true, mail: /^[^\s@]+@[^\s@]+$/.test(text(f.mail, 200)) ? text(f.mail, 200) : undefined, makes: f.makes === true, counts, dots, rows }
 }
 
 /** What this browser keeps of DOMAIN, gone (a community taken off the app). */
