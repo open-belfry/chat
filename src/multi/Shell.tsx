@@ -303,6 +303,7 @@ export function MultiShell() {
     : r.part === 'todo' ? <div key={r.of.domain + r.id} className={'mu-todo' + (ticked.has(r.of.domain + r.id) ? ' done' : '')}><button type="button" className="check claimed" aria-label={`Mark “${r.title}” as done`} disabled={ticked.has(r.of.domain + r.id)} onClick={() => tick(r)}>{ticked.has(r.of.domain + r.id) ? '✓' : ''}</button><Line r={{ ...r, face: undefined, line: `${r.of.name} · ${r.line}` }} name={false} more open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} /></div> : r.part === 'act' ? <Line key={r.of.domain + r.id} r={{ ...r, line: `${r.line} · ${r.of.name}` }} name={false} open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} /> : <Line key={r.of.domain + r.id} r={r} more={r.part === 'wait'} name={inside.length > 1} open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} />
   // still loading: a community whose page hasn't told anything yet, or says that this tab's newest isn't all here. One that doesn't answer
   // in time is said so instead, and may still come
+  const [whyOff, setWhyOff] = useState<{ x: number; y: number } | null>(null)
   const [online, setOnline] = useState(navigator.onLine)
   useEffect(() => { const f = () => setOnline(navigator.onLine); addEventListener('online', f); addEventListener('offline', f); return () => { removeEventListener('online', f); removeEventListener('offline', f) } }, [])
   const silent = inside.filter((c) => !feeds.has(c.domain)).map((c) => c.domain).join()
@@ -378,7 +379,7 @@ export function MultiShell() {
       )}
       {listOn && (
         <section className="mu-list screen" aria-label={NAMES[tab]} {...quiet(!wide && !!opened)}>
-          <div className="topbar"><h1>{NAMES[tab]}{gone.length || !online ? <span className="mu-off" role="status" title={gone.length ? `${gone.map((c) => c.name).join(', ')} can’t be reached just now` : undefined}>offline</span> : loading && <i className="spinner small mu-still" role="status" aria-label="Loading" />}<small><button type="button" className="which" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom }) }}>All communities<ChevronDownIcon /></button></small></h1>
+          <div className="topbar"><h1>{NAMES[tab]}{gone.length || !online ? <button type="button" className="mu-off" aria-haspopup="dialog" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setWhyOff({ x: r.left - 16, y: r.bottom }) }}>offline</button> : loading && <i className="spinner small mu-still" role="status" aria-label="Loading" />}<small><button type="button" className="which" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom }) }}>All communities<ChevronDownIcon /></button></small></h1>
             {makes && <button type="button" className="icon-btn" aria-label={makes} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); if (tab === 'dm') setWriting(true); else if (inside.length === 1) make(inside[0].domain); else setMenu({ x: r.right - 270, y: r.bottom, making: true }) }}><PlusIcon /></button>}
           </div>
           {tab === 'dm' && <div className="filters" role="group" aria-label="Show">{([['all', 'All'], ['direct', 'Direct'], ['groups', 'Groups'], ['agents', 'Agents']] as const).map(([k, l]) => <button key={k} type="button" className="fchip" aria-pressed={aud === k} onClick={() => setAud(k)}>{l}</button>)}</div>}
@@ -428,6 +429,9 @@ export function MultiShell() {
       )}
       {notes.length > 0 && <div className="toast mu-note" role="status"><span>{notes.at(-1)}</span><button type="button" onClick={() => setNotes((l) => l.slice(0, -1))}>OK</button></div>}
       {writing && <NewMessage inside={inside} feeds={feeds} ask={ask} FaceOf={FaceOf} Mark={Mark} onClose={() => setWriting(false)} open={(domain, to, words) => { setWriting(false); setOpened({ domain, to }); say(domain, { t: 'show', mode: 'part', to, push: true }); if (words) note(words) }} />}
+      {whyOff && (gone.length > 0 || !online) && <Choice at={whyOff} label="Offline" onClose={() => setWhyOff(null)}><div className="mu-why">
+        {!online ? <p>This device has no connection.</p> : gone.map((c) => <div key={c.domain} className="line"><Mark c={c} size={22} /><span className="t"><b>{c.name}</b><small>Doesn’t answer just now</small></span></div>)}
+        <p className="hint">You see what was here before.</p></div></Choice>}
       {picking && <Choice at={picking} label="Add a reaction" onClose={() => setPicking(null)}><div className="emoji-grid">{MORE_EMOJIS.map((e) => <button key={e} type="button" className={picking.r.said?.rx?.some((x) => x.e === e && x.mine) ? 'on' : ''} aria-label={`React with ${e}`} onClick={() => react(picking.r, e)}>{e}</button>)}</div></Choice>}
       {menu && <Choice at={menu} onClose={() => setMenu(null)}>
         {menu.making ? <p className="hint">{makes === 'Write in the town' ? 'Write in the town of' : `${makes} in`}</p> : <button type="button" role="menuitemradio" aria-checked={!one} onClick={() => choose('')}><GlobeIcon /><span>All communities</span><N n={sum(tab)} /></button>}

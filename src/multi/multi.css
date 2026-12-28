@@ -87,7 +87,11 @@
 .mu-hero { --gl-edge: #d1d1d6; --gl-grat: #e5e5ea; --gl-land: #ededf0; --gl-coast: #c7c7cc; }
 @media (prefers-color-scheme: dark) { .mu-hero { --gl-edge: #3a3a3c; --gl-grat: #2c2c2e; --gl-land: #2c2c2e; --gl-coast: #48484a; } }
 .mu-lens { display: block; flex: none; width: clamp(96px, calc(100dvh - 450px), 230px); aspect-ratio: 1; margin: 0 auto; border-radius: 50%; overflow: hidden; } /* (no slow shrinking: the page measures itself right after) */
-.mu-lens svg { display: block; width: 100%; height: 100%; }
+/* the globe's edge stands there from the first moment, at the size it ends with (95% of the lens), and the view moves within it: without it
+   the map looked cut off until the last second (Xavier, 28 Dec) */
+.mu-lens { position: relative; }
+.mu-lens svg { display: block; width: 100%; height: 100%; clip-path: circle(47.5%); }
+.mu-lens:has(svg)::after { content: ''; position: absolute; inset: 2.5%; box-sizing: border-box; border: 1.5px solid var(--gl-edge); border-radius: 50%; }
 .mu .mu-start .mu-hero h1 { font-size: 24px; line-height: 30px; letter-spacing: -.02em; margin: 14px 0 10px; }
 .mu-start.kb .mu-lens { width: 96px; }
 .mu .mu-start.kb .mu-hero h1 { font-size: 19px; line-height: 24px; margin: 8px 0 6px; }
@@ -196,3 +200,9 @@
 @media (min-width: 900px) { .mu-new { width: 480px; height: min(720px, calc(100dvh - 80px)); margin: auto; border-radius: 16px; } }
 @media (hover: hover) { .mn-row:is(button):hover { background: color-mix(in srgb, var(--text) 5%, var(--surface)); } }
 .mn-row:disabled { color: var(--muted); opacity: .6; }
+.mu-why { padding: 8px 16px; }
+.mu-why .line { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.mu-why .t { display: flex; flex-direction: column; min-width: 0; }
+.mu-why small { color: var(--muted); font-size: 13px; }
+.mu-why p { margin: 6px 0; }
+.mu-why .hint { padding: 0; }

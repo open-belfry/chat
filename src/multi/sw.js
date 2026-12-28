@@ -3,7 +3,20 @@
 // Only files of this origin; what the communities answer, relays and pictures never go through here.
 const CACHE = 'belfry-app-__BUILD__', FILES = __FILES__
 
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting())) })
+// what a build before had already (a built file carries its content's name) is copied, only the rest is fetched: a phone may give it seconds
+const fill = async () => {
+  const c = await caches.open(CACHE)
+  await Promise.all(FILES.map(async (f) => {
+    if (await c.match(f)) return
+    const had = f.startsWith('/assets/') ? await caches.match(f) : undefined
+    if (had) return c.put(f, had)
+    const r = await fetch(new Request(f, { cache: 'no-cache' }))
+    if (!r.ok) throw new Error(f)
+    await c.put(f, r)
+  }))
+}
+// (interrupted, the next start goes on where this one stopped: what is in the cache stays)
+self.addEventListener('install', (e) => { e.waitUntil(fill().then(() => self.skipWaiting())) })
 self.addEventListener('activate', (e) => { e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith('belfry-app-') && k !== CACHE) await caches.delete(k); await self.clients.claim() })()) })
 
 /** A page: the kept one at once, never waiting for the network (Xavier, 28 Dec: the app stood white at every start). A new build comes with
@@ -12,7 +25,7 @@ self.addEventListener('activate', (e) => { e.waitUntil((async () => { for (const
 async function page(e, name) {
   const c = await caches.open(CACHE), kept = await c.match(name)
   if (kept) return kept
-  e.waitUntil(c.addAll(FILES.map((f) => new Request(f, { cache: 'no-cache' }))).catch(() => { /* the next start */ })) // (taken away by boot.js, or by the browser)
+  e.waitUntil(fill().catch(() => { /* the next start */ })) // (taken away by boot.js, or by the browser)
   return fetch(e.request, { cache: 'no-store' })
 }
 self.addEventListener('fetch', (e) => {
