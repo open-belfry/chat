@@ -194,6 +194,7 @@ belfry.<domain> has the same menu and, on pages with a list, the same panes (sta
 - 25 Dec 2026: the order of the places is Today, Calendar, **Contacts, Messages**, Town (UI-118); wide: Groups after Messages.
 - 25 Dec 2026: Today: **Latest activity** is back; a part with nothing in it is gone, its "nothing" lines too (UI-111).
 - 25 Dec 2026: my picture opens **my profile**, its gear **Settings**, and Accounts is in there (UI-112); "All messages sent to the Belfry" moved from Messages to Settings, its red "!" to my picture (UI-114).
+- 28 Dec 2026: a #hashtag opens its channel, in the community it is written in, wherever it is written: messages, comments, descriptions, private conversations (the channel with that id, else that name; one I can open). No such channel: in a channel's messages, the messages there with it; elsewhere plain words. Holding one in a channel still offers to pin it. A comment's ⋯ stands at the right edge of its bubble. In the app for all communities Contacts has the pulled-down search too, over everybody of every community.
 - 25 Dec 2026: the search of Contacts and Messages comes when the list is pulled down; no "New message" button under the conversations (UI-113).
 - 25 Dec 2026: **Today's first to-do is an empty one**, in place of the + and its form (UI-111); its place says "Town square", never "#Townsquare".
 - 25 Dec 2026: from the home screen of an iPhone the field stands on the keyboard (UI-115). (Making the page taller there was taken out the same day: iOS draws nothing in that strip and cut the bar.)
