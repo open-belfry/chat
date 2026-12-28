@@ -47,11 +47,13 @@ function dayName(at: number): string {
 const N = ({ n }: { n: number }) => (n > 0 ? <i className="pm-n" aria-label={`${n} waiting`}>{n > 99 ? '99+' : n}</i> : null)
 
 function Line({ r, on, open, name, more }: { r: Mixed; on: boolean; open: (r: Mixed) => void; name: boolean; /** a › at its end */ more?: boolean }) {
+  // nothing to say at the end of the row: the words take its room (Xavier, 28 Dec)
+  const when = r.at !== undefined && r.part !== 'today' && !r.allDay ? listTime(r.at) : ''
   return (
     <button type="button" className={'chan dm-row list-row' + (r.n ? ' unread' : '') + (on ? ' sel' : '')} aria-current={on ? 'page' : undefined} onClick={() => open(r)}>
       {r.face && <span className="lr-face"><FaceOf f={r.face} /></span>}
       <span className="t"><b><span className="lr-name">{r.title}</span></b>{r.line && <small>{r.line}</small>}{name && <small className="of"><Mark c={r.of} size={14} />{r.of.name}</small>}</span>
-      <span className="dm-meta">{r.at !== undefined && r.part !== 'today' && !r.allDay && <time>{listTime(r.at)}</time>}<N n={r.n ?? 0} /></span>
+      {(when || !!r.n) && <span className="dm-meta">{when && <time>{when}</time>}<N n={r.n ?? 0} /></span>}
       {more && <ChevronRightIcon />}
     </button>
   )
