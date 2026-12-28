@@ -6,11 +6,14 @@ const CACHE = 'belfry-app-__BUILD__', FILES = __FILES__
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting())) })
 self.addEventListener('activate', (e) => { e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith('belfry-app-') && k !== CACHE) await caches.delete(k); await self.clients.claim() })()) })
 
-const html = (r) => (r.headers.get('content-type') || '').includes('text/html')
-/** A page: the network's (4 s at most), else the kept one. The address after ? says which community: it is never kept. */
+/** A page: the kept one at once, never waiting for the network (Xavier, 28 Dec: the app stood white at every start). A new build comes with
+ *  its own sw.js, which the browser looks for at each start: it is fetched beside this one and opens the next time (fresh.ts reloads a page
+ *  that was away). Nothing kept: the network's. The address after ? says which community: it is never kept. */
 async function page(req, name) {
-  const kept = await (await caches.open(CACHE)).match(name), ctl = new AbortController(), t = kept ? setTimeout(() => ctl.abort(), 4000) : 0
-  try { const r = await fetch(req, { cache: 'no-store', signal: ctl.signal }); return r.ok && html(r) ? r : kept || r } catch { return kept || Response.error() } finally { clearTimeout(t) }
+  const kept = await (await caches.open(CACHE)).match(name)
+  if (kept) return kept
+  const r = await fetch(req, { cache: 'no-store' })
+  return r
 }
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url)

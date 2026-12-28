@@ -22,6 +22,6 @@ function reload() {
 export function watch() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { hidden = Date.now(); return } const long = Date.now() - hidden > 30e3; void look().then(() => { if (long) reload() }) })
   setInterval(() => void look(), 15 * 60e3)
-  setTimeout(() => void look(), 60e3)
+  setTimeout(() => void look(), 5e3) // (the page itself comes from what is kept: sw.js)
   if ('serviceWorker' in navigator && import.meta.env.PROD) void navigator.serviceWorker.register('/sw.js').catch(() => { /* it works, only not offline */ })
 }

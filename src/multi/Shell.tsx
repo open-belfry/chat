@@ -6,6 +6,7 @@ import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GlobeIcon, Ho
 import { apart, cleanFeed, HOME, DEMO, find, forget, hue, KEY, load, loadPick, mix, parseAddress, save, savePick, type Community, type Found, type Mixed } from './places'
 import { SaidRow } from './Said'
 import { useTownSeen } from './seen'
+import { keepFeed, loadFeeds, overKept } from './kept'
 import { MORE_EMOJIS } from '../ui/emojis'
 import { prefixOf } from '../core/scope'
 import { Form } from '../ui/form'
@@ -130,7 +131,8 @@ const offWords = (c: Community) => `${c.name} no longer accepts this app. Its ow
 type Opened = { domain: string; to: string }
 export function MultiShell() {
   const [stored, setList] = useState<Community[]>(load), list = useMemo(() => apart(stored), [stored])
-  const [feeds, setFeeds] = useState<Map<string, Feed>>(new Map())
+  const [feeds, setFeeds] = useState<Map<string, Feed>>(() => loadFeeds(stored.filter((c) => c.in && !c.off).map((c) => c.domain))) // as they were: on show at once
+  const held = useRef(new Map<string, Set<Tab>>([...feeds.keys()].map((d) => [d, new Set(TABS)]))), latest = useRef(feeds); latest.current = feeds
   const [tab, setTab] = useState<Tab>('home')
   const [pick, setPick] = useState<Partial<Record<Tab, string>>>(loadPick)
   const [opened, setOpened] = useState<Opened | null>(null)
@@ -161,7 +163,7 @@ export function MultiShell() {
     else {
       const w = waiting.current.get(domain) ?? [], was = w.find((x) => x.t === 'show')
       if (m.t === 'show' && m.to === undefined && was?.t === 'show' && was.to !== undefined && m.mode !== 'away') m = { ...m, to: was.to, push: was.push } // (shown again before it was up: still that thing)
-      waiting.current.set(domain, [...w.filter((x) => x.t !== m.t), m])
+      waiting.current.set(domain, [...w.filter((x) => m.t !== 'show' || x.t !== 'show'), m]) // (two to-dos ticked before it is up: both)
     }
   }, [])
 
@@ -195,6 +197,20 @@ export function MultiShell() {
   const shown = joining || (adding || about ? '' : one ? one.domain : opened?.domain ?? '')
   const now = useRef({ joining, one, opened, tab }); now.current = { joining, one, opened, tab }
 
+  // kept for the next start: a moment after the last change, and when the app goes away
+  const toKeep = useRef(new Map<string, Feed>())
+  const keepNow = useCallback(() => { for (const [d, f] of toKeep.current) if (had.current.some((c) => c.domain === d)) keepFeed(d, f); toKeep.current.clear() }, [])
+  const keepSoon = (d: string, f: Feed) => { toKeep.current.set(d, f); if (!f.signedIn) { keepNow(); return } clearTimeout(keepAt.current); keepAt.current = window.setTimeout(keepNow, 1500) }, keepAt = useRef(0)
+  useEffect(() => { const f = () => { if (document.hidden) keepNow() }; document.addEventListener('visibilitychange', f); addEventListener('pagehide', keepNow); return () => { document.removeEventListener('visibilitychange', f); removeEventListener('pagehide', keepNow) } }, [keepNow])
+  // the communities' pages start after the lists are on the screen, one after the other: each is a whole chat, and all at once they held up the first tap
+  const [up, setUp] = useState(0), [hello, setHello] = useState(0)
+  useEffect(() => {
+    if (up >= list.length) return
+    if (!up) { let t = 0; const f = requestAnimationFrame(() => { t = window.setTimeout(() => setUp(1), 0) }); return () => { cancelAnimationFrame(f); clearTimeout(t) } }
+    const t = setTimeout(() => setUp((n) => n + 1), ready.current.has(list[up - 1].domain) ? 0 : 1500)
+    return () => clearTimeout(t)
+  }, [up, hello, list.length]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // what the pages tell
   useEffect(() => {
     const hear = (e: MessageEvent<Told>) => {
@@ -203,7 +219,7 @@ export function MultiShell() {
       if (!domain) return
       const m: Told = e.data.t === 'feed' ? { t: 'feed', feed: cleanFeed(e.data.feed) } : e.data, s = now.current, front = s.joining || s.one?.domain || s.opened?.domain
       if (m.t === 'hello') {
-        ready.current.add(domain)
+        ready.current.add(domain); setHello((n) => n + 1)
         const w = waiting.current.get(domain) ?? []
         waiting.current.delete(domain)
         if (!w.some((x) => x.t === 'show')) w.unshift(domain !== front ? { t: 'show', mode: 'away' } : s.one ? { t: 'show', mode: 'whole', to: s.tab } : s.joining ? { t: 'show', mode: 'whole' } : { t: 'show', mode: 'part', to: s.opened!.to })
@@ -211,7 +227,8 @@ export function MultiShell() {
         return
       }
       if (m.t === 'feed') {
-        setFeeds((o) => new Map(o).set(domain, m.feed))
+        const next = overKept(latest.current.get(domain), m.feed, held.current.get(domain) ?? new Set())
+        latest.current = new Map(latest.current).set(domain, next); setFeeds(latest.current); keepSoon(domain, next)
         change((l) => { const c = l.find((x) => x.domain === domain); return !c || (c.in === m.feed.signedIn && !!c.kept === !!m.feed.kept && c.name === m.feed.name && c.logo === m.feed.logo && (!m.feed.primary || c.primary === m.feed.primary)) ? l : l.map((x) => (x === c ? { ...x, in: m.feed.signedIn, kept: m.feed.kept, name: m.feed.name || x.name, logo: m.feed.logo ?? x.logo, primary: m.feed.primary ?? x.primary } : x)) })
         if (m.feed.signedIn && s.joining === domain) {
           setJoining(''); setAdding(false)
@@ -304,8 +321,9 @@ export function MultiShell() {
   const slides = !wide && !one && !joining && (!!opened || (!shown && lastOn.current.slid))
   useEffect(() => { if (shown) lastOn.current = { domain: shown, slid: !!opened && !one && !joining } })
   const first = !inside.length
-  const pages = list.map((c) => {
+  const pages = list.map((c, i) => {
     const on = c.domain === shown
+    if (i >= up && !on && !frames.current.has(c.domain)) return null
     const st = starts.get(c.domain)
     return <iframe key={c.domain + '#' + (st?.n ?? 0)} title={c.name} className={'mu-frame' + (on ? ' on' : !shown && lastOn.current.domain === c.domain ? ' last' : '')} {...quiet(!on)} src={`/frame.html?in=${encodeURIComponent(c.domain)}${DEMO ? '&backend=demo' : ''}${st?.to ? '#/' + st.to : ''}`} ref={(el) => { if (el) frames.current.set(c.domain, el); else frames.current.delete(c.domain) }} />
   })

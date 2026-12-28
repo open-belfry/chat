@@ -123,7 +123,10 @@ if (HERE) {
   if (closedHere()?.why === 'app_off') for (const ms of [300, 8000, 20_000]) setTimeout(() => { if (!off) askApi() }, ms)
 }
 let last = ''
-const send = (feed: Feed) => { const s = JSON.stringify(feed); if (s !== last) { last = s; tell({ t: 'feed', feed }) } }
+/** Asked before this page has its own lists (the shell shows what it kept, so a tap can come first): answered right after they are there. */
+let fed = false
+const early: Asked[] = []
+const send = (feed: Feed) => { const s = JSON.stringify(feed); if (s !== last) { last = s; tell({ t: 'feed', feed }) }; if (feed.signedIn && !fed) { fed = true; for (const m of early.splice(0)) setTimeout(() => asked(m), 0) } }
 /** Nobody is signed in on this page. */
 export function useSignedOut(out: boolean) { useEffect(() => { if (HERE && out) send({ signedIn: false, kept: !!closedHere(), ...brandBits(), counts: none(() => 0), dots: none(() => false), rows: none(() => []) }) }, [out]) }
 
@@ -177,9 +180,9 @@ export const setLeave = (f: (() => Promise<boolean>) | null) => { leaveHere = f 
 const seenTown = new OnShow()
 const townSays = () => groups().filter((g) => isTownChannel(g.id) && !g.archived).flatMap((g) => messages(g.id).map((x) => ({ id: x.ev.id, channel: g.id, at: x.ev.created_at })))
 const MAKE = { dm: '[aria-label="New message"]', calendar: '[aria-label="New event"]', town: '.town-square .composer textarea', out: '.sign-out:not(.forget-device)' }
-if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
-  if (e.origin !== location.origin || e.source !== window.parent || !e.data || typeof e.data !== 'object') return
-  const m = e.data
+if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => { if (e.origin === location.origin && e.source === window.parent && e.data && typeof e.data === 'object') asked(e.data) })
+function asked(m: Asked) {
+  if (!fed && ['done', 'react', 'seen'].includes(m.t)) { if (early.length < 500) early.push(m); return }
   if (m.t === 'make') { const s = Object.hasOwn(MAKE, m.what) ? MAKE[m.what] : ''; const el = s ? document.querySelector<HTMLElement>(s) : null; if (m.what === 'town') el?.focus(); else el?.click(); return }
   if (m.t === 'react') {
     const g = isTownChannel(m.ch) ? group(m.ch) : undefined, x = g && messages(g.id).find((y) => y.ev.id === m.id), emoji = String(m.emoji).slice(0, 16)
@@ -190,7 +193,7 @@ if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
     for (const x of Array.isArray(m.l) ? m.l.slice(0, 200) : []) if (townSays().some((y) => y.id === x?.id && y.channel === x.ch)) seenTown.seen.add(x.id)
     readTown(seenTown, townSays()); return
   }
-  if (m.t === 'done') { const x = myTodos().mine.find((t) => t.id === m.id); if (x) void Promise.resolve(todoDone(x)).catch(() => tell({ t: 'undone', id: m.id })); return }
+  if (m.t === 'done') { const x = myTodos().mine.find((t) => t.id === m.id); if (x) void Promise.resolve(todoDone(x)).catch(() => tell({ t: 'undone', id: m.id })); else tell({ t: 'undone', id: m.id }); return }
   // belfry.json may lack the field for a moment (a service starting, a kept copy): it never closes anything. The API's own word does:
   // 403 app_off (core/net.ts → goQuiet), or a removal with that reason. No clear answer: everything goes on
   if (m.t === 'look') { askApi(); void checkRemoved(); return }
@@ -213,4 +216,4 @@ if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
   setOnShow(mode !== 'away')
   if (mode === 'away' && seenTown.seen.size) readTown(seenTown, townSays()) // a mention that held newer ones back may have been read in its own place
   if (was !== mode || wasCalled !== called) for (const f of redraw) f()
-})
+}
