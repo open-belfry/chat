@@ -1,10 +1,12 @@
 // A new version of the app (as core/freshbuild.ts does for one community's chat): looked for when the page comes back and every
 // 15 minutes; the page reloads on the next return, never while something is typed, in the shell or in a community's page.
 const entry = (html: string) => /\/assets\/multi-[A-Za-z0-9_-]+\.js/.exec(html)?.[0]
-/** Does somebody have something open or half written, here or in a community's page? (the same origin: the shell may look) */
+/** Does somebody have something open or half written, a file on its way, a recording, here or in a community's page (doing.ts)? (the same
+ *  origin: the shell may look) */
 export function busy(): boolean {
   const docs = [document, ...[...document.querySelectorAll('iframe')].map((f) => { try { return f.contentDocument } catch { return null } })]
-  return docs.some((d) => !!d && (!!d.querySelector('dialog[open], .sheet') || [...d.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('textarea, input:not([type]), input[type=text], input[type=search], input[type=email]')].some((x) => x.value.trim())))
+  const doing = [...document.querySelectorAll('iframe')].some((f) => { try { return !!(f.contentWindow as { __belfryDoing?: () => boolean } | null)?.__belfryDoing?.() } catch { return false } })
+  return doing || docs.some((d) => !!d && (!!d.querySelector('dialog[open], .sheet') || [...d.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('textarea, input:not([type]), input[type=text], input[type=search], input[type=email]')].some((x) => x.value.trim())))
 }
 const KEY = 'belfry-app:fresh'
 /** none: nothing newer known. loading: a newer build is being fetched. ready: it is here; the next load of the page is it. */

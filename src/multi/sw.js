@@ -2,6 +2,7 @@
 // of files and the build's name are filled in when it is built (vite.config.ts). A new build is fetched whole beside the old one, then takes over.
 // Only files of this origin; what the communities answer, relays and pictures never go through here.
 const CACHE = 'belfry-app-__BUILD__', FILES = __FILES__
+const OWN = { '/index.html': FILES.find((f) => /\/multi-[^/]*\.js$/.test(f)), '/frame.html': FILES.find((f) => /\/frame-[^/]*\.js$/.test(f)) } // the file each page starts with
 
 // what a build before had already (a built file carries its content's name) is copied, only the rest is fetched: a phone may give it seconds
 const fill = async () => {
@@ -12,6 +13,9 @@ const fill = async () => {
     if (had) return c.put(f, had)
     const r = await fetch(new Request(f, { cache: 'no-cache' }))
     if (!r.ok) throw new Error(f)
+    // a page of another build (one came out in this very moment): not with these files. The browser finds that one's own sw.js next
+    const own = OWN[f]
+    if (own && !(await r.clone().text()).includes(own)) throw new Error('another build')
     await c.put(f, r)
   }))
 }
