@@ -1,7 +1,7 @@
 // The community's page inside the app for all communities (scope.ts HERE): what it tells the shell, and what the shell asks.
 // Loaded in every build and idle everywhere else.
 import { useEffect, useState } from 'react'
-import { HERE, setOnShow } from '../core/scope'
+import { appInFront, HERE, setOnShow } from '../core/scope'
 import { mentions, isNew, preview } from '../ui/Mentions'
 import { amGuest, comingUp, groupsUnread, homeCount, invitedNew, isTownChannel, lastLine, myTodos, todoDone, todoPath, todoPlace } from '../ui/Places'
 import { eventPath, stateLabel, upcoming, when } from '../ui/Calendar'
@@ -132,7 +132,10 @@ const send = (feed: Feed) => { const s = JSON.stringify(feed); if (s !== last) {
 export function useSignedOut(out: boolean) { useEffect(() => { if (HERE && out) send({ signedIn: false, kept: !!closedHere(), ...brandBits(), counts: none(() => 0), dots: none(() => false), rows: none(() => []) }) }, [out]) }
 
 // ---- still loading? Each part once: until the first whole answer of this page's life. An empty list looked finished (Xavier, 27 Dec)
-const REACH_MS = 25_000, began = performance.now(), came = new Set<Tab>()
+const REACH_MS = 25_000,  came = new Set<Tab>()
+// (from when the app was last brought to the front: a phone that slept in between had asked nobody)
+let began = performance.now()
+if (HERE) { let front = appInFront(); parent.document.addEventListener('visibilitychange', () => { const now = appInFront(); if (now && !front) began = performance.now(); front = now }) }
 let listAsked = false // the member list was asked for, and came or didn't
 function stillLoading(): { still: Tab[]; away: boolean; noList: boolean } {
   const newest = newestHere(), guest = amGuest()
@@ -146,6 +149,9 @@ function stillLoading(): { still: Tab[]; away: boolean; noList: boolean } {
 let stillNow = HERE ? TABS.length : 0
 /** For the title of a place when this community is on show whole (Under.tsx). */
 export const isStill = () => stillNow > 0
+let awayNow = false
+/** …and no answer from its relays. */
+export const isAway = () => awayNow
 
 /** Signed in: the shell gets this community's rows, a moment after anything changed, only when they did. */
 export function FrameFeed() {
@@ -159,6 +165,7 @@ export function FrameFeed() {
       const guest = amGuest(), town = groups().some((g) => isTownChannel(g.id) && channelUnread(g.id) > 0)
       const load = stillLoading(), was = stillNow
       stillNow = load.still.length
+      if (awayNow !== load.away) { awayNow = load.away; for (const r of redraw) r() }
       if (!was !== !stillNow) for (const r of redraw) r()
       if (came.size < TABS.length) again = setTimeout(() => look((n) => n + 1), 700) // (not everything that ends tells it)
       send({ signedIn: true, who: me() || undefined, mail: guest ? undefined : address() || undefined, makes: mayMake(), ...load, ...brandBits(), me: { ...faceOf(me()), name: profiles().get(me())?.name || profiles().get(me())?.nip05 || '' }, rows: rows(),

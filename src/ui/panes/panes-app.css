@@ -123,6 +123,8 @@
 .which { display: inline-flex; align-items: center; gap: 3px; min-height: 28px; margin: -4px 0; padding: 0; color: var(--muted); font: inherit; }
 .which svg { width: 14px; height: 14px; }
 .spinner.mu-still { display: inline-block; border-width: 2px; opacity: 0; animation: spin .8s linear infinite, mu-still .2s .3s forwards; } /* (not for what is there at once) */
+/* no connection: a word where the sign turns (Xavier, 28 Dec) */
+.mu-off { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--muted); }
 @keyframes mu-still { to { opacity: 1; } }
 .trust-line { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 1.4; }
 .trust-line svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
