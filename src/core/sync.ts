@@ -3,6 +3,7 @@ import { stillHere, whenLeaving } from './accounts'
 import { b64json } from './b64'
 import { encryptFile } from './dmfiles'
 import type { Relay, Subscription } from 'nostr-tools/relay'
+import { copyLine, goesAt } from './outboxline'
 import { allSocks, addTrace, backoffMs, onWake, sock, watchConnections, within, type Sock } from './conn'
 import { catcher, forget, forgetAll, markOf, note, readingAs, setNote, sinceOf, type Stream } from './catchup'
 import type { EventTemplate, Filter, NostrEvent, VerifiedEvent } from 'nostr-tools'
@@ -221,7 +222,7 @@ export async function flush() {
     }
     const kindOrder = (kind: number) => (kind === 8571 ? 0 : kind === 8572 ? 1 : kind === 8573 ? 2 : kind === 8575 ? 3 : 1)
     for (const q of queues.values()) {
-      q.sort((a, b) => (a.created_at !== b.created_at ? a.created_at - b.created_at : kindOrder(a.kind) - kindOrder(b.kind)))
+      q.sort((a, b) => goesAt(a) - goesAt(b) || kindOrder(a.kind) - kindOrder(b.kind))
     }
     await Promise.all([...queues].map(([k, items]) => runQueue(k, items)))
   } finally {
@@ -247,18 +248,21 @@ const lateItem = (o: OutboxItem) => Date.now() - (o.triedAt ?? o.queuedAt ?? o.c
  *  the store (sendOne). */
 async function runQueue(k: string, items: OutboxItem[]) {
   let waits = false
+  const line = copyLine()
   let packWaits = false // a key pack (8573) waits: no answer (8575) goes before it (§7.7), the rest of the queue goes on
   for (const snap of items) {
     if (!localOnly && !navigator.onLine) return true
     const item = outboxItem(snap.localId)
     if (!item || item.status === 'failed') continue // replaced, cancelled or refused meanwhile
     if (packWaits && item.kind === 8575) { waits = true; continue }
+    if (line.waits(item, outboxItems())) { waits = true; continue }
     const r = await guard(item, () => sendOne(item))
     if (r === 'gone') continue
     if (r === 'retry') {
       waits = true
       const tries = (outboxItems().find((o) => o.localId === item.localId)?.tries ?? item.tries + 1)
       if (item.kind === 8573) packWaits = true
+      if (line.goOn(item, outboxItem(item.localId)?.error)) continue // refused for now: the other people's copies go on
       if (k.startsWith('t:') && tries >= 3) continue // stops holding back the rest of its queue (answers stay behind a pack)
       break
     }

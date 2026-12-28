@@ -1,3 +1,4 @@
+import { byLine } from './outboxline'
 import { notesFrom } from './catchup'
 import { useSyncExternalStore } from 'react'
 import type { NostrEvent } from 'nostr-tools'
@@ -214,7 +215,7 @@ export async function dropOutbox(localId: string) {
 
 let outboxCache: { v: number; list: OutboxItem[] } = { v: -1, list: [] }
 export const outboxItems = () => {
-  if (outboxCache.v !== outboxVer) outboxCache = { v: outboxVer, list: [...outbox.values()].sort((a, b) => a.created_at - b.created_at || (a.seq ?? 0) - (b.seq ?? 0)) }
+  if (outboxCache.v !== outboxVer) outboxCache = { v: outboxVer, list: [...outbox.values()].sort(byLine) }
   return outboxCache.list
 }
 /** Tests only: rebuild the outbox in this insertion order (what a reload from IndexedDB does: its
