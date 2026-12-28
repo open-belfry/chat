@@ -43,7 +43,7 @@ import { MeetingSheet } from './Meeting'
 import { RecorderSheet, RecordingBar } from './Recorder'
 import { canRecord, clock } from '../core/recorder'
 import { eventByLink as eventByLinkAny, isPastEvent, yourEvents } from '../core/events'
-import { RichText } from './Topics'
+import { openHashtag, RichText } from './Topics'
 import { newMentions, preview } from './Mentions'
 import { NewProposalSheet, ProposalCard, ProposalView, SiteBar } from './Proposals'
 import { MailFace } from './MailFace'
@@ -1429,7 +1429,7 @@ function MessageRow({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topi
           {og && <OgCard shown={og} />}
           <MessageButtons ev={m.ev} groupId={groupId} disabled={!!p || frozen} />
           {cards.length > 0 && <div className="ev-cards">{cards.slice(0, 3).map((c) => <EventCard key={c.key} coord={c.coord} link={c.link} fallback="" />)}</div>}
-          {extra.length > 0 && <div className="msg-topics">{extra.map((t) => <button key={t} onClick={() => onTopic?.(t)}>#{t}</button>)}</div>}
+          {extra.length > 0 && <div className="msg-topics">{extra.map((t) => <button key={t} onClick={() => openHashtag(t, groupId, onTopic)}>#{t}</button>)}</div>}
           <MediaGrid media={mediaFrom(m, groupId)} />
           {/* MSG-111 (channels/fold, website-updated-open): the rest opens under the pictures, after a thin rule */}
           {fold?.open && fold.rest && <><FoldRule />{words(fold.rest)}</>}

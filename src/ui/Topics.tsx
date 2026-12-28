@@ -1,10 +1,11 @@
 import { Mention } from './KeyName'
 import { noKeys } from '../core/nokeys'
 import { useRef, useState, type ReactNode } from 'react'
+import { HashWord, hashtagRoute } from './HashWord'
 import { setTopics } from '../core/actions'
 import { nip19 } from 'nostr-tools'
 import { ANNOUNCE, group, isAnnouncement, messages, normTopic, realName, topics } from '../core/model'
-import { openProfile, PersonName, Sheet } from './common'
+import { go, openProfile, PersonName, Sheet } from './common'
 import { me } from '../core/sync'
 import { Markdown } from './markdown'
 import { RefName } from './Refs'
@@ -50,15 +51,26 @@ export function TopicMenu({ groupId, topic, onOpen, onClose }: { groupId: string
   )
 }
 
+/** In a channel's messages: a tap opens the hashtag's channel; no such channel (or this very one): the messages here with it
+ *  (ONOPEN). Held: pin it. Anywhere else (a comment, a description) it is only the link. */
 function Tag({ name, groupId, onOpen }: { name: string; groupId: string; onOpen?: (t: string) => void }) {
+  return onOpen ? <TopicTag name={name} groupId={groupId} onOpen={onOpen} /> : <HashWord name={name} />
+}
+/** Where a tap on hashtag T in GROUPID leads. */
+export function openHashtag(t: string, groupId: string, onOpen?: (t: string) => void) {
+  const to = hashtagRoute(t)
+  if (to && to.id !== groupId) go(to.route)
+  else onOpen?.(t)
+}
+function TopicTag({ name, groupId, onOpen }: { name: string; groupId: string; onOpen: (t: string) => void }) {
   const [menu, setMenu] = useState(false)
   const t = normTopic(name)
   const hold = useHold(() => setMenu(true))
   return (
     <>
       <span className="hashtag" role="button" tabIndex={0} {...hold.handlers}
-        onClick={(e) => { e.stopPropagation(); if (hold.held.current) return; if (onOpen) onOpen(t); else setMenu(true) }}>#{name}</span>
-      {menu && <TopicMenu groupId={groupId} topic={t} onOpen={onOpen} onClose={() => setMenu(false)} />}
+        onClick={(e) => { e.stopPropagation(); if (!hold.held.current) openHashtag(t, groupId, onOpen) }}>#{name}</span>
+      {menu && <TopicMenu groupId={groupId} topic={t} onOpen={(x) => openHashtag(x, groupId, onOpen)} onClose={() => setMenu(false)} />}
     </>
   )
 }

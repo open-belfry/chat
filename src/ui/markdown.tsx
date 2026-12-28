@@ -1,5 +1,6 @@
 import { noKeys, noSecrets } from '../core/nokeys'
 import { keyed } from './KeyName'
+import { tagged } from './HashWord'
 import { Fragment, type ReactNode } from 'react'
 
 // A small Markdown subset for descriptions, rendered as React elements (never as HTML, so a
@@ -41,8 +42,8 @@ export function Linkify({ text }: { text: string }) {
 const INLINE_RE = /(\*\*([^*]+)\*\*|(?<![\p{L}\p{N}_])__([^_]+)__(?![\p{L}\p{N}_])|`([^`]+)`|~~([^~]+)~~|\[([^\]]+)\]\(([^)\s]+)\)|\*([^*\s][^*]*)\*|(?<![\p{L}\p{N}_/])_([^_\s][^_]*)_(?![\p{L}\p{N}_])|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])|!\[([^\]\n]*)\]\(([^)\s]+)\))/gu
 
 function inline(text: string, key: string, plain0: Plain = asIs, inLink = false): ReactNode[] {
-  // the caller's names and topics first, then a key left as a word: a name or "…" (KeyName.tsx)
-  const plain: Plain = Object.assign((t: string, k: string) => plain0(t, k).flatMap((x, i) => (typeof x === 'string' ? keyed(x, `${k}-${i}`, inLink) : [x])), { link: plain0.link, image: plain0.image })
+  // the caller's names and topics first, then a key left as a word: a name or "…" (KeyName.tsx), then #hashtags as links (HashWord.tsx)
+  const plain: Plain = Object.assign((t: string, k: string) => plain0(t, k).flatMap((x, i) => (typeof x === 'string' ? keyed(x, `${k}-${i}`, inLink) : [x])).flatMap((x, i) => (typeof x === 'string' && !inLink ? tagged(x, `${k}-g${i}`) : [x])), { link: plain0.link, image: plain0.image })
   const out: ReactNode[] = []
   let last = 0
   let i = 0
