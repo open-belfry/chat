@@ -9,13 +9,8 @@ import { displayName } from '../core/model'
 import { me } from '../core/sync'
 import { Avatar, Popover, Sheet, SheetOrPopover, takeAnchor, useWide, type Anchor } from './common'
 import { SmilePlusIcon } from './icons'
-
-export const MORE_EMOJIS = [
-  '👍', '❤️', '😂', '🎉', '🙏', '👀', '🔥', '👏', '😍', '🤔', '😮', '😢',
-  '😅', '🙌', '💪', '✅', '❌', '💯', '🚀', '✨', '🌱', '☕', '🍕', '🍻',
-  '😊', '😎', '🤗', '🥳', '😴', '🤯', '😬', '🙈', '👋', '🤝', '👌', '✌️',
-  '💡', '📌', '📅', '⏰', '🎶', '📷', '🌞', '🌧️', '❄️', '🌈', '🐝', '🌻',
-]
+import { MORE_EMOJIS } from './emojis'
+export { MORE_EMOJIS }
 
 /** One emoji under a message: who gave it (pubkey → when, in seconds), and whether I did. */
 export interface Chip { emoji: string; who: Map<string, number>; mine: boolean }

@@ -1,7 +1,7 @@
 // The communities of this app: which ones, how one is found from what somebody types or pastes, and what each tab shows.
 import { wellKnown } from '../core/wellknown'
 import { prefixOf } from '../core/scope'
-import { TABS, type Face, type Feed, type Row, type Tab } from './wire'
+import { TABS, type Face, type Said, type Feed, type Row, type Tab } from './wire'
 
 export interface Community { domain: string; name: string; logo?: string; primary?: string; /** somebody is signed in there */ in?: boolean; /** it accepts this app no more */ off?: boolean; /** nobody is signed in there, but an account's messages are kept, closed */ kept?: boolean }
 export const KEY = 'belfry-app:communities', PICK = 'belfry-app:pick'
@@ -70,9 +70,19 @@ export async function find(domain: string, step = true): Promise<Found> {
 export function cleanFeed(f: Feed): Feed {
   const face = (x?: Face): Face | undefined => (x && typeof x === 'object' ? { name: text(x.name, 120), pic: picture(x.pic), color: colour(x.color), icon: x.icon && ['group', 'todo', 'people', 'doc', 'note'].includes(x.icon) ? x.icon : undefined } : undefined)
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+  const list = <T,>(v: unknown, n: number) => (Array.isArray(v) ? (v as (T | null)[]).filter((x): x is T => !!x && typeof x === 'object').slice(0, n) : [])
+  const said = (s?: Said): Said | undefined => {
+    if (!s || typeof s !== 'object') return undefined
+    const n = num(s.replies?.n) ?? 0
+    return { by: text(s.by, 120), where: text(s.where, 120), ch: text(s.ch, 200), text: text(s.text, 1500), more: s.more === true, files: text(s.files, 60), still: s.still === true,
+      pics: list<{ u: string; r?: number }>(s.pics, 10).flatMap((p) => { const u = picture(p.u), r = num(p.r); return u ? [{ u, r: r && r > .2 && r < 5 ? r : undefined }] : [] }),
+      rx: list<{ e: string; n: number; mine?: boolean; who?: string }>(s.rx, 30).map((x) => ({ e: text(x.e, 16), n: Math.max(1, Math.min(9999, Math.round(num(x.n) ?? 1))), mine: x.mine === true, who: text(x.who, 400) })).filter((x) => x.e),
+      replies: n > 0 ? { n: Math.round(n), faces: list<Face>(s.replies!.faces, 3).map((f) => face(f)!), line: text(s.replies!.line, 200) } : undefined,
+      tags: Object.fromEntries(Object.entries(s.tags && typeof s.tags === 'object' ? s.tags : {}).slice(0, 30).filter(([, to]) => typeof to === 'string' && /^c\/[^/?#\s]{1,300}$/.test(to))) }
+  }
   const rows = {} as Feed['rows'], counts = {} as Feed['counts'], dots = {} as Feed['dots']
   for (const t of TABS) {
-    rows[t] = (Array.isArray(f.rows?.[t]) ? f.rows[t] : []).slice(0, 2000).map((r) => ({ id: text(r.id, 300), to: text(r.to, 600), title: text(r.title, 300), line: text(r.line, 300), face: face(r.face), at: num(r.at), n: num(r.n), part: r.part, kind: r.kind, allDay: !!r.allDay }))
+    rows[t] = (Array.isArray(f.rows?.[t]) ? f.rows[t] : []).slice(0, 2000).map((r) => ({ id: text(r.id, 300), to: text(r.to, 600), title: text(r.title, 300), line: text(r.line, 300), face: face(r.face), at: num(r.at), n: num(r.n), part: r.part, kind: r.kind, allDay: !!r.allDay, said: t === 'town' ? said(r.said) : undefined }))
     counts[t] = Math.max(0, num(f.counts?.[t]) ?? 0); dots[t] = !!f.dots?.[t]
   }
   return { signedIn: f.signedIn === true, kept: f.kept === true, name: text(f.name, 60), logo: picture(f.logo), primary: colour(f.primary), me: face(f.me), still: TABS.filter((t) => Array.isArray(f.still) && f.still.includes(t)), away: f.away === true, noList: f.noList === true, counts, dots, rows }

@@ -11,9 +11,13 @@ import { communityNow } from '../ui/community'
 import { branding } from '../core/branding'
 import { convName, dmsOpening, isMail, isNotes, isOutside, peers, previewOf, threadName, threads, unreadTotal } from '../core/dm'
 import { directory, loadDirectory, requestCount } from '../core/requests'
-import { displayName, group, groups, hashName, hiddenFromMe, messages, plainRefs, authorOf, profiles, shownTitle } from '../core/model'
+import { displayName, group, groups, hashName, hashtags, hiddenFromMe, messages, plainRefs, authorOf, profiles, reactions, shownTitle, threadReplies, threadsOf, type Group, type Message } from '../core/model'
+import { react } from '../core/actions'
+import { runsGroup } from '../core/access'
+import { foldAt, isLong } from '../lib/fold'
+import { hashtagRoute } from '../ui/HashWord'
 import { isAgent } from '../core/invite'
-import { isCardLine } from '../ui/Chat'
+import { isCardLine, replyText } from '../ui/Chat'
 import { channelUnread } from '../core/unread'
 import { status, tag, useVersion } from '../core/store'
 import { me, newestHere } from '../core/sync'
@@ -27,7 +31,7 @@ import { nip19 } from 'nostr-tools'
 import { BELFRY, NAME, PRIMARY } from '../config'
 import { closedHere } from '../core/accounts'
 import { checkRemoved, closeNow } from '../core/enc/runtime'
-import { TABS, type Asked, type Feed, type Row, type Tab, type Told } from './wire'
+import { TABS, type Asked, type Feed, type Row, type Said, type Tab, type Told } from './wire'
 
 const tell = (m: Told) => { if (HERE) window.parent.postMessage(m, location.origin) }
 let mode: 'whole' | 'part' | 'away' = 'away'
@@ -52,6 +56,23 @@ export const tellTyping = (on: boolean) => tell({ t: 'typing', on })
 const c = (id: string) => 'c/' + encodeURIComponent(id)
 const one = (s: string) => plainRefs(s).replace(/\s+/g, ' ').trim().slice(0, 200)
 
+/** May I react in G? (not in an archived one, nor in a closed one I am not in) */
+const mayReact = (g?: Group) => !!g && !g.archived && !reading() && (!g.closed || g.members.has(me()) || runsGroup(g))
+/** A town's message as the shell draws it: what its own town square shows, in words. */
+function saidOf(g: Group, m: Message): Said {
+  const fold = foldAt(m.text), whole = plainRefs(fold?.head ?? m.text).replace(/\n{3,}/g, '\n\n').trim()
+  let text = whole
+  if (isLong(whole)) { text = whole.split('\n').slice(0, 12).join('\n'); if (text.length > 600) text = text.slice(0, 600).replace(/\s+\S*$/, ''); text += '…' }
+  const pics = m.media.filter((x) => x.mime.startsWith('image/') && /^https:/.test(x.url)), other = m.media.filter((x) => !x.mime.startsWith('image/'))
+  const t = threadsOf(g.id).get(m.ev.id), last = t?.count ? threadReplies(g.id, m.ev.id).at(-1) : undefined
+  const tags: Record<string, string> = {}
+  for (const w of hashtags(whole)) { const to = hashtagRoute(w); if (to) tags[w] = to.route }
+  return { by: displayName(authorOf(m.ev)), where: hashName(g), ch: g.id, text, more: !!fold || text !== whole, tags, still: !!m.ev.pending || !mayReact(g),
+    pics: pics.slice(0, 10).map((x) => ({ u: x.url, r: x.w && x.h ? x.w / x.h : undefined })),
+    files: !other.length ? '' : other.length > 1 ? `${other.length} files` : other[0].mime.startsWith('video/') ? 'Video' : other[0].mime.startsWith('audio/') ? 'Voice message' : other[0].name || 'File',
+    rx: (reactions(g.id).get(m.ev.id) ?? []).map((r) => ({ e: r.emoji, n: r.at.size, mine: !!r.mine, who: [...r.at.keys()].slice(0, 12).map((k) => displayName(k)).join(', ') })),
+    replies: t?.count ? { n: t.count, faces: t.who.slice(0, 3).map(faceOf), line: last ? `${displayName(last.ev.pubkey)}: ${replyText(last).slice(0, 120) || (last.media.length ? 'a photo' : '')}` : '' } : undefined }
+}
 export function rows(): Feed['rows'] {
   const mineIn = (g: { members: Set<string>; admins: Set<string> }) => g.members.has(me()) || g.admins.has(me())
   const dm: Row[] = threads().map((t): Row => ({ id: t.conv, to: 'dm/' + encodeURIComponent(t.conv), title: isNotes(t.conv) ? 'Notes to myself' : isMail(t.conv) ? threadName(t.conv) : convName(t.conv), at: t.last.at, n: t.unread,
@@ -76,13 +97,14 @@ export function rows(): Feed['rows'] {
   const calendar: Row[] = upcoming().map((e) => ({ id: e.coord, to: eventPath(e), title: e.title, line: [when(e), e.location, stateLabel(e)].filter(Boolean).join(' · '), at: +e.start / 1000, allDay: e.allDay }))
   const ps = profiles()
   const members: Row[] = (directory() ?? []).map((m) => ({ id: m.pubkey, to: 'u/' + nip19.npubEncode(m.pubkey), title: ps.get(m.pubkey)?.name || m.name || displayName(m.pubkey), line: '', face: faceOf(m.pubkey) }))
-  const town: Row[] = []
+  const town: Row[] = [], of = new Map<string, { g: Group; m: Message }>()
   for (const g of groups()) {
     if (!isTownChannel(g.id) || g.archived) continue
     const l = messages(g.id)
-    for (let i = l.length - 1, n = 0; i >= 0 && n < 40; i--) { const m = l[i]; if (isCardLine(m)) continue; n++; const by = authorOf(m.ev); town.push({ id: m.ev.id, to: `${c(g.id)}/thread/${m.ev.id}`, title: `${displayName(by)} · ${hashName(g)}`, line: one(m.text) || (m.media.length ? 'Photo' : ''), at: m.ev.created_at, face: faceOf(by) }) }
+    for (let i = l.length - 1, n = 0; i >= 0 && n < 40; i--) { const m = l[i]; if (isCardLine(m)) continue; n++; const by = authorOf(m.ev); town.push({ id: m.ev.id, to: `${c(g.id)}/thread/${m.ev.id}`, title: `${displayName(by)} · ${hashName(g)}`, line: one(m.text) || (m.media.length ? 'Photo' : ''), at: m.ev.created_at, face: faceOf(by) }); of.set(m.ev.id, { g, m }) }
   }
   town.sort((a, b) => b.at! - a.at!); town.length = Math.min(town.length, 60)
+  for (const r of town) { const x = of.get(r.id)!; r.said = saidOf(x.g, x.m) }
   return { home, calendar, members, dm, town }
 }
 const none = <T,>(v: () => T): Record<'home' | 'calendar' | 'members' | 'dm' | 'town', T> => ({ home: v(), calendar: v(), members: v(), dm: v(), town: v() })
@@ -154,6 +176,11 @@ if (HERE) addEventListener('message', (e: MessageEvent<Asked>) => {
   if (e.origin !== location.origin || e.source !== window.parent || !e.data || typeof e.data !== 'object') return
   const m = e.data
   if (m.t === 'make') { const s = Object.hasOwn(MAKE, m.what) ? MAKE[m.what] : ''; const el = s ? document.querySelector<HTMLElement>(s) : null; if (m.what === 'town') el?.focus(); else el?.click(); return }
+  if (m.t === 'react') {
+    const g = isTownChannel(m.ch) ? group(m.ch) : undefined, x = g && messages(g.id).find((y) => y.ev.id === m.id), emoji = String(m.emoji).slice(0, 16)
+    if (x && !x.ev.pending && emoji && mayReact(g)) void react(g!.id, x.ev, emoji, reactions(g!.id).get(x.ev.id)?.find((r) => r.emoji === emoji)?.mine)
+    return
+  }
   if (m.t === 'done') { const x = myTodos().mine.find((t) => t.id === m.id); if (x) void Promise.resolve(todoDone(x)).catch(() => tell({ t: 'undone', id: m.id })); return }
   // belfry.json may lack the field for a moment (a service starting, a kept copy): it never closes anything. The API's own word does:
   // 403 app_off (core/net.ts → goQuiet), or a removal with that reason. No clear answer: everything goes on

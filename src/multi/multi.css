@@ -123,3 +123,27 @@
   .mu-lens, .map .cam, .map .pos, .map .base path, .map .flows path, .map .tw, .map .nd, .map .pulse { animation: none !important; transition: none; }
   .map .cam { transform: translate(468px, 360px) scale(.86); } .map .pos { transform: scale(.5814); } .map .flows path { stroke-dashoffset: 0; stroke-dasharray: none; opacity: .5; }
 }
+
+/* ---- Town: a message as in its own town square (Said.tsx) ---- */
+.mu-post { padding: 6px 0 10px; }
+.mu-post .msg { margin: 0; padding: 4px 16px; }
+.mu-post.sel { background: var(--surface); }
+.mu-post .lr-face { flex: none; width: 36px; height: 36px; margin-top: 1px; }
+.mu-post .who { display: flex; align-items: baseline; gap: 8px; }
+.mu-post .who-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.mu-post .who-name:hover { text-decoration: none; }
+.mu-post .who time { flex: none; margin-left: auto; }
+.mu-where { display: block; margin-bottom: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
+.mu-pics { display: flex; gap: 6px; max-width: 100%; margin-top: 6px; padding: 0; overflow-x: auto; scrollbar-width: none; }
+.mu-pics img { display: block; width: 100%; max-width: 420px; max-height: 320px; border-radius: 12px; object-fit: cover; background: var(--surface); }
+.mu-pics img.gone { display: none; }
+.mu-pics:not(:has(img:not(.gone)))::after { content: "Picture · couldn’t be opened"; color: var(--muted); font-size: 14px; }
+.mu-pics.many img { flex: none; width: auto; height: 140px; max-width: none; }
+.mu-files { display: inline-block; margin-top: 4px; color: var(--muted); font-size: 14px; }
+.mu-post .reactions { margin-top: 8px; gap: 6px; }
+.mu-post .reactions button { min-height: 32px; padding: 2px 10px; }
+.mu-post .reactions .react-add { height: 32px; }
+.mu-post .thread-line { min-height: 36px; margin-top: 4px; }
+.mu-post .thread-line .avatar, .mu-post .thread-line .lr-pic { border-radius: 50%; }
+.mu-choice .emoji-grid { margin: 0; padding: 6px 12px; grid-template-columns: repeat(5, 1fr); }
+.mu-choice .emoji-grid button { width: 44px; height: 44px; min-height: 0; padding: 0; justify-self: center; display: grid; place-items: center; }

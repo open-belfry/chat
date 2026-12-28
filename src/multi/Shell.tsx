@@ -4,6 +4,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GlobeIcon, HomeIcon, InfoIcon, MessageIcon, NoteIcon, PeopleIcon, PlusIcon, TodoIcon, TownIcon } from '../ui/icons'
 import { apart, cleanFeed, HOME, DEMO, find, forget, hue, KEY, load, loadPick, mix, parseAddress, save, savePick, type Community, type Found, type Mixed } from './places'
+import { SaidRow } from './Said'
+import { MORE_EMOJIS } from '../ui/emojis'
 import { prefixOf } from '../core/scope'
 import { Form } from '../ui/form'
 import { hasWords, PullSearch } from '../ui/PullSearch'
@@ -22,11 +24,11 @@ function Mark({ c, size = 24 }: { c: Community; size?: number }) {
   return <span className="cmark" aria-hidden="true" style={{ width: size, height: size, fontSize: size * .5, background: c.primary ?? hue(c.domain) }}>{(c.name[0] ?? '?').toUpperCase()}</span>
 }
 const DRAWN = { group: <PeopleIcon />, people: <PeopleIcon />, todo: <TodoIcon />, doc: <DocIcon />, note: <NoteIcon /> }
-function FaceOf({ f }: { f?: Face }) {
+function FaceOf({ f, size = 36 }: { f?: Face; size?: number }) {
   if (!f) return null
-  if (f.pic) return <img className="lr-pic" src={f.pic} alt="" loading="lazy" referrerPolicy="no-referrer" />
+  if (f.pic) return <img className="lr-pic" src={f.pic} alt="" loading="lazy" referrerPolicy="no-referrer" style={size === 36 ? undefined : { width: size, height: size }} />
   if (f.icon) return <span className="lr-shape">{DRAWN[f.icon]}</span>
-  return <span className="avatar" style={{ background: f.color, width: 36, height: 36, fontSize: 15 }}>{(f.name[0] ?? '?').toUpperCase()}</span>
+  return <span className="avatar" style={{ background: f.color, width: size, height: size, fontSize: Math.round(size * .42) }}>{(f.name[0] ?? '?').toUpperCase()}</span>
 }
 
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
@@ -266,7 +268,10 @@ export function MultiShell() {
   const asked = tab === 'members' ? q.trim() : ''
   const every = tab === 'dm' && aud !== 'all' ? all.filter((r) => r.kind === aud) : asked ? all.filter((r) => hasWords(r.title, asked)) : all
   const rows = tab !== 'home' && every.length > many ? every.slice(0, many) : every
-  const line = (r: Mixed) => r.part === 'todo' ? <div key={r.of.domain + r.id} className={'mu-todo' + (ticked.has(r.of.domain + r.id) ? ' done' : '')}><button type="button" className="check claimed" aria-label={`Mark “${r.title}” as done`} disabled={ticked.has(r.of.domain + r.id)} onClick={() => tick(r)}>{ticked.has(r.of.domain + r.id) ? '✓' : ''}</button><Line r={{ ...r, face: undefined, line: `${r.of.name} · ${r.line}` }} name={false} more open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} /></div> : r.part === 'act' ? <Line key={r.of.domain + r.id} r={{ ...r, line: `${r.line} · ${r.of.name}` }} name={false} open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} /> : <Line key={r.of.domain + r.id} r={r} more={r.part === 'wait'} name={inside.length > 1} open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} />
+  const [picking, setPicking] = useState<{ r: Mixed; x: number; y: number } | null>(null) // an emoji for that message
+  const react = (r: Mixed, emoji: string) => { setPicking(null); say(r.of.domain, { t: 'react', id: r.id, ch: r.said!.ch, emoji }) }
+  const line = (r: Mixed) => r.said ? <SaidRow key={r.of.domain + r.id} r={r} face={<FaceOf f={r.face} />} small={r.said.replies?.faces.map((f, i) => <FaceOf key={i} f={f} size={18} />)} when={r.at === undefined ? '' : listTime(r.at)} on={wide && opened?.domain === r.of.domain && opened.to === r.to} open={(to) => open(to ? { ...r, to } : r)} react={(e) => react(r, e)} pick={(b) => setPicking({ r, x: b.left, y: b.bottom + 4 })} />
+    : r.part === 'todo' ? <div key={r.of.domain + r.id} className={'mu-todo' + (ticked.has(r.of.domain + r.id) ? ' done' : '')}><button type="button" className="check claimed" aria-label={`Mark “${r.title}” as done`} disabled={ticked.has(r.of.domain + r.id)} onClick={() => tick(r)}>{ticked.has(r.of.domain + r.id) ? '✓' : ''}</button><Line r={{ ...r, face: undefined, line: `${r.of.name} · ${r.line}` }} name={false} more open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} /></div> : r.part === 'act' ? <Line key={r.of.domain + r.id} r={{ ...r, line: `${r.line} · ${r.of.name}` }} name={false} open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} /> : <Line key={r.of.domain + r.id} r={r} more={r.part === 'wait'} name={inside.length > 1} open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} />
   // still loading: a community whose page hasn't told anything yet, or says that this tab's newest isn't all here. One that doesn't answer
   // in time is said so instead, and may still come
   const silent = inside.filter((c) => !feeds.has(c.domain)).map((c) => c.domain).join()
@@ -389,6 +394,7 @@ export function MultiShell() {
         </nav>
       )}
       {notes.length > 0 && <div className="toast mu-note" role="status"><span>{notes.at(-1)}</span><button type="button" onClick={() => setNotes((l) => l.slice(0, -1))}>OK</button></div>}
+      {picking && <Choice at={picking} label="Add a reaction" onClose={() => setPicking(null)}><div className="emoji-grid">{MORE_EMOJIS.map((e) => <button key={e} type="button" className={picking.r.said?.rx?.some((x) => x.e === e && x.mine) ? 'on' : ''} aria-label={`React with ${e}`} onClick={() => react(picking.r, e)}>{e}</button>)}</div></Choice>}
       {menu && <Choice at={menu} onClose={() => setMenu(null)}>
         {menu.making ? <p className="hint">{makes === 'Write in the town' ? 'Write in the town of' : `${makes} in`}</p> : <button type="button" role="menuitemradio" aria-checked={!one} onClick={() => choose('')}><GlobeIcon /><span>All communities</span><N n={sum(tab)} /></button>}
         {inside.map((c) => <button key={c.domain} type="button" role={menu.making ? 'menuitem' : 'menuitemradio'} aria-checked={menu.making ? undefined : one === c} onClick={() => (menu.making ? make(c.domain) : choose(c.domain))}><Mark c={c} /><span>{c.name}</span><N n={menu.making ? 0 : feeds.get(c.domain)?.counts[tab] ?? 0} /></button>)}
@@ -412,7 +418,7 @@ function Me({ c, feeds, n }: { c?: Community; feeds: Map<string, Feed>; n: numbe
   return <div className="mu-me"><FaceOf f={f ? { ...f, name: f.name || 'You' } : { name: '?' }} /><span className="t"><b>{f?.name || 'You'}</b><small>{n === 1 ? '1 community' : `${n} communities`}</small></span></div>
 }
 
-function Choice({ at, onClose, children }: { at: { x: number; y: number }; onClose: () => void; children: ReactNode }) {
+function Choice({ at, onClose, children, label }: { /** not a list of choices: a box with that name */ label?: string; at: { x: number; y: number }; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = box.current!, was = document.activeElement as HTMLElement | null
@@ -425,5 +431,5 @@ function Choice({ at, onClose, children }: { at: { x: number; y: number }; onClo
     return () => { removeEventListener('keydown', key); if (was?.isConnected) was.focus() }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const x = Math.max(8, Math.min(at.x, innerWidth - 278)), y = Math.max(8, Math.min(at.y + 6, innerHeight - 200))
-  return <><div className="mu-veil" onClick={onClose} /><div ref={box} className="mu-choice" role="menu" style={{ left: x, top: y, maxHeight: innerHeight - y - 12 }}>{children}</div></>
+  return <><div className="mu-veil" onClick={onClose} /><div ref={box} className="mu-choice" role={label ? 'dialog' : 'menu'} aria-label={label} style={{ left: x, top: y, maxHeight: innerHeight - y - 12 }}>{children}</div></>
 }
