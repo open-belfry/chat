@@ -6,6 +6,7 @@ import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GlobeIcon, Ho
 import { apart, cleanFeed, HOME, DEMO, find, forget, hue, KEY, load, loadPick, mix, parseAddress, save, savePick, type Community, type Found, type Mixed } from './places'
 import { prefixOf } from '../core/scope'
 import { Form } from '../ui/form'
+import { hasWords, PullSearch } from '../ui/PullSearch'
 import { TABS, type Asked, type Face, type Feed, type Tab, type Told } from './wire'
 
 const NAMES: Record<Tab, string> = { home: 'Today', calendar: 'Calendar', members: 'Contacts', dm: 'Messages', town: 'Town' }
@@ -256,10 +257,14 @@ export function MultiShell() {
   const badge = (t: Tab) => (sum(t) ? <N n={sum(t)} /> : dot(t) ? <i className="pm-dot" aria-label="something new" /> : null)
 
   const all = useMemo(() => mix(tab, inside, feeds), [tab, inside, feeds])
+  // Contacts pulled down at its top: a search over everybody of every community (Xavier, 28 Dec), as in one community's own
+  const [q, setQ] = useState(''), scroller = useRef<HTMLDivElement>(null)
+  useEffect(() => { setQ('') }, [tab])
   // the first screens at once, more as one scrolls: six communities' Town were 360 rows for one tap (UI-108)
   const PAGE = 40, [many, setMany] = useState(PAGE)
-  useEffect(() => { setMany(PAGE) }, [tab, aud])
-  const every = tab === 'dm' && aud !== 'all' ? all.filter((r) => r.kind === aud) : all
+  useEffect(() => { setMany(PAGE) }, [tab, aud, q])
+  const asked = tab === 'members' ? q.trim() : ''
+  const every = tab === 'dm' && aud !== 'all' ? all.filter((r) => r.kind === aud) : asked ? all.filter((r) => hasWords(r.title, asked)) : all
   const rows = tab !== 'home' && every.length > many ? every.slice(0, many) : every
   const line = (r: Mixed) => r.part === 'todo' ? <div key={r.of.domain + r.id} className={'mu-todo' + (ticked.has(r.of.domain + r.id) ? ' done' : '')}><button type="button" className="check claimed" aria-label={`Mark “${r.title}” as done`} disabled={ticked.has(r.of.domain + r.id)} onClick={() => tick(r)}>{ticked.has(r.of.domain + r.id) ? '✓' : ''}</button><Line r={{ ...r, face: undefined, line: `${r.of.name} · ${r.line}` }} name={false} more open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} /></div> : r.part === 'act' ? <Line key={r.of.domain + r.id} r={{ ...r, line: `${r.line} · ${r.of.name}` }} name={false} open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} /> : <Line key={r.of.domain + r.id} r={r} more={r.part === 'wait'} name={inside.length > 1} open={open} on={wide && opened?.domain === r.of.domain && opened.to === r.to} />
   // still loading: a community whose page hasn't told anything yet, or says that this tab's newest isn't all here. One that doesn't answer
@@ -272,6 +277,7 @@ export function MultiShell() {
   const body = (): ReactNode => {
     // (nothing is only said to be nothing once every community has answered)
     if (loading && !rows.length) return <div className="empty">Loading…</div>
+    if (asked && !rows.length && all.length) return <div className="empty">Nobody found for “{asked}”.</div>
     if (gone.length && !rows.length) return null
     const without = tab === 'members' ? inside.filter((c) => feeds.get(c.domain)?.noList) : []
     if (without.length && !rows.length) return <div className="empty">The contacts of {without.map((c) => c.name).join(', ')} can’t be loaded just now.</div>
@@ -338,7 +344,7 @@ export function MultiShell() {
             {makes && <button type="button" className="icon-btn" aria-label={makes} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); if (inside.length === 1) make(inside[0].domain); else setMenu({ x: r.right - 270, y: r.bottom, making: true }) }}><PlusIcon /></button>}
           </div>
           {tab === 'dm' && <div className="filters" role="group" aria-label="Show">{([['all', 'All'], ['direct', 'Direct'], ['groups', 'Groups'], ['agents', 'Agents']] as const).map(([k, l]) => <button key={k} type="button" className="fchip" aria-pressed={aud === k} onClick={() => setAud(k)}>{l}</button>)}</div>}
-          <div className="scroll" key={tab} onScroll={(e) => { const el = e.currentTarget; if (every.length > many && el.scrollHeight - el.scrollTop - el.clientHeight < 900) setMany((n) => n + PAGE) }}>{gone.length > 0 && <p className="hint mu-gone" role="status">{gone.map((c) => c.name).join(', ')} can’t be reached just now.{gone.some((c) => feeds.has(c.domain)) ? ' You see what was here before.' : ''}</p>}{body()}</div>
+          <div className="scroll" key={tab} ref={scroller} onScroll={(e) => { const el = e.currentTarget; if (every.length > many && el.scrollHeight - el.scrollTop - el.clientHeight < 900) setMany((n) => n + PAGE) }}>{tab === 'members' && <PullSearch scroller={scroller} value={q} onChange={setQ} label="Search contacts" />}{gone.length > 0 && <p className="hint mu-gone" role="status">{gone.map((c) => c.name).join(', ')} can’t be reached just now.{gone.some((c) => feeds.has(c.domain)) ? ' You see what was here before.' : ''}</p>}{body()}</div>
         </section>
       )}
       <div className={'mu-pages' + (one || joining ? ' whole' : '') + (shown ? ' on' : '') + (slides ? ' slides' : '')} style={{ '--mu-bar': !wide && !first && !joining && !below ? '1' : '0' } as CSSProperties}>{pages}
