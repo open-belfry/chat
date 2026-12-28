@@ -2587,7 +2587,8 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .tabbar .tab-n.bang { background: var(--danger); }
 .badge.grey { background: var(--line); color: var(--muted); }
 .badge.bang { background: var(--danger); color: #fff; }
-.pull-hint { display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px; font-size: 13px; color: var(--muted); overflow: hidden; }
+/* a list's search is above its top, out of sight until one scrolls up to it (PullSearch.tsx): a short list gets the room for that */
+.has-search::after { content: ''; display: block; flex: none; height: var(--search-room, 0px); }
 .belfry-row .belfry-face { width: 36px; height: 36px; border-radius: 50%; background: #1F3A5F; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .belfry-row .belfry-face svg { width: 18px; height: 18px; }
 .belfry-row .belfry-line { display: flex; align-items: center; gap: 6px; }

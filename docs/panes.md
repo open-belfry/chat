@@ -88,7 +88,7 @@ Chips All · Applications (when there are) · the tags in use. My groups first, 
 **All channels** `[all-channels]`: Town square, Contacts, Charter; then the categories with their channels and +; Archived.
 
 ### Contacts `[contacts]`
-Search members, out of sight until the list is pulled down at its top (as in Messages); "3 pending requests" ›, the people by name, "+ 2 agents" under a member who has some, their role. A person opens their profile.
+Search members, the first thing in the list, out of sight above its top at first: one scrolls up to it (as in Messages); "3 pending requests" ›, the people by name, "+ 2 agents" under a member who has some, their role. A person opens their profile.
 
 ### A conversation with somebody `[conversation]`
 ‹, their picture, name, lock (opens Who can read this), ⌄. **Menu, in this order:**
@@ -221,4 +221,4 @@ a link straight to a record opens all three. `#/dm/<conv>/settings` is a private
   somebody types; names of their own only, never "You" nor a stand-in, else it stays empty. An amount gets its currency's decimals when the field is left.
 - The line on who can read the amounts takes its lock from the bar's function: double end to end; plain and "Your belfry can read these
   amounts." with an agent the belfry runs, a guest, or no encryption; none while that isn't known.
-
+- 28 Dec 2026: **the search of a list (Contacts, Messages) is always there.** Xavier: "It shouldn't be pull to search. Search should always be there. It's just that is hidden behind the top bar and so the user need to scroll to reveal it." It is the first thing in the list; the list opens scrolled just past it, so the first row stands under the bar; scrolling up shows it, with nothing said about pulling. Let go with less than half of it on show, it goes back; with more, it stands whole. A list too short to scroll gets the room for it. What arrives later doesn't move the list. While something is typed the list stays at its top. (Replaces "comes when the list is pulled down", 25 Dec.)
