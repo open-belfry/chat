@@ -18,6 +18,7 @@ import { FILE_KIND, MAX_FILE, MAX_FILE_GUEST, UNREADABLE, encryptFile, fileRefOf
 import { isGuest } from './invite'
 import { askRoles, roleNone, roleSaid } from './myrole'
 import { startOldLook } from './oldlook'
+import { ownLast } from './outboxline'
 import { ownFileBytes } from './ownfiles'
 import { afterFail, NotThere, OLD_WORDS, placeText, type Unfetched } from './mailfetch'
 import { addressOf, buildMail, parseMail, type Part } from './mime'
@@ -1129,7 +1130,7 @@ async function deliver(rumor: NostrEvent, to: string[], self = true, conv?: Conv
  *  is a step of its first wrap, the others follow it */
 async function enqueueWraps(wraps: NostrEvent[], rid: string, to: string[], upload?: Blob) {
   const q = [...new Set([...to, me()])].sort().join(',')
-  for (const [i, w] of wraps.entries()) await enqueueSigned('main', w, rid, q, i === 0 ? upload : undefined)
+  for (const [i, w] of ownLast(wraps, me()).entries()) await enqueueSigned('main', w, rid, q, i === 0 ? upload : undefined)
 }
 /** format 3: RUMOR encrypted now and queued (the key's envelopes first, the file's upload on the
  *  first message copy); kept until the relay took its copies, held again when the relay refuses one

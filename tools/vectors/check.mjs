@@ -36,6 +36,27 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
   }
 }
 
+// outbox.json "copies": in which order a direct message's copies leave (src/core/outboxline.ts, the functions the outbox itself uses)
+{
+  const v = vec('outbox.json').copies, L = M.LINE
+  for (const c of v.queue) { const got = L.ownLast(c.made.map((p) => ({ tags: [['p', p]] })), v.me).map((x) => x.tags[0][1]); check(`outbox copies queue: ${c.name}`, eq(got, c.queued), got) }
+  for (const c of v.lines) {
+    let box = c.items.map((i) => ({ localId: i.id, kind: 1059, dm: i.message, tags: [['p', i.to]], created_at: i.created_at, ...(i.queued_at ? { queuedAt: i.queued_at } : {}), ...(i.seq ? { seq: i.seq } : {}), ...(i.upload ? { upload: { done: false } } : {}) }))
+    c.passes.forEach((p, n) => {
+      const line = L.copyLine(), attempted = [], sent = []
+      for (const o of [...box].sort(L.byLine)) {
+        if (line.waits(o, box)) continue
+        attempted.push(o.localId)
+        if (p.no_answer?.includes(o.localId)) break
+        if (p.refused?.includes(o.localId)) { if (line.goOn(o, 'rate-limited: slow down')) continue; break }
+        sent.push(o.localId); box = box.filter((x) => x !== o)
+      }
+      const got = { attempted, sent, remaining: [...box].sort(L.byLine).map((o) => o.localId) }
+      check(`outbox copies lines: ${c.name}, pass ${n + 1}`, eq(got, p.expect), got)
+    })
+  }
+}
+
 // expenses.json (docs/expenses.md): what counts, which version, splits, balances, settling, the setting, silent copies, what is written
 {
   const x = vec('expenses.json'), X = M.X
