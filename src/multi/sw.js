@@ -9,15 +9,15 @@ self.addEventListener('activate', (e) => { e.waitUntil((async () => { for (const
 /** A page: the kept one at once, never waiting for the network (Xavier, 28 Dec: the app stood white at every start). A new build comes with
  *  its own sw.js, which the browser looks for at each start: it is fetched beside this one and opens the next time (fresh.ts reloads a page
  *  that was away). Nothing kept: the network's. The address after ? says which community: it is never kept. */
-async function page(req, name) {
-  const kept = await (await caches.open(CACHE)).match(name)
+async function page(e, name) {
+  const c = await caches.open(CACHE), kept = await c.match(name)
   if (kept) return kept
-  const r = await fetch(req, { cache: 'no-store' })
-  return r
+  e.waitUntil(c.addAll(FILES.map((f) => new Request(f, { cache: 'no-cache' }))).catch(() => { /* the next start */ })) // (taken away by boot.js, or by the browser)
+  return fetch(e.request, { cache: 'no-store' })
 }
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url)
   if (e.request.method !== 'GET' || u.origin !== self.location.origin) return
-  if (e.request.mode === 'navigate') return e.respondWith(page(e.request, u.pathname === '/frame.html' ? '/frame.html' : '/index.html'))
+  if (e.request.mode === 'navigate') return e.respondWith(page(e, u.pathname === '/frame.html' ? '/frame.html' : '/index.html'))
   e.respondWith(caches.match(u.pathname).then((hit) => hit || fetch(e.request))) // (built files carry their content's name)
 })

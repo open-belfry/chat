@@ -131,7 +131,7 @@ const offWords = (c: Community) => `${c.name} no longer accepts this app. Its ow
 type Opened = { domain: string; to: string }
 export function MultiShell() {
   const [stored, setList] = useState<Community[]>(load), list = useMemo(() => apart(stored), [stored])
-  const [feeds, setFeeds] = useState<Map<string, Feed>>(() => loadFeeds(stored.filter((c) => c.in && !c.off).map((c) => c.domain))) // as they were: on show at once
+  const [feeds, setFeeds] = useState<Map<string, Feed>>(() => loadFeeds(stored.map((c) => c.domain))) // as they were: on show at once
   const held = useRef(new Map<string, Set<Tab>>([...feeds.keys()].map((d) => [d, new Set(TABS)]))), latest = useRef(feeds); latest.current = feeds
   const [tab, setTab] = useState<Tab>('home')
   const [pick, setPick] = useState<Partial<Record<Tab, string>>>(loadPick)
@@ -219,6 +219,7 @@ export function MultiShell() {
       if (!domain) return
       const m: Told = e.data.t === 'feed' ? { t: 'feed', feed: cleanFeed(e.data.feed) } : e.data, s = now.current, front = s.joining || s.one?.domain || s.opened?.domain
       if (m.t === 'hello') {
+        if (ready.current.has(domain)) held.current.get(domain)?.clear() // (its page started again: maybe as somebody else)
         ready.current.add(domain); setHello((n) => n + 1)
         const w = waiting.current.get(domain) ?? []
         waiting.current.delete(domain)
