@@ -160,7 +160,7 @@ export function FrameFeed() {
       stillNow = load.still.length
       if (!was !== !stillNow) for (const r of redraw) r()
       if (came.size < TABS.length) again = setTimeout(() => look((n) => n + 1), 700) // (not everything that ends tells it)
-      send({ signedIn: true, ...load, ...brandBits(), me: { ...faceOf(me()), name: profiles().get(me())?.name || profiles().get(me())?.nip05 || '' }, rows: rows(),
+      send({ signedIn: true, who: me() || undefined, ...load, ...brandBits(), me: { ...faceOf(me()), name: profiles().get(me())?.name || profiles().get(me())?.nip05 || '' }, rows: rows(),
         counts: { home: homeCount(), calendar: 0, members: guest ? 0 : requestCount(), dm: guest ? 0 : unreadTotal() + groupsUnread(), town: 0 },
         dots: { ...none(() => false), calendar: invitedNew() > 0, town } })
     }
