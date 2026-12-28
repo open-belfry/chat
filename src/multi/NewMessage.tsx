@@ -19,6 +19,14 @@ export function NewMessage({ inside, feeds, ask, open, onClose, FaceOf, Mark }: 
   const [q, setQ] = useState(''), [picks, setPicks] = useState<Pick[]>([]), [naming, setNaming] = useState(false)
   const field = useRef<HTMLInputElement>(null), box = useRef<HTMLDialogElement>(null)
   useEffect(() => { box.current?.showModal(); field.current?.focus(); return () => box.current?.close() }, [])
+  // a phone's keyboard covers the page's lower part (iOS doesn't make the page shorter): the sheet ends above it, Create too
+  useEffect(() => {
+    const v = window.visualViewport
+    if (!v) return
+    const fit = () => { const d = box.current; if (d) { const covered = innerHeight - v.height - v.offsetTop; d.style.height = covered > 80 && innerWidth < 900 ? `${Math.round(v.height + v.offsetTop - 24)}px` : '' } }
+    v.addEventListener('resize', fit); v.addEventListener('scroll', fit)
+    return () => { v.removeEventListener('resize', fit); v.removeEventListener('scroll', fit) }
+  }, [])
   const contacts = useMemo(() => inside.flatMap((of) => (feeds.get(of.domain)?.rows.members ?? []).filter((r) => !r.me).map((r): Pick => ({ key: of.domain + ' ' + r.id, kind: 'member', of, id: r.id, name: r.title, face: r.face, guest: r.guest }))).sort((a, b) => a.name.localeCompare(b.name) || a.of.name.localeCompare(b.of.name)), [inside, feeds])
   const recent = useMemo(() => inside.flatMap((of) => (feeds.get(of.domain)?.rows.dm ?? []).filter((r) => /^n:[0-9a-f]{64}$/.test(r.id) && r.face?.icon !== 'note').map((r) => ({ at: r.at ?? 0, p: { key: of.domain + ' ' + r.id.slice(2), kind: 'member', of, id: r.id.slice(2), name: r.title, face: r.face, guest: r.guest } as Pick }))).sort((a, b) => b.at - a.at).slice(0, 3).map((x) => x.p), [inside, feeds])
 
@@ -111,13 +119,13 @@ const JOIN: [Join, string, string, ReactNode][] = [['private', 'Private', 'Only 
 function NewGroup({ people, of, me, ask, open, back, FaceOf, Mark }: { people: Pick[]; of: Community; me?: Face; ask: Ask; open: (domain: string, to: string, say?: string) => void; back: () => void; FaceOf: (p: { f?: Face; size?: number }) => ReactNode; Mark: (p: { c: Community; size?: number }) => ReactNode }) {
   const [name, setName] = useState(''), [join, setJoin] = useState<Join>(people.some((p) => p.guest) ? 'open' : 'private'), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const guests = people.some((p) => p.guest) // (they can't read an encrypted group: private ones today, closed ones soon)
-  const field = useRef<HTMLInputElement>(null)
+  const field = useRef<HTMLInputElement>(null), going = useRef(false)
   useEffect(() => { field.current?.focus() }, [])
   const create = async () => {
-    if (!name.trim() || busy) return
-    setBusy(true); setError('')
+    if (!name.trim() || going.current) return // (two quick taps: one group)
+    going.current = true; setBusy(true); setError('')
     const r = await ask(of.domain, { t: 'group', name: name.trim(), join, people: people.map((p) => p.id) }, 30_000), g = r?.group
-    if (!g?.to || !/^c\/[^/?#\s]{1,300}$/.test(g.to)) { setBusy(false); setError(r ? 'The group couldn’t be made. Try again.' : `No answer from ${of.name}. Look in Messages before you try again.`); return }
+    if (!g?.to || !/^c\/[^/?#\s]{1,300}$/.test(g.to)) { going.current = false; setBusy(false); setError(r ? 'The group couldn’t be made. Try again.' : `No answer from ${of.name}. Look in Messages before you try again.`); return }
     open(of.domain, g.to, g.left > 0 ? `${g.left === 1 ? '1 person' : `${Math.round(g.left)} people`} couldn’t be added to ${name.trim()}. Add them from its menu.` : undefined)
   }
   return <form onSubmit={(e) => { e.preventDefault(); void create() }}>
