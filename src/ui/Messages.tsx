@@ -144,7 +144,6 @@ export function MessagesList() {
   const found = !q.trim() ? list : list.flatMap((t) => { if (hasWords(convName(t.conv), q)) return [t]; const hit = [...thread(t.conv)].reverse().find((d) => hasWords(plainRefs(previewOf(d)), q)); return hit ? [{ ...t, last: hit }] : [] })
   const rows = [...found.map((t) => ({ at: t.last.at, key: t.conv, el: <DmRow t={t} /> })), ...pods.filter((g) => !q.trim() || hasWords(g.name || g.id, q)).map((g) => ({ at: lastLine(g.id)?.at ?? g.lastActivity, key: g.id, el: <GroupRow g={g} /> }))].sort((a, b) => b.at - a.at)
   const [newGroup, setNewGroup] = useState(false)
-  const scroller = useRef<HTMLDivElement>(null)
   return (
     <div className="screen">
       <div className="topbar">
@@ -154,8 +153,8 @@ export function MessagesList() {
         <button className="icon-btn" aria-label={on === 'groups' ? 'New group' : 'New message'} onClick={() => (on === 'groups' ? setNewGroup(true) : setCreating(true))}><PlusIcon /></button>
       </div>
       <Filters label="Show" on={on} onPick={setAud} items={[{ k: 'all', label: 'All' }, { k: 'direct', label: 'Direct' }, ...(wide ? [] : [{ k: 'groups' as Aud, label: 'Groups', news: groupsUnread() > 0 }]), { k: 'agents', label: 'Agents' }]} />
-      <div className="scroll" ref={scroller}>
-        <PullSearch scroller={scroller} value={q} onChange={setQ} label="Search messages" />
+      <div className="scroll">
+        <PullSearch value={q} onChange={setQ} label="Search messages" />
         <BackLine />
         <AddedBanner />
         <AddedCards />

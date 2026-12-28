@@ -1,48 +1,44 @@
-// The search of a list, hidden until the list is pulled down at its top (UI-113, Xavier 24 Dec: "Contacts should hide by default the
-// search", "Pulling the list of threads should also reveal the search"). A finger pulls; a mouse's wheel or a trackpad going up at the
-// top does the same; the Tab key reaches it too. Once there it stays while something is typed; empty, it goes with the next scroll down.
-import { useEffect, useState, type RefObject } from 'react'
+// The search of a list (UI-113): always there, the first thing in the list, and out of sight above its top at first: one scrolls up to it, as
+// in any iPhone list (Xavier, 28 Dec: "It shouldn't be pull to search. Search should always be there. It's just that is hidden behind the
+// top bar and so the user need to scroll to reveal it"). Let go with less than half of it on show, it goes back; else it stands whole.
+import { useLayoutEffect, useRef } from 'react'
 
-const FAR = 60 // px pulled
-export function PullSearch({ scroller, value, onChange, label }: { scroller: RefObject<HTMLDivElement | null>; value: string; onChange: (v: string) => void; label: string }) {
-  const [shown, setShown] = useState(false)
-  const [pull, setPull] = useState(0)
-  const on = shown || !!value
-  useEffect(() => {
-    const el = scroller.current
-    if (!el || on) return
-    let from: { x: number; y: number } | null = null, far = 0, wheel = 0
-    const down = (e: TouchEvent) => { from = el.scrollTop <= 0 && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; far = 0 }
-    const move = (e: TouchEvent) => {
-      if (!from) return
-      const dx = e.touches[0].clientX - from.x, dy = e.touches[0].clientY - from.y
-      if (!far && Math.abs(dx) > Math.abs(dy)) { from = null; return } // sideways: the pane's
-      far = dy > 0 ? Math.min(dy, 120) : 0
-      setPull(far)
+/** Stands first in the element that scrolls. */
+export function PullSearch({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+  const row = useRef<HTMLDivElement>(null), now = useRef(value)
+  now.current = value
+  useLayoutEffect(() => {
+    const r = row.current, el = r?.parentElement // (the list itself: its own ref isn't set yet)
+    if (!el || !r) return
+    el.classList.add('has-search')
+    // a short list (or one that isn't there yet) gets just enough room under it to scroll the search away
+    const own = document.createRange(), tall = () => Math.ceil(r.getBoundingClientRect().height)
+    let placed = false
+    const fill = () => {
+      const h = tall()
+      if (!h || !el.clientHeight) return // (a pane that isn't on show yet)
+      own.selectNodeContents(el) // (its own content, not the room)
+      const end = own.getBoundingClientRect().bottom - el.getBoundingClientRect().top + el.scrollTop + (parseFloat(getComputedStyle(el).paddingBottom) || 0)
+      el.style.setProperty('--search-room', Math.max(0, Math.ceil(el.clientHeight + h - end)) + 'px')
+      if (!placed) { placed = true; if (!inUse()) el.scrollTop = h } // out of sight at first
     }
-    const up = () => { if (from && far >= FAR) setShown(true); from = null; far = 0; setPull(0) }
-    const turn = (e: WheelEvent) => { wheel = el.scrollTop <= 0 && e.deltaY < 0 ? wheel - e.deltaY : 0; if (wheel >= FAR) setShown(true) }
-    el.addEventListener('touchstart', down, { passive: true })
-    el.addEventListener('touchmove', move, { passive: true })
-    el.addEventListener('touchend', up)
-    el.addEventListener('touchcancel', up)
-    el.addEventListener('wheel', turn, { passive: true })
-    return () => { el.removeEventListener('touchstart', down); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', up); el.removeEventListener('touchcancel', up); el.removeEventListener('wheel', turn) }
-  }, [scroller, on])
-  useEffect(() => {
-    const el = scroller.current
-    if (!el || !shown || value) return
-    const gone = () => { if (el.scrollTop > 160 && !el.contains(document.activeElement)) { const h = el.querySelector<HTMLElement>('.pull-search')?.offsetHeight ?? 0; setShown(false); requestAnimationFrame(() => { el.scrollTop -= h }) } }
-    el.addEventListener('scroll', gone, { passive: true })
-    return () => el.removeEventListener('scroll', gone)
-  }, [scroller, shown, value])
+    const inUse = () => !!now.current || r.contains(document.activeElement)
+    let finger = false, t: ReturnType<typeof setTimeout> | undefined
+    const settle = () => { const h = tall(), y = el.scrollTop; if (finger || inUse() || y <= 0 || y >= h) return; el.scrollTo({ top: y < h / 2 ? 0 : h, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }
+    const soon = () => { clearTimeout(t); t = setTimeout(settle, 140) }
+    const down = () => { finger = true; clearTimeout(t) }, up = () => { finger = false; soon() }
+    fill()
+    const size = new ResizeObserver(fill), kids = new MutationObserver(() => { for (const c of el.children) size.observe(c); fill() })
+    size.observe(el); for (const c of el.children) size.observe(c)
+    kids.observe(el, { childList: true })
+    el.addEventListener('scroll', soon, { passive: true }); el.addEventListener('touchstart', down, { passive: true }); el.addEventListener('touchend', up); el.addEventListener('touchcancel', up)
+    return () => { clearTimeout(t); size.disconnect(); kids.disconnect(); el.removeEventListener('scroll', soon); el.removeEventListener('touchstart', down); el.removeEventListener('touchend', up); el.removeEventListener('touchcancel', up); el.classList.remove('has-search'); el.style.removeProperty('--search-room') }
+  }, [])
+  const top = () => { const el = row.current?.parentElement; if (el) el.scrollTop = 0 }
   return (
-    <>
-      {pull > 0 && !on && <div className="pull-hint" style={{ height: pull }} aria-hidden="true">{pull >= FAR ? 'Release to search' : 'Pull to search'}</div>}
-      <div className={'pad-x dir-search pull-search' + (on ? '' : ' hid')}>
-        <input className="input" type="search" placeholder={label} aria-label={label} value={value} onFocus={() => setShown(true)} onChange={(e) => onChange(e.target.value)} />
-      </div>
-    </>
+    <div ref={row} className="pad-x dir-search pull-search">
+      <input className="input" type="search" placeholder={label} aria-label={label} value={value} onFocus={top} onChange={(e) => { onChange(e.target.value); top() }} />
+    </div>
   )
 }
 /** Every word of Q is in TEXT (accents and capitals don't count). */

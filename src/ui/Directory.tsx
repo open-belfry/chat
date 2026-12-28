@@ -4,7 +4,7 @@
 // to join the belfry, requests to join my groups); it opens Pending requests (#/requests, PENDING): on a
 // phone a screen of its own, on a laptop the left column, the selected request on the right.
 import { Under } from '../multi/Under'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { NAME } from '../config'
 import { displayName, profiles } from '../core/model'
 import { roleBadge } from '../core/roles'
@@ -28,7 +28,6 @@ export function MembersDirectory({ pending = false }: { pending?: boolean }) {
   useVersion()
   const community = useCommunityName(NAME)
   const [q, setQ] = useState('')
-  const scroller = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState(true)
   const [inviting, setInviting] = useState(false)
   // laptop (board home/members-laptop): Waiting for you above the people, the selected request or
@@ -77,8 +76,8 @@ export function MembersDirectory({ pending = false }: { pending?: boolean }) {
         {mayInviteMembers() && inviteIn && <button className="icon-btn round invite-btn" aria-label="Invite someone" title="Invite someone" onClick={() => setInviting(true)}><PlusIcon /></button>}
       </div>
       {inviting && inviteIn && <InviteSheet id={inviteIn} preset="member" onClose={() => setInviting(false)} />}
-      <div className="scroll" ref={scroller}>
-        <PullSearch scroller={scroller} value={q} onChange={setQ} label="Search members" />
+      <div className="scroll">
+        <PullSearch value={q} onChange={setQ} label="Search members" />
         <PendingLine />
         {!directory() && <div className="empty">{busy ? 'Loading…' : 'No connection to the belfry: the members show as soon as it is back.'}</div>}
         {/* board home/members (v93, Xavier): a member's agents have no row of their own; the
