@@ -14,6 +14,7 @@ import { me, retry } from '../core/sync'
 import { back, Avatar, Btn, ConfirmSheet, fmtDay, fmtTime, Form, go, Sheet, SheetOrPopover, up, type Anchor } from './common'
 import { TodoComment } from './ChannelInfo'
 import { CommentShell } from './CommentMenu'
+import { tagged } from './HashWord'
 import { Composer, eventTags, JoinBar } from './Chat'
 import { MenuRow } from './DropMenu'
 import { ExpenseFaces, ExpenseIcon, ExpenseMark, ExpenseWaits, changeWords } from './ExpenseBits'
@@ -188,7 +189,7 @@ function ExpComment({ place, x, c, off }: { place: ExpPlace; x: Expense; c: Expe
   const ev = useMemo(() => (inGroup(place) ? all(me()).find((e) => e.id === c.id) : undefined), [c.id, place])
   const shaped = { author: c.by, text: c.text, at: c.at, ev: ev ?? ({ id: c.id, pubkey: c.by, kind: 2103, created_at: c.at, tags: [], content: c.text, sig: '' } as never), ...(c.files.length ? { files: c.files } : {}) }
   if (inGroup(place)) return <TodoComment c={shaped} groupId={place.groupId} taskId={x.id} expense off={off} />
-  return <CommentShell c={shaped} todo={x.id} expense place={place} off={off} className="tc-cm">{(more) => <><Avatar pubkey={c.by} size={28} /><span><b>{who(c.by)}</b><small>{fmtTime(c.at)}</small>{more}{c.text && <p>{c.text}</p>}{c.files.length > 0 && <TodoExtras files={c.files} />}</span></>}</CommentShell>
+  return <CommentShell c={shaped} todo={x.id} expense place={place} off={off} className="tc-cm">{(more) => <><Avatar pubkey={c.by} size={28} /><span><span className="cm-head"><b>{who(c.by)}</b><small>{fmtTime(c.at)}</small>{more}</span>{c.text && <p>{tagged(c.text, 'c')}</p>}{c.files.length > 0 && <TodoExtras files={c.files} />}</span></>}</CommentShell>
 }
 
 // ---- adding and editing (boards add, add-parts, add-amounts, add-transfer, add-income) ------------------------

@@ -373,6 +373,7 @@ a.chip { text-decoration: none; color: inherit; }
 .topics-bar button { flex: none; font-size: 13px; padding: 4px 10px; border-radius: 99px; background: var(--surface); color: var(--text); white-space: nowrap; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .topics-bar button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .hashtag { color: var(--accent); font-weight: 600; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+button.hashtag { display: inline; border: 0; padding: 0; background: none; font: inherit; font-weight: 600; text-align: inherit; }
 [data-theme='belfry'] .hashtag { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .msg-topics { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
 .msg-topics button { font-size: 12px; color: var(--muted); padding: 1px 7px; border-radius: 99px; background: var(--surface); }
@@ -1900,7 +1901,10 @@ select.input, [data-theme] select.input { -webkit-appearance: none; appearance: 
 .todo-acts .home-row.danger { color: var(--danger); }
 .todo-acts .assign-list { padding: 4px 12px 8px; }
 /* CH-134/135: a comment is reacted to and linked as a message; one opened by its link flashes */
-.cm-more { width: 28px; height: 22px; margin-left: 4px; display: inline-grid; place-items: center; vertical-align: middle; color: var(--faint); border-radius: 6px; }
+/* a comment's ⋯ stands at the right edge of its bubble (Xavier, 28 Dec) */
+.cm-head, .todo-comment .b > b { display: flex; align-items: baseline; }
+.cm-head > small, .todo-comment .b > b > small { flex: none; }
+.cm-more { flex: none; align-self: center; width: 28px; height: 22px; margin: 0 -6px 0 auto; display: inline-grid; place-items: center; color: var(--faint); border-radius: 6px; }
 .cm-more svg { width: 16px; height: 16px; }
 .cm-more:hover { color: var(--text); background: var(--surface-2); }
 .todo-comment, .tc-cm { flex-wrap: wrap; }
@@ -1917,7 +1921,7 @@ select.input, [data-theme] select.input { -webkit-appearance: none; appearance: 
 .item-link-off { max-width: 420px; margin: 0 auto; }
 .todo-comment { display: flex; gap: 10px; margin: 8px 16px; }
 .todo-comment .b { flex: 1; min-width: 0; background: var(--surface); border-radius: 14px; padding: 7px 12px; font-size: 15px; overflow-wrap: anywhere; }
-.todo-comment .b b { display: block; font-size: 14px; }
+.todo-comment .b > b { font-size: 14px; }
 .todo-cbar { border-top: 1px solid var(--line); background: var(--bg); } /* the field in it keeps the home bar's room (Xavier, 25 Dec: it was kept twice) */
 
 /* inviting/add-agent: Copy and Share side by side */

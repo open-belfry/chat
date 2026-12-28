@@ -9,6 +9,7 @@
 import { shownTitle } from '../core/model'
 import { notice } from '../core/notice'
 import { CommentShell } from './CommentMenu'
+import { tagged } from './HashWord'
 import { dmTodoLink } from './links'
 import { firstName } from './firstname'
 import { DropHead, MenuRow } from './DropMenu'
@@ -305,7 +306,7 @@ export function TodoDesc({ text }: { text?: string }) {
   useLayoutEffect(() => { const el = ref.current; if (el && !open) setLong(el.scrollHeight > el.clientHeight + 2) }, [text, open])
   if (!text) return null
   return <>
-    <div ref={ref} className={'tc-desc ro' + (open ? '' : ' clamp')}><span>{text}</span></div>
+    <div ref={ref} className={'tc-desc ro' + (open ? '' : ' clamp')}><span>{tagged(text, 'd')}</span></div>
     {(long || open) && <button type="button" className="link tc-showmore" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show more'}</button>}
   </>
 }
@@ -769,7 +770,7 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
   if (t.movedFrom) { const i = feed.findIndex((x) => x.key.startsWith(`h${t.at}created`)); if (i >= 0) feed.splice(i, 1) }
   else if (!t.history.some((h) => h.what === 'created')) feed.push({ at: t.at, key: 'made', node: <div className="tc-ev"><TodoStateIcon state="open" /><span><b>{name(t.author)} made it</b><small>{fmtTime(t.at)}</small></span></div> })
   for (const { e, before, after } of vs) for (const w of editWords(e, before, after)) feed.push({ at: e.at, key: `e${e.at}${e.who}${w}`, node: <div className="tc-ev edit"><PencilIcon /><span><b>{name(e.who)} {w}</b><small>{fmtTime(e.at)}</small></span></div> })
-  t.comments.forEach((c, i) => feed.push({ at: c.at, key: 'c' + i, node: <CommentShell c={c} todo={t.id} place={{ conv }} off={ro} className="tc-cm">{(more) => <><Avatar pubkey={c.author} size={28} /><span><b>{name(c.author)}</b><small>{fmtTime(c.at)}</small>{more}{c.text && <p>{c.text}</p>}{c.files?.length ? <TodoExtras files={c.files} /> : null}</span></>}</CommentShell> }))
+  t.comments.forEach((c, i) => feed.push({ at: c.at, key: 'c' + i, node: <CommentShell c={c} todo={t.id} place={{ conv }} off={ro} className="tc-cm">{(more) => <><Avatar pubkey={c.author} size={28} /><span><span className="cm-head"><b>{name(c.author)}</b><small>{fmtTime(c.at)}</small>{more}</span>{c.text && <p>{tagged(c.text, 'c')}</p>}{c.files?.length ? <TodoExtras files={c.files} /> : null}</span></>}</CommentShell> }))
   feed.sort((a, b) => a.at - b.at)
   const place = peers(conv).length > 1 ? convName(conv) : `DM with ${displayName(peers(conv)[0] ?? '')}`
   // CH-113: who is on it is the top bar; a tap there offers the choices

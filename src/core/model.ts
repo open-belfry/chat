@@ -730,6 +730,16 @@ export const HASHTAG = /(^|[^\p{L}\p{N}_&/])#([\p{L}\p{N}_][\p{L}\p{N}_-]{0,48})
 export const normTopic = (t: string) => t.toLowerCase().replace(/^#/, '')
 export const hashtags = (text: string) => [...new Set([...text.matchAll(HASHTAG)].map((m) => normTopic(m[2])))]
 export const TOPIC_NS = '#t'
+/** The channel (or group) a #hashtag names: by its id, else by its name; of several, one PUBKEY is in, a channel before
+ *  a group, then the oldest. Never an event's chat or a proposal. */
+export function channelOfHashtag(name: string, pubkey: string): Group | undefined {
+  const t = normTopic(name)
+  const list = groups().filter((g) => !g.isEvent && !g.isProposal && !g.unnamed)
+  const own = list.find((g) => g.id.toLowerCase() === t)
+  if (own) return own
+  const rank = (g: Group) => (g.members.has(pubkey) ? 0 : 2) + (g.isPod ? 1 : 0)
+  return list.filter((g) => normTopic(g.name) === t || slugify(g.name) === t).sort((a, b) => rank(a) - rank(b) || a.createdAt - b.createdAt)[0]
+}
 
 /** A channel's pinned topics: the latest NIP-32 label event in the group with namespace `#t`
  *  (its `l` tags are the topics, in order). Any member may pin or unpin. */
