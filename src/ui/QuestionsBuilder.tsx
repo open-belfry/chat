@@ -5,7 +5,7 @@
 // Add a question at the end. Save publishes the whole form (kind 30168) and, when a question was
 // added, tells every thread "New question from the hosts".
 import { useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent } from 'react'
-import { eventForm, newFieldId, saveQuestions } from '../core/applications'
+import { eventForm, newFieldId, questionsRead, saveQuestions } from '../core/applications'
 import { eventLinkOf, tickets } from '../core/events'
 import { PROMPT, type Field, type Render } from '../core/forms'
 import type { CalEvent } from '../core/model'
@@ -96,8 +96,14 @@ function QuestionEdit({ f, onDone, onCancel, onRemove, inPlace }: { f: Field; on
   )
 }
 
-export function QuestionsBuilder({ e, onClose, onTickets }: { e: CalEvent; onClose: () => void; onTickets?: () => void }) {
+export function QuestionsBuilder(props: { e: CalEvent; onClose: () => void; onTickets?: () => void }) {
   useVersion()
+  if (!questionsRead(props.e)) return <Sheet title="Questions" onClose={props.onClose}><p className="hint" role="status">Reading the questions… They open here once the belfry answers.</p></Sheet>
+  return <Builder {...props} />
+}
+function Builder({ e, onClose, onTickets }: { e: CalEvent; onClose: () => void; onTickets?: () => void }) {
+  useVersion()
+  const [version] = useState(() => eventForm(e)?.id)
   const wide = useWide('(min-width: 1100px)')
   const [before] = useState<Field[]>(() => eventForm(e)?.fields.filter((f) => f.id !== PROMPT) ?? [])
   const [qs, setQs] = useState<Field[]>(before)
@@ -164,6 +170,8 @@ export function QuestionsBuilder({ e, onClose, onTickets }: { e: CalEvent; onClo
         if (!changed) { onClose(); return }
         setErr('')
         if (qs.length > MAX_FIELDS) { setErr(`At most ${MAX_FIELDS} questions`); return }
+        // saving replaces the whole form: not over a version that came while this was open
+        if (eventForm(e)?.id !== version) { setErr('The questions changed while you were editing. Close this and open it again to see them.'); return }
         try { await saveQuestions({ d: e.d, title: e.whole, link: eventLinkOf(e) }, qs, before); onClose() } catch (y) { setErr(plainError(y)) }
       }}>
         <p className="hint">Everyone who gets a ticket answers them. Only the hosts read the answers: they’re encrypted end to end.</p>
