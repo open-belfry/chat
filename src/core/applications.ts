@@ -12,7 +12,7 @@ import { currentForm, currentAnswers, answersRumor, formEvent, parseField, unans
 import { threadEngine, HeldError } from './enc/threads'
 import { addEvents, all, touch } from './store'
 import { enqueue, isLocalOnly, me, signedFetch } from './sync'
-import { eventEnd, requiresWords, type Ticket } from './events'
+import { eventEnd, remoteError, remoteEvent, requiresWords, type Ticket } from './events'
 import { calendar, type CalEvent } from './model'
 
 export type AppState = 'pending' | 'approved' | 'paid' | 'in' | 'declined' | 'withdrawn'
@@ -76,14 +76,19 @@ export function promptField(t: Pick<Ticket, 'closed' | 'prompt'>): Field | null 
   if (!p) return null
   return { id: PROMPT, render: 'paragraph', label: p.slice(0, 500), options: [], required: !!t.closed }
 }
-/** The event's questions: the hosts' 30168 (from the relay for members of the event's group, else the
- *  belfry's `questions`: the event itself or its field tags). */
-export function eventForm(e: Pick<CalEvent, 'd' | 'creator' | 'hosts'> & { questions?: unknown }): Form | null {
-  const hosts = [e.creator, ...(e.hosts ?? [])]
-  const local = currentForm(all(me()), e.d, hosts)
-  if (local) return local
-  return parsedForm(e.questions)
+/** The event's questions: the belfry's `questions` (GET /events/<link>), or the hosts' 30168 on this device when it
+ *  is newer. The relays aren't asked for 30168s: the only ones here are those this device saved itself, so its own
+ *  copy alone would hide the questions from everyone else, and another host's later version from this one. */
+export function eventForm(e: FormEvent): Form | null {
+  const local = currentForm(all(me()), e.d, [e.creator, ...(e.hosts ?? [])])
+  const told = parsedForm(e.questions ?? remoteEvent(e.slug || e.d)?.questions)
+  return local && (!told || local.at >= told.at) ? local : told
 }
+type FormEvent = Pick<CalEvent, 'd' | 'creator' | 'hosts' | 'slug'> & { questions?: unknown }
+/** Whether the event's questions are known here (saving replaces the whole form: never over one that wasn't read).
+ *  An event the belfry doesn't have yet has none. */
+export const questionsRead = (e: Pick<CalEvent, 'd' | 'slug'>): boolean =>
+  isLocalOnly() || !!remoteEvent(e.slug || e.d) || remoteError(e.slug || e.d) === 'not_found'
 const RENDERS = new Set(['shortText', 'paragraph', 'radioButton', 'checkboxes'])
 /** GET /events/<link>'s `questions`: the server's PARSED form (groupkeys.py parse_field per field; belfry 17 Dec),
  *  or null. Each field is checked again here: one that breaks the shape is left out, never shown half. */
